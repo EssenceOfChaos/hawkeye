@@ -1,9 +1,11 @@
+import { useEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../auth'
 import { brand } from '../brand'
 import { CodeBlock } from '../components/CodeBlock'
 import { Reveal } from '../components/Reveal'
 import { SiteFooter } from '../components/SiteFooter'
+import { inScope, parallax, pingWhileVisible, prefersReducedMotion, rotateScramble } from '../motion'
 
 // The Elixir page (/elixir): the open-source hawk_eye package, which reports Oban jobs to heartbeat monitors. Like the home page it may only say
 // what works today: keep it in step with the package's README (github.com/EssenceOfChaos/hawk_eye) and with heartbeat monitors in docs/api.md.
@@ -11,6 +13,9 @@ import { SiteFooter } from '../components/SiteFooter'
 
 export const HAWK_EYE_GITHUB = 'https://github.com/EssenceOfChaos/hawk_eye'
 export const HAWK_EYE_HEXDOCS = 'https://hexdocs.pm/hawk_eye'
+
+// The hero's rotating line. Screen readers get all of them at once instead (the sr-only sentence beside it).
+const PHRASES = ['reports failed Oban jobs.', 'ignores retries that recover.', 'notices workers that never run.', 'keeps the error message for you.']
 
 const INSTALL = `def deps do
   [
@@ -57,8 +62,25 @@ export function ElixirPage() {
   const cta = signedIn ? 'Open dashboard' : 'Create Your Free Account'
   const ctaTo = signedIn ? '/dashboard' : '/register'
 
+  const rootRef = useRef<HTMLDivElement>(null)
+  const heroRef = useRef<HTMLElement>(null)
+  const artRef = useRef<HTMLImageElement>(null)
+  const scrambleRef = useRef<HTMLSpanElement>(null)
+  const pulseRef = useRef<HTMLSpanElement>(null)
+
+  // The same motion as the cron job page: the rotating line, the artwork drifting slower than the page, and a heartbeat pulse that only runs
+  // while it is on screen. Sections further down fade in as they scroll into view (Reveal). All of it is skipped for reduced motion.
+  useEffect(() => {
+    if (prefersReducedMotion() || !rootRef.current) return
+    return inScope(rootRef.current, (add) => {
+      if (scrambleRef.current) add(rotateScramble(scrambleRef.current, PHRASES))
+      if (artRef.current && heroRef.current) parallax(artRef.current, heroRef.current)
+      if (pulseRef.current) add(pingWhileVisible(pulseRef.current))
+    })
+  }, [])
+
   return (
-    <div className="landing mon about elixir bleed" data-theme="light">
+    <div className="landing mon about elixir bleed" data-theme="light" ref={rootRef}>
       <header className="landing-header">
         <Link to="/" aria-label="HawkEye home"><img className="landing-logo" src={brand.logoWhite} alt="HawkEye" width={220} height={43} /></Link>
         <span className="spacer" />
@@ -67,11 +89,17 @@ export function ElixirPage() {
       </header>
 
       <main>
-        <section className="mon-earth hero-bleed about-hero" aria-labelledby="elixir-h1">
-          <img className="mon-earth-bg" src={brand.art.earth} alt="" width={1774} height={887} decoding="async" />
+        <section className="mon-earth hero-bleed about-hero" aria-labelledby="elixir-h1" ref={heroRef}>
+          <img className="mon-earth-bg" ref={artRef} src={brand.art.earth} alt="" width={1774} height={887} decoding="async" />
           <div className="mon-earth-copy">
             <p className="eyebrow">For Elixir and Oban</p>
             <h1 id="elixir-h1">Know when an Oban job fails. <span className="gold nowrap">Or never runs.</span></h1>
+            <p className="scramble-line">
+              <span className="sr-only">hawk_eye reports failed Oban jobs, ignores retries that recover, notices workers that never run and keeps the error message for you.</span>
+              <span aria-hidden="true">
+                hawk_eye <span className="scramble" ref={scrambleRef}>{PHRASES[0]}</span>
+              </span>
+            </p>
             <p>
               <code>hawk_eye</code> is an open-source Elixir package that reports your scheduled Oban jobs to HawkEye. A job that fails on its last attempt
               alerts you at once. A job that doesn’t run at all alerts you when its deadline passes, even if your whole application is down.
@@ -80,29 +108,32 @@ export function ElixirPage() {
               <Link className="button primary large" to={ctaTo}>{cta}</Link>
               <a className="button large" href={HAWK_EYE_GITHUB}>View on GitHub</a>
             </div>
-            <p className="hint">MIT licensed · Heartbeat monitors are on every plan, including Free</p>
+            <p className="hint pulse-hint">
+              <span className="heartbeat-pulse" ref={pulseRef} aria-hidden="true"><span className="ring" /><span className="ring" /><span className="dot" /></span>
+              MIT licensed · Heartbeat monitors are on every plan, including Free
+            </p>
           </div>
         </section>
 
         <section className="section" aria-labelledby="setup-h">
           <p className="eyebrow">Set up in minutes</p>
           <h2 id="setup-h">Three steps. No changes to your workers.</h2>
-          <ol className="elixir-steps">
-            <li className="about-panel">
+          <Reveal as="ol" className="setup-steps">
+            <li className="about-panel" data-reveal>
               <h3>Add the package</h3>
               <CodeBlock>{INSTALL}</CodeBlock>
             </li>
-            <li className="about-panel">
+            <li className="about-panel" data-reveal>
               <h3>Create a heartbeat monitor</h3>
               <p>
                 Add a heartbeat monitor in HawkEye for each scheduled worker. Set its period to how often the job runs, then copy its ping address.
               </p>
             </li>
-            <li className="about-panel">
+            <li className="about-panel" data-reveal>
               <h3>Map each worker to its ping address</h3>
               <CodeBlock>{CONFIG}</CodeBlock>
             </li>
-          </ol>
+          </Reveal>
           <p className="about-lede">
             That’s all. The package listens to Oban’s telemetry events, so your workers stay exactly as they are.
           </p>
@@ -117,11 +148,11 @@ export function ElixirPage() {
               <thead>
                 <tr><th>Job outcome</th><th>Sent to HawkEye</th></tr>
               </thead>
-              <tbody>
+              <Reveal as="tbody">
                 {OUTCOMES.map((o) => (
-                  <tr key={o.outcome}><td>{o.outcome}</td><td>{o.sent}</td></tr>
+                  <tr key={o.outcome} data-reveal><td>{o.outcome}</td><td>{o.sent}</td></tr>
                 ))}
-              </tbody>
+              </Reveal>
             </table>
           </div>
         </section>

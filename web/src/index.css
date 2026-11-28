@@ -959,17 +959,23 @@ main.auth .card p a { font-weight: 600; }
 .confirm-dialog .confirm-ok { background: linear-gradient(135deg, var(--gold-hi), var(--gold-lo)); color: var(--ink-on-gold); border-color: #f0ca7d; font-weight: 700; }
 .confirm-dialog .confirm-ok.danger { background: var(--down); color: #2b0d0b; border-color: var(--down); }
 .confirm-dialog .confirm-ok:hover:not(:disabled) { filter: brightness(1.06); }
-/* The Elixir page (/elixir): numbered setup steps, the last one (the config) across both columns because its lines are long. */
-.elixir-steps { list-style: none; margin: 1.5rem 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; counter-reset: step; }
-.elixir-steps > li { counter-increment: step; min-width: 0; }
-.elixir-steps > li:last-child { grid-column: 1 / -1; }
-.elixir-steps h3::before { content: counter(step); display: inline-grid; place-items: center; width: 1.8rem; height: 1.8rem; margin-right: .6rem; border-radius: 50%; background: var(--gold); color: #08172b; font-size: 1rem; vertical-align: .1em; }
-.elixir-steps p { margin: 0; }
-.elixir .about-lede code, .elixir .mon-earth-copy code { color: var(--gold-hi); }
-.elixir .table-wrap.about-panel { padding: .5rem 1rem; margin-top: 1.5rem; }
-.elixir .doc-code-wrap { margin-top: .75rem; }
+/* Numbered setup steps on the Elixir and cron job pages (/elixir, /cron-job-monitoring), the last one across both columns (the Elixir config's lines are long). */
+.setup-steps { list-style: none; margin: 1.5rem 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; counter-reset: step; }
+.setup-steps > li { counter-increment: step; min-width: 0; }
+/* The heartbeat on the cron job and Elixir pages: a gold dot whose rings pulse outward while it is on screen (pingWhileVisible). Without motion it is just the dot. */
+.pulse-hint { display: flex; align-items: center; gap: .6rem; }
+.heartbeat-pulse { position: relative; flex: none; width: .6rem; height: .6rem; }
+.heartbeat-pulse .dot, .heartbeat-pulse .ring { position: absolute; inset: 0; border-radius: 50%; }
+.heartbeat-pulse .dot { background: var(--gold); box-shadow: 0 0 10px 1px #e8b95e99; }
+.heartbeat-pulse .ring { border: 2px solid var(--gold); opacity: 0; }
+.setup-steps > li:last-child { grid-column: 1 / -1; }
+.setup-steps h3::before { content: counter(step); display: inline-grid; place-items: center; width: 1.8rem; height: 1.8rem; margin-right: .6rem; border-radius: 50%; background: var(--gold); color: #08172b; font-size: 1rem; vertical-align: .1em; }
+.setup-steps p { margin: 0; }
+.elixir .about-lede code, .elixir .mon-earth-copy code, .cron .about-lede code { color: var(--gold-hi); }
+.elixir .table-wrap.about-panel, .cron .table-wrap.about-panel { padding: .5rem 1rem; margin-top: 1.5rem; }
+.elixir .doc-code-wrap, .cron .doc-code-wrap { margin-top: .75rem; }
 @media (max-width: 60rem) { .about .features.about-three { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 52rem) { .about-panels, .elixir-steps { grid-template-columns: 1fr; } }
+@media (max-width: 52rem) { .about-panels, .setup-steps { grid-template-columns: 1fr; } }
 @media (max-width: 40rem) {
   .about .features.about-three { grid-template-columns: 1fr; }
   .about-team { text-align: left; } /* .split centers text when it stacks; this is several paragraphs */

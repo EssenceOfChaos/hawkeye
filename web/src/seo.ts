@@ -82,6 +82,33 @@ function planOffer(plan: (typeof PLAN_PRICES)[number]) {
   }
 }
 
+/**
+ * The questions on the cron job monitoring page (/cron-job-monitoring). The page shows them and its structured data repeats them, so both read from here.
+ * Only state what works today: keep in step with /docs/cron-job-monitoring and /docs/claude#setup.
+ */
+export const CRON_FAQ: readonly { q: string; a: string }[] = [
+  {
+    q: 'What is a heartbeat monitor?',
+    a: 'A monitor that waits for your job to check in. Each time the job finishes, it requests a private ping address. If no ping arrives in time, or the job reports a failure, HawkEye opens an incident and alerts you.',
+  },
+  {
+    q: 'Is cron job monitoring free?',
+    a: 'Yes. Heartbeat monitors are on every plan, including Free, and count toward your plan’s monitor limit like any other monitor. On Free a job can be expected as often as every 5 minutes, and on paid plans every minute.',
+  },
+  {
+    q: 'Does HawkEye see my code when Claude sets up monitoring?',
+    a: 'No. Claude reads your repository on your machine, and HawkEye receives only the monitors you approve. Ping addresses are kept in environment variables or CI secrets, never written into your code.',
+  },
+  {
+    q: 'Which plans can set up monitoring with Claude Code?',
+    a: 'Every plan. The plugin needs a read and write API key, and those can add monitors on every plan, including Free. The same plugin is available for Codex.',
+  },
+  {
+    q: 'What if HawkEye itself can’t be reached when my job pings?',
+    a: 'Your job is never blamed for it. After any interruption on HawkEye’s side, every heartbeat gets a full period and its grace time to ping again before a run can be called missed.',
+  },
+]
+
 export const PAGES: readonly PageMeta[] = [
   {
     path: '/',
@@ -117,7 +144,8 @@ export const PAGES: readonly PageMeta[] = [
   { path: '/docs/getting-started', title: 'Getting Started with HawkEye | Docs', description: 'Set up HawkEye in minutes: add a website, API, cron job or DNS monitor, choose where alerts go, and share uptime with a status page.', index: true },
   {
     path: '/docs/cron-job-monitoring',
-    title: 'Cron Job & Heartbeat Monitoring | HawkEye Docs',
+    // The how-to. /cron-job-monitoring is the page that targets "cron job monitoring" itself, so the two don't compete for the same searches.
+    title: 'How to Monitor Cron Jobs with Heartbeats | HawkEye Docs',
     description: 'Get alerted when a cron job, backup or scheduled task stops running or fails. Ping examples for crontab, systemd, Kubernetes, GitHub Actions and Oban.',
     index: true,
   },
@@ -150,6 +178,19 @@ export const PAGES: readonly PageMeta[] = [
       name: 'About HawkEye',
       url: `${SITE_URL}/about`,
       about: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL, logo: `${SITE_URL}/icon-192.png` },
+    },
+  },
+  {
+    path: '/cron-job-monitoring',
+    title: 'Cron Job Monitoring, Set Up From Your Code | HawkEye',
+    description: 'Get alerted when a cron job or scheduled task fails or stops running. Claude Code finds your jobs and adds the pings. On every plan, including Free.',
+    index: true,
+    image: '/share/cron-job-monitoring.jpg',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      url: `${SITE_URL}/cron-job-monitoring`,
+      mainEntity: CRON_FAQ.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
     },
   },
   {
