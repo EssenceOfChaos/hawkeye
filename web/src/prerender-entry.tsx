@@ -7,7 +7,7 @@ import { AuthProvider } from './AuthProvider'
 // Build only (build/prerender-plugin.ts): renders a public page to HTML as a signed-out visitor first sees it, so readers that don't run
 // JavaScript (AI assistants' crawlers, link previews, Google before it renders) get the page's real content instead of an empty <div>.
 // Effects don't run here, so nothing is fetched: the sections that load from the API (the pricing cards) show their loading state.
-// prerenderToNodeStream waits for lazy pages (About, Elixir) instead of writing their loading spinner.
+// prerenderToNodeStream waits for lazy pages (About, cron job monitoring, Elixir) instead of writing their loading spinner.
 
 export async function renderPublicPage(path: string): Promise<string> {
   const { prelude } = await prerenderToNodeStream(
