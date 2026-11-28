@@ -974,7 +974,16 @@ main.auth .card p a { font-weight: 600; }
 .setup-steps h3::before { content: counter(step); display: inline-grid; place-items: center; width: 1.8rem; height: 1.8rem; margin-right: .6rem; border-radius: 50%; background: var(--gold); color: #08172b; font-size: 1rem; vertical-align: .1em; }
 .setup-steps p { margin: 0; }
 .elixir .about-lede code, .elixir .mon-earth-copy code, .cron .about-lede code { color: var(--gold-hi); }
-.elixir .table-wrap.about-panel, .cron .table-wrap.about-panel { padding: .5rem 1rem; margin-top: 1.5rem; }
+.elixir .table-wrap.about-panel, .cron .table-wrap.about-panel, .compare .table-wrap.about-panel { padding: .5rem 1rem; margin-top: 1.5rem; }
+/* Comparison pages (/compare/...): the worked cost example side by side, HawkEye's card in gold, and the side-by-side table's row labels. */
+.compare-cost { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; margin-top: 1.5rem; }
+.compare-cost p:last-child { margin-bottom: 0; }
+.compare-price { font-family: var(--font-display); font-size: clamp(2rem, 4vw, 2.6rem); font-weight: 700; line-height: 1.1; margin: 0 0 .75rem; }
+.compare-price small { font-family: var(--font-body); font-size: 1rem; font-weight: 500; color: var(--muted); }
+.compare-us { border-color: var(--gold); box-shadow: 0 0 0 1px #e8b95e55, 0 10px 40px -18px #e8b95e66; }
+.compare-us .compare-price { color: var(--gold-hi); }
+.compare-table th[scope="row"] { text-align: left; font-weight: 600; white-space: nowrap; }
+@media (max-width: 52rem) { .compare-cost { grid-template-columns: 1fr; } .compare-table th[scope="row"] { white-space: normal; } }
 .elixir .doc-code-wrap, .cron .doc-code-wrap { margin-top: .75rem; }
 @media (max-width: 60rem) { .about .features.about-three { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 52rem) { .about-panels, .setup-steps { grid-template-columns: 1fr; } }

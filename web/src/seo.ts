@@ -49,8 +49,8 @@ function tool(path: string, title: string, description: string, name?: string): 
 }
 
 /**
- * What each plan costs a month, in US cents, as the pricing cards on the home page show it. The plans table sets the real prices (migrations);
- * src/seo.test.ts fails when a migration changes one and this list is left behind.
+ * What each plan costs a month, in US cents, as the pricing cards on the home page show it. The plans table sets the real prices (migrations):
+ * web/src/plans.json mirrors it (internal/plans checks that), and src/seo.test.ts checks this list against that file.
  */
 export const PLAN_PRICES: readonly { code: string; name: string; monthlyCents: number }[] = [
   { code: 'free', name: 'Free', monthlyCents: 0 },
@@ -106,6 +106,48 @@ export const CRON_FAQ: readonly { q: string; a: string }[] = [
   {
     q: 'What if HawkEye itself can’t be reached when my job pings?',
     a: 'Your job is never blamed for it. After any interruption on HawkEye’s side, every heartbeat gets a full period and its grace time to ping again before a run can be called missed.',
+  },
+]
+
+/**
+ * Checkly's plans as its own pages state them, for /compare/checkly. Prices are US dollars a month, billed monthly. Check them again, and move
+ * CHECKED_ON, whenever the page is edited: Checkly changes its modules and run prices. Sources: CHECKLY.sources.
+ */
+export const CHECKLY = {
+  checkedOn: '2026-11-28',
+  sources: {
+    pricing: 'https://www.checklyhq.com/pricing/',
+    billing: 'https://www.checklyhq.com/docs/monitoring/check-pricing/',
+    dns: 'https://www.checklyhq.com/docs/detect/uptime-monitoring/dns-monitors/overview/',
+  },
+  // Detect (monitoring), Communicate (status pages) and Resolve (AI) are priced separately.
+  starter: { detect: 29, communicate: 12, resolve: 19, apiRuns: 25_000, overagePer10k: 2.6, uptimeMonitors: 50, uptimeMinutes: 1, ai: 50, browserRuns: 3_000 },
+  hobby: { apiRuns: 10_000, uptimeMonitors: 10, uptimeMinutes: 2, ai: 10 },
+  team: { ai: 150 },
+  locations: { starter: 6, team: 21 },
+  rawRetentionDays: { starter: 7 },
+} as const
+
+const proPrice = (PLAN_PRICES.find((p) => p.code === 'pro')?.monthlyCents ?? 0) / 100
+const checklyFull = CHECKLY.starter.detect + CHECKLY.starter.communicate + CHECKLY.starter.resolve
+
+/** The questions on /compare/checkly, which its structured data repeats. Only state what both companies' pages say today. */
+export const CHECKLY_FAQ: readonly { q: string; a: string }[] = [
+  {
+    q: 'Is HawkEye cheaper than Checkly?',
+    a: `For monitoring websites, APIs, cron jobs and DNS, usually yes. HawkEye Pro is $${proPrice} a month with status pages and AI incident analysis included, and checks are never counted. Checkly Starter is $${CHECKLY.starter.detect} a month for monitoring, or $${checklyFull} with status pages and AI added, and API check runs past ${CHECKLY.starter.apiRuns.toLocaleString('en-US')} a month are billed extra.`,
+  },
+  {
+    q: 'Does HawkEye count check runs?',
+    a: 'No. Each plan has a number of monitors and a fastest check interval. Checks, the re-check before an alert, and checks from more locations are never counted or billed.',
+  },
+  {
+    q: 'Does HawkEye have browser checks like Checkly?',
+    a: 'Not yet. Browser checks, which go through your site in a real browser like a customer, are coming soon. You can ask to be told when they launch on the HawkEye home page.',
+  },
+  {
+    q: 'Can I move my checks from Checkly to HawkEye?',
+    a: 'There is no Checkly importer. You can import API checks from an OpenAPI or Postman file, paste a cURL command, or enter your domain and let HawkEye suggest monitors.',
   },
 ]
 
@@ -178,6 +220,19 @@ export const PAGES: readonly PageMeta[] = [
       name: 'About HawkEye',
       url: `${SITE_URL}/about`,
       about: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL, logo: `${SITE_URL}/icon-192.png` },
+    },
+  },
+  {
+    path: '/compare/checkly',
+    title: 'HawkEye vs Checkly: Pricing and Features Compared',
+    description: 'HawkEye vs Checkly: flat pricing with no metered check runs, status pages and AI analysis included, domain expiry and DNS change alerts.',
+    index: true,
+    image: '/share/compare-checkly.jpg',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      url: `${SITE_URL}/compare/checkly`,
+      mainEntity: CHECKLY_FAQ.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
     },
   },
   {

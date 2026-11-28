@@ -51,6 +51,7 @@ export function SiteFooter({ onHome = false }: { onHome?: boolean }) {
           <Link className="d-link d-link-hover" to="/tools">Free tools</Link>
           <Link className="d-link d-link-hover" to="/cron-job-monitoring">Cron job monitoring</Link>
           <Link className="d-link d-link-hover" to="/elixir">Elixir and Oban</Link>
+          <Link className="d-link d-link-hover" to="/compare/checkly">HawkEye vs Checkly</Link>
           {signedIn ? (
             <Link className="d-link d-link-hover" to="/dashboard">Dashboard</Link>
           ) : (

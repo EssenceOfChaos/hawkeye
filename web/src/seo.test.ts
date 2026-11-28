@@ -4,12 +4,8 @@ import caddy from '../../deploy/Caddyfile?raw'
 import indexHtml from '../index.html?raw'
 import robots from '../public/robots.txt?raw'
 import footer from './components/SiteFooter.tsx?raw'
+import plans from './plans.json'
 import { DEFAULT_SHARE_IMAGE, HOME_DESCRIPTION, HOME_TITLE, PAGES, PLAN_PRICES, SOCIAL_PROFILES, STATIC_PAGES } from './seo'
-
-// The database migrations, in the order they run: the plans table there sets what each plan costs.
-const migrations = Object.entries(import.meta.glob<string>('../../migrations/*.up.sql', { query: '?raw', import: 'default', eager: true }))
-  .sort(([a], [b]) => a.localeCompare(b))
-  .map(([, sql]) => sql)
 
 // The preview images in public/share. Vite lists the files that exist; a missing one is a link preview with a broken picture.
 const shareImages = Object.keys(import.meta.glob('../public/share/*.jpg')).map((f) => f.replace('../public', ''))
@@ -44,7 +40,7 @@ describe('page map', () => {
     for (const p of PAGES.filter((p) => p.index)) {
       expect(disallowed.some((d) => p.path.startsWith(d)), `${p.path} is indexable but robots.txt blocks it`).toBe(false)
     }
-    expect(PAGES.filter((p) => p.index).map((p) => p.path)).toEqual(['/', '/tools', '/tools/is-website-down', '/tools/ssl-certificate-checker', '/tools/uptime-sla-calculator', '/tools/downtime-cost-calculator', '/docs', '/docs/getting-started', '/docs/cron-job-monitoring', '/docs/api-workflows', '/docs/dns-monitoring', '/docs/status-page-domains', '/docs/alerts', '/docs/claude', '/docs/codex', '/docs/deploys', '/docs/api', '/about', '/cron-job-monitoring', '/elixir', '/contact', '/privacy', '/terms'])
+    expect(PAGES.filter((p) => p.index).map((p) => p.path)).toEqual(['/', '/tools', '/tools/is-website-down', '/tools/ssl-certificate-checker', '/tools/uptime-sla-calculator', '/tools/downtime-cost-calculator', '/docs', '/docs/getting-started', '/docs/cron-job-monitoring', '/docs/api-workflows', '/docs/dns-monitoring', '/docs/status-page-domains', '/docs/alerts', '/docs/claude', '/docs/codex', '/docs/deploys', '/docs/api', '/about', '/compare/checkly', '/cron-job-monitoring', '/elixir', '/contact', '/privacy', '/terms'])
   })
 
   it('reaches every prerendered page through the web server (a page the Caddyfile calls unknown would 404)', () => {
@@ -94,25 +90,8 @@ describe('home page structured data', () => {
   const graph = (PAGES.find((p) => p.path === '/')!.jsonLd!['@graph'] as Record<string, unknown>[])
   const app = graph.find((n) => n['@type'] === 'SoftwareApplication')!
 
-  it('states the monthly price of every plan as the plans table sets it', () => {
-    // Replays every statement that sets a monthly price: the first INSERT, then any UPDATE. Every other mention of the column (bar its
-    // definition) is counted, so a migration that sets a price some other way fails here instead of being skipped.
-    const prices = new Map<string, number>()
-    let read = 0
-    let mentions = 0
-    for (const sql of migrations) {
-      mentions += sql.replace(/^\s*monthly_price_cents\s+integer.*$/gm, '').match(/monthly_price_cents/g)?.length ?? 0
-      for (const insert of sql.matchAll(/INSERT INTO plans \(code, name, monthly_price_cents[^)]*\)\s*VALUES([\s\S]*?);/g)) {
-        read++
-        for (const row of insert[1].matchAll(/\(\s*'(\w+)',\s*'[^']*',\s*(\d+)/g)) prices.set(row[1], Number(row[2]))
-      }
-      for (const update of sql.matchAll(/UPDATE plans SET monthly_price_cents\s*=\s*(\d+) WHERE code\s*=\s*'(\w+)'/g)) {
-        read++
-        prices.set(update[2], Number(update[1]))
-      }
-    }
-    expect(read, 'a migration sets a plan price in a way this test does not read').toBe(mentions)
-    expect(Object.fromEntries(PLAN_PRICES.map((p) => [p.code, p.monthlyCents]))).toEqual(Object.fromEntries(prices))
+  it('states the monthly price of every plan as plans.json gives it (which internal/plans keeps equal to the plans table)', () => {
+    expect(PLAN_PRICES.map((p) => ({ code: p.code, name: p.name, cents: p.monthlyCents }))).toEqual(plans.map((p) => ({ code: p.code, name: p.name, cents: p.monthly_price_cents })))
     expect(app.offers).toEqual(PLAN_PRICES.map((p) => expect.objectContaining({ name: p.name, price: (p.monthlyCents / 100).toFixed(2), priceCurrency: 'USD' })))
   })
 
