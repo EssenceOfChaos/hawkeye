@@ -48,6 +48,40 @@ function tool(path: string, title: string, description: string, name?: string): 
   return page
 }
 
+/**
+ * What each plan costs a month, in US cents, as the pricing cards on the home page show it. The plans table sets the real prices (migrations);
+ * src/seo.test.ts fails when a migration changes one and this list is left behind.
+ */
+export const PLAN_PRICES: readonly { code: string; name: string; monthlyCents: number }[] = [
+  { code: 'free', name: 'Free', monthlyCents: 0 },
+  { code: 'pro', name: 'Pro', monthlyCents: 1900 },
+  { code: 'agency', name: 'Agency', monthlyCents: 5900 },
+]
+
+/** HawkEye's own profiles elsewhere, as the site footer links to them (src/seo.test.ts checks they match). */
+export const SOCIAL_PROFILES: readonly string[] = [
+  'https://x.com/HawkEyeOnX',
+  'https://bsky.app/profile/hawkeye-observer.bsky.social',
+  'https://www.facebook.com/people/HawkEye/61595561066921/',
+  'https://www.linkedin.com/company/hawkeye-observer/',
+  'https://www.reddit.com/r/HawkEye_Observer/',
+  'https://t.me/hawkeye_community',
+]
+
+const ORGANIZATION_ID = `${SITE_URL}/#organization`
+
+/** A plan's monthly price as schema.org states it: an offer whose price is per month. */
+function planOffer(plan: (typeof PLAN_PRICES)[number]) {
+  const price = (plan.monthlyCents / 100).toFixed(2)
+  return {
+    '@type': 'Offer',
+    name: plan.name,
+    price,
+    priceCurrency: 'USD',
+    priceSpecification: { '@type': 'UnitPriceSpecification', price, priceCurrency: 'USD', referenceQuantity: { '@type': 'QuantitativeValue', value: 1, unitCode: 'MON' } },
+  }
+}
+
 export const PAGES: readonly PageMeta[] = [
   {
     path: '/',
@@ -57,8 +91,20 @@ export const PAGES: readonly PageMeta[] = [
     jsonLd: {
       '@context': 'https://schema.org',
       '@graph': [
-        { '@type': 'Organization', name: SITE_NAME, url: SITE_URL, logo: `${SITE_URL}/icon-192.png` },
-        { '@type': 'WebSite', name: SITE_NAME, url: SITE_URL },
+        // sameAs ties the name to HawkEye's own profiles, so "HawkEye" is not confused with other products of the same name.
+        { '@type': 'Organization', '@id': ORGANIZATION_ID, name: SITE_NAME, legalName: 'HawkEye Observer', url: SITE_URL, logo: `${SITE_URL}/icon-192.png`, sameAs: SOCIAL_PROFILES },
+        { '@type': 'WebSite', name: SITE_NAME, url: SITE_URL, publisher: { '@id': ORGANIZATION_ID } },
+        {
+          '@type': 'SoftwareApplication',
+          name: SITE_NAME,
+          url: SITE_URL,
+          description: HOME_DESCRIPTION,
+          applicationCategory: 'DeveloperApplication',
+          applicationSubCategory: 'Website and API uptime monitoring',
+          operatingSystem: 'Web',
+          offers: PLAN_PRICES.map(planOffer),
+          publisher: { '@id': ORGANIZATION_ID },
+        },
       ],
     },
   },

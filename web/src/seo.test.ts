@@ -3,7 +3,13 @@ import app from './App.tsx?raw'
 import caddy from '../../deploy/Caddyfile?raw'
 import indexHtml from '../index.html?raw'
 import robots from '../public/robots.txt?raw'
-import { DEFAULT_SHARE_IMAGE, HOME_DESCRIPTION, HOME_TITLE, PAGES, STATIC_PAGES } from './seo'
+import footer from './components/SiteFooter.tsx?raw'
+import { DEFAULT_SHARE_IMAGE, HOME_DESCRIPTION, HOME_TITLE, PAGES, PLAN_PRICES, SOCIAL_PROFILES, STATIC_PAGES } from './seo'
+
+// The database migrations, in the order they run: the plans table there sets what each plan costs.
+const migrations = Object.entries(import.meta.glob<string>('../../migrations/*.up.sql', { query: '?raw', import: 'default', eager: true }))
+  .sort(([a], [b]) => a.localeCompare(b))
+  .map(([, sql]) => sql)
 
 // The preview images in public/share. Vite lists the files that exist; a missing one is a link preview with a broken picture.
 const shareImages = Object.keys(import.meta.glob('../public/share/*.jpg')).map((f) => f.replace('../public', ''))
@@ -81,5 +87,39 @@ describe('web server', () => {
   it('serves the prerendered file for a page and falls back to the shell', () => {
     expect(caddy).toContain('try_files /pages{path}.html /index.html')
     expect(caddy).toContain('rewrite * /pages/home.html')
+  })
+})
+
+describe('home page structured data', () => {
+  const graph = (PAGES.find((p) => p.path === '/')!.jsonLd!['@graph'] as Record<string, unknown>[])
+  const app = graph.find((n) => n['@type'] === 'SoftwareApplication')!
+
+  it('states the monthly price of every plan as the plans table sets it', () => {
+    // Replays every statement that sets a monthly price: the first INSERT, then any UPDATE. Every other mention of the column (bar its
+    // definition) is counted, so a migration that sets a price some other way fails here instead of being skipped.
+    const prices = new Map<string, number>()
+    let read = 0
+    let mentions = 0
+    for (const sql of migrations) {
+      mentions += sql.replace(/^\s*monthly_price_cents\s+integer.*$/gm, '').match(/monthly_price_cents/g)?.length ?? 0
+      for (const insert of sql.matchAll(/INSERT INTO plans \(code, name, monthly_price_cents[^)]*\)\s*VALUES([\s\S]*?);/g)) {
+        read++
+        for (const row of insert[1].matchAll(/\(\s*'(\w+)',\s*'[^']*',\s*(\d+)/g)) prices.set(row[1], Number(row[2]))
+      }
+      for (const update of sql.matchAll(/UPDATE plans SET monthly_price_cents\s*=\s*(\d+) WHERE code\s*=\s*'(\w+)'/g)) {
+        read++
+        prices.set(update[2], Number(update[1]))
+      }
+    }
+    expect(read, 'a migration sets a plan price in a way this test does not read').toBe(mentions)
+    expect(Object.fromEntries(PLAN_PRICES.map((p) => [p.code, p.monthlyCents]))).toEqual(Object.fromEntries(prices))
+    expect(app.offers).toEqual(PLAN_PRICES.map((p) => expect.objectContaining({ name: p.name, price: (p.monthlyCents / 100).toFixed(2), priceCurrency: 'USD' })))
+  })
+
+  it('names the same profiles as the site footer links to', () => {
+    const footerLinks = [...footer.matchAll(/href: '(https:[^']+)'/g)].map((m) => m[1])
+    expect(footerLinks.length).toBeGreaterThan(0)
+    expect([...SOCIAL_PROFILES].sort()).toEqual(footerLinks.sort())
+    expect(graph.find((n) => n['@type'] === 'Organization')!.sameAs).toEqual(SOCIAL_PROFILES)
   })
 })
