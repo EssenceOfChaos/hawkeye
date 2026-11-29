@@ -50,7 +50,7 @@ export function CompareFinal({ id }: { id: string }) {
           <Link className="button primary large" to={ctaTo}>{cta}</Link>
           <Link className="button large" to="/#pricing-h">Explore Pricing</Link>
         </div>
-        <p className="hint">No credit card required · Set up in minutes</p>
+        <p className="hint">No credit card required · Set up in seconds</p>
       </div>
     </section>
   )

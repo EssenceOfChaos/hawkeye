@@ -62,7 +62,7 @@ export function MonitoringLandingPage() {
               <Link className="button primary large" to={ctaTo}>{cta}</Link>
               <a className="button large" href="#pricing-h">View Pricing</a>
             </div>
-            <p className="hint">No credit card required · Set up in minutes</p>
+            <p className="hint">No credit card required · Set up in seconds</p>
           </div>
           <img
             className="mon-hero-laptop"
@@ -151,7 +151,7 @@ export function MonitoringLandingPage() {
           <div className="row">
             <Link className="button primary large" to={ctaTo}>{cta}</Link>
           </div>
-          <p className="hint">No credit card required · Set up in minutes</p>
+          <p className="hint">No credit card required · Set up in seconds</p>
         </div>
       </section>
 

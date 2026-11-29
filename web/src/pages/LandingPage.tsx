@@ -220,7 +220,8 @@ export function LandingPage() {
             <Link className="button primary large" to={signedIn ? '/dashboard' : '/register'}>
               {signedIn ? 'Open dashboard' : 'Create free account'}
             </Link>
-            <span className="hint">No credit card required · Set up in minutes</span>
+            {/* "Seconds" is the domain setup: one-click sign-in, enter a domain, the suggestions arrive in ~4 s (timed 2026-11-28), add them. */}
+            <span className="hint">No credit card required · Set up in seconds</span>
           </div>
           <ul className="value-strip">
             <li className="d-badge d-badge-soft d-badge-success">Uptime tracking</li>
