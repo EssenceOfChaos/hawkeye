@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import { brand, STATUS_URL } from '../brand'
 import { useAuth } from '../auth'
 import { CookieSettingsButton } from './CookieBanner'
+import { COMPARE_PAGES } from '../seo'
 
 // The copyright year, worked out once when the page loads rather than on every render (render code must not read the clock).
 const year = new Date().getFullYear()
@@ -51,8 +52,6 @@ export function SiteFooter({ onHome = false }: { onHome?: boolean }) {
           <Link className="d-link d-link-hover" to="/tools">Free tools</Link>
           <Link className="d-link d-link-hover" to="/cron-job-monitoring">Cron job monitoring</Link>
           <Link className="d-link d-link-hover" to="/elixir">Elixir and Oban</Link>
-          <Link className="d-link d-link-hover" to="/compare/checkly">HawkEye vs Checkly</Link>
-          <Link className="d-link d-link-hover" to="/compare/uptimerobot">HawkEye vs UptimeRobot</Link>
           {signedIn ? (
             <Link className="d-link d-link-hover" to="/dashboard">Dashboard</Link>
           ) : (
@@ -61,6 +60,12 @@ export function SiteFooter({ onHome = false }: { onHome?: boolean }) {
               <Link className="d-link d-link-hover" to="/login">Sign in</Link>
             </>
           )}
+        </nav>
+        <nav aria-label="Compare">
+          <h6 className="d-footer-title">Compare</h6>
+          {COMPARE_PAGES.map((p) => (
+            <Link key={p.path} className="d-link d-link-hover" to={p.path}>vs {p.competitor}</Link>
+          ))}
         </nav>
         <nav aria-label="Company">
           <h6 className="d-footer-title">Company</h6>

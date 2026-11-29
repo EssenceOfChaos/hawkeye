@@ -190,6 +190,60 @@ export const UPTIMEROBOT_FAQ: readonly { q: string; a: string }[] = [
   },
 ]
 
+/**
+ * StatusCake's plans as its own pages state them, for /compare/statuscake. US dollars a month, billed monthly. Its full comparison table on the
+ * pricing page is the source for each plan (the plan cards above it list features the table gives Free no monitors for); its status pages are a
+ * separate product (StatusCake Pages). Check them again, and move checkedOn, whenever the page is edited.
+ */
+export const STATUSCAKE = {
+  checkedOn: '2026-11-28',
+  sources: {
+    pricing: 'https://www.statuscake.com/pricing/',
+    statusPages: 'https://www.statuscake.com/status-page/',
+    api: 'https://developers.statuscake.com/api/',
+    terms: 'https://www.statuscake.com/terms-and-conditions/',
+    locations: 'https://www.statuscake.com/locations/',
+  },
+  free: { monitors: 3, minutes: 15, alertEmails: 1 },
+  superior: { price: 24.49, monitors: 100, minutes: 1, pageSpeed: 15, domains: 50, ssl: 50, servers: 3, sms: 75, team: 2 },
+  business: { price: 79.99, monitors: 300, seconds: 30 },
+  pages: { bronze: 14.95 },
+  locations: 43,
+  countries: 30,
+} as const
+
+const statusCakeWithPage = (STATUSCAKE.superior.price + STATUSCAKE.pages.bronze).toFixed(2)
+
+/** The questions on /compare/statuscake, which its structured data repeats. Only state what both companies' pages say today. */
+export const STATUSCAKE_FAQ: readonly { q: string; a: string }[] = [
+  {
+    q: 'Is HawkEye cheaper than StatusCake?',
+    a: `HawkEye Pro is $${proPrice} a month with status pages and AI incident analysis included. StatusCake Superior is $${STATUSCAKE.superior.price} a month, and its status pages are a separate product from $${STATUSCAKE.pages.bronze}, so $${statusCakeWithPage} with one added. StatusCake Superior does include more monitors: ${STATUSCAKE.superior.monitors} against 50.`,
+  },
+  {
+    q: 'Can I use HawkEye’s free plan for my business?',
+    a: 'Yes. HawkEye Free is a real plan, not a trial, and business use is allowed. StatusCake’s terms say its Free Account is for your own personal use.',
+  },
+  {
+    q: 'Does HawkEye do page speed or server monitoring?',
+    a: 'No. HawkEye checks websites, APIs, cron jobs and DNS records from outside, with SSL certificate and domain expiry warnings. If you need page speed tests, or CPU, memory and disk alerts from inside your servers, StatusCake offers them.',
+  },
+  {
+    q: 'Can I move my checks from StatusCake to HawkEye?',
+    a: 'There is no StatusCake importer. Enter your domain and HawkEye suggests monitors, or import API checks from an OpenAPI or Postman file.',
+  },
+]
+
+/**
+ * The comparison pages, in the order the site footer's Compare column lists them. src/seo.test.ts fails when a /compare/ page in PAGES is missing
+ * here (or this names one that doesn't exist), so a new comparison page shows up in the footer on its own.
+ */
+export const COMPARE_PAGES: readonly { path: string; competitor: string }[] = [
+  { path: '/compare/uptimerobot', competitor: 'UptimeRobot' },
+  { path: '/compare/statuscake', competitor: 'StatusCake' },
+  { path: '/compare/checkly', competitor: 'Checkly' },
+]
+
 export const PAGES: readonly PageMeta[] = [
   {
     path: '/',
@@ -285,6 +339,19 @@ export const PAGES: readonly PageMeta[] = [
       '@type': 'FAQPage',
       url: `${SITE_URL}/compare/uptimerobot`,
       mainEntity: UPTIMEROBOT_FAQ.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+    },
+  },
+  {
+    path: '/compare/statuscake',
+    title: 'HawkEye vs StatusCake: Plans and Features Compared',
+    description: 'HawkEye vs StatusCake: status pages and AI incident analysis included, deeper API checks, and a free plan you can use for work.',
+    index: true,
+    image: '/share/compare-statuscake.jpg',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      url: `${SITE_URL}/compare/statuscake`,
+      mainEntity: STATUSCAKE_FAQ.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
     },
   },
   {
