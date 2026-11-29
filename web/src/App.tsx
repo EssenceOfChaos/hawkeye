@@ -47,6 +47,7 @@ const OpenApiImportPage = lazyWithReload(() => import('./pages/OpenApiImportPage
 // Lazy: a long page of copy that only visitors who open it need.
 const AboutPage = lazyWithReload(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })))
 const ElixirPage = lazyWithReload(() => import('./pages/ElixirPage').then((m) => ({ default: m.ElixirPage })))
+const CompareUptimeRobotPage = lazyWithReload(() => import('./pages/compare/CompareUptimeRobotPage').then((m) => ({ default: m.CompareUptimeRobotPage })))
 const CompareChecklyPage = lazyWithReload(() => import('./pages/compare/CompareChecklyPage').then((m) => ({ default: m.CompareChecklyPage })))
 const CronMonitoringPage = lazyWithReload(() => import('./pages/CronMonitoringPage').then((m) => ({ default: m.CronMonitoringPage })))
 const MonitorDetailPage = lazyWithReload(() => import('./pages/MonitorDetailPage').then((m) => ({ default: m.MonitorDetailPage })))
@@ -118,6 +119,7 @@ export function AppRoutes() {
       <Route path="/docs/deploys" element={<DocPage path="/docs/deploys" />} />
       <Route path="/about" element={<Lazy><AboutPage /></Lazy>} />
       <Route path="/compare/checkly" element={<Lazy><CompareChecklyPage /></Lazy>} />
+      <Route path="/compare/uptimerobot" element={<Lazy><CompareUptimeRobotPage /></Lazy>} />
       <Route path="/cron-job-monitoring" element={<Lazy><CronMonitoringPage /></Lazy>} />
       <Route path="/elixir" element={<Lazy><ElixirPage /></Lazy>} />
       <Route path="/contact" element={<ContactPage />} />

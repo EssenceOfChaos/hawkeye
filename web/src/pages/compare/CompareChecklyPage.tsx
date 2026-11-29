@@ -1,29 +1,18 @@
-import { useEffect, useRef } from 'react'
 import { Link } from 'react-router'
-import { useAuth } from '../../auth'
 import { brand } from '../../brand'
 import { Reveal } from '../../components/Reveal'
 import { SiteFooter } from '../../components/SiteFooter'
-import { inScope, parallax, prefersReducedMotion, rotateScramble } from '../../motion'
-import plans from '../../plans.json'
 import { CHECKLY, CHECKLY_FAQ } from '../../seo'
+import { checkedDate, count, dollars, every, plan, useCta, useHeroMotion } from './compare'
+import { CompareFaq, CompareFinal, CompareHeader, CompareTable } from './CompareParts'
 
 // HawkEye vs Checkly (/compare/checkly). A comparison only earns trust if it is fair, so this page says where Checkly is the better choice, links
 // every Checkly figure to Checkly's own pages and dates them (CHECKLY in seo.ts). HawkEye's figures come from plans.json, which internal/plans keeps
 // equal to the plans table. Say only what works today: browser checks are "coming soon" (comingSoon.ts), with no date.
 
-const plan = (code: string) => {
-  const p = plans.find((x) => x.code === code)
-  if (!p) throw new Error(`plans.json has no ${code} plan`)
-  return p
-}
 const free = plan('free')
 const pro = plan('pro')
 const agency = plan('agency')
-
-const dollars = (cents: number) => `$${(cents / 100).toLocaleString('en-US', { maximumFractionDigits: 0 })}`
-const count = (n: number) => n.toLocaleString('en-US')
-const every = (seconds: number) => (seconds < 60 ? `every ${seconds} seconds` : seconds === 60 ? 'every minute' : `every ${seconds / 60} minutes`)
 
 // The worked example: ten API endpoints checked every minute from one location, for a 30-day month. Checkly bills runs past the plan's
 // allowance in blocks of 10,000, so a part block is rounded up.
@@ -32,7 +21,7 @@ const runs = ENDPOINTS * 30 * 24 * 60
 const overage = Math.ceil(Math.max(0, runs - CHECKLY.starter.apiRuns) / 10_000) * CHECKLY.starter.overagePer10k
 const checklyExample = Math.round(CHECKLY.starter.detect + overage)
 const checklyFull = CHECKLY.starter.detect + CHECKLY.starter.communicate + CHECKLY.starter.resolve
-const checked = new Date(`${CHECKLY.checkedOn}T12:00:00Z`).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
+const checked = checkedDate(CHECKLY.checkedOn)
 
 // The hero's rotating line. Screen readers get all of them at once instead (the sr-only sentence beside it).
 const PHRASES = ['never meters your checks.', 'includes status pages and AI.', 'watches DNS changes for you.', 'warns before domains expire.']
@@ -61,53 +50,31 @@ const CHECKLY_WINS = [
   { title: 'More free monitors', text: `${CHECKLY.hobby.uptimeMonitors} uptime monitors on Hobby, against ${free.max_monitors} monitors on HawkEye Free.` },
 ]
 
-const TABLE: { feature: string; hawkeye: string; checkly: string }[] = [
-  { feature: 'Price a month', hawkeye: `${dollars(pro.monthly_price_cents)}`, checkly: `$${CHECKLY.starter.detect}, or $${checklyFull} with status pages and AI added` },
-  { feature: 'Check runs', hawkeye: 'Not counted', checkly: `${count(CHECKLY.starter.apiRuns)} API runs, then $${CHECKLY.starter.overagePer10k.toFixed(2)} per 10,000` },
-  { feature: 'Monitors', hawkeye: `${count(pro.max_monitors)}, checked ${every(pro.minimum_check_interval_seconds)}`, checkly: `${CHECKLY.starter.uptimeMonitors} uptime monitors, ${CHECKLY.starter.uptimeMinutes === 1 ? 'every minute' : `every ${CHECKLY.starter.uptimeMinutes} minutes`}, plus API checks by the run` },
-  { feature: 'AI incident analyses', hawkeye: `${count(pro.max_ai_analyses)} a month, included`, checkly: `${CHECKLY.starter.ai} a month, in the AI module` },
-  { feature: 'Status pages', hawkeye: `${pro.max_status_pages}, included`, checkly: `In the status page module ($${CHECKLY.starter.communicate})` },
-  { feature: 'Domain expiry warnings', hawkeye: `${count(pro.max_domains)} domains`, checkly: 'Not offered' },
-  { feature: 'DNS change alerts', hawkeye: 'Any change, no expected value needed', checkly: 'When a check you wrote fails' },
-  { feature: 'History', hawkeye: `${pro.history_retention_days} days`, checkly: `${CHECKLY.rawRetentionDays.starter} days of raw results` },
-  { feature: 'Browser checks', hawkeye: 'Coming soon', checkly: `${count(CHECKLY.starter.browserRuns)} runs a month` },
-  { feature: 'Locations', hawkeye: `Up to ${pro.max_regions}`, checkly: `${CHECKLY.locations.starter}` },
+const TABLE: { feature: string; hawkeye: string; them: string }[] = [
+  { feature: 'Price a month', hawkeye: `${dollars(pro.monthly_price_cents)}`, them: `$${CHECKLY.starter.detect}, or $${checklyFull} with status pages and AI added` },
+  { feature: 'Check runs', hawkeye: 'Not counted', them: `${count(CHECKLY.starter.apiRuns)} API runs, then $${CHECKLY.starter.overagePer10k.toFixed(2)} per 10,000` },
+  { feature: 'Monitors', hawkeye: `${count(pro.max_monitors)}, checked ${every(pro.minimum_check_interval_seconds)}`, them: `${CHECKLY.starter.uptimeMonitors} uptime monitors, ${CHECKLY.starter.uptimeMinutes === 1 ? 'every minute' : `every ${CHECKLY.starter.uptimeMinutes} minutes`}, plus API checks by the run` },
+  { feature: 'AI incident analyses', hawkeye: `${count(pro.max_ai_analyses)} a month, included`, them: `${CHECKLY.starter.ai} a month, in the AI module` },
+  { feature: 'Status pages', hawkeye: `${pro.max_status_pages}, included`, them: `In the status page module ($${CHECKLY.starter.communicate})` },
+  { feature: 'Domain expiry warnings', hawkeye: `${count(pro.max_domains)} domains`, them: 'Not offered' },
+  { feature: 'DNS change alerts', hawkeye: 'Any change, no expected value needed', them: 'When a check you wrote fails' },
+  { feature: 'History', hawkeye: `${pro.history_retention_days} days`, them: `${CHECKLY.rawRetentionDays.starter} days of raw results` },
+  { feature: 'Browser checks', hawkeye: 'Coming soon', them: `${count(CHECKLY.starter.browserRuns)} runs a month` },
+  { feature: 'Locations', hawkeye: `Up to ${pro.max_regions}`, them: `${CHECKLY.locations.starter}` },
   {
     feature: 'Free plan',
     hawkeye: `${free.max_monitors} monitors ${every(free.minimum_check_interval_seconds)}, ${free.max_ai_analyses} AI analyses, ${free.max_domains} domains`,
-    checkly: `${CHECKLY.hobby.uptimeMonitors} uptime monitors every ${CHECKLY.hobby.uptimeMinutes} minutes, ${count(CHECKLY.hobby.apiRuns)} API runs, ${CHECKLY.hobby.ai} AI analyses`,
+    them: `${CHECKLY.hobby.uptimeMonitors} uptime monitors every ${CHECKLY.hobby.uptimeMinutes} minutes, ${count(CHECKLY.hobby.apiRuns)} API runs, ${CHECKLY.hobby.ai} AI analyses`,
   },
 ]
 
 export function CompareChecklyPage() {
-  const { status } = useAuth()
-  const signedIn = status === 'authenticated'
-  const cta = signedIn ? 'Open dashboard' : 'Create Your Free Account'
-  const ctaTo = signedIn ? '/dashboard' : '/register'
-
-  const rootRef = useRef<HTMLDivElement>(null)
-  const heroRef = useRef<HTMLElement>(null)
-  const artRef = useRef<HTMLImageElement>(null)
-  const scrambleRef = useRef<HTMLSpanElement>(null)
-
-  // The same motion as the other product pages: the rotating line and the artwork drifting slower than the page. Sections further down fade in
-  // as they scroll into view (Reveal). All of it is skipped for reduced motion.
-  useEffect(() => {
-    if (prefersReducedMotion() || !rootRef.current) return
-    return inScope(rootRef.current, (add) => {
-      if (scrambleRef.current) add(rotateScramble(scrambleRef.current, PHRASES))
-      if (artRef.current && heroRef.current) parallax(artRef.current, heroRef.current)
-    })
-  }, [])
+  const { cta, ctaTo } = useCta()
+  const { rootRef, heroRef, artRef, scrambleRef } = useHeroMotion(PHRASES)
 
   return (
     <div className="landing mon about compare bleed" data-theme="light" ref={rootRef}>
-      <header className="landing-header">
-        <Link to="/" aria-label="HawkEye home"><img className="landing-logo" src={brand.logoWhite} alt="HawkEye" width={220} height={43} /></Link>
-        <span className="spacer" />
-        {!signedIn && <Link to="/login">Sign in</Link>}
-        <Link className="button primary" to={ctaTo}>{signedIn ? 'Open dashboard' : 'Sign up free'}</Link>
-      </header>
+      <CompareHeader />
 
       <main>
         <section className="mon-earth hero-bleed about-hero" aria-labelledby="compare-h1" ref={heroRef}>
@@ -228,54 +195,16 @@ export function CompareChecklyPage() {
         <section className="section" aria-labelledby="side-by-side-h">
           <p className="eyebrow">Side by side</p>
           <h2 id="side-by-side-h">HawkEye {pro.name} and Checkly Starter.</h2>
-          <div className="table-wrap about-panel">
-            <table className="compare-table">
-              <caption className="sr-only">HawkEye {pro.name} and Checkly Starter compared, billed monthly</caption>
-              <thead>
-                <tr><th></th><th>HawkEye {pro.name}</th><th>Checkly Starter</th></tr>
-              </thead>
-              <Reveal as="tbody">
-                {TABLE.map((r) => (
-                  <tr key={r.feature} data-reveal><th scope="row">{r.feature}</th><td>{r.hawkeye}</td><td>{r.checkly}</td></tr>
-                ))}
-              </Reveal>
-            </table>
-          </div>
+          <CompareTable caption={`HawkEye ${pro.name} and Checkly Starter compared, billed monthly`} head={[`HawkEye ${pro.name}`, 'Checkly Starter']} rows={TABLE} />
           <p className="about-note">
             Billed monthly. Checkly figures from its <a href={CHECKLY.sources.pricing}>pricing page</a>, <a href={CHECKLY.sources.billing}>billing guide</a>{' '}
             and <a href={CHECKLY.sources.dns}>DNS monitor guide</a>, checked {checked}. Prices and limits change, so check theirs before you decide.
           </p>
         </section>
 
-        <section className="section" aria-labelledby="compare-faq-h">
-          <h2 id="compare-faq-h" className="centered">Questions about HawkEye and Checkly</h2>
-          <Reveal className="faq">
-            {CHECKLY_FAQ.map((f) => (
-              <details key={f.q} className="d-collapse d-collapse-arrow border border-base-300 bg-base-100" data-reveal>
-                <summary className="d-collapse-title font-semibold">{f.q}</summary>
-                <div className="d-collapse-content">
-                  <p>{f.a}</p>
-                </div>
-              </details>
-            ))}
-          </Reveal>
-        </section>
+        <CompareFaq id="compare-faq-h" title="Questions about HawkEye and Checkly" faq={CHECKLY_FAQ} />
 
-        <section className="mon-final" aria-labelledby="compare-final-h">
-          <img className="mon-hero-bg" src={brand.art.hawkEye} alt="" width={1672} height={941} loading="lazy" decoding="async" />
-          <div className="mon-final-inner">
-            <h2 id="compare-final-h">
-              <span className="line">Try it on your own sites.</span>
-              <span className="line gold">The free plan isn’t a trial.</span>
-            </h2>
-            <p>Enter your domain and HawkEye suggests the monitors. Upgrade only when you need more.</p>
-            <div className="row">
-              <Link className="button primary large" to={ctaTo}>{cta}</Link>
-              <Link className="button large" to="/#pricing-h">Explore Pricing</Link>
-            </div>
-            <p className="hint">No credit card required · Set up in minutes</p>
-          </div>
-        </section>
+        <CompareFinal id="compare-final-h" />
       </main>
 
       <SiteFooter />
