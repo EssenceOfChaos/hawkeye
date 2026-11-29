@@ -43,6 +43,7 @@ IMAGES = {
     "uptime-sla-calculator": ("Free tool", "Uptime SLA<br><em>Calculator</em>", "How much downtime does 99.9% allow? Per day, week, month and year."),
     "downtime-cost-calculator": ("Free tool", "Downtime Cost<br><em>Calculator</em>", "Estimate the revenue a website outage puts at risk."),
     "compare-checkly": ("Compare", "HawkEye<br>vs <em>Checkly</em>", "Flat pricing, no metered check runs. Status pages and AI included.", 56),
+    "compare-uptimerobot": ("Compare", "HawkEye vs<br><em>UptimeRobot</em>", "Cron, DNS, SSL and domain expiry on the free plan. Webhooks on every plan.", 52),
     "cron-job-monitoring": ("Cron job monitoring", "Know When a Job<br><em>Never Runs.</em>", "Heartbeat monitors, set up from your code. On every plan, including Free.", 52),
 }
 

@@ -151,6 +151,45 @@ export const CHECKLY_FAQ: readonly { q: string; a: string }[] = [
   },
 ]
 
+/**
+ * UptimeRobot's plans as its own pages state them, for /compare/uptimerobot. US dollars a month, billed monthly, as its pricing page shows them
+ * to a US visitor (it has shown other prices on other visits, so check in a browser). Check them again, and move checkedOn, whenever the page
+ * is edited. What Free leaves out comes from its pricing page, its plan list (pricing.md), and its DNS and domain expiry pages: sources.
+ */
+export const UPTIMEROBOT = {
+  checkedOn: '2026-11-28',
+  sources: {
+    pricing: 'https://uptimerobot.com/pricing/',
+    plans: 'https://uptimerobot.com/pricing.md',
+    dns: 'https://uptimerobot.com/dns-monitoring/',
+    domain: 'https://uptimerobot.com/domain-expiration-monitoring/',
+  },
+  free: { monitors: 50, minutes: 5, statusPages: 1 },
+  solo: { price10: 13, price50: 28, minutes: 1, statusPages: 3, retentionMonths: 12, regions: 4 },
+  team: { price: 46, monitors: 100, seconds: 30, retentionMonths: 24 },
+  scale: { seconds: 15 },
+} as const
+
+/** The questions on /compare/uptimerobot, which its structured data repeats. Only state what both companies' pages say today. */
+export const UPTIMEROBOT_FAQ: readonly { q: string; a: string }[] = [
+  {
+    q: 'Is HawkEye cheaper than UptimeRobot?',
+    a: `For 50 monitors checked every minute, yes. HawkEye Pro is $${proPrice} a month and UptimeRobot Solo with 50 monitors is $${UPTIMEROBOT.solo.price50}, both billed monthly. Webhooks and PagerDuty are on every HawkEye plan, and UptimeRobot includes them from its Team plan at $${UPTIMEROBOT.team.price}.`,
+  },
+  {
+    q: 'Why does UptimeRobot’s free plan have more monitors?',
+    a: `UptimeRobot Free gives you ${UPTIMEROBOT.free.monitors} monitors for up-or-down checks. HawkEye Free gives you fewer, but each one can watch a cron job, a DNS record, an API or a website with certificate warnings, and alert Slack, a webhook or PagerDuty. If you need many simple checks for free, UptimeRobot gives you more.`,
+  },
+  {
+    q: 'Does HawkEye monitor cron jobs on the free plan?',
+    a: 'Yes. Heartbeat monitors are on every plan, including Free, and count toward the plan’s monitor limit. UptimeRobot includes heartbeat monitoring on its paid plans.',
+  },
+  {
+    q: 'Can I move my monitors from UptimeRobot to HawkEye?',
+    a: 'There is no UptimeRobot importer. Enter your domain and HawkEye suggests monitors, or import API checks from an OpenAPI or Postman file.',
+  },
+]
+
 export const PAGES: readonly PageMeta[] = [
   {
     path: '/',
@@ -233,6 +272,19 @@ export const PAGES: readonly PageMeta[] = [
       '@type': 'FAQPage',
       url: `${SITE_URL}/compare/checkly`,
       mainEntity: CHECKLY_FAQ.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+    },
+  },
+  {
+    path: '/compare/uptimerobot',
+    title: 'HawkEye vs UptimeRobot: Plans and Features Compared',
+    description: 'HawkEye vs UptimeRobot: cron, DNS, SSL and domain expiry monitoring on the free plan, webhooks on every plan, and AI incident analysis.',
+    index: true,
+    image: '/share/compare-uptimerobot.jpg',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      url: `${SITE_URL}/compare/uptimerobot`,
+      mainEntity: UPTIMEROBOT_FAQ.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
     },
   },
   {
