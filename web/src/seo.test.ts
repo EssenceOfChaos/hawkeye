@@ -5,7 +5,7 @@ import indexHtml from '../index.html?raw'
 import robots from '../public/robots.txt?raw'
 import footer from './components/SiteFooter.tsx?raw'
 import plans from './plans.json'
-import { DEFAULT_SHARE_IMAGE, HOME_DESCRIPTION, HOME_TITLE, PAGES, PLAN_PRICES, SOCIAL_PROFILES, STATIC_PAGES } from './seo'
+import { COMPARE_PAGES, DEFAULT_SHARE_IMAGE, HOME_DESCRIPTION, HOME_TITLE, PAGES, PLAN_PRICES, SOCIAL_PROFILES, STATIC_PAGES, STATUSCAKE_FAQ } from './seo'
 
 // The preview images in public/share. Vite lists the files that exist; a missing one is a link preview with a broken picture.
 const shareImages = Object.keys(import.meta.glob('../public/share/*.jpg')).map((f) => f.replace('../public', ''))
@@ -40,7 +40,7 @@ describe('page map', () => {
     for (const p of PAGES.filter((p) => p.index)) {
       expect(disallowed.some((d) => p.path.startsWith(d)), `${p.path} is indexable but robots.txt blocks it`).toBe(false)
     }
-    expect(PAGES.filter((p) => p.index).map((p) => p.path)).toEqual(['/', '/tools', '/tools/is-website-down', '/tools/ssl-certificate-checker', '/tools/uptime-sla-calculator', '/tools/downtime-cost-calculator', '/docs', '/docs/getting-started', '/docs/cron-job-monitoring', '/docs/api-workflows', '/docs/dns-monitoring', '/docs/status-page-domains', '/docs/alerts', '/docs/claude', '/docs/codex', '/docs/deploys', '/docs/api', '/about', '/compare/checkly', '/compare/uptimerobot', '/cron-job-monitoring', '/elixir', '/contact', '/privacy', '/terms'])
+    expect(PAGES.filter((p) => p.index).map((p) => p.path)).toEqual(['/', '/tools', '/tools/is-website-down', '/tools/ssl-certificate-checker', '/tools/uptime-sla-calculator', '/tools/downtime-cost-calculator', '/docs', '/docs/getting-started', '/docs/cron-job-monitoring', '/docs/api-workflows', '/docs/dns-monitoring', '/docs/status-page-domains', '/docs/alerts', '/docs/claude', '/docs/codex', '/docs/deploys', '/docs/api', '/about', '/compare/checkly', '/compare/uptimerobot', '/compare/statuscake', '/cron-job-monitoring', '/elixir', '/contact', '/privacy', '/terms'])
   })
 
   it('reaches every prerendered page through the web server (a page the Caddyfile calls unknown would 404)', () => {
@@ -100,5 +100,17 @@ describe('home page structured data', () => {
     expect(footerLinks.length).toBeGreaterThan(0)
     expect([...SOCIAL_PROFILES].sort()).toEqual(footerLinks.sort())
     expect(graph.find((n) => n['@type'] === 'Organization')!.sameAs).toEqual(SOCIAL_PROFILES)
+  })
+})
+
+describe('comparison pages', () => {
+  it('lists every /compare/ page in the footer’s Compare column, and nothing else', () => {
+    expect(COMPARE_PAGES.map((p) => p.path).sort()).toEqual(PAGES.filter((p) => p.path.startsWith('/compare/')).map((p) => p.path).sort())
+    expect(footer).toContain('COMPARE_PAGES.map')
+  })
+
+  it('quotes HawkEye Pro’s monitor count from plans.json in the StatusCake answers', () => {
+    const pro = plans.find((p) => p.code === 'pro')!
+    expect(STATUSCAKE_FAQ[0].a).toContain(`against ${pro.max_monitors}`)
   })
 })
