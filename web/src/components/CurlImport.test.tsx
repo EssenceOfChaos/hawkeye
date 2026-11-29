@@ -48,8 +48,15 @@ const chrome = `curl 'https://api.example.com/v1/orders' \\
   -H 'sec-fetch-mode: cors' \\
   --data-raw '{"sku":"A-1"}'`
 
+// The first test is the longest flow in the file (eight steps on the full monitor form) and runs first, so it also pays for the form's first render.
+// It takes ~0.7 s alone, but jsdom tests slow down 7-8x when the whole suite runs in parallel, and this one then took 5.0-6.2 s and failed now
+// and then on vitest's default 5 s timeout ("Test timed out in 5000ms"; reproduced with every CPU busy, 2026-11-28). Nothing was wrong with what it
+// checked. Most of the time is jsdom recomputing styles after each re-render, which can't be avoided without skipping the visibility checks a
+// person relies on, so it gets a timeout sized for the flow instead. A real hang still fails, at 15 s.
+const LONG_FLOW_TIMEOUT = 15_000
+
 describe('Paste a cURL command', () => {
-  it('fills in an API check, moves the token into credentials, and puts back a left-out header on request', async () => {
+  it('fills in an API check, moves the token into credentials, and puts back a left-out header on request', { timeout: LONG_FLOW_TIMEOUT }, async () => {
     const posts = setup('/monitors/new')
     await paste('Paste a cURL command', 'cURL command', chrome)
 
