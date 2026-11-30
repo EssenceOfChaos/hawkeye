@@ -278,11 +278,15 @@ export const CRONITOR_FAQ: readonly { q: string; a: string }[] = [
 ]
 
 /**
- * Better Stack's uptime prices as its own pages state them, for /compare/betterstack. Its pages show "$" without a currency; billed monthly.
- * Paid uptime is priced in parts: monitors in blocks of 50 on top of the 10 included, heartbeats in blocks of 10, Responder seats ("Incidents +
- * Telemetry"), extra status pages and add-ons. Its pricing page doesn't say whether one person needs a Responder seat for alerts, so never add the
- * seat into a total; name it beside the price. Its docs list keyword matching (no JSON checks), a DNS monitor that checks a DNS server responds,
- * and domain expiry on paid plans only. Check them again, and move checkedOn, whenever the page is edited.
+ * Better Stack's uptime prices as its own pages state them, for /compare/betterstack. Its pages show "$" without a currency. Paid uptime is priced
+ * in parts, and the paid plan "Starts at just $34": one Responder seat, which its pricing page describes as "Access to Incidents, including
+ * on-call, monitoring and status pages" (a $0 team member gets Telemetry only). So a paid account is at least one Responder, plus monitors in
+ * blocks of 50 on top of the 10 included, heartbeats in blocks of 10, extra status pages and add-ons.
+ *
+ * Its pricing page has a "Pay annually" switch that can load switched ON, showing the lower annual prices. `paid` holds the prices with the switch
+ * OFF (billed monthly), and `annual` the prices with it on; both were read in a browser by flipping the switch. Never put an annual price where the
+ * page says "a month" without saying so. Its docs list keyword matching (no JSON checks), a DNS monitor that checks a DNS server responds, and domain
+ * expiry on paid plans only. Check them again, and move checkedOn, whenever the page is edited.
  */
 export const BETTERSTACK = {
   checkedOn: '2026-11-29',
@@ -296,14 +300,22 @@ export const BETTERSTACK = {
   },
   free: { monitors: 10, heartbeats: 10, minutes: 3, statusPages: 1 },
   paid: { included: 10, block: 50, blockPrice: 25, heartbeatBlock: 10, heartbeatBlockPrice: 20, responder: 34, seconds: 30, statusPage: 15, playwrightPer100Min: 1 },
+  annual: { blockPrice: 21, responder: 29 },
   minLocations: 4,
 } as const
+
+/** Better Stack's cheapest setup with 50 or more monitors: one Responder seat and one block of 50 on top of the 10 included, a month. */
+export const betterStackFifty = {
+  monitors: BETTERSTACK.paid.included + BETTERSTACK.paid.block,
+  monthly: BETTERSTACK.paid.responder + BETTERSTACK.paid.blockPrice,
+  annual: BETTERSTACK.annual.responder + BETTERSTACK.annual.blockPrice,
+}
 
 /** The questions on /compare/betterstack, which its structured data repeats. Only state what both companies' pages say today. */
 export const BETTERSTACK_FAQ: readonly { q: string; a: string }[] = [
   {
     q: 'Is HawkEye cheaper than Better Stack?',
-    a: `For 50 monitors, HawkEye Pro is $${proPrice} a month with 3 status pages and AI incident analysis included. Better Stack is $${BETTERSTACK.paid.blockPrice} a month for ${BETTERSTACK.paid.included + BETTERSTACK.paid.block} monitors, its Responder seats for incident management are $${BETTERSTACK.paid.responder} each, and extra status pages are $${BETTERSTACK.paid.statusPage} each. Better Stack’s paid features include unlimited phone and SMS alerts, which HawkEye doesn’t offer.`,
+    a: `For 50 monitors, yes. HawkEye Pro is $${proPrice} a month with 3 status pages and AI incident analysis included. Better Stack’s paid plan starts with one Responder seat at $${BETTERSTACK.paid.responder} a month, and 50 more monitors are $${BETTERSTACK.paid.blockPrice}, so ${betterStackFifty.monitors} monitors are $${betterStackFifty.monthly} a month billed monthly, or $${betterStackFifty.annual} a month billed annually. Each Responder seat includes unlimited phone and SMS alerts, which HawkEye doesn’t offer.`,
   },
   {
     q: 'Does HawkEye do on-call schedules and phone alerts?',

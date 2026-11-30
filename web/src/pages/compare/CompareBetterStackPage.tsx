@@ -2,21 +2,21 @@ import { Link } from 'react-router'
 import { brand } from '../../brand'
 import { Reveal } from '../../components/Reveal'
 import { SiteFooter } from '../../components/SiteFooter'
-import { BETTERSTACK, BETTERSTACK_FAQ } from '../../seo'
+import { BETTERSTACK, BETTERSTACK_FAQ, betterStackFifty } from '../../seo'
 import { checkedDate, count, dollars, every, plan, useCta, useHeroMotion } from './compare'
 import { CompareFaq, CompareFinal, CompareHeader, CompareTable } from './CompareParts'
 
 // HawkEye vs Better Stack (/compare/betterstack). Better Stack is an incident platform: on-call schedules, unlimited phone and SMS alerts, and
 // logs, metrics and traces beside its uptime checks, none of which HawkEye has. This page compares one included price against Better Stack's
 // parts (monitor blocks, Responder seats, status pages), how deep API and DNS checks go, and the free plans, and says plainly where Better Stack is
-// the better choice. Every Better Stack figure is linked and dated (BETTERSTACK in seo.ts). Its pricing page doesn't say whether one person needs a
-// Responder seat for alerts: name the seat beside the price, never add it into a total. HawkEye's figures come from plans.json.
+// the better choice. Every Better Stack figure is linked and dated (BETTERSTACK in seo.ts). Its paid plan starts with one Responder seat, so the
+// price for 50 monitors is the seat plus a block of monitors (betterStackFifty), billed monthly, with the annual price named beside it. HawkEye's
+// figures come from plans.json.
 
 const free = plan('free')
 const pro = plan('pro')
 const agency = plan('agency')
 const checked = checkedDate(BETTERSTACK.checkedOn)
-const paidMonitors = BETTERSTACK.paid.included + BETTERSTACK.paid.block
 
 // The hero's rotating line. Screen readers get all of them at once instead (the sr-only sentence beside it).
 const PHRASES = ['has one price, no add-ons.', 'checks the JSON your API returns.', 'alerts on any DNS change.', 'warns before domains expire, free.']
@@ -51,8 +51,8 @@ const BETTERSTACK_WINS = [
 ]
 
 const PAID_ROWS = [
-  { feature: 'Price a month', hawkeye: dollars(pro.monthly_price_cents), them: `$${BETTERSTACK.paid.blockPrice} for ${paidMonitors} monitors` },
-  { feature: 'Responder seats', hawkeye: 'None to buy', them: `$${BETTERSTACK.paid.responder} a month each` },
+  { feature: 'Price a month', hawkeye: dollars(pro.monthly_price_cents), them: `$${betterStackFifty.monthly} (one Responder seat and ${betterStackFifty.monitors} monitors)` },
+  { feature: 'Responder seats', hawkeye: 'None to buy', them: `One in the price, $${BETTERSTACK.paid.responder} a month each more` },
   { feature: 'Fastest check', hawkeye: every(pro.minimum_check_interval_seconds), them: `every ${BETTERSTACK.paid.seconds} seconds` },
   { feature: 'Heartbeats', hawkeye: 'Count as monitors', them: `${BETTERSTACK.paid.heartbeatBlock} included, $${BETTERSTACK.paid.heartbeatBlockPrice} per ${BETTERSTACK.paid.heartbeatBlock} more` },
   { feature: 'Status pages', hawkeye: `${pro.max_status_pages}, branded, included`, them: `1 included, $${BETTERSTACK.paid.statusPage} a month each more` },
@@ -104,10 +104,10 @@ export function CompareBetterStackPage() {
           <Reveal className="compare-cost">
             <div className="about-panel" data-reveal>
               <h3>Better Stack</h3>
-              <p className="compare-price">${BETTERSTACK.paid.blockPrice}<small> a month</small></p>
+              <p className="compare-price">${betterStackFifty.monthly}<small> a month</small></p>
               <p>
-                {paidMonitors} monitors. Responder seats for incident management are ${BETTERSTACK.paid.responder} a month each, and status pages after the
-                first are ${BETTERSTACK.paid.statusPage} each.
+                ${BETTERSTACK.paid.responder} for one Responder seat, with unlimited phone and SMS alerts, plus ${BETTERSTACK.paid.blockPrice} for 50 more
+                monitors ({betterStackFifty.monitors} in all). Status pages after the first are ${BETTERSTACK.paid.statusPage} each.
               </p>
             </div>
             <div className="about-panel compare-us" data-reveal>
@@ -120,8 +120,9 @@ export function CompareBetterStackPage() {
             </div>
           </Reveal>
           <p className="about-note">
-            Both billed monthly, from Better Stack’s <a href={BETTERSTACK.sources.pricing}>pricing page</a>, which doesn’t say whether one person needs a
-            Responder seat for alerts. Better Stack’s paid features include unlimited phone and SMS alerts.
+            Both billed monthly. Better Stack’s paid plan starts with one Responder seat, which its{' '}
+            <a href={BETTERSTACK.sources.pricing}>pricing page</a> says gives access to monitoring and status pages. Billed annually, Better Stack is $
+            {count(betterStackFifty.annual * 12)} a year and HawkEye {pro.name} is {dollars(pro.annual_price_cents ?? 0)}.
           </p>
         </section>
 

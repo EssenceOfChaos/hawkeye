@@ -1,4 +1,4 @@
-import { BETTERSTACK, CHECKLY, CRONITOR, STATUSCAKE, UPTIMEROBOT } from '../../seo'
+import { BETTERSTACK, betterStackFifty, CHECKLY, CRONITOR, STATUSCAKE, UPTIMEROBOT } from '../../seo'
 import { count, dollars, every, plan } from './compare'
 
 // The table on /compare: HawkEye against every competitor it has a comparison page for, one column each, in COMPARE_PAGES order. To add a
@@ -121,8 +121,8 @@ export const COMPETITORS: Record<string, { checkedOn: string; summary: string; c
     checkedOn: BETTERSTACK.checkedOn,
     summary: 'One price with status pages and AI included, deeper API and DNS checks, a free plan for work.',
     cells: {
-      paid: `$${BETTERSTACK.paid.blockPrice} a month for ${BETTERSTACK.paid.included + BETTERSTACK.paid.block} monitors, Responder seats $${BETTERSTACK.paid.responder}`,
-      pricing: 'Per monitor block, seat and add-on',
+      paid: `$${betterStackFifty.monthly} a month for one Responder seat and ${betterStackFifty.monitors} monitors`,
+      pricing: 'Per Responder seat, monitor block and add-on',
       free: `${BETTERSTACK.free.monitors} monitors and ${BETTERSTACK.free.heartbeats} heartbeats, ${minutes(BETTERSTACK.free.minutes)}, personal projects`,
       cron: 'Every plan',
       json: 'Not listed (keyword match)',

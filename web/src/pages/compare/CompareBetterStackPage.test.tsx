@@ -40,13 +40,21 @@ describe('CompareBetterStackPage', () => {
     ])
   })
 
-  it('names the Responder seat beside Better Stack’s price, never adding it into a total', () => {
+  it('prices Better Stack billed monthly: the Responder seat its paid plan starts with, plus a block of 50 monitors', () => {
     renderPage()
-    expect(row('Price a month')[0]).toHaveTextContent('$19$25 for 60 monitors')
-    expect(row('Responder seats')[0]).toHaveTextContent('None to buy$34 a month each')
-    const total = BETTERSTACK.paid.blockPrice + BETTERSTACK.paid.responder
-    expect(document.body.textContent).not.toContain(`$${total}`)
-    expect(document.body.textContent).toContain('doesn’t say whether one person needs a Responder seat for alerts')
+    expect(BETTERSTACK.paid.responder + BETTERSTACK.paid.blockPrice).toBe(59)
+    expect(screen.getByText((_, el) => el?.className === 'compare-price' && el.textContent === '$59 a month')).toBeInTheDocument()
+    expect(row('Price a month')[0]).toHaveTextContent('$19$59 (one Responder seat and 60 monitors)')
+    expect(row('Responder seats')[0]).toHaveTextContent('None to buyOne in the price, $34 a month each more')
+  })
+
+  it('never shows an annual price as a monthly one: annual billing is named as such, in yearly totals', () => {
+    renderPage()
+    expect(document.body.textContent).toContain('Billed annually, Better Stack is $600 a year and HawkEye Pro is $190.')
+    for (const annual of [BETTERSTACK.annual.blockPrice, BETTERSTACK.annual.responder]) {
+      expect(document.body.textContent, `$${annual}`).not.toMatch(new RegExp(`\\$${annual}\\b`))
+    }
+    expect(BETTERSTACK_FAQ[0].a).toContain('$59 a month billed monthly, or $50 a month billed annually')
   })
 
   it('gives Better Stack its due: phone and SMS, on-call, logs, faster checks, more free monitors and browser checks', () => {
