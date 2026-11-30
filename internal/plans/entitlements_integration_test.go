@@ -2,6 +2,7 @@ package plans_test
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/google/uuid"
@@ -154,5 +155,42 @@ func TestCheckIntervalAndTeamLimits(t *testing.T) {
 	agency := newOrg(t, pool, "agency", "active")
 	if err := svc.CanAddTeamMember(t.Context(), pool, agency); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestEffectivePlansAgreesWithEffectivePlanForEachOrganization(t *testing.T) {
+	pool := testutil.NewPool(t)
+	ctx := t.Context()
+	orgs := []uuid.UUID{
+		newOrg(t, pool, "pro", "active"),
+		newOrg(t, pool, "agency", "trialing"),
+		newOrg(t, pool, "pro", "past_due"),
+		newOrg(t, pool, "pro", "canceled"),   // falls back to Free
+		newOrg(t, pool, "pro", "incomplete"), // falls back to Free
+	}
+	var bare uuid.UUID // no subscription at all: Free
+	if err := pool.QueryRow(ctx, `INSERT INTO organizations (name) VALUES ('o') RETURNING id`).Scan(&bare); err != nil {
+		t.Fatal(err)
+	}
+	orgs = append(orgs, bare, orgs[0]) // a repeated id is harmless
+
+	got, err := plans.EffectivePlans(ctx, pool, orgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(orgs)-1 {
+		t.Fatalf("got plans for %d organizations, want %d", len(got), len(orgs)-1)
+	}
+	for _, org := range orgs {
+		want, err := plans.EffectivePlan(ctx, pool, org)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got[org], want) {
+			t.Errorf("org %s: EffectivePlans gave %q, EffectivePlan gives %q", org, got[org].Code, want.Code)
+		}
+	}
+	if empty, err := plans.EffectivePlans(ctx, pool, nil); err != nil || len(empty) != 0 {
+		t.Errorf("no organizations: %v, %v", empty, err)
 	}
 }

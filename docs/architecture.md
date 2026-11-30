@@ -92,12 +92,14 @@ monitors.next_check_at ──► scheduler.Tick ──► check_jobs ──► w
 ```
 
 - **Scheduling:** `Tick` locks due monitors with `FOR UPDATE SKIP LOCKED`, so any number of schedulers cooperate. The effective
-  interval is `max(stored, plan minimum)`, evaluated by `plans.EffectivePlan` at scheduling time. The next run is
-  `now + interval + jitter` (jitter up to 10 % of the interval, at most 30 s); after downtime there is no catch-up burst.
+  interval is `max(stored, plan minimum)`, evaluated by `plans.EffectivePlans` (the batch form of `plans.EffectivePlan`) at scheduling time. The next run is
+  `now + interval + jitter` (jitter up to 10 % of the interval, at most 30 s); after downtime there is no catch-up burst. A tick writes its whole
+  batch with a fixed number of statements (one `INSERT … unnest` for the jobs, one `UPDATE … unnest` for the next runs), however many monitors
+  and regions it holds.
 - **Queue durability:** jobs live in PostgreSQL. A claim sets a lease (`JOB_LEASE`, default 2 m, validated ≥ 1 m so it exceeds the longest
   possible check). If a worker dies, the lease expires and another worker reclaims the job. Jobs that exhaust `JOB_MAX_ATTEMPTS`
   are dropped (the scheduler re-enqueues the monitor on its next interval, so nothing is permanently lost).
-- **Bounded queue:** one outstanding job per monitor (`UNIQUE(monitor_id)`), plus `QUEUE_MAX_DEPTH`. At the cap the scheduler stops
+- **Bounded queue:** one outstanding job per monitor and region (`UNIQUE(monitor_id, region)`), plus `QUEUE_MAX_DEPTH`. At the cap the scheduler stops
   enqueuing (backpressure metric) and monitors simply become overdue (scheduler-lag metric) rather than the queue growing.
 - **Worker:** `WORKER_CONCURRENCY` loops; shutdown stops claiming but lets in-flight checks finish and be recorded.
   Results for monitors deleted or paused mid-flight are discarded.

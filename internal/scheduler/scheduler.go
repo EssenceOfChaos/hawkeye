@@ -99,8 +99,8 @@ type dueMonitor struct {
 }
 
 // Tick enqueues jobs for due monitors in one transaction. Monitors are locked with SKIP LOCKED, so
-// concurrent schedulers take disjoint sets, and the UNIQUE(monitor_id) constraint on jobs guarantees
-// a monitor never has two outstanding jobs.
+// concurrent schedulers take disjoint sets, and the UNIQUE(monitor_id, region) constraint on jobs guarantees
+// a monitor never has two outstanding jobs for one region.
 func (s *Scheduler) Tick(ctx context.Context) (Stats, error) {
 	var st Stats
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -159,50 +159,73 @@ func (s *Scheduler) Tick(ctx context.Context) (Stats, error) {
 			return err
 		}
 
-		type limits struct{ interval, regions int }
-		planLimits := map[uuid.UUID]limits{}
-		for _, d := range due {
-			lim, ok := planLimits[d.orgID]
-			if !ok {
-				p, err := plans.EffectivePlan(ctx, tx, d.orgID)
-				if err != nil {
-					return fmt.Errorf("plan for org %s: %w", d.orgID, err)
-				}
-				lim = limits{p.MinimumCheckIntervalSeconds, p.MaxRegions}
-				planLimits[d.orgID] = lim
+		if len(due) == 0 {
+			return nil
+		}
+		// The whole batch is written with a fixed number of statements, however many monitors and regions it holds: one round trip per job
+		// made a full batch hundreds of statements long, all while holding the monitors' locks.
+		ids := make([]uuid.UUID, len(due))
+		orgs := make([]uuid.UUID, 0, len(due))
+		seenOrg := map[uuid.UUID]bool{}
+		for i, d := range due {
+			ids[i] = d.id
+			if !seenOrg[d.orgID] {
+				seenOrg[d.orgID] = true
+				orgs = append(orgs, d.orgID)
 			}
-			min := lim.interval
+		}
+		planFor, err := plans.EffectivePlans(ctx, tx, orgs)
+		if err != nil {
+			return fmt.Errorf("plans: %w", err)
+		}
+		// A monitor has at most one outstanding job per region: its previous check may still be queued or running. Only a scheduler adds
+		// jobs, and no other scheduler can take these monitors while this transaction holds them, so none can appear before the insert below.
+		outstanding, err := outstandingJobs(ctx, tx, ids)
+		if err != nil {
+			return err
+		}
+
+		var jobMonitors []uuid.UUID
+		var jobRegions []string
+		nextAt := make([]time.Time, len(due))
+		for i, d := range due {
+			p := planFor[d.orgID]
 			// The plan, not the stored value, has the last word on how often a monitor may run.
-			eff := time.Duration(max(d.interval, min)) * time.Second
+			eff := time.Duration(max(d.interval, p.MinimumCheckIntervalSeconds)) * time.Second
 			if now.Sub(d.dueAt) > eff {
 				st.Missed++
 			}
 			// Jitter spreads monitors that were created or restarted together.
-			jitter := time.Duration(s.rnd() * float64(min64(time.Duration(float64(eff)*s.cfg.JitterFrac), s.cfg.MaxJitter)))
-
-			for _, region := range s.regs.Effective(d.chosen, lim.regions) {
-				if depth[region] >= s.cfg.MaxQueueDepth {
-					st.Skipped++ // that region is backed up; try again next interval
-					continue
-				}
-				tag, err := tx.Exec(ctx, `INSERT INTO check_jobs (monitor_id, region) VALUES ($1, $2) ON CONFLICT (monitor_id, region) DO NOTHING`, d.id, region)
-				if err != nil {
-					return err
-				}
-				if tag.RowsAffected() == 0 {
+			jitter := time.Duration(s.rnd() * float64(min(time.Duration(float64(eff)*s.cfg.JitterFrac), s.cfg.MaxJitter)))
+			for _, region := range s.regs.Effective(d.chosen, p.MaxRegions) {
+				switch {
+				case outstanding[jobKey{d.id, region}]:
 					st.Skipped++ // previous check still queued or running
-				} else {
-					st.Scheduled++
+				case depth[region] >= s.cfg.MaxQueueDepth:
+					st.Skipped++ // that region is backed up; try again next interval
+				default:
+					jobMonitors, jobRegions = append(jobMonitors, d.id), append(jobRegions, region)
 					depth[region]++
 				}
 			}
 			// Next run is measured from now, not from the old due time: after an outage of the scheduler
 			// there is no backlog of catch-up checks.
-			if _, err := tx.Exec(ctx, `UPDATE monitors SET next_check_at = $2 WHERE id = $1`, d.id, now.Add(eff+jitter)); err != nil {
+			nextAt[i] = now.Add(eff + jitter)
+		}
+
+		if len(jobMonitors) > 0 {
+			tag, err := tx.Exec(ctx, `INSERT INTO check_jobs (monitor_id, region) SELECT * FROM unnest($1::uuid[], $2::text[])
+				ON CONFLICT (monitor_id, region) DO NOTHING`, jobMonitors, jobRegions)
+			if err != nil {
 				return err
 			}
+			// Every job was checked above, so all are new; a conflict is counted as skipped all the same rather than assumed impossible.
+			st.Scheduled += int(tag.RowsAffected())
+			st.Skipped += len(jobMonitors) - int(tag.RowsAffected())
 		}
-		return nil
+		_, err = tx.Exec(ctx, `UPDATE monitors m SET next_check_at = v.next_check_at FROM unnest($1::uuid[], $2::timestamptz[]) AS v(id, next_check_at)
+			WHERE m.id = v.id`, ids, nextAt)
+		return err
 	})
 	if err != nil {
 		return Stats{}, err
@@ -216,11 +239,27 @@ func (s *Scheduler) Tick(ctx context.Context) (Stats, error) {
 	return st, nil
 }
 
-func min64(a, b time.Duration) time.Duration {
-	if a < b {
-		return a
+type jobKey struct {
+	monitor uuid.UUID
+	region  string
+}
+
+// outstandingJobs is the set of jobs already queued or running for the given monitors.
+func outstandingJobs(ctx context.Context, tx pgx.Tx, monitors []uuid.UUID) (map[jobKey]bool, error) {
+	rows, err := tx.Query(ctx, `SELECT monitor_id, region FROM check_jobs WHERE monitor_id = ANY($1)`, monitors)
+	if err != nil {
+		return nil, err
 	}
-	return b
+	defer rows.Close()
+	out := map[jobKey]bool{}
+	for rows.Next() {
+		var k jobKey
+		if err := rows.Scan(&k.monitor, &k.region); err != nil {
+			return nil, err
+		}
+		out[k] = true
+	}
+	return out, rows.Err()
 }
 
 // Lag returns how overdue the most overdue enabled monitor is (0 when none is overdue).

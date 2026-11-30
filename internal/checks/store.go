@@ -109,10 +109,13 @@ func (s *Store) RecheckDelay() time.Duration { return s.recheck }
 // row is locked, so concurrent results for one monitor are applied one at a time.
 //
 // The lock is FOR NO KEY UPDATE, not FOR UPDATE: it still serializes results (and monitor edits and deletes still wait for it), but it doesn't
-// block other transactions' foreign key checks (KEY SHARE) on the monitor. That matters because recording updates the monitor row more than once,
-// and PostgreSQL re-checks a row's foreign keys on its second update in a transaction, taking KEY SHARE on the organization. Saving a status page or
-// creating a maintenance window locks the organization and then needs KEY SHARE on its monitors; with FOR UPDATE here the two deadlocked
-// (TestRecordingACheckDoesNotDeadlockWithAStatusPageSave). Callers that lock the monitor themselves (heartbeats) must use FOR NO KEY UPDATE too.
+// block other transactions' foreign key checks (KEY SHARE) on the monitor. Saving a status page or creating a maintenance window locks the
+// organization and then needs KEY SHARE on its monitors.
+//
+// Recording writes the monitor row exactly once. PostgreSQL re-checks a row's foreign keys on its second update in a transaction, taking KEY SHARE on
+// the organization, so a second update here (it used to write the certificate and the speed streaks separately) waited for any status page save
+// in progress, and with FOR UPDATE the two deadlocked (TestRecordingACheckDoesNotWaitForAStatusPageSave). Heartbeat callers still update the row
+// themselves in the same transaction, so they must lock it FOR NO KEY UPDATE too.
 func (s *Store) Record(ctx context.Context, monitorID uuid.UUID, r Result) (Outcome, error) {
 	var out Outcome
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
@@ -139,6 +142,7 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 		var untilNext float64
 		var dns dnsSettings
 		var lastGoodFP string
+		var cert certNotified
 		// Heartbeats are pinged, not checked, so there is nothing to re-check. readOnly: the monitor's own method, and for a multi-step check every
 		// step's. A DNS monitor's method column is the GET default.
 		err := tx.QueryRow(ctx, `SELECT current_status, consecutive_failures, consecutive_successes, enabled, in_maintenance(organization_id, id, $2), organization_id, regions,
@@ -146,11 +150,13 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 				CASE WHEN kind = 'heartbeat' THEN 'off' ELSE recheck END, upper(method) NOT IN `+writeMethodsSQL+` AND NOT EXISTS (SELECT 1 FROM monitor_steps WHERE monitor_id = monitors.id AND upper(method) IN `+writeMethodsSQL+`),
 				COALESCE(EXTRACT(EPOCH FROM next_check_at - $2), 0)::float8,
 				CASE WHEN kind = 'dns' THEN COALESCE(dns_record_type, '') ELSE '' END, dns_change_alerts, dns_change_strict,
-				COALESCE((SELECT fingerprint FROM monitor_last_good WHERE monitor_id = monitors.id AND region = $3), '')
+				COALESCE((SELECT fingerprint FROM monitor_last_good WHERE monitor_id = monitors.id AND region = $3), ''),
+				ssl_notified_bucket, ssl_notified_for
 			FROM monitors WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE`, monitorID, r.FinishedAt, region).
 			Scan(&out.Before.Status, &out.Before.Failures, &out.Before.Successes, &enabled, &maintenance, &orgID, &chosen,
 				&speed.thresholdMs, &speed.checks, &speed.state.SlowStreak, &speed.state.NormalStreak, &speed.state.Slow,
-				&rf.setting, &rf.readOnly, &untilNext, &dns.recordType, &dns.on, &dns.strict, &lastGoodFP)
+				&rf.setting, &rf.readOnly, &untilNext, &dns.recordType, &dns.on, &dns.strict, &lastGoodFP,
+				&cert.bucket, &cert.forExpiry)
 		if errors.Is(err, pgx.ErrNoRows) || err == nil && !enabled {
 			return ErrDiscarded
 		}
@@ -208,14 +214,36 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 		rf.locationFailures, rf.monitorDown = out.After.Failures, out.Before.Status == StatusDown
 		rf.untilNextCheck = time.Duration(untilNext * float64(time.Second))
 		out.Recheck = wantRecheck(rf, s.thresholds.Failure, s.recheck)
+
+		// A re-check is an extra sample, not one more interval: it doesn't move the slow-response streaks.
+		var streaks *SlowState // the monitor's own new streaks (one location); nil leaves them as they are
+		if counts && !r.Recheck && speed.thresholdMs != nil && r.Success && r.ResponseTimeMs != nil {
+			if out.Speed, streaks, err = s.recordSpeed(ctx, tx, monitorID, region, effective, *r.ResponseTimeMs, speed); err != nil {
+				return err
+			}
+		}
+		certWarn := s.certificate(r, &cert)
+
+		// Everything the result changes on the monitor row, in one UPDATE: each extra update of the row in the transaction writes a whole new
+		// copy of it, and has PostgreSQL check its foreign keys again (see Record).
+		var slowStreak, normalStreak *int
+		if streaks != nil {
+			slowStreak, normalStreak = &streaks.SlowStreak, &streaks.NormalStreak
+		}
 		_, err = tx.Exec(ctx, `UPDATE monitors SET current_status = $2, consecutive_failures = $3, consecutive_successes = $4,
-			last_checked_at = $5, last_success_at = CASE WHEN $6 THEN $5 ELSE last_success_at END
-			WHERE id = $1`, monitorID, out.After.Status, out.After.Failures, out.After.Successes, r.FinishedAt, r.Success)
+				last_checked_at = $5, last_success_at = CASE WHEN $6 THEN $5 ELSE last_success_at END,
+				slow_streak = COALESCE($7, slow_streak), normal_streak = COALESCE($8, normal_streak),
+				ssl_expires_at = CASE WHEN $9 THEN $10 ELSE ssl_expires_at END, ssl_checked_at = CASE WHEN $9 THEN $5 ELSE ssl_checked_at END,
+				ssl_notified_bucket = CASE WHEN $9 THEN $11 ELSE ssl_notified_bucket END, ssl_notified_for = CASE WHEN $9 THEN $12 ELSE ssl_notified_for END
+			WHERE id = $1`, monitorID, out.After.Status, out.After.Failures, out.After.Successes, r.FinishedAt, r.Success,
+			slowStreak, normalStreak, cert.seen, cert.expiry, cert.bucket, cert.forExpiry)
 		if err != nil {
 			return err
 		}
-		if err := s.recordCertificate(ctx, tx, monitorID, r); err != nil {
-			return err
+		if certWarn != nil {
+			if err := s.incidents.CertificateExpiring(ctx, tx, monitorID, cert.expiry, *certWarn); err != nil {
+				return fmt.Errorf("queue certificate warning: %w", err)
+			}
 		}
 		// This location's last good response, for "what changed" in a later failure snapshot: written only when it differs.
 		if counts && r.Success {
@@ -231,12 +259,6 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 		// row). The answers are only kept in the change-alert tables, never with the result.
 		if counts && !r.Recheck && dns.on && dns.recordType != "" && len(r.DNSAnswers) > 0 {
 			if err := s.recordDNS(ctx, tx, monitorID, region, effective, r.DNSAnswers, dns, r.FinishedAt); err != nil {
-				return err
-			}
-		}
-		// A re-check is an extra sample, not one more interval: it doesn't move the slow-response streaks.
-		if counts && !r.Recheck && speed.thresholdMs != nil && r.Success && r.ResponseTimeMs != nil {
-			if out.Speed, err = s.recordSpeed(ctx, tx, monitorID, region, effective, *r.ResponseTimeMs, speed); err != nil {
 				return err
 			}
 		}
@@ -274,45 +296,45 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 	return out, err
 }
 
-// recordSpeed folds one successful check's response time into the monitor's speed state. With one location the streaks live on the monitor;
-// with several, each location keeps its own streaks and verdict and the monitor is slow while a quorum (majority) of its locations are, so one
-// slow location alone never raises an alert. It also keeps the open slowdown's slowest response up to date.
-func (s *Store) recordSpeed(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, region string, effective []string, ms int, sp speedSettings) (SpeedTransition, error) {
+// recordSpeed folds one successful check's response time into the monitor's speed state. With one location the streaks live on the monitor, and
+// are returned for the caller to write with the rest of the monitor row; with several, each location keeps its own streaks and verdict (written
+// here) and the monitor is slow while a quorum (majority) of its locations are, so one slow location alone never raises an alert. It also keeps
+// the open slowdown's slowest response up to date.
+func (s *Store) recordSpeed(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, region string, effective []string, ms int, sp speedSettings) (SpeedTransition, *SlowState, error) {
 	threshold := *sp.thresholdMs
 	if sp.state.Slow && ms > threshold {
 		if _, err := tx.Exec(ctx, `UPDATE slowdowns SET peak_ms = GREATEST(peak_ms, $2) WHERE monitor_id = $1 AND status = 'open'`, monitorID, ms); err != nil {
-			return NoSpeedChange, err
+			return NoSpeedChange, nil, err
 		}
 	}
 	if len(effective) == 1 {
 		st, t := ApplySpeed(sp.state, ms, threshold, sp.checks)
-		_, err := tx.Exec(ctx, `UPDATE monitors SET slow_streak = $2, normal_streak = $3 WHERE id = $1`, monitorID, st.SlowStreak, st.NormalStreak)
-		return t, err
+		return t, &st, nil
 	}
 
 	var reg SlowState
 	if err := tx.QueryRow(ctx, `SELECT slow, slow_streak, normal_streak FROM monitor_region_state WHERE monitor_id = $1 AND region = $2`,
 		monitorID, region).Scan(&reg.Slow, &reg.SlowStreak, &reg.NormalStreak); err != nil {
-		return NoSpeedChange, err // the row was written by applyRegional just before
+		return NoSpeedChange, nil, err // the row was written by applyRegional just before
 	}
 	reg, _ = ApplySpeed(reg, ms, threshold, sp.checks)
 	if _, err := tx.Exec(ctx, `UPDATE monitor_region_state SET slow = $3, slow_streak = $4, normal_streak = $5 WHERE monitor_id = $1 AND region = $2`,
 		monitorID, region, reg.Slow, reg.SlowStreak, reg.NormalStreak); err != nil {
-		return NoSpeedChange, err
+		return NoSpeedChange, nil, err
 	}
 	var slowRegions int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM monitor_region_state WHERE monitor_id = $1 AND region = ANY($2) AND slow`,
 		monitorID, effective).Scan(&slowRegions); err != nil {
-		return NoSpeedChange, err
+		return NoSpeedChange, nil, err
 	}
 	slowNow := slowRegions >= regions.Quorum(len(effective))
 	switch {
 	case slowNow && !sp.state.Slow:
-		return BecameSlow, nil
+		return BecameSlow, nil, nil
 	case !slowNow && sp.state.Slow:
-		return BackToNormal, nil
+		return BackToNormal, nil, nil
 	}
-	return NoSpeedChange, nil
+	return NoSpeedChange, nil, nil
 }
 
 // effectiveRegions is where the monitor runs now. The plan's limit is looked up only for monitors that chose several regions.
@@ -450,29 +472,31 @@ func (s *Store) locations(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, e
 	return out, rows.Err()
 }
 
-// recordCertificate stores the certificate expiry the check saw and queues a warning when the certificate has entered a new bucket.
-// Renewing the certificate (a new expiry date) starts the schedule again. Runs inside the result's transaction, so the stored state and the
-// queued warnings commit together.
-func (s *Store) recordCertificate(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r Result) error {
+// certNotified is a monitor's certificate warning state: the last warning bucket sent (nil: none) and for which expiry date it was. certificate
+// fills in the rest.
+type certNotified struct {
+	bucket    *int
+	forExpiry *time.Time
+	seen      bool      // the check saw a certificate: its expiry and the warning state are written
+	expiry    time.Time // that certificate's expiry
+}
+
+// certificate works out what the check's certificate changes, for the caller to write with the rest of the monitor row: the expiry the check
+// saw, and the warning state. It returns the bucket to warn about (30, 14, 7, 1 days, or 0 when expired) when the certificate has entered a new
+// one, and nil otherwise. Renewing the certificate (a new expiry date) starts the schedule again. The caller queues the warning in the same
+// transaction, so the stored state and the queued warnings commit together.
+func (s *Store) certificate(r Result, c *certNotified) *int {
 	if r.CertExpiresAt == nil {
 		return nil
 	}
-	exp := r.CertExpiresAt.UTC().Truncate(time.Second)
-	var notified *int
-	err := tx.QueryRow(ctx, `UPDATE monitors SET ssl_expires_at = $2, ssl_checked_at = $3,
-			ssl_notified_bucket = CASE WHEN ssl_notified_for IS NOT DISTINCT FROM $2 THEN ssl_notified_bucket END,
-			ssl_notified_for = CASE WHEN ssl_notified_for IS NOT DISTINCT FROM $2 THEN ssl_notified_for END
-		WHERE id = $1 RETURNING ssl_notified_bucket`, monitorID, exp, r.FinishedAt).Scan(&notified)
-	if err != nil {
-		return fmt.Errorf("record certificate: %w", err)
+	c.seen, c.expiry = true, r.CertExpiresAt.UTC().Truncate(time.Second)
+	if c.forExpiry == nil || !c.forExpiry.Equal(c.expiry) {
+		c.bucket, c.forExpiry = nil, nil // a different certificate: no warning has been sent for it yet
 	}
-	bucket, warn := SSLBucket(exp, r.FinishedAt)
-	if !warn || (notified != nil && bucket >= *notified) || s.incidents == nil {
+	bucket, warn := SSLBucket(c.expiry, r.FinishedAt)
+	if !warn || (c.bucket != nil && bucket >= *c.bucket) || s.incidents == nil {
 		return nil
 	}
-	if err := s.incidents.CertificateExpiring(ctx, tx, monitorID, exp, bucket); err != nil {
-		return fmt.Errorf("queue certificate warning: %w", err)
-	}
-	_, err = tx.Exec(ctx, `UPDATE monitors SET ssl_notified_bucket = $2, ssl_notified_for = $3 WHERE id = $1`, monitorID, bucket, exp)
-	return err
+	c.bucket, c.forExpiry = &bucket, &c.expiry
+	return &bucket
 }
