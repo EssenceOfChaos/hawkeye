@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { STATUS_URL } from '../brand'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { CookieSettingsButton } from './CookieBanner'
@@ -9,6 +9,7 @@ import { useAuth } from '../auth'
 import { useDismiss } from '../hooks'
 import { AccountMenu } from './AccountMenu'
 import { BrandMark } from './Brand'
+import { PageLoading } from './PageLoading'
 import { TwoFactorRequirementNotice } from './TwoFactor'
 
 export function Layout() {
@@ -126,7 +127,12 @@ export function Layout() {
           place of the page, except the account page, where they set it up. Their account and other organizations work as usual. */}
       <main key={organization?.id}>
         <TwoFactorRequirementNotice />
-        {organization?.two_factor_blocked && !twoFactor?.enabled && pathname !== '/account' ? null : <Outlet />}
+        {/* The pages load lazily (App.tsx): the header and navigation stay in place while one's code arrives. */}
+        {organization?.two_factor_blocked && !twoFactor?.enabled && pathname !== '/account' ? null : (
+          <Suspense fallback={<PageLoading />}>
+            <Outlet />
+          </Suspense>
+        )}
       </main>
       <footer className="app-footer">
         <Link to="/contact">Contact</Link> · <a href={STATUS_URL}>Status</a> · <Link to="/privacy">Privacy</Link> · <Link to="/terms">Terms</Link> · <CookieSettingsButton />

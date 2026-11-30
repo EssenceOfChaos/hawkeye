@@ -7,7 +7,6 @@ package queue
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -39,31 +38,37 @@ func Claim(ctx context.Context, db DB, lease time.Duration, maxAttempts int) (jo
 
 // ClaimRegion leases the oldest runnable job queued for region, or returns nil when there is none. dropped counts jobs
 // of the region discarded because they exhausted their attempts.
+//
+// It is one statement, so one round trip: every idle worker polls about once a second. Dropping exhausted jobs and claiming the next one can share
+// it because they never touch the same row: the claim skips jobs that have used up their attempts, and only those are dropped.
 func ClaimRegion(ctx context.Context, db DB, region string, lease time.Duration, maxAttempts int) (job *Job, dropped int, err error) {
-	tag, err := db.Exec(ctx, `DELETE FROM check_jobs
-		WHERE region = $2 AND attempts >= $1 AND (status = 'queued' OR locked_until < now())`, maxAttempts, region)
+	var id *int64
+	var j Job
+	err = db.QueryRow(ctx, `WITH dropped AS (
+			DELETE FROM check_jobs
+			WHERE region = $2 AND attempts >= $1 AND (status = 'queued' OR locked_until < now())
+			RETURNING 1
+		), claimed AS (
+			UPDATE check_jobs j SET status = 'running', locked_until = now() + $3::interval, attempts = j.attempts + 1
+			WHERE j.id = (
+				SELECT id FROM check_jobs
+				WHERE region = $2 AND attempts < $1
+					AND ((status = 'queued' AND run_at <= now()) OR (status = 'running' AND locked_until < now()))
+				ORDER BY run_at
+				FOR UPDATE SKIP LOCKED
+				LIMIT 1)
+			RETURNING j.id, j.monitor_id, j.attempts, j.recheck
+		)
+		SELECT (SELECT count(*) FROM dropped)::int, c.id, c.monitor_id, COALESCE(c.attempts, 0), COALESCE(c.recheck, false)
+		FROM (VALUES (1)) AS one (x) LEFT JOIN claimed c ON true`, maxAttempts, region, lease).
+		Scan(&dropped, &id, &j.MonitorID, &j.Attempts, &j.Recheck)
 	if err != nil {
 		return nil, 0, err
 	}
-	dropped = int(tag.RowsAffected())
-
-	var j Job
-	err = db.QueryRow(ctx, `UPDATE check_jobs j SET
-			status = 'running', locked_until = now() + $1::interval, attempts = j.attempts + 1
-		WHERE j.id = (
-			SELECT id FROM check_jobs
-			WHERE region = $2 AND ((status = 'queued' AND run_at <= now()) OR (status = 'running' AND locked_until < now()))
-			ORDER BY run_at
-			FOR UPDATE SKIP LOCKED
-			LIMIT 1)
-		RETURNING j.id, j.monitor_id, j.attempts, (j.attempts > 1), j.recheck`, lease, region).
-		Scan(&j.ID, &j.MonitorID, &j.Attempts, &j.Reclaimed, &j.Recheck)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if id == nil {
 		return nil, dropped, nil
 	}
-	if err != nil {
-		return nil, dropped, err
-	}
+	j.ID, j.Reclaimed = *id, j.Attempts > 1
 	return &j, dropped, nil
 }
 

@@ -116,6 +116,33 @@ func TestPoisonJobsAreDroppedAfterMaxAttempts(t *testing.T) {
 	}
 }
 
+// Dropping exhausted jobs and claiming the next one happen in one statement: an exhausted job is dropped, never claimed, and a runnable job beside
+// it is claimed in the same call.
+func TestOneClaimDropsExhaustedJobsAndClaimsTheNext(t *testing.T) {
+	pool := testutil.NewPool(t)
+	ids := seed(t, pool, 3)
+	// The oldest two (first in line) have used up their attempts: one is waiting to run again, the other's lease ran out mid-run.
+	if _, err := pool.Exec(t.Context(), `UPDATE check_jobs SET attempts = 3, run_at = now() - interval '1 hour' WHERE monitor_id = $1`, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE check_jobs SET attempts = 3, status = 'running', locked_until = now() - interval '1 second',
+		run_at = now() - interval '1 hour' WHERE monitor_id = $1`, ids[1]); err != nil {
+		t.Fatal(err)
+	}
+	j, dropped, err := queue.Claim(t.Context(), pool, time.Minute, 3)
+	if err != nil || dropped != 2 || j == nil || j.MonitorID != ids[2] || j.Attempts != 1 || j.Reclaimed {
+		t.Fatalf("job=%+v dropped=%d err=%v; want the third monitor's job claimed and the other two dropped", j, dropped, err)
+	}
+	var left int
+	pool.QueryRow(t.Context(), `SELECT count(*) FROM check_jobs`).Scan(&left)
+	if left != 1 {
+		t.Fatalf("%d jobs left, want only the claimed one", left)
+	}
+	if j, dropped, err := queue.Claim(t.Context(), pool, time.Minute, 3); err != nil || j != nil || dropped != 0 {
+		t.Fatalf("an empty queue gave job=%+v dropped=%d err=%v", j, dropped, err)
+	}
+}
+
 func TestReleaseDelaysAndOnlyOneJobPerMonitor(t *testing.T) {
 	pool := testutil.NewPool(t)
 	ids := seed(t, pool, 1)
