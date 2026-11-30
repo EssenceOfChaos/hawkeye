@@ -983,6 +983,9 @@ main.auth .card p a { font-weight: 600; }
 .compare-us { border-color: var(--gold); box-shadow: 0 0 0 1px #e8b95e55, 0 10px 40px -18px #e8b95e66; }
 .compare-us .compare-price { color: var(--gold-hi); }
 .compare-table th[scope="row"] { text-align: left; font-weight: 600; white-space: nowrap; }
+/* A hero's hint (the "figures checked on" aside under the buttons) is an aside: smaller than the hero's paragraphs, and free of their 36rem
+   measure so a short line like it stays on one line on wide screens. */
+.about-hero .mon-earth-copy p.hint { font-size: .875rem; max-width: none; }
 @media (max-width: 52rem) { .compare-cost { grid-template-columns: 1fr; } .compare-table th[scope="row"] { white-space: normal; } }
 /* The table on /compare: a column per competitor, so it scrolls sideways on small screens with the row labels kept in view; HawkEye's column in gold. */
 .compare-overview { min-width: 56rem; }

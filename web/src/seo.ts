@@ -152,11 +152,13 @@ export const CHECKLY_FAQ: readonly { q: string; a: string }[] = [
 
 /**
  * UptimeRobot's plans as its own pages state them, for /compare/uptimerobot. US dollars a month, billed monthly, as its pricing page shows them
- * to a US visitor (it has shown other prices on other visits, so check in a browser). Check them again, and move checkedOn, whenever the page
+ * to a US visitor (it has shown other prices on other visits, so check in a browser). Its pricing page loads on Annual billing, with the monthly
+ * price struck through beside the annual one: switch it to Monthly before reading a price (on 2026-11-29: Solo $13 or $28, Team $39 billed
+ * monthly; $12, $24 and $33 annual). Regions are the four on its locations help page. Check them again, and move checkedOn, whenever the page
  * is edited. What Free leaves out comes from its pricing page, its plan list (pricing.md), and its DNS and domain expiry pages: sources.
  */
 export const UPTIMEROBOT = {
-  checkedOn: '2026-11-28',
+  checkedOn: '2026-11-29',
   sources: {
     pricing: 'https://uptimerobot.com/pricing/',
     plans: 'https://uptimerobot.com/pricing.md',
@@ -165,7 +167,7 @@ export const UPTIMEROBOT = {
   },
   free: { monitors: 50, minutes: 5, statusPages: 1 },
   solo: { price10: 13, price50: 28, minutes: 1, statusPages: 3, retentionMonths: 12, regions: 4 },
-  team: { price: 46, monitors: 100, seconds: 30, retentionMonths: 24 },
+  team: { price: 39, monitors: 100, seconds: 30, retentionMonths: 24 },
   scale: { seconds: 15 },
 } as const
 
