@@ -34,25 +34,6 @@ const routedRecipients = `WITH eligible AS (
 		SELECT e.id FROM eligible e JOIN organization_members om ON om.organization_id = $1 AND om.user_id = e.user_id
 		WHERE e.channel = 'email' AND NOT EXISTS (SELECT 1 FROM routed))`
 
-// Recipients lists the destinations an alert about the monitor (nil: an account-wide alert) would go to now, and whether that is the fallback.
-func Recipients(ctx context.Context, q interface {
-	Query(context.Context, string, ...any) (pgx.Rows, error)
-}, orgID uuid.UUID, monitorID *uuid.UUID) (ids []uuid.UUID, fallback bool, err error) {
-	rows, err := q.Query(ctx, routedRecipients+` SELECT id, NOT EXISTS (SELECT 1 FROM routed) FROM recipients`, orgID, monitorID)
-	if err != nil {
-		return nil, false, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id, &fallback); err != nil {
-			return nil, false, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, fallback, rows.Err()
-}
-
 // QuietHours is a daily local-time window during which a monitor's alerts are held until it ends. Start and End are minutes after midnight in
 // Location; a window with Start > End crosses midnight (22:00 to 07:00).
 type QuietHours struct {

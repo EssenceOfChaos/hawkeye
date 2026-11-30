@@ -669,3 +669,53 @@ func mustJSONBytes(v any) []byte {
 	}
 	return b
 }
+
+// Authentication reads the session and refreshes its activity time in one statement: at most once a minute, and never for a session that is no
+// longer valid.
+func TestSessionActivityIsRefreshedOnceAMinuteAndOnlyForAValidSession(t *testing.T) {
+	e := newEnv(t, 1000)
+	c, _ := e.register(t, "seen@example.com")
+	lastSeen := func() time.Time {
+		t.Helper()
+		var at time.Time
+		if err := e.pool.QueryRow(t.Context(), `SELECT s.last_seen_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.email = 'seen@example.com'`).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	setLastSeen := func(ago time.Duration) {
+		t.Helper()
+		if _, err := e.pool.Exec(t.Context(), `UPDATE sessions SET last_seen_at = now() - $1::interval`, ago); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	setLastSeen(time.Hour)
+	if r := c.call("GET", "/api/v1/monitors", nil); r.Status != 200 {
+		t.Fatalf("monitors: %d %v", r.Status, r.Body)
+	}
+	if d := time.Since(lastSeen()); d > 10*time.Second {
+		t.Fatalf("last seen %s ago after a request; want it refreshed", d)
+	}
+
+	setLastSeen(30 * time.Second)
+	before := lastSeen()
+	if r := c.call("GET", "/api/v1/monitors", nil); r.Status != 200 {
+		t.Fatalf("monitors: %d %v", r.Status, r.Body)
+	}
+	if !lastSeen().Equal(before) {
+		t.Fatal("last seen was written again within a minute")
+	}
+
+	setLastSeen(time.Hour)
+	before = lastSeen()
+	if _, err := e.pool.Exec(t.Context(), `UPDATE sessions SET expires_at = now() - interval '1 second'`); err != nil {
+		t.Fatal(err)
+	}
+	if r := c.call("GET", "/api/v1/monitors", nil); r.Status != 401 {
+		t.Fatalf("an expired session: %d %v, want 401", r.Status, r.Body)
+	}
+	if !lastSeen().Equal(before) {
+		t.Fatal("an expired session's last seen was refreshed")
+	}
+}

@@ -1,6 +1,7 @@
 import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { Flag, LocationName, flagCountries } from './components/Flag'
+import { Flag, LocationName } from './components/Flag'
+import { flagCountries } from './flags'
 
 // The check locations' one source (scripts/regions.py, infra/workers.tf read it too).
 import regionsFile from '../../infra/regions.json?raw'

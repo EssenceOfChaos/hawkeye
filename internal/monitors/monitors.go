@@ -487,7 +487,6 @@ type fields struct {
 	body              *string
 	auth              checks.Auth // Secret is "" when no new secret was supplied
 	keepSecret        bool        // the stored secret stays: auth type unchanged and no new secret
-	hasSecret         bool        // a secret is stored for the current auth type
 	assertions        []checks.Assertion
 	regions           []string
 	slowThreshold     *int // ms; nil: slow-response alerts off
@@ -1067,12 +1066,12 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 }
 
 func (s *Service) Get(ctx context.Context, orgID, id uuid.UUID) (Monitor, error) {
-	min, err := s.plans.GetMinimumCheckInterval(ctx, s.pool, orgID)
+	minInterval, err := s.plans.GetMinimumCheckInterval(ctx, s.pool, orgID)
 	if err != nil {
 		return Monitor{}, err
 	}
 	m, err := scan(s.pool.QueryRow(ctx, `SELECT `+cols+` FROM monitors
-		WHERE id = $1 AND organization_id = $2 AND deleted_at IS NULL`, id, orgID), min)
+		WHERE id = $1 AND organization_id = $2 AND deleted_at IS NULL`, id, orgID), minInterval)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Monitor{}, ErrNotFound
 	}
@@ -1088,7 +1087,7 @@ func (s *Service) Get(ctx context.Context, orgID, id uuid.UUID) (Monitor, error)
 
 // List returns one page of monitors and the total matching count.
 func (s *Service) List(ctx context.Context, orgID uuid.UUID, f ListFilter) ([]Monitor, int, error) {
-	min, err := s.plans.GetMinimumCheckInterval(ctx, s.pool, orgID)
+	minInterval, err := s.plans.GetMinimumCheckInterval(ctx, s.pool, orgID)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -1125,7 +1124,7 @@ func (s *Service) List(ctx context.Context, orgID uuid.UUID, f ListFilter) ([]Mo
 	defer rows.Close()
 	out := []Monitor{}
 	for rows.Next() {
-		m, err := scan(rows, min)
+		m, err := scan(rows, minInterval)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -1442,12 +1441,12 @@ func NewPingToken() string {
 
 // RotatePingToken gives a heartbeat monitor a new ping address. The old one stops working at once, so the job must be updated to the new one.
 func (s *Service) RotatePingToken(ctx context.Context, orgID, id uuid.UUID) (Monitor, error) {
-	min, err := s.plans.GetMinimumCheckInterval(ctx, s.pool, orgID)
+	minInterval, err := s.plans.GetMinimumCheckInterval(ctx, s.pool, orgID)
 	if err != nil {
 		return Monitor{}, err
 	}
 	m, err := scan(s.pool.QueryRow(ctx, `UPDATE monitors SET ping_token = $3
-		WHERE id = $1 AND organization_id = $2 AND deleted_at IS NULL AND kind = 'heartbeat' RETURNING `+cols, id, orgID, NewPingToken()), min)
+		WHERE id = $1 AND organization_id = $2 AND deleted_at IS NULL AND kind = 'heartbeat' RETURNING `+cols, id, orgID, NewPingToken()), minInterval)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Monitor{}, ErrNotFound
 	}
@@ -1456,7 +1455,7 @@ func (s *Service) RotatePingToken(ctx context.Context, orgID, id uuid.UUID) (Mon
 
 // SetEnabled pauses or resumes a monitor. A workflow with secrets not entered yet can't be resumed (*ErrSecretsNotSet).
 func (s *Service) SetEnabled(ctx context.Context, orgID, id uuid.UUID, enabled bool) (Monitor, error) {
-	min, err := s.plans.GetMinimumCheckInterval(ctx, s.pool, orgID)
+	minInterval, err := s.plans.GetMinimumCheckInterval(ctx, s.pool, orgID)
 	if err != nil {
 		return Monitor{}, err
 	}
@@ -1470,7 +1469,7 @@ func (s *Service) SetEnabled(ctx context.Context, orgID, id uuid.UUID, enabled b
 	// Resuming makes the monitor due immediately instead of waiting out a stale schedule; a heartbeat gets a full period (and its grace time) to ping.
 	m, err := scan(s.pool.QueryRow(ctx, `UPDATE monitors SET enabled = $3,
 		next_check_at = CASE WHEN $3 AND NOT enabled AND kind <> 'heartbeat' THEN now() ELSE next_check_at END, `+resumeDeadline+`
-		WHERE id = $1 AND organization_id = $2 AND deleted_at IS NULL RETURNING `+cols, id, orgID, enabled, min), min)
+		WHERE id = $1 AND organization_id = $2 AND deleted_at IS NULL RETURNING `+cols, id, orgID, enabled, minInterval), minInterval)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Monitor{}, ErrNotFound
 	}

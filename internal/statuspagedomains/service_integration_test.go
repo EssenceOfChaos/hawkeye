@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hawkeye/internal/audit"
@@ -93,6 +94,19 @@ func (e *env) org(t *testing.T, plan string, slugs ...string) (uuid.UUID, []uuid
 	return org, pages
 }
 
+// claimServes reports the page a host name's claim serves: a verified claim ('active', or 'failing' while its grace lasts). Serving adds the page
+// being published and the plan including custom domains, which these tests don't set up.
+func (e *env) claimServes(t *testing.T, host string) (uuid.UUID, bool, error) {
+	t.Helper()
+	var page uuid.UUID
+	err := e.pool.QueryRow(t.Context(), `SELECT page_id FROM status_page_domains WHERE hostname = lower(trim(trailing '.' from $1)) AND state IN ('active', 'failing')`,
+		host).Scan(&page)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, false, nil
+	}
+	return page, err == nil, err
+}
+
 func limitKind(err error) string {
 	var le *plans.LimitError
 	if errors.As(err, &le) {
@@ -163,7 +177,7 @@ func TestClaimVerifyServeAndRemove(t *testing.T) {
 	if err != nil || got.State != statuspagedomains.StatePending || ch != nil || !strings.Contains(got.LastError, "TXT record") {
 		t.Fatalf("no records yet: %v %+v %+v", err, got, ch)
 	}
-	if _, ok, _ := e.svc.ServedPage(ctx, "status.acme.com"); ok {
+	if _, ok, _ := e.claimServes(t, "status.acme.com"); ok {
 		t.Fatal("a pending claim is not served")
 	}
 
@@ -175,7 +189,7 @@ func TestClaimVerifyServeAndRemove(t *testing.T) {
 	if ch == nil || ch.From != statuspagedomains.StatePending || ch.Domain.State != statuspagedomains.StateActive {
 		t.Fatalf("the change is reported: %+v", ch)
 	}
-	if page, ok, err := e.svc.ServedPage(ctx, "Status.Acme.com."); err != nil || !ok || page != pages[0] {
+	if page, ok, err := e.claimServes(t, "Status.Acme.com."); err != nil || !ok || page != pages[0] {
 		t.Fatalf("served: %v %v %v", page, ok, err)
 	}
 
@@ -184,7 +198,7 @@ func TestClaimVerifyServeAndRemove(t *testing.T) {
 	if err != nil || nd.State != statuspagedomains.StatePending || nd.Records[1].Value == d.Records[1].Value {
 		t.Fatalf("a new name is a new claim with a new token: %v %+v", err, nd)
 	}
-	if _, ok, _ := e.svc.ServedPage(ctx, "status.acme.com"); ok {
+	if _, ok, _ := e.claimServes(t, "status.acme.com"); ok {
 		t.Fatal("the replaced name is no longer served")
 	}
 
@@ -245,7 +259,7 @@ func TestNamesAcrossOrganizations(t *testing.T) {
 	if _, err := e.svc.Remove(ctx, squatter, ownerPages[0]); !errors.Is(err, statuspagedomains.ErrNotFound) {
 		t.Fatalf("removing another organization's domain: %v", err)
 	}
-	if _, ok, _ := e.svc.ServedPage(ctx, "status.brand.com"); !ok {
+	if _, ok, _ := e.claimServes(t, "status.brand.com"); !ok {
 		t.Fatal("still served after the attempts above")
 	}
 }
@@ -348,7 +362,7 @@ func TestJobChecksOnScheduleAndTellsTheOwner(t *testing.T) {
 	if det := logged(audit.StatusPageDomainFailing); !strings.Contains(det["problem"].(string), "TXT record") {
 		t.Fatalf("the problem is logged: %v", det)
 	}
-	if _, ok, _ := e.svc.ServedPage(ctx, "status.acme.com"); !ok {
+	if _, ok, _ := e.claimServes(t, "status.acme.com"); !ok {
 		t.Fatal("a failing domain is still served")
 	}
 
@@ -361,7 +375,7 @@ func TestJobChecksOnScheduleAndTellsTheOwner(t *testing.T) {
 		t.Fatalf("disabled email names the page's HawkEye address: %s", m.Text)
 	}
 	logged(audit.StatusPageDomainDisabled)
-	if _, ok, _ := e.svc.ServedPage(ctx, "status.acme.com"); ok {
+	if _, ok, _ := e.claimServes(t, "status.acme.com"); ok {
 		t.Fatal("a disabled domain is not served")
 	}
 	if n := len(mail.Messages()); n != 3 {

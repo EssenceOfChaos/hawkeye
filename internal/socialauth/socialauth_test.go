@@ -92,7 +92,7 @@ func TestGitHubUsesOnlyThePrimaryVerifiedAddress(t *testing.T) {
 	})
 	mux.HandleFunc("GET /api/user", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer tok" {
-			http.Error(w, "no", 401)
+			http.Error(w, "no", http.StatusUnauthorized)
 			return
 		}
 		_, _ = w.Write([]byte(`{"id": 583231, "login": "octocat"}`))
@@ -135,7 +135,7 @@ func TestXSendsTheClientInTheHeaderAndUsesTheConfirmedAddress(t *testing.T) {
 	})
 	mux.HandleFunc("GET /api/2/users/me", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer tok" || r.URL.Query().Get("user.fields") != "confirmed_email" {
-			http.Error(w, "no", 401)
+			http.Error(w, "no", http.StatusUnauthorized)
 			return
 		}
 		_, _ = w.Write([]byte(me))

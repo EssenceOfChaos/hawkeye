@@ -157,7 +157,7 @@ func TestRedirectsAreFollowed(t *testing.T) {
 }
 
 func TestRedirectLoop(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/loop", 302) }))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/loop", http.StatusFound) }))
 	defer srv.Close()
 	if r := check(t, loopbackCfg(), Target{URL: srv.URL}); r.Success || r.ErrorCategory != CatRedirect {
 		t.Fatalf("%+v", r)
@@ -166,7 +166,7 @@ func TestRedirectLoop(t *testing.T) {
 
 func TestRedirectToProhibitedDestinationIsBlocked(t *testing.T) {
 	for _, loc := range []string{"http://169.254.169.254/latest/meta-data/", "http://10.0.0.1/", "http://[::1]:1/", "http://[::ffff:192.168.0.1]/"} {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, loc, 302) }))
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, loc, http.StatusFound) }))
 		r := check(t, loopbackCfg(), Target{URL: srv.URL})
 		srv.Close()
 		if r.Success || r.ErrorCategory != CatBlocked {

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 
 	"hawkeye/internal/audit"
@@ -223,19 +222,4 @@ func (h *handlers) setOrgTwoFactor(c *echo.Context) error {
 	}
 	h.recordIn(c, id, audit.TwoFactorRequirement, target{}, map[string]any{"required": in.Required})
 	return h.orgTwoFactor(c)
-}
-
-// blockedByTwoFactor reports whether the session's person is shut out of the organization by its two-factor requirement.
-func (h *handlers) blockedByTwoFactor(c *echo.Context, orgID uuid.UUID) error {
-	if h.twoFactor == nil {
-		return nil
-	}
-	r, err := h.twoFactor.For(c.Request().Context(), currentUser(c).ID, orgID)
-	if err != nil {
-		return err
-	}
-	if r.Blocked {
-		return errTwoFactorRequired
-	}
-	return nil
 }

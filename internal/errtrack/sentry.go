@@ -50,7 +50,16 @@ type sentryReporter struct {
 func clientOptions(cfg Config) sentry.ClientOptions {
 	return sentry.ClientOptions{
 		Dsn: cfg.DSN, Environment: cfg.Environment, Release: cfg.Release,
-		AttachStacktrace: true, SendDefaultPII: false,
+		AttachStacktrace: true,
+		// Nothing about users or requests is collected. Every field is set because DataCollection, unlike the SendDefaultPII it replaces, collects
+		// user info, headers, cookies, query parameters and bodies for any field left unset.
+		DataCollection: &sentry.DataCollection{
+			UserInfo:    sentry.Set(false),
+			Cookies:     &sentry.KeyValueCollectionBehavior{Mode: sentry.CollectionOff},
+			HTTPHeaders: &sentry.HeaderCollectionConfig{Request: &sentry.KeyValueCollectionBehavior{Mode: sentry.CollectionOff}, Response: &sentry.KeyValueCollectionBehavior{Mode: sentry.CollectionOff}},
+			HTTPBodies:  []sentry.BodyType{},
+			QueryParams: &sentry.KeyValueCollectionBehavior{Mode: sentry.CollectionOff},
+		},
 		// Scrub every event, including messages, exception values and breadcrumbs, before it is sent.
 		BeforeSend: func(ev *sentry.Event, _ *sentry.EventHint) *sentry.Event {
 			ev.Message = Scrub(ev.Message)

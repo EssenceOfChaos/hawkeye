@@ -298,20 +298,6 @@ func (s *Service) Forget() {
 	s.mu.Unlock()
 }
 
-// ServedPage returns the status page a host name serves, for the certificate check (Caddy's on-demand "ask") and the public page on that name.
-// ok is false for any name that is not a verified, served claim.
-func (s *Service) ServedPage(ctx context.Context, host string) (pageID uuid.UUID, ok bool, err error) {
-	host = strings.ToLower(strings.TrimSuffix(host, "."))
-	err = s.pool.QueryRow(ctx, `SELECT page_id FROM status_page_domains WHERE hostname = $1 AND state IN ('active', 'failing')`, host).Scan(&pageID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return uuid.Nil, false, nil
-	}
-	if err != nil {
-		return uuid.Nil, false, err
-	}
-	return pageID, true, nil
-}
-
 // tokenEncoding gives lower-case letters and digits 2 to 7, which survive every DNS provider's TXT form (the migration's CHECK).
 var tokenEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
 

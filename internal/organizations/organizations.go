@@ -75,6 +75,36 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID) ([]Organization, e
 	return out, rows.Err()
 }
 
+// Access is one organization a person belongs to, with the facts that decide whether its two-factor rule shuts them out (twofactor.Service.Evaluate).
+type Access struct {
+	Organization
+	TwoFactorSince *time.Time // when the organization began requiring two-factor sign-in; nil when it doesn't
+	JoinedAt       time.Time  // when the person joined it
+	TOTPEnabledAt  *time.Time // when the person turned two-factor sign-in on; nil when they haven't
+}
+
+// Accesses returns the organizations the person belongs to, oldest first, with what authorizing a request in them needs, in one query. With orgID
+// set it returns at most that organization (none when they don't belong to it).
+func (s *Service) Accesses(ctx context.Context, userID uuid.UUID, orgID *uuid.UUID) ([]Access, error) {
+	rows, err := s.pool.Query(ctx, `SELECT o.id, o.name, m.role, o.created_at, o.require_two_factor_since, m.created_at, u.totp_enabled_at
+		FROM organizations o JOIN organization_members m ON m.organization_id = o.id JOIN users u ON u.id = m.user_id
+		WHERE m.user_id = $1 AND ($2::uuid IS NULL OR o.id = $2)
+		ORDER BY o.created_at, o.id`, userID, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Access
+	for rows.Next() {
+		var a Access
+		if err := rows.Scan(&a.ID, &a.Name, &a.Role, &a.CreatedAt, &a.TwoFactorSince, &a.JoinedAt, &a.TOTPEnabledAt); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
 func (s *Service) Get(ctx context.Context, userID, orgID uuid.UUID) (Organization, error) {
 	o, err := scanOrg(s.pool.QueryRow(ctx, orgSelect+` WHERE m.user_id = $1 AND o.id = $2`, userID, orgID))
 	if errors.Is(err, pgx.ErrNoRows) {

@@ -65,6 +65,7 @@ func TestFromRequestDropsCookieValuesThatAreNotOpaqueTokens(t *testing.T) {
 func TestEventIDsAreStableOpaqueAndDistinct(t *testing.T) {
 	u, o := uuid.New(), uuid.New()
 	end := time.Unix(1_800_000_000, 0)
+	//lint:ignore SA4000 deliberate: an id must come out the same each time it is computed
 	if RegistrationEventID(u) != RegistrationEventID(u) || PurchaseEventID(o, end) != PurchaseEventID(o, end.Add(time.Millisecond)) {
 		t.Fatal("ids must be the same each time (and a purchase id depends on the period end's second only)")
 	}

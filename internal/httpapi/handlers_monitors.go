@@ -16,7 +16,8 @@ import (
 
 const orgKey = "organization_id"
 
-// resolveOrg picks the organization a request acts on and verifies the caller belongs to it.
+// resolveOrg picks the organization a request acts on, verifies the caller belongs to it and that its two-factor rule doesn't shut them out. It
+// runs on every signed-in request, so it reads all of that with one query (organizations.Service.Accesses).
 func (h *handlers) resolveOrg(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		if isToken, err := resolveToken(c); isToken {
@@ -25,25 +26,15 @@ func (h *handlers) resolveOrg(next echo.HandlerFunc) echo.HandlerFunc {
 			}
 			return next(c)
 		}
-		ctx := c.Request().Context()
-		u := currentUser(c)
+		var only *uuid.UUID
 		if raw := c.Request().Header.Get("X-Organization-ID"); raw != "" {
 			id, err := uuid.Parse(raw)
 			if err != nil {
 				return mapError(organizations.ErrNotFound)
 			}
-			o, err := h.orgs.Get(ctx, u.ID, id)
-			if err != nil {
-				return mapError(err)
-			}
-			if err := h.blockedByTwoFactor(c, id); err != nil {
-				return err
-			}
-			c.Set(orgKey, id)
-			c.Set(roleKey, o.Role)
-			return next(c)
+			only = &id
 		}
-		list, err := h.orgs.List(ctx, u.ID)
+		list, err := h.orgs.Accesses(c.Request().Context(), currentUser(c).ID, only)
 		if err != nil {
 			return err
 		}
@@ -52,18 +43,18 @@ func (h *handlers) resolveOrg(next echo.HandlerFunc) echo.HandlerFunc {
 		}
 		// Without a header the default is the organization the person owns (their own), not simply the oldest one: someone invited to an older team
 		// would otherwise land in it instead of in their own account.
-		def := list[0]
-		for _, o := range list {
-			if o.Role == organizations.RoleOwner {
-				def = o
+		chosen := list[0]
+		for _, a := range list {
+			if a.Role == organizations.RoleOwner {
+				chosen = a
 				break
 			}
 		}
-		if err := h.blockedByTwoFactor(c, def.ID); err != nil {
-			return err
+		if h.twoFactor != nil && h.twoFactor.Evaluate(chosen.TwoFactorSince, &chosen.JoinedAt, chosen.TOTPEnabledAt).Blocked {
+			return errTwoFactorRequired
 		}
-		c.Set(orgKey, def.ID)
-		c.Set(roleKey, def.Role)
+		c.Set(orgKey, chosen.ID)
+		c.Set(roleKey, chosen.Role)
 		return next(c)
 	}
 }

@@ -82,7 +82,6 @@ type row struct {
 	periodEnd                  *time.Time
 	cancelAtPeriodEnd          bool
 	interval                   *string
-	lastEventAt                *time.Time
 }
 
 func loadRow(ctx context.Context, q interface {

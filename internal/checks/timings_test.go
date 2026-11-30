@@ -75,8 +75,7 @@ func TestTimingsForPlainHTTPAndAddresses(t *testing.T) {
 
 // Redirects: every hop's phases are added up, and the hops are counted.
 func TestTimingsSumRedirectHops(t *testing.T) {
-	var final *httptest.Server
-	final = httptest.NewServer(sleepy(80 * time.Millisecond))
+	final := httptest.NewServer(sleepy(80 * time.Millisecond))
 	defer final.Close()
 	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(80 * time.Millisecond)
