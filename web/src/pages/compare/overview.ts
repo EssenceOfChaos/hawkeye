@@ -1,4 +1,4 @@
-import { CHECKLY, CRONITOR, STATUSCAKE, UPTIMEROBOT } from '../../seo'
+import { BETTERSTACK, CHECKLY, CRONITOR, STATUSCAKE, UPTIMEROBOT } from '../../seo'
 import { count, dollars, every, plan } from './compare'
 
 // The table on /compare: HawkEye against every competitor it has a comparison page for, one column each, in COMPARE_PAGES order. To add a
@@ -115,6 +115,24 @@ export const COMPETITORS: Record<string, { checkedOn: string; summary: string; c
       ai: 'Not listed',
       browser: `$${CRONITOR.business.browserPer1k} per 1,000 checks`,
       sms: 'Paid plan',
+    },
+  },
+  'Better Stack': {
+    checkedOn: BETTERSTACK.checkedOn,
+    summary: 'One price with status pages and AI included, deeper API and DNS checks, a free plan for work.',
+    cells: {
+      paid: `$${BETTERSTACK.paid.blockPrice} a month for ${BETTERSTACK.paid.included + BETTERSTACK.paid.block} monitors, Responder seats $${BETTERSTACK.paid.responder}`,
+      pricing: 'Per monitor block, seat and add-on',
+      free: `${BETTERSTACK.free.monitors} monitors and ${BETTERSTACK.free.heartbeats} heartbeats, ${minutes(BETTERSTACK.free.minutes)}, personal projects`,
+      cron: 'Every plan',
+      json: 'Not listed (keyword match)',
+      multistep: 'Not listed',
+      dns: 'Checks a DNS server responds',
+      domains: 'Paid plans',
+      statusPages: `1 included, $${BETTERSTACK.paid.statusPage} a month each more`,
+      ai: 'AI SRE, billed per token',
+      browser: `Playwright, $${BETTERSTACK.paid.playwrightPer100Min} per 100 minutes`,
+      sms: 'Paid plans, unlimited, with phone calls',
     },
   },
 }
