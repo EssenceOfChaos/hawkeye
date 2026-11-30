@@ -50,6 +50,7 @@ const ElixirPage = lazyWithReload(() => import('./pages/ElixirPage').then((m) =>
 const CompareUptimeRobotPage = lazyWithReload(() => import('./pages/compare/CompareUptimeRobotPage').then((m) => ({ default: m.CompareUptimeRobotPage })))
 const CompareStatusCakePage = lazyWithReload(() => import('./pages/compare/CompareStatusCakePage').then((m) => ({ default: m.CompareStatusCakePage })))
 const CompareCronitorPage = lazyWithReload(() => import('./pages/compare/CompareCronitorPage').then((m) => ({ default: m.CompareCronitorPage })))
+const CompareBetterStackPage = lazyWithReload(() => import('./pages/compare/CompareBetterStackPage').then((m) => ({ default: m.CompareBetterStackPage })))
 const CompareIndexPage = lazyWithReload(() => import('./pages/compare/CompareIndexPage').then((m) => ({ default: m.CompareIndexPage })))
 const CompareChecklyPage = lazyWithReload(() => import('./pages/compare/CompareChecklyPage').then((m) => ({ default: m.CompareChecklyPage })))
 const CronMonitoringPage = lazyWithReload(() => import('./pages/CronMonitoringPage').then((m) => ({ default: m.CronMonitoringPage })))
@@ -126,6 +127,7 @@ export function AppRoutes() {
       <Route path="/compare/uptimerobot" element={<Lazy><CompareUptimeRobotPage /></Lazy>} />
       <Route path="/compare/statuscake" element={<Lazy><CompareStatusCakePage /></Lazy>} />
       <Route path="/compare/cronitor" element={<Lazy><CompareCronitorPage /></Lazy>} />
+      <Route path="/compare/betterstack" element={<Lazy><CompareBetterStackPage /></Lazy>} />
       <Route path="/cron-job-monitoring" element={<Lazy><CronMonitoringPage /></Lazy>} />
       <Route path="/elixir" element={<Lazy><ElixirPage /></Lazy>} />
       <Route path="/contact" element={<ContactPage />} />

@@ -278,6 +278,60 @@ export const CRONITOR_FAQ: readonly { q: string; a: string }[] = [
 ]
 
 /**
+ * Better Stack's uptime prices as its own pages state them, for /compare/betterstack. Its pages show "$" without a currency. Paid uptime is priced
+ * in parts, and the paid plan "Starts at just $34": one Responder seat, which its pricing page describes as "Access to Incidents, including
+ * on-call, monitoring and status pages" (a $0 team member gets Telemetry only). So a paid account is at least one Responder, plus monitors in
+ * blocks of 50 on top of the 10 included, heartbeats in blocks of 10, extra status pages and add-ons.
+ *
+ * Its pricing page has a "Pay annually" switch that can load switched ON, showing the lower annual prices. `paid` holds the prices with the switch
+ * OFF (billed monthly), and `annual` the prices with it on; both were read in a browser by flipping the switch. Never put an annual price where the
+ * page says "a month" without saying so. Its docs list keyword matching (no JSON checks), a DNS monitor that checks a DNS server responds, and domain
+ * expiry on paid plans only. Check them again, and move checkedOn, whenever the page is edited.
+ */
+export const BETTERSTACK = {
+  checkedOn: '2026-11-29',
+  sources: {
+    pricing: 'https://betterstack.com/pricing',
+    frequency: 'https://betterstack.com/docs/uptime/check-frequency/',
+    api: 'https://betterstack.com/docs/uptime/api-monitor/',
+    dns: 'https://betterstack.com/docs/uptime/dns-monitor/',
+    domains: 'https://betterstack.com/docs/uptime/domain-expiration-monitoring/',
+    locations: 'https://betterstack.com/docs/uptime/locations-and-regions/',
+  },
+  free: { monitors: 10, heartbeats: 10, minutes: 3, statusPages: 1 },
+  paid: { included: 10, block: 50, blockPrice: 25, heartbeatBlock: 10, heartbeatBlockPrice: 20, responder: 34, seconds: 30, statusPage: 15, playwrightPer100Min: 1 },
+  annual: { blockPrice: 21, responder: 29 },
+  minLocations: 4,
+} as const
+
+/** Better Stack's cheapest setup with 50 or more monitors: one Responder seat and one block of 50 on top of the 10 included, a month. */
+export const betterStackFifty = {
+  monitors: BETTERSTACK.paid.included + BETTERSTACK.paid.block,
+  monthly: BETTERSTACK.paid.responder + BETTERSTACK.paid.blockPrice,
+  annual: BETTERSTACK.annual.responder + BETTERSTACK.annual.blockPrice,
+}
+
+/** The questions on /compare/betterstack, which its structured data repeats. Only state what both companies' pages say today. */
+export const BETTERSTACK_FAQ: readonly { q: string; a: string }[] = [
+  {
+    q: 'Is HawkEye cheaper than Better Stack?',
+    a: `For 50 monitors, yes. HawkEye Pro is $${proPrice} a month with 3 status pages and AI incident analysis included. Better Stack’s paid plan starts with one Responder seat at $${BETTERSTACK.paid.responder} a month, and 50 more monitors are $${BETTERSTACK.paid.blockPrice}, so ${betterStackFifty.monitors} monitors are $${betterStackFifty.monthly} a month billed monthly, or $${betterStackFifty.annual} a month billed annually. Each Responder seat includes unlimited phone and SMS alerts, which HawkEye doesn’t offer.`,
+  },
+  {
+    q: 'Does HawkEye do on-call schedules and phone alerts?',
+    a: 'No. HawkEye alerts by email, Slack, Teams, Discord, Telegram, PagerDuty or webhook, with routing and quiet hours. For on-call rotations and phone calls, Better Stack has them built in, or send HawkEye’s alerts to PagerDuty.',
+  },
+  {
+    q: 'Can I use HawkEye’s free plan for my business?',
+    a: 'Yes. HawkEye Free is a real plan, not a trial, and business use is allowed. Better Stack’s pricing page labels its free tier “Free for personal projects”.',
+  },
+  {
+    q: 'Can I move my monitors from Better Stack to HawkEye?',
+    a: 'There is no Better Stack importer. Enter your domain and HawkEye suggests monitors, or import API checks from an OpenAPI or Postman file.',
+  },
+]
+
+/**
  * The comparison pages, in the order the site footer's Compare column lists them. src/seo.test.ts fails when a /compare/ page in PAGES is missing
  * here (or this names one that doesn't exist), so a new comparison page shows up in the footer on its own.
  */
@@ -286,6 +340,7 @@ export const COMPARE_PAGES: readonly { path: string; competitor: string }[] = [
   { path: '/compare/statuscake', competitor: 'StatusCake' },
   { path: '/compare/checkly', competitor: 'Checkly' },
   { path: '/compare/cronitor', competitor: 'Cronitor' },
+  { path: '/compare/betterstack', competitor: 'Better Stack' },
 ]
 
 export const PAGES: readonly PageMeta[] = [
@@ -362,7 +417,7 @@ export const PAGES: readonly PageMeta[] = [
   {
     path: '/compare',
     title: 'HawkEye vs the Alternatives: Monitoring Tools Compared',
-    description: 'How HawkEye compares with UptimeRobot, StatusCake, Checkly and Cronitor: prices, free plans, cron jobs, status pages, AI incident analysis and more.',
+    description: 'How HawkEye compares with UptimeRobot, StatusCake, Checkly, Cronitor and Better Stack: prices, free plans, cron jobs, status pages and AI.',
     index: true,
     image: '/share/compare.jpg',
     jsonLd: {
@@ -423,6 +478,19 @@ export const PAGES: readonly PageMeta[] = [
       '@type': 'FAQPage',
       url: `${SITE_URL}/compare/cronitor`,
       mainEntity: CRONITOR_FAQ.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+    },
+  },
+  {
+    path: '/compare/betterstack',
+    title: 'HawkEye vs Better Stack: Pricing and Features Compared',
+    description: 'HawkEye vs Better Stack: one price with status pages and AI included, JSON and multi-step API checks, DNS change alerts and a free plan for work.',
+    index: true,
+    image: '/share/compare-betterstack.jpg',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      url: `${SITE_URL}/compare/betterstack`,
+      mainEntity: BETTERSTACK_FAQ.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
     },
   },
   {
