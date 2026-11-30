@@ -64,7 +64,6 @@ export const SOCIAL_PROFILES: readonly string[] = [
   'https://bsky.app/profile/hawkeye-observer.bsky.social',
   'https://www.facebook.com/people/HawkEye/61595561066921/',
   'https://www.linkedin.com/company/hawkeye-observer/',
-  'https://www.reddit.com/r/HawkEye_Observer/',
   'https://t.me/hawkeye_community',
 ]
 
