@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"math/rand/v2"
 	"net/http"
 	"time"
 
@@ -15,6 +14,7 @@ import (
 	"hawkeye/internal/checks"
 	"hawkeye/internal/email"
 	"hawkeye/internal/errtrack"
+	"hawkeye/internal/jobs"
 	"hawkeye/internal/metrics"
 	"hawkeye/internal/secrets"
 )
@@ -137,19 +137,7 @@ func (d *Dispatcher) WithReporter(r errtrack.Reporter) *Dispatcher {
 
 // Run polls until ctx is canceled.
 func (d *Dispatcher) Run(ctx context.Context) {
-	for ctx.Err() == nil {
-		worked, err := d.ProcessOne(ctx)
-		if err != nil && ctx.Err() == nil {
-			d.log.Error("notification dispatch failed", "error", err)
-		}
-		if worked && err == nil {
-			continue
-		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(d.cfg.PollInterval + time.Duration(rand.Float64()*float64(d.cfg.PollInterval)/2)):
-		}
-	}
+	jobs.Loop{Name: "notifications", Interval: d.cfg.PollInterval, Jitter: 0.5, Log: d.log, Reporter: d.rep}.Run(ctx, d.ProcessOne)
 }
 
 type claimed struct {

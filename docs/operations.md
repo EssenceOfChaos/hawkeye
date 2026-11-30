@@ -454,7 +454,7 @@ Warnings use the same queue as outage alerts, so first follow *Alerts are not ar
 
 ### Sentry shows nothing
 
-Sentry receives only unexpected *errors* (uncaught API errors and panics, worker/scheduler/retention/domain-job failures, permanently failed alert deliveries, billing webhook failures). It gets no logs, no performance data and nothing from the browser, and an ordinary customer-site outage, a 4xx or a failed login is not an error, so an empty Issues list on a healthy system is normal.
+Sentry receives only unexpected *errors* (uncaught API errors and panics, failures and panics of every background job, permanently failed alert deliveries, billing webhook failures). Background jobs run through `internal/jobs`, so they all report the same way: tagged `component=<job>` (such as `rollups`, `notifications`, `scheduler`), plus `panic=true` for a panic. A job that panics is not stopped: the worker or API logs `<job> panicked` with the stack and the job carries on after its usual wait. A check that panics goes back to the queue with a backoff and counts in `hawkeye_worker_errors_total{stage="panic"}`. A few jobs whose failures are routine (the status page heartbeat, the heartbeat intake mark, ad conversions) only log a warning, but their panics are still reported. It gets no logs, no performance data and nothing from the browser, and an ordinary customer-site outage, a 4xx or a failed login is not an error, so an empty Issues list on a healthy system is normal.
 The one thing sent on purpose, errors or not, is a **start notice**, and it goes to Sentry's **logs**, not to Issues, so it raises no alert and does not use the error quota. Each time the API and the worker start, each logs `Hawkeye version <APP_VERSION> is being deployed at <UTC time>` at the info level, with the attributes `event=start`, `component=api|worker` and `version` (the commit `scripts/deploy.sh` deployed). Find it under **Explore > Logs** in Sentry; search `event:start`, or filter on `component` or `version`. It is how a deploy, a rollback or a restart shows up, and it proves that both processes can reach Sentry. Logs are not grouped by version (that is what Issues do), so read them as a timeline. Like errors they are scrubbed, and the machine's host name is removed. Because it is sent on every start it also appears for restarts that are not releases (a server reboot, `deploy.sh secrets-only`, a crash loop). If a deploy leaves no start notice in Logs, error tracking is off or unreachable (follow the steps below), or Logs is not enabled for the Sentry project or plan.
 To check the setup, with the compose command used by `scripts/deploy.sh`:
 
@@ -517,7 +517,7 @@ monitor and UTC hour, instead of every result (`internal/rollups`). A job beside
   whose results are gone (monitors checked more often than once a minute keep results for 30 days, totals for the plan's history) keep their totals.
 - **Late results** (a heartbeat's missed deadlines recorded when the worker comes back) are found by id (`rollup_state.seen_id`) and their hour is
   added up again on the next step.
-- Errors: worker log "rollup step failed", `hawkeye_worker_errors_total{stage="rollup"}`.
+- Errors: worker log "rollups failed", `hawkeye_worker_errors_total{stage="rollup"}`.
 
 ### History is missing
 
@@ -643,7 +643,7 @@ of at least 30 s (the default). Limits are in code: 30 deploy starts an hour and
 
 `ALERT_GROUP_WINDOW` (default 2 min; 30 s to 15 min, or 0 to turn grouping off for the installation) is how long, after an alert reaches a
 destination, further alerts of the same kind wait to be sent there together (`docs/plan-alert-grouping.md`). The first alert is never held. The flap
-job (`incidents.FlapJob`, every 30 s on workers that run the dispatcher) ends flap episodes; its errors are logged as `flap sweep failed`.
+job (`incidents.FlapJob`, every 30 s on workers that run the dispatcher) ends flap episodes; its errors are logged as `flap failed`.
 To see why a flapping monitor's outage sent no alert: `SELECT started_at, alerts_paused, flap_episode_id FROM incidents WHERE monitor_id = '…'
 ORDER BY started_at DESC LIMIT 5;` and `SELECT * FROM flap_episodes WHERE monitor_id = '…' ORDER BY started_at DESC LIMIT 3;`.
 

@@ -24,6 +24,7 @@ import (
 
 	"hawkeye/internal/audit"
 	"hawkeye/internal/errtrack"
+	"hawkeye/internal/jobs"
 	"hawkeye/internal/metrics"
 	"hawkeye/internal/plans"
 	"hawkeye/internal/reports"
@@ -87,15 +88,12 @@ func (j *Job) WithReporter(r errtrack.Reporter) *Job {
 
 // Run executes a pass immediately and then every Interval until ctx is canceled.
 func (j *Job) Run(ctx context.Context) {
-	t := time.NewTicker(j.cfg.Interval)
-	defer t.Stop()
-	for {
+	jobs.Loop{Name: "retention", Interval: j.cfg.Interval, Log: j.log, Reporter: j.rep}.Every(ctx, func(ctx context.Context) error {
 		start := time.Now()
 		st, err := j.RunOnce(ctx)
 		switch {
 		case err != nil && ctx.Err() == nil:
 			j.m.RetentionRuns.WithLabelValues("error").Inc()
-			j.log.Error("retention pass failed", "error", err)
 		case err == nil && st.Skipped:
 			j.m.RetentionRuns.WithLabelValues("skipped").Inc()
 		case err == nil:
@@ -105,12 +103,8 @@ func (j *Job) Run(ctx context.Context) {
 			j.log.Info("retention pass complete", "check_results", st.CheckResults, "check_rollups", st.Rollups, "incidents", st.Incidents, "slowdowns", st.Slowdowns,
 				"monitors", st.Monitors, "sessions", st.Sessions, "tokens", st.Tokens, "seconds", time.Since(start).Seconds())
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
+		return err
+	})
 }
 
 // RunOnce performs one full pass. Errors for one organization do not stop the others; the first is returned at the end.

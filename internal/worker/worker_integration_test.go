@@ -2,6 +2,7 @@ package worker_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -13,12 +14,14 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hawkeye/internal/canary"
 	"hawkeye/internal/checks"
 	"hawkeye/internal/email"
 	"hawkeye/internal/incidents"
+	"hawkeye/internal/jobs"
 	"hawkeye/internal/metrics"
 	"hawkeye/internal/notifications"
 	"hawkeye/internal/queue"
@@ -668,5 +671,43 @@ func TestTraceContextIsSentAndItsTraceIDStored(t *testing.T) {
 	}
 	if sent != 1 {
 		t.Fatalf("headers %q", headers)
+	}
+}
+
+// panicOnOutage stands in for the incident engine and panics when an outage is confirmed, like a bug in the code that reacts to one would.
+type panicOnOutage struct{ incidents.Engine }
+
+func (panicOnOutage) Opened(context.Context, pgx.Tx, uuid.UUID, checks.Outage) error {
+	panic("incident engine bug")
+}
+
+func TestACheckThatPanicsIsReturnedAsAnErrorAndItsJobRetried(t *testing.T) {
+	e := newEnv(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) }))
+	defer srv.Close()
+	id := e.monitor(t, srv.URL)
+	w := worker.New(e.pool, checks.NewChecker(loopbackCfg()), checks.NewStore(e.pool, checks.Thresholds{Failure: 1, Recovery: 1}, panicOnOutage{}),
+		worker.Config{Concurrency: 1, PollInterval: 10 * time.Millisecond}, e.m, quiet)
+	if _, err := e.sched.Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	worked, err := w.ProcessOne(t.Context())
+	var pe *jobs.PanicError
+	if !worked || !errors.As(err, &pe) || pe.Value != "incident engine bug" || !strings.Contains(err.Error(), id.String()) {
+		t.Fatalf("ProcessOne = %v, %v; want the panic as an error naming the monitor", worked, err)
+	}
+	var status string
+	var later bool
+	if err := e.pool.QueryRow(t.Context(), `SELECT status, run_at > now() FROM check_jobs WHERE monitor_id = $1`, id).Scan(&status, &later); err != nil {
+		t.Fatal(err)
+	}
+	if status != "queued" || !later {
+		t.Errorf("job is %s (runs later: %v); want it queued again with a backoff, not left running until its lease expires", status, later)
+	}
+	var results int
+	e.pool.QueryRow(t.Context(), `SELECT count(*) FROM check_results WHERE monitor_id = $1`, id).Scan(&results)
+	if results != 0 {
+		t.Errorf("%d results recorded; the panic should have rolled back the recording transaction", results)
 	}
 }

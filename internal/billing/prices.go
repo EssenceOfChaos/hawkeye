@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"hawkeye/internal/jobs"
 )
 
 // ErrPriceMismatch means Stripe's price for the plan does not match the price advertised on the site, so Checkout for it is refused rather than
@@ -143,14 +145,8 @@ func (s *Service) setPriceProblem(ctx context.Context, plan, msg string) {
 
 // WatchPrices verifies at startup and then every `every` until ctx ends: a price edited in Stripe later is caught within the hour.
 func (s *Service) WatchPrices(ctx context.Context, every time.Duration) {
-	t := time.NewTicker(every)
-	defer t.Stop()
-	for {
+	jobs.Loop{Name: "billing prices", Interval: every, Log: s.log, Reporter: s.rep}.Every(ctx, func(ctx context.Context) error {
 		s.VerifyPrices(ctx)
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
+		return nil
+	})
 }

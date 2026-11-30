@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hawkeye/internal/errtrack"
+	"hawkeye/internal/jobs"
 	"hawkeye/internal/metrics"
 	"hawkeye/internal/plans"
 	"hawkeye/internal/regions"
@@ -80,20 +81,13 @@ type Stats struct {
 
 // Run ticks until ctx is canceled. Any number of schedulers may run concurrently.
 func (s *Scheduler) Run(ctx context.Context) {
-	t := time.NewTicker(s.cfg.Interval)
-	defer t.Stop()
-	for {
-		if _, err := s.Tick(ctx); err != nil && ctx.Err() == nil {
+	jobs.Loop{Name: "scheduler", Interval: s.cfg.Interval, Log: s.log, Reporter: s.rep}.Every(ctx, func(ctx context.Context) error {
+		_, err := s.Tick(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.m.WorkerErrors.WithLabelValues("schedule").Inc()
-			s.log.Error("scheduler tick failed", "error", err)
-			s.rep.Capture(ctx, err, map[string]string{"component": "scheduler"})
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
+		return err
+	})
 }
 
 type dueMonitor struct {

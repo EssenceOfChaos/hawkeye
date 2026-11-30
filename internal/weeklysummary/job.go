@@ -19,6 +19,7 @@ import (
 
 	"hawkeye/internal/email"
 	"hawkeye/internal/errtrack"
+	"hawkeye/internal/jobs"
 	"hawkeye/internal/lifecycle"
 	"hawkeye/internal/metrics"
 )
@@ -88,22 +89,13 @@ func (j *Job) WithClock(now func() time.Time) *Job {
 
 // Run does a pass immediately and then every Interval until ctx is canceled.
 func (j *Job) Run(ctx context.Context) {
-	t := time.NewTicker(j.cfg.Interval)
-	defer t.Stop()
-	for {
+	jobs.Loop{Name: "weekly summary", Interval: j.cfg.Interval, Log: j.log, Reporter: j.rep}.Every(ctx, func(ctx context.Context) error {
 		st, err := j.RunOnce(ctx)
-		switch {
-		case err != nil && ctx.Err() == nil:
-			j.log.Error("weekly summary pass failed", "error", err, "sent", st.Sent)
-		case st.Sent > 0 || st.Failed > 0:
+		if st.Sent > 0 || st.Failed > 0 {
 			j.log.Info("weekly summary pass complete", "sent", st.Sent, "failed", st.Failed)
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
+		return err
+	})
 }
 
 // LastWeek is the most recent complete week (Monday 00:00 UTC to the next Monday) before now.

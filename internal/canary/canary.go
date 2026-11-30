@@ -14,6 +14,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"hawkeye/internal/jobs"
 )
 
 // DefaultURLs are tiny, long-lived endpoints run by three unrelated companies, built to be hit by connectivity checks.
@@ -72,18 +74,12 @@ func (c *Canary) Impaired(ctx context.Context) bool {
 
 // Run refreshes the verdict every interval until ctx ends, so the metric and the logs stay current even when no check is failing.
 func (c *Canary) Run(ctx context.Context, every time.Duration) {
-	t := time.NewTicker(every)
-	defer t.Stop()
-	for {
+	jobs.Loop{Name: "canary", Interval: every, Log: c.log}.Every(ctx, func(ctx context.Context) error {
 		c.mu.Lock()
+		defer c.mu.Unlock() // deferred, so a panic can't leave Impaired waiting on the lock forever
 		c.refresh(ctx)
-		c.mu.Unlock()
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
+		return nil
+	})
 }
 
 // refresh runs one round of probes. The caller holds c.mu.

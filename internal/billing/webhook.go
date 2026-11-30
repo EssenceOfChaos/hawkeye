@@ -10,6 +10,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/stripe/stripe-go/v87/webhook"
+
+	"hawkeye/internal/jobs"
 )
 
 var ErrInvalidSignature = errors.New("invalid webhook signature")
@@ -86,6 +88,14 @@ func (s *Service) ProcessEvent(ctx context.Context, id uuid.UUID) error {
 		return err
 	}
 	return s.run(ctx, ev)
+}
+
+// RunEvents processes due events until ctx is canceled, for the events the API accepted but could not apply inline. An event in progress finishes
+// even when shutdown begins, so it is not left half applied.
+func (s *Service) RunEvents(ctx context.Context) {
+	jobs.Loop{Name: "billing events", Interval: 2 * time.Second, Log: s.log, Reporter: s.rep}.Run(ctx, func(ctx context.Context) (bool, error) {
+		return s.ProcessOne(context.WithoutCancel(ctx))
+	})
 }
 
 // ProcessOne processes the next due event. It reports whether there was one.

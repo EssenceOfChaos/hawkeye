@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hawkeye/internal/email"
+	"hawkeye/internal/errtrack"
+	"hawkeye/internal/jobs"
 )
 
 const (
@@ -35,13 +37,20 @@ type ExpiryJob struct {
 	interval   time.Duration
 	batch      int
 	now        func() time.Time
+	rep        errtrack.Reporter
 }
 
 func NewExpiryJob(pool *pgxpool.Pool, mail email.Sender, log *slog.Logger, appBaseURL string, interval time.Duration) *ExpiryJob {
 	if interval <= 0 {
 		interval = 15 * time.Minute
 	}
-	return &ExpiryJob{pool: pool, mail: mail, log: log, appBaseURL: appBaseURL, interval: interval, batch: 200, now: time.Now}
+	return &ExpiryJob{pool: pool, mail: mail, log: log, appBaseURL: appBaseURL, interval: interval, batch: 200, now: time.Now, rep: errtrack.Noop{}}
+}
+
+// WithReporter sends failed passes to an error tracker.
+func (j *ExpiryJob) WithReporter(r errtrack.Reporter) *ExpiryJob {
+	j.rep = r
+	return j
 }
 
 // WithClock replaces the clock (tests).
@@ -52,22 +61,13 @@ func (j *ExpiryJob) WithClock(now func() time.Time) *ExpiryJob {
 
 // Run does a pass immediately and then every interval until ctx is canceled.
 func (j *ExpiryJob) Run(ctx context.Context) {
-	t := time.NewTicker(j.interval)
-	defer t.Stop()
-	for {
+	jobs.Loop{Name: "API key expiry emails", Interval: j.interval, Log: j.log, Reporter: j.rep}.Every(ctx, func(ctx context.Context) error {
 		sent, err := j.RunOnce(ctx)
-		switch {
-		case err != nil && ctx.Err() == nil:
-			j.log.Error("API key expiry email pass failed", "error", err, "sent", sent)
-		case sent > 0:
+		if sent > 0 {
 			j.log.Info("API key expiry emails sent", "sent", sent)
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
+		return err
+	})
 }
 
 type expiring struct {

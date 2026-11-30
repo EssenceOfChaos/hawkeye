@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"math/rand/v2"
 	"time"
 
 	"github.com/google/uuid"
@@ -12,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hawkeye/internal/errtrack"
+	"hawkeye/internal/jobs"
 	"hawkeye/internal/notifications"
 )
 
@@ -110,16 +110,10 @@ func (j *FlapJob) WithReporter(r errtrack.Reporter) *FlapJob {
 
 // Run sweeps every interval until ctx is canceled.
 func (j *FlapJob) Run(ctx context.Context) {
-	for ctx.Err() == nil {
-		if _, err := j.Sweep(ctx); err != nil && ctx.Err() == nil {
-			j.log.Error("flap sweep failed", "error", err)
-			j.rep.Capture(ctx, err, map[string]string{"component": "flap"})
-		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(j.interval + time.Duration(rand.Float64()*float64(j.interval)/4)):
-		}
-	}
+	jobs.Loop{Name: "flap", Interval: j.interval, Jitter: 0.25, Log: j.log, Reporter: j.rep}.Every(ctx, func(ctx context.Context) error {
+		_, err := j.Sweep(ctx)
+		return err
+	})
 }
 
 // Sweep looks at every open episode once and reports how many it closed.

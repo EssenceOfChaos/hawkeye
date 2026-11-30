@@ -13,6 +13,7 @@ import (
 	"hawkeye/internal/audit"
 	"hawkeye/internal/email"
 	"hawkeye/internal/errtrack"
+	"hawkeye/internal/jobs"
 )
 
 // jobLockKey makes sure only one process runs a pass at a time (arbitrary constant, "HWKS").
@@ -67,20 +68,13 @@ func (j *Job) WithMetrics(c *prometheus.CounterVec) *Job {
 
 // Run does a pass immediately and then every Interval until ctx is canceled.
 func (j *Job) Run(ctx context.Context) {
-	t := time.NewTicker(j.cfg.Interval)
-	defer t.Stop()
-	for {
-		if st, err := j.RunOnce(ctx); err != nil && ctx.Err() == nil {
-			j.log.Error("status page domain checks failed", "error", err)
-		} else if len(st.Changes) > 0 {
+	jobs.Loop{Name: "status page domain checks", Interval: j.cfg.Interval, Log: j.log, Reporter: j.rep}.Every(ctx, func(ctx context.Context) error {
+		st, err := j.RunOnce(ctx)
+		if len(st.Changes) > 0 {
 			j.log.Info("status page domain checks complete", "checked", st.Checked, "changed", len(st.Changes))
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
+		return err
+	})
 }
 
 // Stats is what one pass did.

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hawkeye/internal/errtrack"
+	"hawkeye/internal/jobs"
 	"hawkeye/internal/metrics"
 	"hawkeye/internal/notifications"
 	"hawkeye/internal/plans"
@@ -82,22 +83,13 @@ func (j *Job) WithReporter(r errtrack.Reporter) *Job {
 
 // Run does a pass immediately and then every Interval until ctx is canceled.
 func (j *Job) Run(ctx context.Context) {
-	t := time.NewTicker(j.cfg.Interval)
-	defer t.Stop()
-	for {
+	jobs.Loop{Name: "domain lookups", Interval: j.cfg.Interval, Log: j.log, Reporter: j.rep}.Every(ctx, func(ctx context.Context) error {
 		st, err := j.RunOnce(ctx)
-		switch {
-		case err != nil && ctx.Err() == nil:
-			j.log.Error("domain lookup pass failed", "error", err)
-		case err == nil && !st.Skipped && st.Known+st.Unavailable+st.Failed > 0:
+		if err == nil && !st.Skipped && st.Known+st.Unavailable+st.Failed > 0 {
 			j.log.Info("domain lookup pass complete", "known", st.Known, "unavailable", st.Unavailable, "failed", st.Failed, "warnings", st.Warnings)
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
+		return err
+	})
 }
 
 // outcome is what a lookup found out about one name.

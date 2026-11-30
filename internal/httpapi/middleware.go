@@ -12,6 +12,7 @@ import (
 	"github.com/labstack/echo/v5/middleware"
 
 	"hawkeye/internal/errtrack"
+	"hawkeye/internal/jobs"
 	"hawkeye/internal/metrics"
 	"hawkeye/internal/ratelimit"
 )
@@ -49,7 +50,11 @@ func recoverPanics(log *slog.Logger, m *metrics.APIMetrics, rep errtrack.Reporte
 				m.Panics.Inc()
 			}
 			rid := c.Response().Header().Get(echo.HeaderXRequestID)
-			log.ErrorContext(c.Request().Context(), "panic recovered in request handler", "error", p.Err, "request_id", rid, "stack", string(p.Stack))
+			stack := p.Stack
+			if jp := (*jobs.PanicError)(nil); errors.As(p.Err, &jp) {
+				stack = jp.Stack // a panic in a goroutine the handler started, raised again here: its own stack shows where it happened
+			}
+			log.ErrorContext(c.Request().Context(), "panic recovered in request handler", "error", p.Err, "request_id", rid, "stack", string(stack))
 			rep.Capture(c.Request().Context(), fmt.Errorf("panic: %w", p.Err), map[string]string{"request_id": rid, "route": c.Path(), "kind": "panic"})
 			return panicError{p.Err}
 		}

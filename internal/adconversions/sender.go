@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hawkeye/internal/errtrack"
+	"hawkeye/internal/jobs"
 	"hawkeye/internal/metrics"
 )
 
@@ -82,24 +83,14 @@ type Stats struct{ Sent, Rejected, Retried, Expired, Purged int }
 
 // Run sends due events until ctx ends, straight away while a full batch was due, otherwise every Interval.
 func (s *Sender) Run(ctx context.Context) {
-	for {
+	// Expected: the Conversions API being unreachable for a while is routine; events wait and are retried.
+	jobs.Loop{Name: "ad conversions", Interval: s.cfg.Interval, Log: s.log, Reporter: s.rep, Expected: true}.Run(ctx, func(ctx context.Context) (bool, error) {
 		st, err := s.RunOnce(ctx)
-		switch {
-		case err != nil && ctx.Err() == nil:
-			s.log.Warn("ad conversion pass failed", "error", err)
-		case st.Sent > 0 || st.Rejected > 0 || st.Expired > 0:
+		if st.Sent > 0 || st.Rejected > 0 || st.Expired > 0 {
 			s.log.Info("ad conversions sent", "sent", st.Sent, "rejected", st.Rejected, "retried", st.Retried, "expired", st.Expired)
 		}
-		wait := s.cfg.Interval
-		if err == nil && st.Sent+st.Rejected >= s.cfg.Batch {
-			wait = 0
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(wait):
-		}
-	}
+		return st.Sent+st.Rejected >= s.cfg.Batch, err
+	})
 }
 
 type row struct {
