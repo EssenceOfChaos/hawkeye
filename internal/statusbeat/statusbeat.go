@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"hawkeye/internal/jobs"
 )
 
 // Interval is how often a heartbeat is sent; the status page allows three missed in a row.
@@ -45,18 +47,8 @@ func (b *Beat) WithInterval(d time.Duration) *Beat {
 
 // Run sends a heartbeat at once and then every interval until ctx ends. Failures are logged and never stop it.
 func (b *Beat) Run(ctx context.Context) {
-	t := time.NewTicker(b.interval)
-	defer t.Stop()
-	for {
-		if err := b.Send(ctx); err != nil && ctx.Err() == nil {
-			b.log.WarnContext(ctx, "status page heartbeat failed", "error", err)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
+	// Expected: the status page being unreachable for a while is routine; it shows the gap, which is its job.
+	jobs.Loop{Name: "status page heartbeat", Interval: b.interval, Log: b.log, Expected: true}.Every(ctx, b.Send)
 }
 
 // Send posts one heartbeat. If the database can't be read the heartbeat is skipped: the status page should see the engine as down then.

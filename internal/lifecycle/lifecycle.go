@@ -23,6 +23,7 @@ import (
 
 	"hawkeye/internal/email"
 	"hawkeye/internal/errtrack"
+	"hawkeye/internal/jobs"
 	"hawkeye/internal/metrics"
 )
 
@@ -103,22 +104,13 @@ func (j *Job) WithReporter(r errtrack.Reporter) *Job {
 
 // Run does a pass immediately and then every Interval until ctx is canceled.
 func (j *Job) Run(ctx context.Context) {
-	t := time.NewTicker(j.cfg.Interval)
-	defer t.Stop()
-	for {
+	jobs.Loop{Name: "lifecycle", Interval: j.cfg.Interval, Log: j.log, Reporter: j.rep}.Every(ctx, func(ctx context.Context) error {
 		st, err := j.RunOnce(ctx)
-		switch {
-		case err != nil && ctx.Err() == nil:
-			j.log.Error("lifecycle pass failed", "error", err, "sent", st.Sent)
-		case st.Sent > 0 || st.Failed > 0:
+		if st.Sent > 0 || st.Failed > 0 {
 			j.log.Info("lifecycle pass complete", "sent", st.Sent, "failed", st.Failed)
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
+		return err
+	})
 }
 
 type candidate struct {

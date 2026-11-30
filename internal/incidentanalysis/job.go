@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"math/rand/v2"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,6 +13,7 @@ import (
 	"hawkeye/internal/checks"
 	"hawkeye/internal/errtrack"
 	"hawkeye/internal/incidents"
+	"hawkeye/internal/jobs"
 	"hawkeye/internal/metrics"
 	"hawkeye/internal/plans"
 )
@@ -51,20 +51,7 @@ func (j *Job) WithReporter(r errtrack.Reporter) *Job {
 
 // Run works through pending analyses until ctx is canceled, waiting a moment whenever there is nothing to do.
 func (j *Job) Run(ctx context.Context) {
-	for ctx.Err() == nil {
-		worked, err := j.RunOne(ctx)
-		if err != nil && ctx.Err() == nil {
-			j.log.Error("incident analysis failed", "error", err)
-			j.rep.Capture(ctx, err, map[string]string{"component": "incident_analysis"})
-		}
-		if worked && err == nil {
-			continue
-		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(j.interval + time.Duration(rand.Float64()*float64(j.interval)/2)):
-		}
-	}
+	jobs.Loop{Name: "incident_analysis", Interval: j.interval, Jitter: 0.5, Log: j.log, Reporter: j.rep}.Run(ctx, j.RunOne)
 }
 
 // run is one claimed analysis.

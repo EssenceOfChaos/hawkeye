@@ -20,6 +20,7 @@ import (
 	"hawkeye/internal/branding"
 	"hawkeye/internal/email"
 	"hawkeye/internal/errtrack"
+	"hawkeye/internal/jobs"
 	"hawkeye/internal/metrics"
 	"hawkeye/internal/plans"
 	"hawkeye/internal/reportpdf"
@@ -82,23 +83,13 @@ func (j *Job) WithClock(now func() time.Time) *Job {
 
 // Run does a pass immediately and then every Interval until ctx is canceled.
 func (j *Job) Run(ctx context.Context) {
-	t := time.NewTicker(j.cfg.Interval)
-	defer t.Stop()
-	for {
+	jobs.Loop{Name: "monthlyreport", Interval: j.cfg.Interval, Log: j.log, Reporter: j.rep}.Every(ctx, func(ctx context.Context) error {
 		st, err := j.RunOnce(ctx)
-		switch {
-		case err != nil && ctx.Err() == nil:
-			j.log.Error("monthly report pass failed", "error", err, "emails", st.Emails)
-			j.rep.Capture(ctx, err, map[string]string{"component": "monthlyreport"})
-		case st.Emails > 0:
+		if st.Emails > 0 {
 			j.log.Info("monthly report pass complete", "organizations", st.Organizations, "emails", st.Emails)
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
+		return err
+	})
 }
 
 type owner struct {

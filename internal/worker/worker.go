@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math/rand/v2"
 	"sync"
 	"time"
 
@@ -16,6 +15,7 @@ import (
 	"hawkeye/internal/canary"
 	"hawkeye/internal/checks"
 	"hawkeye/internal/errtrack"
+	"hawkeye/internal/jobs"
 	"hawkeye/internal/metrics"
 	"hawkeye/internal/notifications"
 	"hawkeye/internal/queue"
@@ -92,32 +92,18 @@ func (w *Worker) WithReporter(r errtrack.Reporter) *Worker {
 // Run starts Concurrency polling loops and returns after ctx is canceled and in-flight checks have
 // finished. In-flight checks are not canceled by shutdown, so results are not lost.
 func (w *Worker) Run(ctx context.Context) {
+	loop := jobs.Loop{Name: "worker", Interval: w.cfg.PollInterval, Jitter: 0.5, Log: w.log, Reporter: w.rep}
 	var wg sync.WaitGroup
 	for range w.cfg.Concurrency {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for ctx.Err() == nil {
-				worked, err := w.ProcessOne(context.WithoutCancel(ctx))
-				if err != nil {
-					w.log.Error("worker iteration failed", "error", err)
-					w.rep.Capture(ctx, err, map[string]string{"component": "worker"})
-					worked = false
-				}
-				if !worked {
-					select {
-					case <-ctx.Done():
-					case <-time.After(w.cfg.PollInterval + time.Duration(rand.Float64()*float64(w.cfg.PollInterval)/2)):
-					}
-				}
-			}
-		}()
+		wg.Go(func() {
+			loop.Run(ctx, func(ctx context.Context) (bool, error) { return w.ProcessOne(context.WithoutCancel(ctx)) })
+		})
 	}
 	wg.Wait()
 }
 
 // ProcessOne claims and executes at most one job. It reports whether a job was found.
-func (w *Worker) ProcessOne(ctx context.Context) (bool, error) {
+func (w *Worker) ProcessOne(ctx context.Context) (worked bool, err error) {
 	w.m.LastPollUnix.SetToCurrentTime()
 	job, dropped, err := queue.ClaimRegion(ctx, w.pool, w.region, w.cfg.Lease, w.cfg.MaxAttempts)
 	if dropped > 0 {
@@ -135,6 +121,15 @@ func (w *Worker) ProcessOne(ctx context.Context) (bool, error) {
 		w.m.JobsReclaimed.Inc()
 		w.log.Warn("reclaimed job", "job_id", job.ID, "monitor_id", job.MonitorID, "attempt", job.Attempts)
 	}
+	// A check that panics (an unexpected response, a bug) goes back to the queue with a backoff, like any other failure to run it, so it is dropped
+	// after MaxAttempts instead of waiting out its lease each time. The panic is returned for the loop to log and report.
+	defer func() {
+		if p := recover(); p != nil {
+			w.m.WorkerErrors.WithLabelValues("panic").Inc()
+			w.retry(ctx, job)
+			worked, err = true, fmt.Errorf("monitor %s: %w", job.MonitorID, jobs.Recovered(p))
+		}
+	}()
 
 	res, err := runcheck.Run(ctx, w.pool, w.checker, w.box, job.MonitorID, 0)
 	switch {
@@ -242,14 +237,20 @@ func Sample(ctx context.Context, pool *pgxpool.Pool, m *metrics.Metrics) error {
 		m.WorkerErrors.WithLabelValues("sample").Inc()
 		return err
 	}
-	if bn, boldest, err := billing.Pending(ctx, pool); err == nil {
-		m.BillingPending.Set(float64(bn))
-		m.BillingOldest.Set(boldest.Seconds())
-	}
-	if bf, err := billing.Failed(ctx, pool); err == nil {
-		m.BillingFailed.Set(float64(bf))
-	}
 	m.NotificationsPending.Set(float64(n))
 	m.NotificationsOldest.Set(oldest.Seconds())
+	bn, boldest, err := billing.Pending(ctx, pool)
+	if err != nil {
+		m.WorkerErrors.WithLabelValues("sample").Inc()
+		return err
+	}
+	m.BillingPending.Set(float64(bn))
+	m.BillingOldest.Set(boldest.Seconds())
+	bf, err := billing.Failed(ctx, pool)
+	if err != nil {
+		m.WorkerErrors.WithLabelValues("sample").Inc()
+		return err
+	}
+	m.BillingFailed.Set(float64(bf))
 	return nil
 }

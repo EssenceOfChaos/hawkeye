@@ -31,6 +31,7 @@ import (
 	"hawkeye/internal/heartbeats"
 	"hawkeye/internal/incidentanalysis"
 	"hawkeye/internal/incidents"
+	"hawkeye/internal/jobs"
 	"hawkeye/internal/lifecycle"
 	"hawkeye/internal/logging"
 	"hawkeye/internal/metrics"
@@ -162,21 +163,7 @@ func run() error {
 			billingProvider = billing.NewStripeProvider(bc.SecretKey) // events are applied by re-reading the subscription from Stripe
 		}
 		billingSvc := billing.NewService(pool, billingProvider, cfg.Billing(), m, log).WithReporter(reporter)
-		spawn(func() {
-			for ctx.Err() == nil {
-				worked, err := billingSvc.ProcessOne(context.WithoutCancel(ctx))
-				if err != nil {
-					log.Warn("billing event processing failed", "error", err)
-				}
-				if worked {
-					continue
-				}
-				select {
-				case <-ctx.Done():
-				case <-time.After(2 * time.Second):
-				}
-			}
-		})
+		spawn(func() { billingSvc.RunEvents(ctx) })
 		// Sign-ups, checkouts and purchases reported to OpenAI Ads' Conversions API, alongside the browser pixel (internal/adconversions).
 		if cfg.OpenAIAdsAPIKey != "" {
 			sender := adconversions.NewSender(pool, adconversions.SenderConfig{APIKey: cfg.OpenAIAdsAPIKey, PixelID: cfg.OpenAIAdsPixelID,
@@ -204,23 +191,12 @@ func run() error {
 		flaps := incidents.NewFlapJob(pool, 30*time.Second, log).WithReporter(reporter)
 		spawn(func() { flaps.Run(ctx) })
 		// Emails before and when API keys expire (account mail, from the alert address).
-		expiryJob := apitokens.NewExpiryJob(pool, mailer, log, cfg.AppBaseURL, 15*time.Minute)
+		expiryJob := apitokens.NewExpiryJob(pool, mailer, log, cfg.AppBaseURL, 15*time.Minute).WithReporter(reporter)
 		spawn(func() { expiryJob.Run(ctx) })
 		// Used and expired OAuth codes and refresh tokens, and connections revoked long ago.
 		oauthPurge := oauth.NewService(pool, nil, nil, mailer, log, cfg.AppBaseURL)
 		spawn(func() {
-			t := time.NewTicker(time.Hour)
-			defer t.Stop()
-			for {
-				if err := oauthPurge.Purge(ctx); err != nil && ctx.Err() == nil {
-					log.Error("OAuth purge failed", "error", err)
-				}
-				select {
-				case <-ctx.Done():
-					return
-				case <-t.C:
-				}
-			}
+			jobs.Loop{Name: "OAuth purge", Interval: time.Hour, Log: log, Reporter: reporter}.Every(ctx, oauthPurge.Purge)
 		})
 		// Onboarding emails to new accounts with no monitor. They are sent from their own address, so their engagement never affects the alerts' reputation.
 		switch {
@@ -272,18 +248,9 @@ func run() error {
 		}
 	}
 	spawn(func() {
-		t := time.NewTicker(15 * time.Second)
-		defer t.Stop()
-		for {
-			if err := worker.Sample(ctx, pool, m); err != nil && ctx.Err() == nil {
-				log.Error("metrics sampling failed", "error", err)
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-			}
-		}
+		jobs.Loop{Name: "metrics sampling", Interval: 15 * time.Second, Log: log, Reporter: reporter}.Every(ctx, func(ctx context.Context) error {
+			return worker.Sample(ctx, pool, m)
+		})
 	})
 
 	mux := http.NewServeMux()

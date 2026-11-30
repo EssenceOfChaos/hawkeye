@@ -38,6 +38,7 @@ import (
 	"hawkeye/internal/incidentdraft"
 	"hawkeye/internal/incidents"
 	"hawkeye/internal/invitations"
+	"hawkeye/internal/jobs"
 	"hawkeye/internal/lifecycle"
 	"hawkeye/internal/logging"
 	"hawkeye/internal/maintenance"
@@ -146,7 +147,7 @@ func run() error {
 	var telegramBot *notifications.TelegramBot
 	if cfg.TelegramBotToken != "" {
 		telegramBot = notifications.NewTelegramBot(cfg.TelegramBotToken, cfg.TelegramWebhookSecret, "", nil)
-		go telegramBot.Run(ctx, cfg.APIBaseURL+notifications.TelegramWebhookPath, log)
+		jobs.Go(ctx, "telegram setup", log, reporter, func() { telegramBot.Run(ctx, cfg.APIBaseURL+notifications.TelegramWebhookPath, log) })
 	} else {
 		log.Info("telegram bot disabled: set TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET to let customers connect chats with one tap")
 	}

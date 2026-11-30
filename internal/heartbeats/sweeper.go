@@ -14,6 +14,7 @@ import (
 
 	"hawkeye/internal/checks"
 	"hawkeye/internal/errtrack"
+	"hawkeye/internal/jobs"
 	"hawkeye/internal/plans"
 )
 
@@ -37,18 +38,10 @@ func MarkIntake(ctx context.Context, db interface {
 
 // RunIntake calls MarkIntake every IntakeBeat until ctx is canceled. The API processes, which receive the pings, run it.
 func RunIntake(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) {
-	t := time.NewTicker(IntakeBeat)
-	defer t.Stop()
-	for {
-		if err := MarkIntake(ctx, pool); err != nil && ctx.Err() == nil {
-			log.Warn("heartbeat intake mark failed", "error", err)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
+	// Expected: a missed mark only makes the sweeper hold back, and the next one, a beat later, makes up for it.
+	jobs.Loop{Name: "heartbeat intake mark", Interval: IntakeBeat, Log: log, Expected: true}.Every(ctx, func(ctx context.Context) error {
+		return MarkIntake(ctx, pool)
+	})
 }
 
 // SweeperConfig tunes the Sweeper.
@@ -88,19 +81,10 @@ func (w *Sweeper) WithReporter(r errtrack.Reporter) *Sweeper {
 
 // Run sweeps until ctx is canceled. Several sweepers may run at once: each takes the overdue monitors the others have not locked.
 func (w *Sweeper) Run(ctx context.Context) {
-	t := time.NewTicker(w.cfg.Interval)
-	defer t.Stop()
-	for {
-		if _, err := w.Tick(ctx); err != nil && ctx.Err() == nil {
-			w.log.Error("heartbeat sweep failed", "error", err)
-			w.rep.Capture(ctx, err, map[string]string{"component": "heartbeats"})
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
+	jobs.Loop{Name: "heartbeats", Interval: w.cfg.Interval, Log: w.log, Reporter: w.rep}.Every(ctx, func(ctx context.Context) error {
+		_, err := w.Tick(ctx)
+		return err
+	})
 }
 
 // SweepStats summarizes one pass.

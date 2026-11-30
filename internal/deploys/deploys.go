@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hawkeye/internal/checks"
+	"hawkeye/internal/jobs"
 	"hawkeye/internal/plans"
 	"hawkeye/internal/runcheck"
 	"hawkeye/internal/secrets"
@@ -356,14 +357,26 @@ func (s *Service) check(ctx context.Context, orgID uuid.UUID, r resolved) ([]Che
 	defer cancel()
 	run := func(todo []int) {
 		var wg sync.WaitGroup
+		var mu sync.Mutex
+		var panicked error
 		for _, i := range todo {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
+				defer func() {
+					if p := recover(); p != nil {
+						mu.Lock()
+						panicked = jobs.Recovered(p)
+						mu.Unlock()
+					}
+				}()
 				s.checkOne(ctx, &out[i])
-			}()
+			})
 		}
 		wg.Wait()
+		if panicked != nil {
+			// Raised again in the request's own goroutine, where the server's recovery answers 500 and reports it. Left in the check's goroutine, it
+			// would have crashed the whole API.
+			panic(panicked)
+		}
 	}
 	all := make([]int, len(out))
 	for i := range out {

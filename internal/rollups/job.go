@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hawkeye/internal/errtrack"
+	"hawkeye/internal/jobs"
 	"hawkeye/internal/metrics"
 )
 
@@ -66,23 +67,13 @@ func (j *Job) WithReporter(r errtrack.Reporter) *Job {
 
 // Run steps until caught up, waits Interval, and repeats until ctx is canceled.
 func (j *Job) Run(ctx context.Context) {
-	for ctx.Err() == nil {
+	jobs.Loop{Name: "rollups", Interval: j.cfg.Interval, Busy: j.cfg.Pause, Log: j.log, Reporter: j.rep}.Run(ctx, func(ctx context.Context) (bool, error) {
 		more, err := j.Step(ctx)
 		if err != nil && ctx.Err() == nil {
 			j.m.WorkerErrors.WithLabelValues("rollup").Inc()
-			j.log.Error("rollup step failed", "error", err)
-			j.rep.Capture(ctx, err, map[string]string{"component": "rollups"})
-			more = false
 		}
-		wait := j.cfg.Interval
-		if more {
-			wait = j.cfg.Pause
-		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(wait):
-		}
-	}
+		return more, err
+	})
 }
 
 // insertTotals adds up check_results into check_rollups for the rows the WHERE clause (on alias r) selects. The hours must have been deleted first.
