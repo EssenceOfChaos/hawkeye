@@ -164,7 +164,12 @@ monitors.next_check_at ──► scheduler.Tick ──► check_jobs ──► w
   statements; live monitors and open incidents are never deleted (a downgrade only shrinks the history window); monitors the user deleted are purged
   after 30 days; expired sessions and spent/expired one-time tokens are removed. Deletion is irreversible — upgrading later does not bring history back.
   The window is resolved through `plans.EffectivePlan`, the same function that governs every other entitlement.
-- **Charts:** Recharts, lazy-loaded with the dashboard/monitor pages (main bundle ≈ 294 kB). Design rules applied: single-series line (2px) with a
+- **Code splitting** (`web/src/App.tsx`): the public site loads only what it shows (≈ 214 kB of JavaScript gzipped on the home page, of which the
+  main chunk is ≈ 122 kB). The signed-in pages share one lazy chunk (`web/src/pages/signedIn.ts`), which `RequireAuth` starts fetching while the
+  session is checked, so it is not fetched again page by page; `Layout` keeps the header in place while it arrives. A customer's status page
+  (`/status/:slug`) and the long public pages (About, comparisons, cron job monitoring, Elixir) are lazy too. Other public pages with a fixed
+  address stay in the main chunk: they are prerendered, and a lazy one would swap its content for a loading ring as the app starts.
+- **Charts:** Recharts, lazy-loaded with the dashboard/monitor pages. Design rules applied: single-series line (2px) with a
   10 % area wash, hairline solid horizontal grid, no legend for one series, hover/keyboard readout, a table view of every value, held-frame dimming on
   refetch, honest gaps, and status shown by icon + text rather than color alone.
 - **Billing (Phase 7):** `internal/billing`. Webhooks are verified on the raw body, stored in `billing_webhook_events` (UNIQUE provider+event id), acknowledged, and processed

@@ -3,34 +3,18 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'rea
 import { trackPageView } from './analytics'
 import { AuthProvider } from './AuthProvider'
 import { useAuth } from './auth'
-import { lazyWithReload } from './chunkReload'
+import { lazyNamed } from './chunkReload'
 import { PageLoading } from './components/PageLoading'
 import { CookieBanner } from './components/CookieBanner'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { Layout } from './components/Layout'
 import { afterLoginPath } from './navigation'
 import { AcceptInvitePage, ConfirmAlertAddressPage, ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage, UnsubscribePage, VerifyEmailPage, WaitlistConfirmPage, WaitlistLeavePage } from './pages/AuthPages'
-import { AccountPage } from './pages/AccountPage'
 import { ContactPage } from './pages/ContactPage'
 import { DocPage, DocsIndexPage } from './pages/docs/DocsPages'
-import { ReportsPage } from './pages/ReportsPage'
-import { BillingPage } from './pages/BillingPage'
-import { IncidentsPage } from './pages/IncidentsPage'
 import { LandingPage } from './pages/LandingPage'
 import { MonitoringLandingPage } from './pages/MonitoringLandingPage'
-import { DomainsPage } from './pages/DomainsPage'
-import { MaintenancePage } from './pages/MaintenancePage'
-import { NotificationsPage } from './pages/NotificationsPage'
-import { MonitorFormPage } from './pages/MonitorFormPage'
-import { SetupPage } from './pages/SetupPage'
-import { StatusPage } from './pages/StatusPage'
-import { TeamPage } from './pages/TeamPage'
-import { ApiKeysPage } from './pages/ApiKeysPage'
-import { SecurityLogPage } from './pages/SecurityLogPage'
-import { ConnectPage } from './pages/ConnectPage'
-import { StatusPageEditor, StatusPagesPage } from './pages/StatusPageSettings'
 import { PrivacyPage, TermsPage } from './pages/LegalPages'
-import { MonitorsPage } from './pages/MonitorsPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { DowntimeCostCalculatorPage } from './pages/tools/DowntimeCostCalculatorPage'
 import { SslCheckerPage } from './pages/tools/SslCheckerPage'
@@ -40,25 +24,57 @@ import { WebsiteStatusPage } from './pages/tools/WebsiteStatusPage'
 import { useScrollToTopOnNavigation } from './scroll'
 import { findPage, usePageMeta } from './usePageMeta'
 
+// Public pages with a fixed address are prerendered (build/prerender-plugin.ts). Loading one of them lazily would replace its prerendered content with
+// a loading ring until its file arrives, so only the long ones that few visitors open are lazy.
+
+// The signed-in app, in one chunk (pages/signedIn.ts): the public site never loads it, and RequireAuth starts fetching it while the session is checked.
+const loadSignedIn = () => import('./pages/signedIn')
+const AccountPage = lazyNamed(loadSignedIn, 'AccountPage')
+const ApiKeysPage = lazyNamed(loadSignedIn, 'ApiKeysPage')
+const BillingPage = lazyNamed(loadSignedIn, 'BillingPage')
+const ConnectPage = lazyNamed(loadSignedIn, 'ConnectPage')
+const DomainsPage = lazyNamed(loadSignedIn, 'DomainsPage')
+const IncidentsPage = lazyNamed(loadSignedIn, 'IncidentsPage')
+const MaintenancePage = lazyNamed(loadSignedIn, 'MaintenancePage')
+const MonitorFormPage = lazyNamed(loadSignedIn, 'MonitorFormPage')
+const MonitorsPage = lazyNamed(loadSignedIn, 'MonitorsPage')
+const NotificationsPage = lazyNamed(loadSignedIn, 'NotificationsPage')
+const ReportsPage = lazyNamed(loadSignedIn, 'ReportsPage')
+const SecurityLogPage = lazyNamed(loadSignedIn, 'SecurityLogPage')
+const SetupPage = lazyNamed(loadSignedIn, 'SetupPage')
+const StatusPageEditor = lazyNamed(loadSignedIn, 'StatusPageEditor')
+const StatusPagesPage = lazyNamed(loadSignedIn, 'StatusPagesPage')
+const TeamPage = lazyNamed(loadSignedIn, 'TeamPage')
 // The chart pages pull in the charting library; load them only when visited so the landing and auth pages stay light.
-const DashboardPage = lazyWithReload(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })))
+const DashboardPage = lazyNamed(() => import('./pages/DashboardPage'), 'DashboardPage')
+const MonitorDetailPage = lazyNamed(() => import('./pages/MonitorDetailPage'), 'MonitorDetailPage')
 // Lazy: it brings a YAML parser that no other page needs.
-const OpenApiImportPage = lazyWithReload(() => import('./pages/OpenApiImportPage').then((m) => ({ default: m.OpenApiImportPage })))
-// Lazy: a long page of copy that only visitors who open it need.
-const AboutPage = lazyWithReload(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })))
-const ElixirPage = lazyWithReload(() => import('./pages/ElixirPage').then((m) => ({ default: m.ElixirPage })))
-const CompareUptimeRobotPage = lazyWithReload(() => import('./pages/compare/CompareUptimeRobotPage').then((m) => ({ default: m.CompareUptimeRobotPage })))
-const CompareStatusCakePage = lazyWithReload(() => import('./pages/compare/CompareStatusCakePage').then((m) => ({ default: m.CompareStatusCakePage })))
-const CompareCronitorPage = lazyWithReload(() => import('./pages/compare/CompareCronitorPage').then((m) => ({ default: m.CompareCronitorPage })))
-const CompareBetterStackPage = lazyWithReload(() => import('./pages/compare/CompareBetterStackPage').then((m) => ({ default: m.CompareBetterStackPage })))
-const CompareIndexPage = lazyWithReload(() => import('./pages/compare/CompareIndexPage').then((m) => ({ default: m.CompareIndexPage })))
-const CompareChecklyPage = lazyWithReload(() => import('./pages/compare/CompareChecklyPage').then((m) => ({ default: m.CompareChecklyPage })))
-const CronMonitoringPage = lazyWithReload(() => import('./pages/CronMonitoringPage').then((m) => ({ default: m.CronMonitoringPage })))
-const MonitorDetailPage = lazyWithReload(() => import('./pages/MonitorDetailPage').then((m) => ({ default: m.MonitorDetailPage })))
+const OpenApiImportPage = lazyNamed(() => import('./pages/OpenApiImportPage'), 'OpenApiImportPage')
+// A customer's public status page: never prerendered (its address has the page's slug), and it brings the status page view, which nothing else needs.
+const StatusPage = lazyNamed(() => import('./pages/StatusPage'), 'StatusPage')
+// Lazy: long pages of copy that only visitors who open them need.
+const AboutPage = lazyNamed(() => import('./pages/AboutPage'), 'AboutPage')
+const ElixirPage = lazyNamed(() => import('./pages/ElixirPage'), 'ElixirPage')
+const CronMonitoringPage = lazyNamed(() => import('./pages/CronMonitoringPage'), 'CronMonitoringPage')
+const CompareIndexPage = lazyNamed(() => import('./pages/compare/CompareIndexPage'), 'CompareIndexPage')
+const CompareUptimeRobotPage = lazyNamed(() => import('./pages/compare/CompareUptimeRobotPage'), 'CompareUptimeRobotPage')
+const CompareStatusCakePage = lazyNamed(() => import('./pages/compare/CompareStatusCakePage'), 'CompareStatusCakePage')
+const CompareCronitorPage = lazyNamed(() => import('./pages/compare/CompareCronitorPage'), 'CompareCronitorPage')
+const CompareBetterStackPage = lazyNamed(() => import('./pages/compare/CompareBetterStackPage'), 'CompareBetterStackPage')
+const CompareChecklyPage = lazyNamed(() => import('./pages/compare/CompareChecklyPage'), 'CompareChecklyPage')
+
+// Starts downloading the signed-in pages while the session is being checked, so the first page appears as soon as it is confirmed. A failed fetch is
+// left to the page itself, which retries it and reloads for a new build if need be (lazyWithReload).
+function usePreloadSignedIn() {
+  useEffect(() => {
+    loadSignedIn().catch(() => {})
+  }, [])
+}
 
 function RequireAuth() {
   const { status } = useAuth()
   const location = useLocation()
+  usePreloadSignedIn()
   if (status === 'loading') return <PageLoading />
   // Remember where they were going (an emailed "add your first website" link, say) so signing in brings them back to it.
   if (status === 'anonymous') return <Navigate to="/login" replace state={{ from: location.pathname }} />
@@ -70,6 +86,7 @@ function RequireAuth() {
 function RequireAuthStandalone() {
   const { status } = useAuth()
   const location = useLocation()
+  usePreloadSignedIn()
   if (status === 'loading') return <PageLoading />
   if (status === 'anonymous') return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
   return (
@@ -133,7 +150,7 @@ export function AppRoutes() {
       <Route path="/contact" element={<ContactPage />} />
       <Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/terms" element={<TermsPage />} />
-      <Route path="/status/:slug" element={<StatusPage />} />
+      <Route path="/status/:slug" element={<Lazy><StatusPage /></Lazy>} />
       <Route path="/reset-password" element={<main className="auth"><ResetPasswordPage /></main>} />
       <Route path="/confirm-alert-address" element={<main className="auth"><ConfirmAlertAddressPage /></main>} />
       <Route path="/unsubscribe" element={<main className="auth"><UnsubscribePage /></main>} />
@@ -141,7 +158,7 @@ export function AppRoutes() {
       <Route path="/waitlist/leave" element={<main className="auth"><WaitlistLeavePage /></main>} />
       <Route path="/accept-invite" element={<main className="auth"><AcceptInvitePage /></main>} />
       <Route element={<RequireAuthStandalone />}>
-        <Route path="/connect" element={<ConnectPage />} />
+        <Route path="/connect" element={<Lazy><ConnectPage /></Lazy>} />
       </Route>
       <Route element={<RequireAuth />}>
         <Route path="/verify-email" element={<VerifyEmailPage />} />

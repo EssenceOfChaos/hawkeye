@@ -21,6 +21,14 @@ export function reloadForNewBuild(now: () => number = Date.now): boolean {
   return true
 }
 
+/**
+ * lazyWithReload for a module's named export: `lazyNamed(() => import('./pages/AboutPage'), 'AboutPage')`. Several pages can share one module (and so
+ * one chunk): each names its own export.
+ */
+export function lazyNamed<M extends Record<K, ComponentType>, K extends keyof M & string>(factory: () => Promise<M>, name: K) {
+  return lazyWithReload(() => factory().then((m) => ({ default: m[name] })))
+}
+
 /** React.lazy that survives a deploy: if the file cannot be fetched, reload once to pick up the new build; if that does not help, fail loudly (ErrorBoundary). */
 export function lazyWithReload(factory: () => Promise<{ default: ComponentType }>) {
   return lazy(async () => {
