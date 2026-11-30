@@ -303,6 +303,13 @@ type Requirement struct {
 	Blocked     bool       `json:"two_factor_blocked"`                 // shut out now, until they set it up
 }
 
+// Evaluate applies the organization's rule to one member, from facts the caller has already read (organizations.Access): since is when the
+// organization began requiring two-factor sign-in (nil: it doesn't), joined when the member joined, enabledAt when they turned it on (nil: they
+// haven't). It reads nothing.
+func (s *Service) Evaluate(since, joined, enabledAt *time.Time) Requirement {
+	return s.requirement(since, joined, enabledAt)
+}
+
 func (s *Service) requirement(since, joined, enabledAt *time.Time) Requirement {
 	if since == nil {
 		return Requirement{}

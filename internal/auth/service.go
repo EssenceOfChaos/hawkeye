@@ -346,20 +346,24 @@ func (s *Service) Authenticate(ctx context.Context, token string) (User, error) 
 	if token == "" {
 		return User{}, ErrUnauthenticated
 	}
-	hash := HashToken(token)
+	// One statement, as every signed-in request runs it: the session's person, and its activity timestamp, written at most once per refresh window
+	// and only for a session that is still valid.
 	u, err := scanUser(s.pool.QueryRow(ctx,
-		`SELECT u.id, u.email, u.email_verified_at, u.created_at
-		   FROM sessions s JOIN users u ON u.id = s.user_id
-		  WHERE s.token_hash = $1 AND s.expires_at > now() AND u.disabled_at IS NULL`, hash))
+		`WITH valid AS (
+			SELECT s.token_hash, s.last_seen_at, u.id, u.email, u.email_verified_at, u.created_at
+			  FROM sessions s JOIN users u ON u.id = s.user_id
+			 WHERE s.token_hash = $1 AND s.expires_at > now() AND u.disabled_at IS NULL
+		), seen AS (
+			UPDATE sessions s SET last_seen_at = now() FROM valid v
+			 WHERE s.token_hash = v.token_hash AND v.last_seen_at < now() - $2::interval
+		)
+		SELECT id, email, email_verified_at, created_at FROM valid`, HashToken(token), s.cfg.lastSeenRefresh))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrUnauthenticated
 	}
 	if err != nil {
 		return User{}, fmt.Errorf("authenticate: %w", err)
 	}
-	// Best-effort activity timestamp, written at most once per refresh window.
-	_, _ = s.pool.Exec(ctx, `UPDATE sessions SET last_seen_at = now()
-		WHERE token_hash = $1 AND last_seen_at < now() - $2::interval`, hash, s.cfg.lastSeenRefresh)
 	return u, nil
 }
 
