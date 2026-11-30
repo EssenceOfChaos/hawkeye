@@ -127,6 +127,49 @@ func EffectivePlan(ctx context.Context, db DB, orgID uuid.UUID) (Plan, error) {
 	return p, nil
 }
 
+// EffectivePlans is EffectivePlan for several organizations at once, in at most two queries, for callers that handle many organizations together
+// (the scheduler). Every organization in orgIDs gets a plan.
+func EffectivePlans(ctx context.Context, db DB, orgIDs []uuid.UUID) (map[uuid.UUID]Plan, error) {
+	out := make(map[uuid.UUID]Plan, len(orgIDs))
+	if len(orgIDs) == 0 {
+		return out, nil
+	}
+	rows, err := db.Query(ctx, `SELECT `+planCols+`, s.status, s.organization_id
+		FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.organization_id = ANY($1)`, orgIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var status string
+		var org uuid.UUID
+		p, err := scanPlan(rows, &status, &org)
+		if err != nil {
+			return nil, err
+		}
+		if GrantsPaidAccess(status) {
+			out[org] = p
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	if len(out) == len(orgIDs) {
+		return out, nil
+	}
+	free, err := byCode(ctx, db, FreeCode)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range orgIDs {
+		if _, ok := out[id]; !ok {
+			out[id] = free
+		}
+	}
+	return out, nil
+}
+
 // nextPlan is the cheapest active plan that costs more than cur, or nil.
 func nextPlan(ctx context.Context, db DB, cur Plan) (*Plan, error) {
 	p, err := scanPlan(db.QueryRow(ctx, `SELECT `+planCols+` FROM plans p
