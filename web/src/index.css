@@ -984,6 +984,14 @@ main.auth .card p a { font-weight: 600; }
 .compare-us .compare-price { color: var(--gold-hi); }
 .compare-table th[scope="row"] { text-align: left; font-weight: 600; white-space: nowrap; }
 @media (max-width: 52rem) { .compare-cost { grid-template-columns: 1fr; } .compare-table th[scope="row"] { white-space: normal; } }
+/* The table on /compare: a column per competitor, so it scrolls sideways on small screens with the row labels kept in view; HawkEye's column in gold. */
+.compare-overview { min-width: 56rem; }
+.compare-overview th, .compare-overview td { vertical-align: top; }
+.compare-overview th[scope="row"] { position: sticky; left: 0; z-index: 1; background: #0d2340; white-space: normal; min-width: 10rem; }
+.compare-overview thead th a { color: inherit; }
+.compare-overview .compare-us-col { color: var(--gold-hi); font-weight: 600; }
+.about .features.compare-pages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 40rem) { .about .features.compare-pages { grid-template-columns: 1fr; } }
 .elixir .doc-code-wrap, .cron .doc-code-wrap { margin-top: .75rem; }
 @media (max-width: 60rem) { .about .features.about-three { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 52rem) { .about-panels, .setup-steps { grid-template-columns: 1fr; } }

@@ -49,6 +49,8 @@ const AboutPage = lazyWithReload(() => import('./pages/AboutPage').then((m) => (
 const ElixirPage = lazyWithReload(() => import('./pages/ElixirPage').then((m) => ({ default: m.ElixirPage })))
 const CompareUptimeRobotPage = lazyWithReload(() => import('./pages/compare/CompareUptimeRobotPage').then((m) => ({ default: m.CompareUptimeRobotPage })))
 const CompareStatusCakePage = lazyWithReload(() => import('./pages/compare/CompareStatusCakePage').then((m) => ({ default: m.CompareStatusCakePage })))
+const CompareCronitorPage = lazyWithReload(() => import('./pages/compare/CompareCronitorPage').then((m) => ({ default: m.CompareCronitorPage })))
+const CompareIndexPage = lazyWithReload(() => import('./pages/compare/CompareIndexPage').then((m) => ({ default: m.CompareIndexPage })))
 const CompareChecklyPage = lazyWithReload(() => import('./pages/compare/CompareChecklyPage').then((m) => ({ default: m.CompareChecklyPage })))
 const CronMonitoringPage = lazyWithReload(() => import('./pages/CronMonitoringPage').then((m) => ({ default: m.CronMonitoringPage })))
 const MonitorDetailPage = lazyWithReload(() => import('./pages/MonitorDetailPage').then((m) => ({ default: m.MonitorDetailPage })))
@@ -119,9 +121,11 @@ export function AppRoutes() {
       <Route path="/docs/codex" element={<DocPage path="/docs/codex" />} />
       <Route path="/docs/deploys" element={<DocPage path="/docs/deploys" />} />
       <Route path="/about" element={<Lazy><AboutPage /></Lazy>} />
+      <Route path="/compare" element={<Lazy><CompareIndexPage /></Lazy>} />
       <Route path="/compare/checkly" element={<Lazy><CompareChecklyPage /></Lazy>} />
       <Route path="/compare/uptimerobot" element={<Lazy><CompareUptimeRobotPage /></Lazy>} />
       <Route path="/compare/statuscake" element={<Lazy><CompareStatusCakePage /></Lazy>} />
+      <Route path="/compare/cronitor" element={<Lazy><CompareCronitorPage /></Lazy>} />
       <Route path="/cron-job-monitoring" element={<Lazy><CronMonitoringPage /></Lazy>} />
       <Route path="/elixir" element={<Lazy><ElixirPage /></Lazy>} />
       <Route path="/contact" element={<ContactPage />} />

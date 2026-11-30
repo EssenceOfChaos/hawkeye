@@ -235,6 +235,50 @@ export const STATUSCAKE_FAQ: readonly { q: string; a: string }[] = [
 ]
 
 /**
+ * Cronitor's plans as its own pages state them, for /compare/cronitor. US dollars a month, billed monthly. Business has no base fee: it is priced per
+ * monitor plus per user, and branded status pages are an add-on. Its docs list no DNS, domain expiry, multi-step or AI features, so the page says
+ * "Not listed" rather than "Not offered". Check them again, and move checkedOn, whenever the page is edited.
+ */
+export const CRONITOR = {
+  checkedOn: '2026-11-29',
+  sources: {
+    pricing: 'https://cronitor.io/pricing',
+    cron: 'https://cronitor.io/docs/cron-job-monitoring',
+    uptime: 'https://cronitor.io/docs/uptime-monitoring',
+    statusPages: 'https://cronitor.io/docs/status-pages',
+  },
+  hacker: { monitors: 5, minutes: 5, users: 1, statusPages: 1, subscribers: 50 },
+  business: { perMonitor: 2, perUser: 5, seconds: 30, statusPages: 1, brandedPage: 25, retentionMonths: 12, browserPer1k: 1 },
+  regions: 14,
+} as const
+
+/** What Cronitor Business costs a month for a number of monitors and users. */
+export const cronitorBusiness = (monitors: number, users = 1) => monitors * CRONITOR.business.perMonitor + users * CRONITOR.business.perUser
+
+/** The most monitors Cronitor Business gives one person for the price of HawkEye Pro or less. */
+export const cronitorBreakEven = Math.floor((proPrice - CRONITOR.business.perUser) / CRONITOR.business.perMonitor)
+
+/** The questions on /compare/cronitor, which its structured data repeats. Only state what both companies' pages say today. */
+export const CRONITOR_FAQ: readonly { q: string; a: string }[] = [
+  {
+    q: 'Is HawkEye cheaper than Cronitor?',
+    a: `Past ${cronitorBreakEven} monitors, yes. HawkEye Pro is $${proPrice} a month for up to 50 monitors. Cronitor Business is $${CRONITOR.business.perMonitor} a month per monitor plus $${CRONITOR.business.perUser} per user, so 50 monitors for one person is $${cronitorBusiness(50)}. With ${cronitorBreakEven} monitors or fewer, Cronitor Business costs the same or less.`,
+  },
+  {
+    q: 'Does HawkEye read cron schedules like Cronitor?',
+    a: 'No. A HawkEye heartbeat expects a ping every period, such as every hour, plus a grace time you choose. It doesn’t read cron expressions or time each run. Cronitor does both.',
+  },
+  {
+    q: 'Is cron job monitoring on HawkEye’s free plan?',
+    a: `Yes. Heartbeat monitors are on every plan, including Free, and count toward its 5 monitors. Cronitor’s free Hacker plan also has ${CRONITOR.hacker.monitors} monitors.`,
+  },
+  {
+    q: 'Can I move my jobs from Cronitor to HawkEye?',
+    a: 'There is no Cronitor importer. Point each job’s ping at its HawkEye address instead, or ask the Claude Code or Codex plugin to find your jobs and add the monitors you approve.',
+  },
+]
+
+/**
  * The comparison pages, in the order the site footer's Compare column lists them. src/seo.test.ts fails when a /compare/ page in PAGES is missing
  * here (or this names one that doesn't exist), so a new comparison page shows up in the footer on its own.
  */
@@ -242,6 +286,7 @@ export const COMPARE_PAGES: readonly { path: string; competitor: string }[] = [
   { path: '/compare/uptimerobot', competitor: 'UptimeRobot' },
   { path: '/compare/statuscake', competitor: 'StatusCake' },
   { path: '/compare/checkly', competitor: 'Checkly' },
+  { path: '/compare/cronitor', competitor: 'Cronitor' },
 ]
 
 export const PAGES: readonly PageMeta[] = [
@@ -316,6 +361,20 @@ export const PAGES: readonly PageMeta[] = [
     },
   },
   {
+    path: '/compare',
+    title: 'HawkEye vs the Alternatives: Monitoring Tools Compared',
+    description: 'How HawkEye compares with UptimeRobot, StatusCake, Checkly and Cronitor: prices, free plans, cron jobs, status pages, AI incident analysis and more.',
+    index: true,
+    image: '/share/compare.jpg',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      name: 'HawkEye comparisons',
+      url: `${SITE_URL}/compare`,
+      itemListElement: COMPARE_PAGES.map((p, i) => ({ '@type': 'ListItem', position: i + 1, name: `HawkEye vs ${p.competitor}`, url: `${SITE_URL}${p.path}` })),
+    },
+  },
+  {
     path: '/compare/checkly',
     title: 'HawkEye vs Checkly: Pricing and Features Compared',
     description: 'HawkEye vs Checkly: flat pricing with no metered check runs, status pages and AI analysis included, domain expiry and DNS change alerts.',
@@ -352,6 +411,19 @@ export const PAGES: readonly PageMeta[] = [
       '@type': 'FAQPage',
       url: `${SITE_URL}/compare/statuscake`,
       mainEntity: STATUSCAKE_FAQ.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+    },
+  },
+  {
+    path: '/compare/cronitor',
+    title: 'HawkEye vs Cronitor: Pricing and Features Compared',
+    description: 'HawkEye vs Cronitor: one flat price instead of per monitor and per user, branded status pages, AI incident analysis, DNS and domain expiry alerts.',
+    index: true,
+    image: '/share/compare-cronitor.jpg',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      url: `${SITE_URL}/compare/cronitor`,
+      mainEntity: CRONITOR_FAQ.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
     },
   },
   {
