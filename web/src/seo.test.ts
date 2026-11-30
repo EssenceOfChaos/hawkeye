@@ -5,7 +5,7 @@ import indexHtml from '../index.html?raw'
 import robots from '../public/robots.txt?raw'
 import footer from './components/SiteFooter.tsx?raw'
 import plans from './plans.json'
-import { COMPARE_PAGES, DEFAULT_SHARE_IMAGE, HOME_DESCRIPTION, HOME_TITLE, PAGES, PLAN_PRICES, SOCIAL_PROFILES, STATIC_PAGES, STATUSCAKE_FAQ } from './seo'
+import { COMPARE_PAGES, CRONITOR_FAQ, cronitorBreakEven, cronitorBusiness, DEFAULT_SHARE_IMAGE, HOME_DESCRIPTION, HOME_TITLE, PAGES, PLAN_PRICES, SOCIAL_PROFILES, STATIC_PAGES, STATUSCAKE_FAQ } from './seo'
 
 // The preview images in public/share. Vite lists the files that exist; a missing one is a link preview with a broken picture.
 const shareImages = Object.keys(import.meta.glob('../public/share/*.jpg')).map((f) => f.replace('../public', ''))
@@ -40,7 +40,7 @@ describe('page map', () => {
     for (const p of PAGES.filter((p) => p.index)) {
       expect(disallowed.some((d) => p.path.startsWith(d)), `${p.path} is indexable but robots.txt blocks it`).toBe(false)
     }
-    expect(PAGES.filter((p) => p.index).map((p) => p.path)).toEqual(['/', '/tools', '/tools/is-website-down', '/tools/ssl-certificate-checker', '/tools/uptime-sla-calculator', '/tools/downtime-cost-calculator', '/docs', '/docs/getting-started', '/docs/cron-job-monitoring', '/docs/api-workflows', '/docs/dns-monitoring', '/docs/status-page-domains', '/docs/alerts', '/docs/claude', '/docs/codex', '/docs/deploys', '/docs/api', '/about', '/compare/checkly', '/compare/uptimerobot', '/compare/statuscake', '/cron-job-monitoring', '/elixir', '/contact', '/privacy', '/terms'])
+    expect(PAGES.filter((p) => p.index).map((p) => p.path)).toEqual(['/', '/tools', '/tools/is-website-down', '/tools/ssl-certificate-checker', '/tools/uptime-sla-calculator', '/tools/downtime-cost-calculator', '/docs', '/docs/getting-started', '/docs/cron-job-monitoring', '/docs/api-workflows', '/docs/dns-monitoring', '/docs/status-page-domains', '/docs/alerts', '/docs/claude', '/docs/codex', '/docs/deploys', '/docs/api', '/about', '/compare', '/compare/checkly', '/compare/uptimerobot', '/compare/statuscake', '/compare/cronitor', '/cron-job-monitoring', '/elixir', '/contact', '/privacy', '/terms'])
   })
 
   it('reaches every prerendered page through the web server (a page the Caddyfile calls unknown would 404)', () => {
@@ -112,5 +112,22 @@ describe('comparison pages', () => {
   it('quotes HawkEye Pro’s monitor count from plans.json in the StatusCake answers', () => {
     const pro = plans.find((p) => p.code === 'pro')!
     expect(STATUSCAKE_FAQ[0].a).toContain(`against ${pro.max_monitors}`)
+  })
+
+  it('links the footer’s Compare column to the page of all comparisons, and lists each comparison in its structured data', () => {
+    expect(footer).toContain('to="/compare"')
+    const ld = PAGES.find((p) => p.path === '/compare')!.jsonLd!
+    expect((ld.itemListElement as { url: string }[]).map((i) => i.url)).toEqual(COMPARE_PAGES.map((p) => `https://hawkeye.observer${p.path}`))
+  })
+
+  it('works out Cronitor’s price from its per-monitor and per-user rates, and quotes HawkEye’s limits from plans.json', () => {
+    const free = plans.find((p) => p.code === 'free')!
+    const pro = plans.find((p) => p.code === 'pro')!
+    expect(cronitorBusiness(50)).toBe(105)
+    expect(cronitorBreakEven).toBe(7)
+    expect(cronitorBusiness(cronitorBreakEven)).toBeLessThanOrEqual(pro.monthly_price_cents / 100)
+    expect(cronitorBusiness(cronitorBreakEven + 1)).toBeGreaterThan(pro.monthly_price_cents / 100)
+    expect(CRONITOR_FAQ[0].a).toContain(`up to ${pro.max_monitors} monitors`)
+    expect(CRONITOR_FAQ[2].a).toContain(`its ${free.max_monitors} monitors`)
   })
 })

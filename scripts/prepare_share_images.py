@@ -45,6 +45,8 @@ IMAGES = {
     "compare-checkly": ("Compare", "HawkEye<br>vs <em>Checkly</em>", "Flat pricing, no metered check runs. Status pages and AI included.", 56),
     "compare-uptimerobot": ("Compare", "HawkEye vs<br><em>UptimeRobot</em>", "Cron, DNS, SSL and domain expiry on the free plan. Webhooks on every plan.", 52),
     "compare-statuscake": ("Compare", "HawkEye vs<br><em>StatusCake</em>", "Status pages and AI incident analysis, included. A free plan you can use for work.", 52),
+    "compare-cronitor": ("Compare", "HawkEye vs<br><em>Cronitor</em>", "One flat price, not per monitor and per user. Status pages and AI included.", 52),
+    "compare": ("Compare", "HawkEye and the<br><em>Alternatives</em>", "UptimeRobot, StatusCake, Checkly and Cronitor, side by side.", 52),
     "cron-job-monitoring": ("Cron job monitoring", "Know When a Job<br><em>Never Runs.</em>", "Heartbeat monitors, set up from your code. On every plan, including Free.", 52),
 }
 

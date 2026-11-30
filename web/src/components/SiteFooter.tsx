@@ -62,6 +62,7 @@ export function SiteFooter({ onHome = false }: { onHome?: boolean }) {
         </nav>
         <nav aria-label="Compare">
           <h6 className="d-footer-title">Compare</h6>
+          <Link className="d-link d-link-hover" to="/compare">All comparisons</Link>
           {COMPARE_PAGES.map((p) => (
             <Link key={p.path} className="d-link d-link-hover" to={p.path}>vs {p.competitor}</Link>
           ))}
