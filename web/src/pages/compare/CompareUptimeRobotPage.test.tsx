@@ -64,7 +64,7 @@ describe('CompareUptimeRobotPage', () => {
     renderPage()
     expect(row('Price a month')[0]).toHaveTextContent(`$${pro.monthly_price_cents / 100}$${UPTIMEROBOT.solo.price50}`)
     expect(row('History')[0]).toHaveTextContent(`${pro.history_retention_days} days`)
-    expect(screen.getAllByText(/checked November 28, 2026/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/checked November 29, 2026/).length).toBeGreaterThan(0)
     for (const url of Object.values(UPTIMEROBOT.sources)) expect(screen.getAllByRole('link').some((a) => a.getAttribute('href') === url), url).toBe(true)
   })
 

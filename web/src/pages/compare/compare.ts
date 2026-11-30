@@ -18,9 +18,12 @@ export const dollars = (cents: number) => `$${(cents / 100).toLocaleString('en-U
 export const count = (n: number) => n.toLocaleString('en-US')
 export const every = (seconds: number) => (seconds < 60 ? `every ${seconds} seconds` : seconds === 60 ? 'every minute' : `every ${seconds / 60} minutes`)
 
-/** A competitor's "checked on" date (YYYY-MM-DD), as the page prints it: November 28, 2026. */
+/**
+ * A competitor's "checked on" date (YYYY-MM-DD), as the page prints it: November 28, 2026. Its spaces are non-breaking, so a narrow screen wraps
+ * the line before the date rather than splitting it.
+ */
 export const checkedDate = (iso: string) =>
-  new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }).replace(/ /g, ' ')
 
 /** Where the call to action goes: sign-up, or the dashboard for someone already signed in. */
 export function useCta() {
