@@ -126,6 +126,7 @@ type Checker struct {
 	cfg safehttp.Config
 	now func() time.Time
 	dns DNSResolver // used by DNS monitors; website checks resolve through the safehttp client
+	tcp *tcpSupport // TCP checks' settings and shared results; nil (TCP checks refused) unless WithTCP turned them on
 }
 
 func NewChecker(cfg safehttp.Config) *Checker {
