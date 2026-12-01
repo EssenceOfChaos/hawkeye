@@ -286,15 +286,18 @@ export function MonitorFormPage() {
     }
   }
 
-  /** A pasted host:port (or tcp://host:port) fills both fields when the port is one HawkEye checks. */
-  function onTcpHost(value: string) {
+  /**
+   * A host:port (or tcp://host:port) fills both fields when the port is one HawkEye checks. It runs on paste and when the field is left,
+   * never while typing, so typing db.example.com:1433 does not stop at 143.
+   */
+  function splitTcpHost(value: string): boolean {
     const m = /^(?:[a-z]+:\/\/)?([^\s/:[\]]+):(\d{1,5})\/?$/i.exec(value.trim())
     if (m && tcpPorts.some((p) => p.port === Number(m[2]))) {
       setHost(m[1])
       setTcpPort(Number(m[2]))
-      return
+      return true
     }
-    setHost(value)
+    return false
   }
 
   async function onSubmitWorkflow() {
@@ -524,7 +527,8 @@ export function MonitorFormPage() {
       {loaded && kind === 'tcp' && (editing || tcpEnabled) && (
         <form onSubmit={onSubmit}>
           <Field label="Name" required maxLength={100} value={name} placeholder="Production database" onChange={(e) => setName(e.target.value)} error={f.name} />
-          <Field label="Host" required value={host} placeholder="db.example.com" onChange={(e) => onTcpHost(e.target.value)} error={f.url}
+          <Field label="Host" required value={host} placeholder="db.example.com" onChange={(e) => setHost(e.target.value)} error={f.url}
+            onPaste={(e) => { if (splitTcpHost(e.clipboardData.getData('text'))) e.preventDefault() }} onBlur={(e) => splitTcpHost(e.target.value)}
             hint="A public host name or IPv4 address. Pasting host:port fills in the port too." />
           <div className="field">
             <label htmlFor="tcp-port">Port</label>

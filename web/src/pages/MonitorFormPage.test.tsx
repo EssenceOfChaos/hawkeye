@@ -449,6 +449,8 @@ describe('MonitorFormPage TCP monitors', () => {
   const PORTS = [
     { port: 22, label: 'SSH', group: 'Remote access' },
     { port: 3389, label: 'Remote Desktop (RDP)', group: 'Remote access', warning: 'Remote Desktop open to the internet is a common way in for attackers. Consider putting it behind a VPN. HawkEye only checks that the port accepts connections.' },
+    { port: 143, label: 'IMAP', group: 'Email' },
+    { port: 1433, label: 'SQL Server', group: 'Databases' },
     { port: 5432, label: 'PostgreSQL', group: 'Databases' },
   ]
   function newTcp(tcpEnabled: boolean) {
@@ -492,6 +494,17 @@ describe('MonitorFormPage TCP monitors', () => {
     await userEvent.paste('db.example.com:5432')
     expect(screen.getByLabelText('Host')).toHaveValue('db.example.com')
     expect(screen.getByLabelText('Port')).toHaveValue('5432')
+  })
+
+  it('does not split a typed host:port until the field is left', async () => {
+    newTcp(true)
+    await screen.findByRole('option', { name: '1433 · SQL Server' })
+    await userEvent.type(screen.getByLabelText('Host'), 'db.example.com:1433')
+    expect(screen.getByLabelText('Host')).toHaveValue('db.example.com:1433')
+    expect(screen.getByLabelText('Port')).toHaveValue('')
+    await userEvent.tab()
+    expect(screen.getByLabelText('Host')).toHaveValue('db.example.com')
+    expect(screen.getByLabelText('Port')).toHaveValue('1433')
   })
 
   it('shows the RDP warning only for 3389', async () => {
