@@ -3,11 +3,13 @@ package httpapi
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 
 	"hawkeye/internal/audit"
+	"hawkeye/internal/checks"
 	"hawkeye/internal/monitors"
 	"hawkeye/internal/organizations"
 	"hawkeye/internal/plans"
@@ -160,6 +162,9 @@ func (h *handlers) createMonitor(c *echo.Context) error {
 	if err := requireVerifiedForWriteMethod(c, in.Method); err != nil {
 		return err
 	}
+	if err := requireVerifiedForTCP(c, in.Type); err != nil {
+		return err
+	}
 	for _, m := range monitors.StepMethods(in.Steps) {
 		if err := requireVerifiedForWriteMethod(c, &m); err != nil {
 			return err
@@ -187,6 +192,19 @@ func requireVerifiedForWriteMethod(c *echo.Context, method *string) error {
 		Message: "Verify your email address to monitor with POST, PUT, PATCH or DELETE requests."}
 }
 
+// requireVerifiedForTCP keeps TCP port monitors behind a verified email address, for the same reason: a monitor connects to the host on every check.
+func requireVerifiedForTCP(c *echo.Context, monitorType string) error {
+	if strings.TrimSpace(monitorType) != monitors.TypeTCP || currentUser(c).EmailVerified() {
+		return nil
+	}
+	return &APIError{Status: http.StatusForbidden, Code: "EMAIL_NOT_VERIFIED", Message: "Verify your email address to create TCP port monitors."}
+}
+
+// listTCPPorts returns the ports a TCP monitor may use, in the order the form shows them. It is the same on every plan.
+func (h *handlers) listTCPPorts(c *echo.Context) error {
+	return c.JSON(http.StatusOK, map[string]any{"ports": checks.TCPPorts})
+}
+
 func (h *handlers) getMonitor(c *echo.Context) error {
 	id, err := monitorID(c)
 	if err != nil {
@@ -211,6 +229,16 @@ func (h *handlers) updateMonitor(c *echo.Context) error {
 	}
 	if err := requireVerifiedForWriteMethod(c, in.Method); err != nil {
 		return err
+	}
+	// Only an unverified caller pays for reading the monitor's type.
+	if !currentUser(c).EmailVerified() {
+		cur, err := h.monitors.Get(c.Request().Context(), currentOrg(c), id)
+		if err != nil {
+			return mapError(err)
+		}
+		if err := requireVerifiedForTCP(c, cur.Type); err != nil {
+			return err
+		}
 	}
 	if in.Steps != nil {
 		for _, m := range monitors.StepMethods(*in.Steps) {

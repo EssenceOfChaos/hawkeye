@@ -301,7 +301,7 @@ func (s *Service) Bulk(ctx context.Context, orgID uuid.UUID, in BulkInput) (int,
 		if err != nil {
 			return err
 		}
-		writes, workflows, maxTimeout := 0, 0, 0
+		writes, workflows, tcps, maxTimeout := 0, 0, 0, 0
 		found := 0
 		for rows.Next() {
 			var method, kind string
@@ -313,6 +313,9 @@ func (s *Service) Bulk(ctx context.Context, orgID uuid.UUID, in BulkInput) (int,
 			found++
 			if IsWriteMethod(method) {
 				writes++
+			}
+			if kind == TypeTCP {
+				tcps++
 			}
 			switch kind {
 			case TypeWorkflow:
@@ -339,6 +342,12 @@ func (s *Service) Bulk(ctx context.Context, orgID uuid.UUID, in BulkInput) (int,
 				return err
 			} else if len(names) > 0 {
 				return &ErrSecretsNotSet{Names: names}
+			}
+			// TCP monitors can't be turned back on after a downgrade.
+			if tcps > 0 {
+				if err := s.plans.CanUseTCP(ctx, tx, orgID); err != nil {
+					return err
+				}
 			}
 			// Resuming makes a monitor due immediately instead of waiting out a stale schedule, and gives a heartbeat a full period to ping.
 			var minInterval int

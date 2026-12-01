@@ -417,6 +417,7 @@ func registerAPI(e *echo.Echo, o Options) {
 	api.GET("/monitors", h.listMonitors)
 	api.POST("/monitors", h.createMonitor)
 	api.POST("/monitors/bulk", h.bulkMonitors)
+	api.GET("/tcp-ports", h.listTCPPorts)
 	// Trying out a multi-step API check sends requests from our servers on demand: session only, a verified address, and per-IP and
 	// per-organization budgets.
 	testLimits := []echo.MiddlewareFunc{requireVerifiedEmail, limit("test-workflow")}
