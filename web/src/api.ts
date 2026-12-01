@@ -49,6 +49,8 @@ export interface Plan {
   max_status_page_domains?: number
   /** Monthly PDF uptime reports (Pro and Agency). */
   reports_enabled?: boolean
+  /** TCP port monitors (Pro and Agency). */
+  tcp_enabled?: boolean
   /** The organization's own name and logo on those reports (Agency). */
   branded_reports_enabled?: boolean
   /** API keys may change data (Pro and Agency). Reading through the API is on every plan. */
@@ -178,7 +180,22 @@ export interface Assertion {
 }
 
 /** A website or API that HawkEye checks, a heartbeat (a cron job or scheduled task that pings HawkEye each time it runs), or a DNS record HawkEye looks up. */
-export type MonitorType = 'http' | 'heartbeat' | 'dns' | 'workflow'
+export type MonitorType = 'http' | 'heartbeat' | 'dns' | 'workflow' | 'tcp'
+
+/** A port a TCP monitor may check (GET /tcp-ports), grouped for the form. warning is shown when the port is chosen. */
+export interface TcpPort {
+  port: number
+  label: string
+  group: string
+  warning?: string
+}
+
+/** What a TCP monitor checks: url is the host, this is the port. paused_for_plan: not checked until the plan includes TCP monitors again. */
+export interface TcpCheck {
+  port: number
+  label: string
+  paused_for_plan: boolean
+}
 
 export type DnsRecordType = 'A' | 'AAAA' | 'MX' | 'NS' | 'TXT'
 
@@ -246,6 +263,8 @@ export interface Monitor {
   heartbeat: HeartbeatInfo | null
   /** Set for DNS monitors only. */
   dns?: DnsCheck | null
+  /** Set for TCP port monitors only. url is the host. */
+  tcp?: TcpCheck | null
   /** Set for multi-step API checks only: their steps and the names of their secrets. url is the first step's address. */
   workflow?: WorkflowInfo | null
 }
@@ -600,6 +619,8 @@ export interface Incident {
   has_snapshot?: boolean
   /** An AI analysis was asked for, written or tried (GET /incidents/:id/analysis). */
   has_analysis?: boolean
+  /** 'plan': closed because the plan no longer includes TCP monitors (shown in the app only, never on status pages). */
+  stopped_reason?: 'plan' | null
 }
 
 /** An incident's AI analysis: the likely cause, written by a model from the failure snapshot. It may be wrong. */
@@ -869,6 +890,23 @@ export interface HeartbeatInput {
 }
 
 /** Creates or edits a DNS monitor. url is the host name to look up. */
+/** Creates or edits a TCP port monitor. url is the host (a pasted host:port is split by the form). */
+export interface TcpInput {
+  type?: 'tcp' // only when creating
+  name: string
+  url: string
+  tcp_port: number
+  check_interval_seconds?: number
+  regions?: string[]
+  tag_ids?: string[]
+  alert_delay_minutes?: number
+  quiet_hours?: QuietHours | null
+  recheck?: RecheckSetting
+  flap_suppression?: boolean
+  slow_threshold_ms?: number | null
+  slow_checks?: number
+}
+
 export interface DnsInput {
   type?: 'dns' // only when creating
   name: string

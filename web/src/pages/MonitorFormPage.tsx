@@ -25,6 +25,8 @@ import {
   type RecheckSetting,
   type RequestTest,
   type TagSummary,
+  type TcpInput,
+  type TcpPort,
   type WorkflowInput,
 } from '../api'
 import { LocationName } from '../components/Flag'
@@ -80,7 +82,7 @@ export function MonitorFormPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const requested = params.get('type')
-  const [kind, setKind] = useState<MonitorType>(requested === 'heartbeat' || requested === 'dns' || requested === 'workflow' ? requested : 'http')
+  const [kind, setKind] = useState<MonitorType>(requested === 'heartbeat' || requested === 'dns' || requested === 'workflow' || requested === 'tcp' ? requested : 'http')
   const [period, setPeriod] = useState(86400) // heartbeats: expected time between pings, in seconds
   const [grace, setGrace] = useState(3600)
   const [host, setHost] = useState('') // DNS monitors: the host name to look up
@@ -88,6 +90,9 @@ export function MonitorFormPage() {
   const [dnsExpected, setDnsExpected] = useState('')
   const [dnsChangeAlerts, setDnsChangeAlerts] = useState(true)
   const [dnsChangeStrict, setDnsChangeStrict] = useState(false)
+  const [tcpPort, setTcpPort] = useState<number | ''>('') // TCP monitors: the port; the host is in host
+  const [tcpPorts, setTcpPorts] = useState<TcpPort[]>([])
+  const [tcpEnabled, setTcpEnabled] = useState(true) // the plan includes TCP monitors; corrected once /usage answers
   const [loaded, setLoaded] = useState(!editing)
   const [name, setName] = useState('')
   const [url, setUrl] = useState('https://')
@@ -134,8 +139,9 @@ export function MonitorFormPage() {
   const [maxSteps, setMaxSteps] = useState(3)
 
   useEffect(() => {
-    api<{ usage: { plan: { minimum_check_interval_seconds: number; max_workflow_steps?: number } } }>('GET', '/usage')
+    api<{ usage: { plan: { minimum_check_interval_seconds: number; max_workflow_steps?: number; tcp_enabled?: boolean } } }>('GET', '/usage')
       .then((r) => {
+        setTcpEnabled(Boolean(r.usage.plan.tcp_enabled))
         setMinAllowed(Math.ceil(r.usage.plan.minimum_check_interval_seconds / 60))
         setMinSeconds(r.usage.plan.minimum_check_interval_seconds)
         if (r.usage.plan.max_workflow_steps) setMaxSteps(r.usage.plan.max_workflow_steps)
@@ -146,6 +152,9 @@ export function MonitorFormPage() {
         setAllRegions(r.regions ?? [])
         setMaxRegions(r.max_regions ?? 1)
       })
+      .catch(() => undefined)
+    api<{ ports: TcpPort[] }>('GET', '/tcp-ports')
+      .then((r) => setTcpPorts(r.ports ?? []))
       .catch(() => undefined)
     api<{ tags: TagSummary[] }>('GET', '/tags')
       .then((r) => setAllTags(r.tags ?? []))
@@ -163,6 +172,10 @@ export function MonitorFormPage() {
           setSteps(d.steps)
           setSecrets(d.secrets)
           setCookies(m.workflow.cookies)
+        }
+        if (m.tcp) {
+          setHost(m.url)
+          setTcpPort(m.tcp.port)
         }
         if (m.dns) {
           setHost(m.url)
@@ -256,6 +269,34 @@ export function MonitorFormPage() {
     }
   }
 
+  async function onSubmitTcp() {
+    const payload: TcpInput = {
+      name, url: host, tcp_port: Number(tcpPort), tag_ids: tagIDs, alert_delay_minutes: alertDelay, quiet_hours: quiet, recheck, flap_suppression: flap,
+    }
+    if (allRegions.length > 1) payload.regions = chosen
+    if (intervalSeconds() !== undefined) payload.check_interval_seconds = intervalSeconds()
+    try {
+      if (editing) await api('PATCH', `/monitors/${monitorID}`, payload)
+      else await api('POST', '/monitors', { ...payload, type: 'tcp' })
+      navigate('/monitors')
+    } catch (err) {
+      setError(err instanceof ApiError ? err : new ApiError(0, 'NETWORK', 'Could not reach the server. Try again.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** A pasted host:port (or tcp://host:port) fills both fields when the port is one HawkEye checks. */
+  function onTcpHost(value: string) {
+    const m = /^(?:[a-z]+:\/\/)?([^\s/:[\]]+):(\d{1,5})\/?$/i.exec(value.trim())
+    if (m && tcpPorts.some((p) => p.port === Number(m[2]))) {
+      setHost(m[1])
+      setTcpPort(Number(m[2]))
+      return
+    }
+    setHost(value)
+  }
+
   async function onSubmitWorkflow() {
     const payload: WorkflowInput = {
       name, steps: stepsInput(steps), secrets: secretsInput(secrets), cookies, tag_ids: tagIDs, alert_delay_minutes: alertDelay, quiet_hours: quiet, recheck, flap_suppression: flap,
@@ -284,6 +325,7 @@ export function MonitorFormPage() {
     setError(null)
     if (kind === 'heartbeat') return onSubmitHeartbeat()
     if (kind === 'dns') return onSubmitDns()
+    if (kind === 'tcp') return onSubmitTcp()
     if (kind === 'workflow') return onSubmitWorkflow()
     const payload: MonitorInput = {
       name,
@@ -421,7 +463,7 @@ export function MonitorFormPage() {
   )
   return (
     <section className="card narrow">
-      <h1>{editing ? 'Edit monitor' : kind === 'heartbeat' ? 'Monitor a cron job or scheduled task' : kind === 'dns' ? 'Monitor a DNS record'
+      <h1>{editing ? 'Edit monitor' : kind === 'heartbeat' ? 'Monitor a cron job or scheduled task' : kind === 'dns' ? 'Monitor a DNS record' : kind === 'tcp' ? 'Monitor a TCP port'
         : kind === 'workflow' ? 'Add a multi-step API check' : 'Add a website or API to monitor'}</h1>
       {!editing && (
         <fieldset className="field monitor-kind">
@@ -437,6 +479,10 @@ export function MonitorFormPage() {
           <label>
             <input type="radio" name="kind" checked={kind === 'dns'} onChange={() => setKind('dns')} /> A DNS record
             <small className="hint"> HawkEye looks it up on a schedule; you are alerted when it disappears or stops matching the value you expect.</small>
+          </label>
+          <label>
+            <input type="radio" name="kind" checked={kind === 'tcp'} onChange={() => setKind('tcp')} /> A TCP port
+            <small className="hint"> A mail server, database, SSH or game server: HawkEye checks that the port accepts connections.</small>
           </label>
           <label>
             <input type="radio" name="kind" checked={kind === 'workflow'} onChange={() => setKind('workflow')} /> A multi-step API check
@@ -466,6 +512,45 @@ export function MonitorFormPage() {
           <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f} flap={{ value: flap, onChange: setFlap }} />
           <div className="row">
             <button type="submit" disabled={busy}>{editing ? 'Save changes' : 'Create and show the ping address'}</button>
+            <Link to={editing ? `/monitors/${monitorID}` : '/monitors'}>Cancel</Link>
+          </div>
+        </form>
+      )}
+      {loaded && kind === 'tcp' && !editing && !tcpEnabled && (
+        <p>
+          TCP port monitors are included in the Pro and Agency plans. <Link to="/billing">See plans</Link>
+        </p>
+      )}
+      {loaded && kind === 'tcp' && (editing || tcpEnabled) && (
+        <form onSubmit={onSubmit}>
+          <Field label="Name" required maxLength={100} value={name} placeholder="Production database" onChange={(e) => setName(e.target.value)} error={f.name} />
+          <Field label="Host" required value={host} placeholder="db.example.com" onChange={(e) => onTcpHost(e.target.value)} error={f.url}
+            hint="A public host name or IPv4 address. Pasting host:port fills in the port too." />
+          <div className="field">
+            <label htmlFor="tcp-port">Port</label>
+            <select id="tcp-port" required value={tcpPort} aria-invalid={f.tcp_port ? true : undefined}
+              onChange={(e) => setTcpPort(e.target.value === '' ? '' : Number(e.target.value))}>
+              <option value="">Choose a port</option>
+              {[...new Set(tcpPorts.map((p) => p.group))].map((g) => (
+                <optgroup key={g} label={g}>
+                  {tcpPorts.filter((p) => p.group === g).map((p) => <option key={p.port} value={p.port}>{`${p.port} · ${p.label}`}</option>)}
+                </optgroup>
+              ))}
+            </select>
+            {tcpPorts.find((p) => p.port === tcpPort)?.warning && (
+              <small className="hint" role="note">{tcpPorts.find((p) => p.port === tcpPort)?.warning}</small>
+            )}
+            {f.tcp_port && <small className="error">{f.tcp_port}</small>}
+          </div>
+          <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
+            onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
+          <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
+            recheck={{ value: recheck, onChange: setRecheck, writes: false, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
+          {regionPicker}
+          <IntervalField min={minAllowed} value={intervalMin} onChange={setIntervalMin} fast={fast && canFast} onFast={canFast ? setFast : undefined}
+            error={f.check_interval_seconds ?? f.timeout_seconds} hint={planHint(minAllowed, canFast)} />
+          <div className="row">
+            <button type="submit" disabled={busy}>{editing ? 'Save changes' : 'Add monitor'}</button>
             <Link to={editing ? `/monitors/${monitorID}` : '/monitors'}>Cancel</Link>
           </div>
         </form>
