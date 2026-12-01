@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -111,7 +111,8 @@ describe('public StatusPage', () => {
     renderPublic(() => json(200, page({ custom_domain_url: 'https://status.acme.com' })))
     expect(await screen.findByText(/All systems operational/)).toBeInTheDocument()
     expect(go).not.toHaveBeenCalled()
-    expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe('https://status.acme.com/')
+    // The link is added by an effect after the page paints, so a slow runner can see the text first.
+    await waitFor(() => expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe('https://status.acme.com/'))
     go.mockRestore()
   })
 
