@@ -19,6 +19,7 @@ import iconShield from './assets/brand/icon-shield.png'
 import iconSsl from './assets/brand/icon-ssl.png'
 import iconWebsites from './assets/brand/icon-websites.png'
 import iconCron from './assets/brand/icon-cron.png'
+import iconTcp from './assets/brand/icon-tcp.png'
 import iconIncident from './assets/brand/icon-incident.png'
 import iconLocations from './assets/brand/icon-locations.png'
 import iconPdfReports from './assets/brand/icon-pdf-reports.png'
@@ -92,6 +93,7 @@ export const brand = {
     monitors: iconMonitors,
     rootCause: iconRootCause,
     cron: iconCron,
+    tcp: iconTcp,
     incident: iconIncident,
     locations: iconLocations,
     pdfReports: iconPdfReports,
