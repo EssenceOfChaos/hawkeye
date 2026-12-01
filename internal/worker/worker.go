@@ -131,7 +131,11 @@ func (w *Worker) ProcessOne(ctx context.Context) (worked bool, err error) {
 		}
 	}()
 
-	res, err := runcheck.Run(ctx, w.pool, w.checker, w.box, job.MonitorID, 0)
+	checkCtx := ctx
+	if job.Recheck {
+		checkCtx = checks.WithFresh(ctx) // a re-check confirms a failure, so it opens its own TCP connection instead of reusing a shared result
+	}
+	res, err := runcheck.Run(checkCtx, w.pool, w.checker, w.box, job.MonitorID, 0)
 	switch {
 	case errors.Is(err, runcheck.ErrInactive), errors.Is(err, runcheck.ErrHeartbeat):
 		return true, w.complete(ctx, job) // deleted or paused since it was scheduled (heartbeats are never scheduled)
@@ -140,6 +144,13 @@ func (w *Worker) ProcessOne(ctx context.Context) (worked bool, err error) {
 		// it, and never record a check result, so no false incident is opened for the customer.
 		w.m.WorkerErrors.WithLabelValues("secrets").Inc()
 		w.log.ErrorContext(ctx, "cannot prepare monitor for checking", "monitor_id", job.MonitorID, "error", err)
+		w.rep.Capture(ctx, fmt.Errorf("monitor %s: %w", job.MonitorID, err), map[string]string{"component": "worker"})
+		w.retry(ctx, job)
+		return true, nil
+	case errors.Is(err, runcheck.ErrWorkerOnly):
+		// This worker's checker was built without TCP support: a deployment mistake, never a failing port. Handled like ErrSetup.
+		w.m.WorkerErrors.WithLabelValues("tcp").Inc()
+		w.log.ErrorContext(ctx, "worker cannot run TCP checks", "monitor_id", job.MonitorID, "error", err)
 		w.rep.Capture(ctx, fmt.Errorf("monitor %s: %w", job.MonitorID, err), map[string]string{"component": "worker"})
 		w.retry(ctx, job)
 		return true, nil

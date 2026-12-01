@@ -26,7 +26,7 @@ Starts with Phase 4; extended in Phase 8.
 | `hawkeye_rechecks_total{result}` | immediate re-checks after a first failure: `failed` confirmed it, `passed` was a false alarm avoided. `passed` far above `failed` for one site usually means it is flapping |
 | `hawkeye_jobs_reclaimed_total` | jobs picked up after a worker died or a retry; a steady trickle after deploys is normal, a sustained rate is not |
 | `hawkeye_jobs_dropped_total` | jobs given up after `JOB_MAX_ATTEMPTS` — investigate worker errors |
-| `hawkeye_worker_errors_total{stage}` | internal errors (`claim`, `load`, `record`, `complete`, `sample`, `schedule`) |
+| `hawkeye_worker_errors_total{stage}` | internal errors (`claim`, `load`, `record`, `complete`, `sample`, `schedule`; `tcp`: a worker built without TCP checks claimed a TCP monitor's job, which goes back to the queue unrecorded) |
 | `hawkeye_worker_last_poll_timestamp_seconds` | alert if older than ~1 minute: workers are not polling |
 
 Monitor the engine from outside the application (an external uptime check on `/healthz` and `/readyz`); the product must never be the
@@ -650,3 +650,7 @@ ORDER BY started_at DESC LIMIT 5;` and `SELECT * FROM flap_episodes WHERE monito
 `RECHECK_DELAY` (default 15 s; 5 s to 5 min, or 0 to turn re-checks off for the installation) is how long after a healthy monitor's first failure the
 same location checks it again (`docs/plan-immediate-recheck.md`). Shorter alerts sooner but is more likely to land in the same blip. A re-check reuses
 the failed job's queue row, so it adds no queue depth; at most one runs per failure streak, and none while a monitor is down.
+
+`CHECK_DENY_ADDRESSES` (comma-separated IP addresses or CIDR ranges; empty by default) lists HawkEye's own public addresses: the production host
+and every regional host. TCP port monitors refuse them exactly like private addresses, so a customer can't point one at HawkEye's own services.
+An entry that is neither an address nor a range stops the process at startup. Only the worker runs TCP checks; give every worker the same list.

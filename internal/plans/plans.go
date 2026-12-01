@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -72,12 +73,13 @@ const (
 //
 // Unknown statuses fail closed to the free plan.
 func GrantsPaidAccess(status string) bool {
-	switch status {
-	case StatusActive, StatusTrialing, StatusPastDue:
-		return true
-	}
-	return false
+	return slices.Contains(paidAccessStatuses, status)
 }
+
+var paidAccessStatuses = []string{StatusActive, StatusTrialing, StatusPastDue}
+
+// PaidAccessStatuses lists the statuses GrantsPaidAccess accepts, for a query that works out an organization's plan in SQL.
+func PaidAccessStatuses() []string { return slices.Clone(paidAccessStatuses) }
 
 // DB is satisfied by *pgxpool.Pool and pgx.Tx, so checks can run inside a caller's transaction.
 type DB interface {

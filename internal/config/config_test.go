@@ -2,6 +2,8 @@ package config
 
 import (
 	"log/slog"
+	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -464,5 +466,25 @@ func TestStatusPageDomainSettings(t *testing.T) {
 	}
 	if c.DomainTarget() != "edge.example.com" || c.RunStatusPageDomains {
 		t.Fatalf("set: target %q, run %v", c.DomainTarget(), c.RunStatusPageDomains)
+	}
+}
+
+func TestConfigCheckDenyAddresses(t *testing.T) {
+	c, err := load(env(map[string]string{"DATABASE_URL": "postgres://x"}))
+	if err != nil || len(c.CheckDeny) != 0 {
+		t.Fatalf("unset: %v %v", err, c.CheckDeny)
+	}
+	c, err = load(env(map[string]string{"DATABASE_URL": "postgres://x", "CHECK_DENY_ADDRESSES": " 203.0.113.7, 198.51.100.0/24 ,"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []netip.Prefix{netip.MustParsePrefix("203.0.113.7/32"), netip.MustParsePrefix("198.51.100.0/24")}
+	if !slices.Equal(c.CheckDeny, want) {
+		t.Fatalf("got %v, want %v", c.CheckDeny, want)
+	}
+	for _, bad := range []string{"nonsense", "203.0.113.7,nonsense", "198.51.100.0/33"} {
+		if _, err := load(env(map[string]string{"DATABASE_URL": "postgres://x", "CHECK_DENY_ADDRESSES": bad})); err == nil || !strings.Contains(err.Error(), "CHECK_DENY_ADDRESSES") {
+			t.Errorf("%q: got %v", bad, err)
+		}
 	}
 }

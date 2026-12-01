@@ -94,7 +94,8 @@ func run() error {
 	m := metrics.New()
 	metrics.RegisterPool(m.Registry, pool)
 	w := worker.New(pool,
-		checks.NewChecker(safehttp.Config{}), // strict production SSRF policy
+		// Strict production SSRF policy. Dial stays unset: the safe dialer then checks every address again on the socket itself, which TCP checks rely on.
+		checks.NewChecker(safehttp.Config{}).WithTCP(checks.TCPConfig{Deny: cfg.CheckDeny}),
 		checks.NewStore(pool, checks.Thresholds{Failure: cfg.FailureThreshold, Recovery: cfg.RecoveryThreshold}, incidents.Engine{Box: box}).WithRegions(cfg.Regions()).WithRecheck(cfg.RecheckDelay),
 		worker.Config{Concurrency: cfg.WorkerConcurrency, Lease: cfg.JobLease, MaxAttempts: cfg.JobMaxAttempts, PollInterval: cfg.PollInterval},
 		m, log).WithReporter(reporter).WithSecrets(box).WithRegion(cfg.Region())
