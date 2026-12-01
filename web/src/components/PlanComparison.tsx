@@ -21,6 +21,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
       { label: 'Fastest check interval', value: (p) => formatPeriod(p.minimum_check_interval_seconds) },
       { label: 'History kept', value: (p) => `${p.history_retention_days} days` },
       { label: 'Check locations per monitor', value: (p) => p.max_regions ?? 1 },
+      { label: 'TCP port monitors', value: (p) => !!p.tcp_enabled },
       { label: 'Multi-step API checks', value: (p) => ((p.max_workflows ?? 0) > 0 ? `${p.max_workflows}, up to ${p.max_workflow_steps} steps` : false) },
       { label: 'Domains watched for expiry', value: (p) => p.max_domains ?? 0 },
       { label: 'Maintenance windows', value: (p) => !!p.maintenance_enabled },

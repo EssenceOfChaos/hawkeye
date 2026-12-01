@@ -39,6 +39,12 @@ describe('docs', () => {
     for (const t of DNS_RECORD_TYPES) expect(screen.getAllByText(new RegExp(`\\b${t}\\b`)).length).toBeGreaterThan(0)
   })
 
+  it('lists the TCP ports and says port 25 is not offered', () => {
+    page(<DocPage path="/docs/tcp-monitoring" />)
+    for (const p of ['5432', '993', '3389', '25565']) expect(screen.getAllByText(new RegExp(`\\b${p}\\b`)).length).toBeGreaterThan(0)
+    expect(screen.getByText(/Port 25 is not offered/)).toBeInTheDocument()
+  })
+
   it('shows the heartbeat ping forms the API accepts', () => {
     page(<DocPage path="/docs/cron-job-monitoring" />)
     expect(screen.getAllByText(/\/fail/).length).toBeGreaterThan(0)

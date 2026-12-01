@@ -409,7 +409,7 @@ export function PrivacyPage() {
 export function TermsPage() {
   return (
     <Shell title="HawkEye Terms and Conditions" draft={false}>
-      <p><strong>Effective date:</strong> October 14, 2026<br /><strong>Last updated:</strong> November 20, 2026</p>
+      <p><strong>Effective date:</strong> October 14, 2026<br /><strong>Last updated:</strong> December 1, 2026</p>
       <p>
         These Terms and Conditions (“Terms”) govern access to and use of the HawkEye website, applications, and website-monitoring services (together, the “Service”).
       </p>
@@ -472,6 +472,7 @@ export function TermsPage() {
       <p>You must not use HawkEye to:</p>
       <ul>
         <li>Monitor a website or endpoint without the necessary authorization.</li>
+        <li>Check a server’s ports (TCP port monitors) unless you run that server or are authorized to monitor it, or use port checks to probe or scan networks.</li>
         <li>Send alerts to a chat channel, bot or webhook address that you are not authorized to use, or use alerts to send unsolicited or unlawful content to others.</li>
         <li>Publish on a status page anything that is unlawful, infringing, misleading, or that you are not authorized to publish, including another party’s name or marks in a way that suggests their endorsement.</li>
         <li>Conduct denial-of-service attacks, stress tests, or excessive request campaigns.</li>

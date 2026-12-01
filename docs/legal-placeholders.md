@@ -114,3 +114,9 @@ Sub-processors to list: hosting provider, database provider, SMTP provider, Stri
 > by default. The Privacy Policy now says so in 2A (the API checks item) and in 5 (retention), and its "Last updated" date is 2026-11-27. Open
 > question for counsel: whether the excerpt makes HawkEye a processor of the customer's end users' personal data in a way the Terms or a DPA must
 > cover, and whether the Terms should ask customers not to turn it on for responses that carry sensitive data.
+
+> **TCP port monitors (added 2026-12-01; confirm with counsel):** paid customers can have HawkEye check that a server accepts connections on one
+> of 32 fixed ports (mail, databases, SSH, Remote Desktop, game servers and similar). The check only opens a connection and closes it; nothing is
+> sent or stored beyond the result. The Terms' acceptable use (updated 2026-12-01) now says customers may check only servers they run or are
+> authorized to monitor, and may not use port checks to probe or scan networks. Open question for counsel: whether that clause is enough for a
+> feature that connects to third-party servers' non-web ports, or whether the Terms should add an explicit indemnity for misuse.

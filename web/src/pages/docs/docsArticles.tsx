@@ -266,6 +266,50 @@ end`}</Code>
   )
 }
 
+export function TcpMonitoring() {
+  return (
+    <>
+      <p>
+        Some of what your customers rely on isn’t a website: a mail server, a database, SSH, a message queue or a game server. A TCP port monitor checks
+        that a server accepts connections on a port, and alerts you when it stops. TCP port monitors are on the Pro and Agency plans, need a verified
+        email address, and count toward your plan’s monitor limit.
+      </p>
+
+      <h2 id="create">Create a TCP port monitor</h2>
+      <ol>
+        <li>On the <strong>Monitors</strong> page choose <strong>Add monitor</strong>, then <strong>A TCP port</strong>.</li>
+        <li>Enter a public host name or IPv4 address, such as <code>db.example.com</code>. Pasting <code>db.example.com:5432</code> fills in the port too.</li>
+        <li>Choose the port.</li>
+      </ol>
+
+      <h2 id="ports">Ports you can check</h2>
+      <ul>
+        <li><strong>Mail:</strong> 110, 143, 465, 587, 993, 995</li>
+        <li><strong>Databases:</strong> 1433 (SQL Server), 3306 (MySQL), 5432 (PostgreSQL), 6379 (Redis), 9200 (Elasticsearch), 27017 (MongoDB)</li>
+        <li><strong>Remote access and file transfer:</strong> 22 (SSH), 3389 (Remote Desktop), 21, 990 (FTP)</li>
+        <li><strong>Messaging and infrastructure:</strong> 1883, 8883 (MQTT), 5672 (RabbitMQ), 6443 (Kubernetes API)</li>
+        <li><strong>Hosting panels and apps:</strong> 2083, 2087, 2096 (cPanel), 3000, 4200, 5000, 8000, 8080, 8081, 8443</li>
+        <li><strong>Game servers:</strong> 25565 (Minecraft), 27015 (Steam)</li>
+      </ul>
+      <p>
+        Port 25 is not offered: checking mail servers from HawkEye’s addresses could get them listed as a spam source. Port 465 or 587 checks the same mail
+        server. Need another port? <Link to="/contact">Tell us</Link>.
+      </p>
+
+      <h2 id="what">What a check does</h2>
+      <p>
+        HawkEye opens a connection to the port and closes it straight away. Nothing is sent and nothing is read, so the check works with any service on
+        the port and never logs in. A refused connection, no answer within the timeout, or a host name that doesn’t resolve counts as a failure. The
+        response time is how long the lookup and the connection took, so slow alerts work as they do for websites. IPv6 addresses aren’t supported yet.
+      </p>
+      <p>
+        Only monitor servers you run or are authorized to monitor. If you downgrade to the Free plan, TCP port monitors stop being checked and resume when
+        you upgrade again.
+      </p>
+    </>
+  )
+}
+
 export function DnsMonitoring() {
   return (
     <>

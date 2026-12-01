@@ -215,6 +215,25 @@ Symptoms: `HawkEyeFreeCheckersHeavyUse`, `HawkEyeFreeCheckersTurningPeopleAway` 
 4. To block an address, do it at the host firewall (`ufw deny from <ip>`) or in Caddy. If it keeps recurring, add a bot challenge to the two forms (for example Cloudflare Turnstile; the CSP in `deploy/Caddyfile` needs the script and frame origin) and verify the token in `handlers_tools.go` before calling the checker (`docs/security-review.md`, item 12).
 5. A site owner who complains about requests from us: the requests are `GET /` with `User-Agent: HawkEye-StatusChecker/1.0 (+https://hawkeye.observer/tools/is-website-down)`, at most 5 per host per 10 minutes. Tell them they can block that user agent.
 
+### TCP monitor abuse
+
+TCP port monitors connect to `host:port` on 32 allowed ports (`docs/security.md#tcp-port-monitors`). A complaint about connections from our
+addresses, or a burst of TCP monitors aimed at one network, is handled here.
+
+1. Find the monitors behind a destination: `SELECT m.id, m.organization_id, m.url, m.tcp_port, m.created_at FROM monitors m WHERE m.kind = 'tcp'
+   AND m.deleted_at IS NULL AND m.url = '<host or IP>' ORDER BY m.created_at;` For a sweep, group by organization:
+   `SELECT organization_id, count(*), count(DISTINCT url) FROM monitors WHERE kind = 'tcp' AND deleted_at IS NULL GROUP BY 1 ORDER BY 3 DESC;`
+2. To stop one organization's TCP checks at once: `UPDATE monitors SET enabled = false WHERE organization_id = '<org>' AND kind = 'tcp';`
+   (the customer can resume them; if the account is abusive, suspend the account as for any other abuse).
+3. A site owner who complains: each check only opens a TCP connection and closes it, at most once per 10 seconds per address from each worker,
+   and sends nothing. Tell them which of their addresses and ports are checked, and that the customer must be authorized to monitor them
+   (Terms, acceptable use).
+4. HawkEye's own servers are refused through `CHECK_DENY_ADDRESSES` (production and every regional IP). Check it after adding a region:
+   `grep CHECK_DENY_ADDRESSES .env.production`.
+5. Rolling back migration 000060 refuses while any TCP monitor exists (it never deletes customers' monitors) and leaves `schema_migrations`
+   marked dirty at version 59. After deciding what to do with those monitors, reset it with
+   `UPDATE schema_migrations SET version = 60, dirty = false;` and run the rollback again.
+
 ### API key abuse
 
 API keys (`Authorization: Bearer hk_…`) let scripts use the API as a person in one organization (`docs/api.md#api-keys`).

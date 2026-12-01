@@ -223,8 +223,9 @@ malformed ID gives 404) or, if absent, the organization the caller **owns** (the
 |---|---|
 | `GET /plans` | public price list (active plans, cheapest first) |
 | `GET /usage` | `{usage: {plan, monitors_used, monitor_limit, over_limit, next_plan}}` |
-| `GET /monitors` | filters `status` (unknown/up/down), `enabled`, `q` (name/URL substring), `tag` (a tag id); pagination `limit` (1–100, default 25) and `offset`; returns `{monitors, total, limit, offset}`, newest first |
-| `POST /monitors` | `{name, url, method?, expected_status_code?, check_interval_seconds?, timeout_seconds?, headers?, body?, auth?, assertions?, slow_threshold_ms?, slow_checks?, tag_ids?}` → 201. For a heartbeat (cron job) monitor: `{type: "heartbeat", name, check_interval_seconds?, grace_seconds?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *Heartbeat monitors*. For a DNS monitor: `{type: "dns", name, url, dns_record_type?, dns_expected?, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *DNS monitors* |
+| `GET /monitors` | filters `status` (unknown/up/down), `enabled`, `q` (name/URL substring), `tag` (a tag id); pagination `limit` (1–100, default 25) and `offset`; returns `{monitors, total, limit, offset}`, newest first. `enabled=false` also returns TCP monitors paused by the plan (`tcp.paused_for_plan`), whose own `enabled` stays true |
+| `GET /tcp-ports` | the ports a TCP port monitor may check: `{ports: [{port, label, group, warning?}]}`, on every plan |
+| `POST /monitors` | `{name, url, method?, expected_status_code?, check_interval_seconds?, timeout_seconds?, headers?, body?, auth?, assertions?, slow_threshold_ms?, slow_checks?, tag_ids?}` → 201. For a heartbeat (cron job) monitor: `{type: "heartbeat", name, check_interval_seconds?, grace_seconds?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *Heartbeat monitors*. For a DNS monitor: `{type: "dns", name, url, dns_record_type?, dns_expected?, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *DNS monitors*. For a TCP port monitor: `{type: "tcp", name, url, tcp_port, check_interval_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?, recheck?, flap_suppression?, slow_threshold_ms?, slow_checks?}`; see *TCP port monitors* |
 | `GET/PATCH/DELETE /monitors/:id` | PATCH is partial; `expected_status_code: null`, `body: null` and `slow_threshold_ms: null` clear them, `headers`, `assertions` and `tag_ids` replace the whole list. DELETE is a soft delete (204) and frees a plan slot |
 | `POST /monitors/:id/pause`, `/resume` | toggles `enabled`; allowed even when over the plan limit |
 | `POST /monitors/suggestions` | `{domain}` → `{domain, suggestions: [{kind, reason, recommended, already_monitored, monitor: {type, name, url, dns_record_type?}}]}`. Creates nothing; see *Set up from a domain* |
@@ -648,7 +649,7 @@ form-encoded (`curl -d tag=production`).
 | Method & path | Notes |
 |---|---|
 | `POST /deploys` | `{tag?, monitor_ids?, minutes?, note?}` → 201 `{deploy, extended: false}`, or 200 with `extended: true` when an open deploy for exactly the same monitors (the same tag, the same list, or every monitor) was extended to end `minutes` from now. No `tag` or `monitor_ids`: every monitor (including ones added later). `minutes` 1–120, default 15: the window ends by itself then. `note` up to 200 characters on one line. **Paid plans** (`maintenance_enabled`): 403 `PLAN_LIMIT_REACHED` otherwise. 30 starts an hour per organization (429 `RATE_LIMITED`). A tag that doesn't exist or has no monitors is a 400 on `tag` |
-| `POST /deploys/:id/finish` | `:id` or `latest` (the newest deploy started with this key, or by anyone for a session, in the last day). Ends the window now if it's still open, then (unless `?verify=false`) checks its monitors: 200 when all pass, **422** when one fails, both with `{message, passed, checks: [{monitor_id, name, passed, status_code, response_time_ms, error, attempts}], deploy}`. May be called again (a pipeline retrying) |
+| `POST /deploys/:id/finish` | `:id` or `latest` (the newest deploy started with this key, or by anyone for a session, in the last day). Ends the window now if it's still open, then (unless `?verify=false`) checks its monitors: 200 when all pass, **422** when one fails, both with `{message, passed, checks: [{monitor_id, name, passed, status_code, response_time_ms, error, attempts}], scheduled_only: [{monitor_id, name}], deploy}`. `scheduled_only` lists the TCP port monitors the deploy covers: only the worker opens TCP connections, so they are checked on their schedule and never affect `passed` (always an array). May be called again (a pipeline retrying) |
 | `POST /deploys/check` | `{tag?, monitor_ids?}`: the same check without a deploy window, on **every plan** |
 | `GET /deploys` | session only: the last 20 deploys `{deploys: [{id, tag, all_monitors, monitors, note, started_at, ends_at, active, verified, started_by_key, finished_at}]}` |
 
@@ -737,6 +738,24 @@ baselines and closes an open change without an alert. Lookups during maintenance
 incidents, routing, alert delay, quiet hours, maintenance, status pages and badges work as for websites, and the host name's registered domain is tracked
 for expiry. Alerts say "DNS check failing for" and "is resolving correctly again"; webhook payloads carry `monitor.type: "dns"` and the host name in
 `monitor.url`.
+
+### TCP port monitors
+
+A TCP port monitor (`type: "tcp"`) checks that a service accepts connections: it opens a TCP connection to `url:tcp_port` and closes it, sending
+nothing. Pro and Agency only (`plan.tcp_enabled`; a 403 `PLAN_LIMIT_REACHED` with `LimitTCP` otherwise), and creating or editing one needs a verified
+email address (403 `EMAIL_NOT_VERIFIED`). It counts toward the monitor limit, and the plan's minimum interval and locations apply.
+
+- `url` is a public host name or IPv4 address (IPv6 isn't supported yet). A pasted `host:port` or `tcp://host:port` is split; a port in `url` that
+  disagrees with `tcp_port` is a 400.
+- `tcp_port` must be one of the ports `GET /tcp-ports` lists: 21, 22, 110, 143, 465, 587, 990, 993, 995, 1433, 1883, 2083, 2087, 2096, 3000, 3306,
+  3389, 4200, 5000, 5432, 5672, 6379, 6443, 8000, 8080, 8081, 8443, 8883, 9200, 25565, 27015, 27017. Port 25 is refused with its own message.
+- The website and DNS fields (`method`, `expected_status_code`, `headers`, `body`, `auth`, `assertions`, `trace_context`, `capture_failure_body`,
+  `dns_*`, `grace_seconds`, `steps`, `secrets`, `cookies`) must be left out, even empty (400 otherwise).
+- TCP monitors carry `tcp: {port, label, paused_for_plan}` (null for other monitors). `response_time_ms` is DNS plus connect time, so slow alerts
+  work as for websites. Failures are `dns`, `connect` ("Connection refused on port 5432"), `timeout` or `blocked`.
+- After a downgrade to a plan without TCP monitors they stop being checked (`paused_for_plan: true`; `enabled` is untouched, so an upgrade resumes
+  exactly the ones that were running). An open incident is closed with `stopped_reason: "plan"` and no recovery alert; the reason appears only in
+  the signed-in API and the app, never on status pages. Host and port changes and resuming are refused until the plan includes TCP monitors again.
 
 ### Multi-step API checks
 

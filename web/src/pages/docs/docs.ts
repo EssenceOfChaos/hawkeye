@@ -1,6 +1,6 @@
-import { ArrowPathIcon, ArrowsRightLeftIcon, BellAlertIcon, ChatBubbleLeftRightIcon, ClockIcon, CodeBracketIcon, CommandLineIcon, GlobeAltIcon, LinkIcon, RocketLaunchIcon } from '@heroicons/react/24/outline'
+import { ArrowPathIcon, ArrowsRightLeftIcon, BellAlertIcon, ChatBubbleLeftRightIcon, ClockIcon, CodeBracketIcon, CommandLineIcon, GlobeAltIcon, ServerStackIcon, LinkIcon, RocketLaunchIcon } from '@heroicons/react/24/outline'
 import type { ComponentType, ReactNode, SVGProps } from 'react'
-import { Alerts, ApiDocs, ApiWorkflows, ClaudeDocs, CodexDocs, DeploysDocs, DnsMonitoring, GettingStarted, HeartbeatMonitoring, StatusPageDomains } from './docsArticles'
+import { Alerts, ApiDocs, ApiWorkflows, ClaudeDocs, CodexDocs, DeploysDocs, DnsMonitoring, GettingStarted, HeartbeatMonitoring, StatusPageDomains, TcpMonitoring } from './docsArticles'
 
 /** A docs article. KEEP IN STEP with the routes in App.tsx, the pages in seo.ts and the @app pattern in deploy/Caddyfile. */
 export interface Doc {
@@ -16,6 +16,7 @@ export const DOCS: readonly Doc[] = [
   { path: '/docs/cron-job-monitoring', title: 'Heartbeat (cron job) monitoring', summary: 'Get alerted when a backup, scheduled task or queue worker stops running or fails.', icon: ClockIcon, body: HeartbeatMonitoring },
   { path: '/docs/api-workflows', title: 'Multi-step API checks', summary: 'Check that a sequence of requests works, such as signing in and fetching an account, and see which step failed.', icon: ArrowsRightLeftIcon, body: ApiWorkflows },
   { path: '/docs/dns-monitoring', title: 'DNS monitoring', summary: 'Get alerted when a DNS record disappears or stops matching the value you expect.', icon: GlobeAltIcon, body: DnsMonitoring },
+  { path: '/docs/tcp-monitoring', title: 'TCP port monitoring', summary: 'Get alerted when a mail server, database, SSH or game server stops accepting connections.', icon: ServerStackIcon, body: TcpMonitoring },
   { path: '/docs/status-page-domains', title: 'Status pages on your own domain', summary: 'Serve a status page at an address such as status.yourclient.com: the DNS records to add, and what happens if they change.', icon: LinkIcon, body: StatusPageDomains },
   { path: '/docs/alerts', title: 'Alerts', summary: 'Alert channels, routing alerts by client, grouped and flapping alerts, alert delays, quiet hours and maintenance windows.', icon: BellAlertIcon, body: Alerts },
   { path: '/docs/deploys', title: 'Deploys and CI', summary: 'Quiet alerts while your pipeline deploys, then check your sites and fail the pipeline if one is down.', icon: ArrowPathIcon, body: DeploysDocs },
