@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"strconv"
@@ -93,6 +94,7 @@ func run() error {
 	}
 	m := metrics.New()
 	metrics.RegisterPool(m.Registry, pool)
+	warnEmptyCheckDeny(log, cfg.CheckDeny)
 	w := worker.New(pool,
 		// Strict production SSRF policy. Dial stays unset: the safe dialer then checks every address again on the socket itself, which TCP checks rely on.
 		checks.NewChecker(safehttp.Config{}).WithTCP(checks.TCPConfig{Deny: cfg.CheckDeny}),
@@ -294,4 +296,12 @@ func groupWindow(d time.Duration) time.Duration {
 		return -1
 	}
 	return d
+}
+
+// warnEmptyCheckDeny warns once at startup when CHECK_DENY_ADDRESSES is empty: TCP checks then refuse only private addresses, not HawkEye's
+// own public ones. It is a warning, not a refusal, so development and a fresh host still start.
+func warnEmptyCheckDeny(log *slog.Logger, deny []netip.Prefix) {
+	if len(deny) == 0 {
+		log.Warn("CHECK_DENY_ADDRESSES is empty: TCP port monitors may check HawkEye's own servers")
+	}
 }
