@@ -148,12 +148,21 @@ func dialContext(ctx context.Context, cfg Config, network, addr string) (net.Con
 		phases.connections++
 		phases.mu.Unlock()
 	}
+	// "tcp4" means IPv4 only: host names are resolved for IPv4 addresses and an IPv6 literal is refused. Every other network
+	// (website checks dial "tcp") looks up both families.
+	lookupNetwork := "ip"
+	if network == "tcp4" {
+		lookupNetwork = "ip4"
+	}
 	var ips []netip.Addr
 	if ip, err := netip.ParseAddr(host); err == nil {
+		if network == "tcp4" && !ip.Is4() {
+			return nil, fmt.Errorf("%w: IPv6 address", ErrBlocked)
+		}
 		ips = []netip.Addr{ip}
 	} else {
 		start := time.Now()
-		ips, err = cfg.Resolver.LookupNetIP(ctx, "ip", host)
+		ips, err = cfg.Resolver.LookupNetIP(ctx, lookupNetwork, host)
 		if phases != nil {
 			phases.add(&phases.dns, time.Since(start))
 		}
