@@ -402,6 +402,29 @@ func TestTCPFreshContextBypassesCache(t *testing.T) {
 	}
 }
 
+func TestTCPSharesTimeoutAsLongAsWindow(t *testing.T) {
+	c, clock := tcpChecker(answers("127.0.0.1"), &fakeDial{}, TCPConfig{})
+	var calls atomic.Int32
+	c.cfg.Dial = func(context.Context, string, string) (net.Conn, error) {
+		calls.Add(1)
+		clock.Add(int64(10 * time.Second)) // a silently filtered port: the whole 10 s timeout passes during the dial
+		return nil, &net.OpError{Op: "dial", Net: "tcp4", Err: context.DeadlineExceeded}
+	}
+	first := checkTCP(t, c, t.Context(), TCPTarget{Host: "db.example.com", Port: 5432, Timeout: 10 * time.Second})
+	if first.ErrorCategory != CatTimeout {
+		t.Fatalf("%+v", first)
+	}
+	clock.Add(int64(time.Second))
+	second := checkTCP(t, c, t.Context(), TCPTarget{Host: "db.example.com", Port: 5432, Timeout: 10 * time.Second})
+	if calls.Load() != 1 || !reflect.DeepEqual(first, second) {
+		t.Fatalf("dials %d, %+v %+v", calls.Load(), first, second)
+	}
+	// The shared copy keeps its original start time.
+	if second.FinishedAt.Sub(second.CheckedAt) != 10*time.Second {
+		t.Fatalf("%v %v", second.CheckedAt, second.FinishedAt)
+	}
+}
+
 func TestTCPCacheExpires(t *testing.T) {
 	addr, _ := tcpListener(t)
 	d := &fakeDial{to: addr}

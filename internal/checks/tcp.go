@@ -151,7 +151,8 @@ func (c *Checker) CheckTCP(ctx context.Context, t TCPTarget) (Result, error) {
 		elapsed := min(int((dnsTime+connectTime)/time.Millisecond), 32767)
 		res.Success, res.ResponseTimeMs = true, &elapsed
 	}
-	c.tcp.store(key, res, res.CheckedAt)
+	// The window counts from when the result was produced: a timeout as long as the window must still be shared.
+	c.tcp.store(key, res, res.FinishedAt)
 	return res.tcpCopy(), nil
 }
 
