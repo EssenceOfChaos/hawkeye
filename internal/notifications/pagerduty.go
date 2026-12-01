@@ -51,7 +51,9 @@ func pagerDutyEvent(key string, a Alert, m chatMessage) map[string]any {
 		return ev // a resolve carries nothing else; PagerDuty closes the alert with this dedup key
 	}
 	source := clean(a.MonitorName)
-	if a.MonitorURL != "" {
+	if a.IsTCP() {
+		source = clean(a.MonitorURL)
+	} else if a.MonitorURL != "" {
 		if u, err := url.Parse(a.MonitorURL); err == nil && u.Hostname() != "" {
 			source = u.Hostname()
 		}
@@ -65,6 +67,8 @@ func pagerDutyEvent(key string, a Alert, m chatMessage) map[string]any {
 	details := map[string]any{}
 	if m.Target != "" {
 		details["monitored"] = m.Target
+	} else if a.IsTCP() {
+		details["monitored"] = a.Target()
 	}
 	if len(m.Lines) > 0 {
 		details["details"] = strings.Join(m.Lines, "\n")

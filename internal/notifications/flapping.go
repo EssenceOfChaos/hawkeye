@@ -49,6 +49,9 @@ func renderFlap(a Alert, name, url string) email.Message {
 		if a.IsDNS() {
 			label = "Host name"
 		}
+		if a.IsTCP() {
+			label = "Service"
+		}
 		c.Facts = append(c.Facts, email.Fact{Label: label, Value: url})
 	}
 	c.Facts = append(c.Facts, email.Fact{Label: "Flapping since", Value: utc(a.StartedAt)}, email.Fact{Label: "Outages", Value: strconv.Itoa(a.FlapOutages)})

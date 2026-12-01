@@ -105,3 +105,23 @@ func TestCauseKindIsInCustomersWordsAndOnlyWhenTheAnalysisIsFairlySure(t *testin
 		t.Error("the prompt doesn't say how to treat likely_cause_kind")
 	}
 }
+
+func TestIncidentDraftTCPWording(t *testing.T) {
+	s, got := fakeAPI(t, 200, "end_turn", "We are unable to connect to our database service and are looking into it.")
+	f := Facts{MonitorName: "Orders database", MonitorKind: KindTCP, Status: "investigating", StartedAt: time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC),
+		Ongoing: true, Duration: "5 minutes", Cause: "connect", Summary: "Connection refused on port 5432"}
+	if _, err := s.Draft(context.Background(), f); err != nil {
+		t.Fatal(err)
+	}
+	req := *got
+	user := req["messages"].([]any)[0].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(user, `"kind": "network service (TCP port)"`) || !strings.Contains(user, "Connection refused on port 5432") || strings.Contains(user, "website") {
+		t.Fatalf("user message: %s", user)
+	}
+	system := req["system"].([]any)[0].(map[string]any)["text"].(string)
+	for _, want := range []string{`"network service (TCP port)"`, "the service is not a website", "never call it a website", `"on port N"`, "Leave out the host name"} {
+		if !strings.Contains(system, want) {
+			t.Errorf("the prompt does not say %q", want)
+		}
+	}
+}

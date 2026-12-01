@@ -163,6 +163,8 @@ func kindWords(kind string) string {
 		return "scheduled job (cron job)"
 	case monitors.TypeDNS:
 		return "DNS record"
+	case monitors.TypeTCP:
+		return incidentdraft.KindTCP
 	case monitors.TypeWorkflow:
 		return "multi-step API check"
 	}

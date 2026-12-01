@@ -49,7 +49,7 @@ func groupWording(event string, n int) (title, intro string) {
 func memberDetail(a Alert) string {
 	var parts []string
 	if a.MonitorURL != "" && !a.IsHeartbeat() {
-		parts = append(parts, clean(a.MonitorURL))
+		parts = append(parts, a.Target())
 	}
 	switch a.Event {
 	case EventOutage:

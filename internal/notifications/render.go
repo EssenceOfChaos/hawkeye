@@ -14,8 +14,9 @@ type Alert struct {
 	Event       string
 	MonitorID   string // for links to the monitor page
 	MonitorName string
-	MonitorURL  string
-	MonitorType string // http, heartbeat or dns; empty is treated as http
+	MonitorURL  string // for a TCP monitor, the host (the port is in Port)
+	MonitorType string // http, heartbeat, dns or tcp; empty is treated as http
+	Port        int    // TCP monitors: the port connected to
 	Cause       string
 	StartedAt   time.Time
 	ResolvedAt  *time.Time
@@ -77,14 +78,28 @@ func (a Alert) IsHeartbeat() bool { return a.MonitorType == "heartbeat" }
 // IsDNS reports whether the alert is about a DNS monitor: its host name may answer perfectly well, just not with the expected record.
 func (a Alert) IsDNS() bool { return a.MonitorType == "dns" }
 
+// IsTCP reports whether the alert is about a TCP port monitor, which is named by host and port, never by a URL.
+func (a Alert) IsTCP() bool { return a.MonitorType == "tcp" }
+
 func (a Alert) monitorType() string {
 	switch {
 	case a.IsHeartbeat():
 		return "heartbeat"
 	case a.IsDNS():
 		return "dns"
+	case a.IsTCP():
+		return "tcp"
 	}
 	return "http"
+}
+
+// Target is what the alert names as the monitored thing, cleaned for display: "host:port" for a TCP monitor, otherwise the monitor's
+// URL or host name (empty for a heartbeat).
+func (a Alert) Target() string {
+	if a.IsTCP() && a.Port > 0 {
+		return clean(a.MonitorURL) + ":" + strconv.Itoa(a.Port)
+	}
+	return clean(a.MonitorURL)
 }
 
 // heartbeatProblem completes "<job> …" for an outage alert from the result that opened it: a missed ping or a failure the job reported itself.
@@ -126,7 +141,7 @@ func Duration(d time.Duration) string {
 
 // Render builds the alert email (branded HTML plus a plain-text alternative).
 func Render(a Alert) email.Message {
-	name, url := clean(a.MonitorName), clean(a.MonitorURL)
+	name, url := clean(a.MonitorName), a.Target()
 	if len(a.Group) > 0 {
 		return renderGroup(a)
 	}
@@ -153,6 +168,9 @@ func Render(a Alert) email.Message {
 	}
 	if a.IsDNS() {
 		return renderDNS(a, name, url)
+	}
+	if a.IsTCP() {
+		return renderTCP(a, name, url)
 	}
 	started := a.StartedAt.UTC().Format("2006-01-02 15:04 UTC")
 	c := email.Content{
@@ -237,6 +255,46 @@ func renderDNS(a Alert, name, host string) email.Message {
 	}
 	c.Facts = append(c.Facts, email.Fact{Label: "Incident status", Value: "Open"})
 	return c.Message(a.From, a.To, "HawkEye alert: DNS check failing for "+name)
+}
+
+// renderTCP is the outage and recovery alert of a TCP port monitor: the service on host:port stopped accepting connections, or accepts them again.
+func renderTCP(a Alert, name, target string) email.Message {
+	started := a.StartedAt.UTC().Format("2006-01-02 15:04 UTC")
+	c := email.Content{
+		ButtonLabel: "View the monitor", ButtonURL: a.AppBaseURL + "/monitors/" + a.MonitorID, AppBaseURL: a.AppBaseURL,
+		Note: "Manage who receives alerts: " + a.AppBaseURL + "/notifications",
+	}
+	if a.Event == EventRecovery {
+		c.Tone = email.ToneSuccess
+		c.Heading = target + " is accepting connections again"
+		c.Preheader = c.Heading + "."
+		c.Paragraphs = []string{"Good news. HawkEye has recorded enough successful connections to resolve the incident affecting " + name + "."}
+		c.Facts = []email.Fact{{Label: "Service", Value: target}, {Label: "Problem began", Value: started}}
+		if a.ResolvedAt != nil {
+			c.Facts = append(c.Facts,
+				email.Fact{Label: "Recovery confirmed", Value: a.ResolvedAt.UTC().Format("2006-01-02 15:04 UTC")},
+				email.Fact{Label: "Incident duration", Value: Duration(a.ResolvedAt.Sub(a.StartedAt))})
+		}
+		return c.Message(a.From, a.To, "HawkEye recovery: "+target+" is accepting connections again")
+	}
+	c.Tone, c.Picture = email.ToneAlert, email.PictureMonitorDown
+	c.Heading = target + " is not accepting connections"
+	c.Preheader = "HawkEye detected repeated failures while connecting to " + target + "."
+	problem := c.Heading
+	if a.Cause != "" {
+		problem += " (" + clean(a.Cause) + ")"
+	}
+	c.Paragraphs = []string{
+		problem + ".",
+		"We recommend checking that the service is running and that a firewall is not blocking the connection. HawkEye will keep trying on your configured schedule, and will email you once when it recovers.",
+	}
+	c.Paragraphs = withFlapNote(c.Paragraphs, a, name)
+	c.Facts = []email.Fact{{Label: "Monitor", Value: name}, {Label: "Service", Value: target}, {Label: "Detected at", Value: started}}
+	if a.Cause != "" {
+		c.Facts = append(c.Facts, email.Fact{Label: "Latest result", Value: clean(a.Cause)})
+	}
+	c.Facts = append(c.Facts, email.Fact{Label: "Incident status", Value: "Open"})
+	return c.Message(a.From, a.To, "HawkEye alert: "+target+" is not accepting connections")
 }
 
 // renderHeartbeat is the outage and recovery alert of a heartbeat (cron job) monitor: the job stopped checking in, or said it failed.

@@ -33,10 +33,13 @@ var (
 	ErrUnavailable = errors.New("drafting is unavailable right now")
 )
 
+// KindTCP is Facts.MonitorKind for a TCP port monitor: a service that accepts connections on a port, not a website.
+const KindTCP = "network service (TCP port)"
+
 // Facts describe the incident for the draft.
 type Facts struct {
 	MonitorName string     `json:"service"`
-	MonitorKind string     `json:"kind"`          // website or API, cron job, DNS record, multi-step API check
+	MonitorKind string     `json:"kind"`          // website or API, cron job, DNS record, TCP port, multi-step API check
 	Status      string     `json:"update_status"` // investigating, identified, monitoring or resolved: the stage this update announces
 	StartedAt   time.Time  `json:"started_at"`
 	ResolvedAt  *time.Time `json:"resolved_at,omitempty"` // set once HawkEye saw the service recover
@@ -72,6 +75,7 @@ Rules:
 - Say only what the facts support. Never invent a cause, a fix, a time estimate or a number of affected users. If the cause isn't known, don't guess one; for "identified" without a known cause, say the team has found the cause and is working on a fix, in general terms.
 - Describe the problem in terms a customer understands (for example "slow or failing to load", "errors when signing in"), not in HawkEye's technical terms. Don't mention status codes, check locations, monitoring, HawkEye, or any internal system unless it helps a customer understand the impact.
 - Never include web addresses, IP addresses, email addresses, or anything that looks like a credential or internal detail.
+- When kind is "network service (TCP port)", the service is not a website: say a service or connection was unreachable or not accepting connections, and never call it a website, a page or a site. Say "on port N" only if failure_summary gives the port. Leave out the host name.
 - likely_cause_kind, when present, is an automated guess at the kind of problem and may be wrong. For "investigating", don't mention a cause. For the later stages you may use it to describe the problem in general terms (for example "an issue with our hosting provider"), but never state it more firmly than the team's own updates do, and never add details it doesn't give.
 - Don't repeat earlier updates word for word; move the story forward from them.
 - Write in American English, calm and direct, in the business's voice ("we").
