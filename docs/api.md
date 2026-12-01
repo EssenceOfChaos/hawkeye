@@ -225,7 +225,7 @@ malformed ID gives 404) or, if absent, the organization the caller **owns** (the
 | `GET /usage` | `{usage: {plan, monitors_used, monitor_limit, over_limit, next_plan}}` |
 | `GET /monitors` | filters `status` (unknown/up/down), `enabled`, `q` (name/URL substring), `tag` (a tag id); pagination `limit` (1–100, default 25) and `offset`; returns `{monitors, total, limit, offset}`, newest first. `enabled=false` also returns TCP monitors paused by the plan (`tcp.paused_for_plan`), whose own `enabled` stays true |
 | `GET /tcp-ports` | the ports a TCP port monitor may check: `{ports: [{port, label, group, warning?}]}`, on every plan |
-| `POST /monitors` | `{name, url, method?, expected_status_code?, check_interval_seconds?, timeout_seconds?, headers?, body?, auth?, assertions?, slow_threshold_ms?, slow_checks?, tag_ids?}` → 201. For a heartbeat (cron job) monitor: `{type: "heartbeat", name, check_interval_seconds?, grace_seconds?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *Heartbeat monitors*. For a DNS monitor: `{type: "dns", name, url, dns_record_type?, dns_expected?, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *DNS monitors*. For a TCP port monitor: `{type: "tcp", name, url, tcp_port, check_interval_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?, recheck?, flap_suppression?, slow_threshold_ms?, slow_checks?}`; see *TCP port monitors* |
+| `POST /monitors` | `{name, url, method?, expected_status_code?, check_interval_seconds?, timeout_seconds?, headers?, body?, auth?, assertions?, slow_threshold_ms?, slow_checks?, tag_ids?}` → 201. For a heartbeat (cron job) monitor: `{type: "heartbeat", name, check_interval_seconds?, grace_seconds?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *Heartbeat monitors*. For a DNS monitor: `{type: "dns", name, url, dns_record_type?, dns_expected?, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *DNS monitors*. For a TCP port monitor: `{type: "tcp", name, url, tcp_port, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?, recheck?, flap_suppression?, slow_threshold_ms?, slow_checks?}`; see *TCP port monitors* |
 | `GET/PATCH/DELETE /monitors/:id` | PATCH is partial; `expected_status_code: null`, `body: null` and `slow_threshold_ms: null` clear them, `headers`, `assertions` and `tag_ids` replace the whole list. DELETE is a soft delete (204) and frees a plan slot |
 | `POST /monitors/:id/pause`, `/resume` | toggles `enabled`; allowed even when over the plan limit |
 | `POST /monitors/suggestions` | `{domain}` → `{domain, suggestions: [{kind, reason, recommended, already_monitored, monitor: {type, name, url, dns_record_type?}}]}`. Creates nothing; see *Set up from a domain* |
@@ -742,7 +742,7 @@ for expiry. Alerts say "DNS check failing for" and "is resolving correctly again
 ### TCP port monitors
 
 A TCP port monitor (`type: "tcp"`) checks that a service accepts connections: it opens a TCP connection to `url:tcp_port` and closes it, sending
-nothing. Pro and Agency only (`plan.tcp_enabled`; a 403 `PLAN_LIMIT_REACHED` with `LimitTCP` otherwise), and creating or editing one needs a verified
+nothing. Pro and Agency only (`plan.tcp_enabled`; a 403 `PLAN_LIMIT_REACHED` with `limit_type: "tcp_monitors"` otherwise), and creating or editing one needs a verified
 email address (403 `EMAIL_NOT_VERIFIED`). It counts toward the monitor limit, and the plan's minimum interval and locations apply.
 
 - `url` is a public host name or IPv4 address (IPv6 isn't supported yet). A pasted `host:port` or `tcp://host:port` is split; a port in `url` that
@@ -756,6 +756,8 @@ email address (403 `EMAIL_NOT_VERIFIED`). It counts toward the monitor limit, an
 - After a downgrade to a plan without TCP monitors they stop being checked (`paused_for_plan: true`; `enabled` is untouched, so an upgrade resumes
   exactly the ones that were running). An open incident is closed with `stopped_reason: "plan"` and no recovery alert; the reason appears only in
   the signed-in API and the app, never on status pages. Host and port changes and resuming are refused until the plan includes TCP monitors again.
+  A PagerDuty alert already triggered for that incident is not resolved when it is closed for the plan, the same as when a monitor is deleted:
+  resolve it in PagerDuty.
 
 ### Multi-step API checks
 

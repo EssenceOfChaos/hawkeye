@@ -225,11 +225,12 @@ addresses, or a burst of TCP monitors aimed at one network, is handled here.
    `SELECT organization_id, count(*), count(DISTINCT url) FROM monitors WHERE kind = 'tcp' AND deleted_at IS NULL GROUP BY 1 ORDER BY 3 DESC;`
 2. To stop one organization's TCP checks at once: `UPDATE monitors SET enabled = false WHERE organization_id = '<org>' AND kind = 'tcp';`
    (the customer can resume them; if the account is abusive, suspend the account as for any other abuse).
-3. A site owner who complains: each check only opens a TCP connection and closes it, at most once per 10 seconds per address from each worker,
-   and sends nothing. Tell them which of their addresses and ports are checked, and that the customer must be authorized to monitor them
+3. A site owner who complains: each check only opens a TCP connection and closes it, and sends nothing: about once per 10 seconds per address
+   from each worker, plus a re-check after a failure (which always dials again). Tell them which of their addresses and ports are checked, and that the customer must be authorized to monitor them
    (Terms, acceptable use).
 4. HawkEye's own servers are refused through `CHECK_DENY_ADDRESSES` (production and every regional IP). Check it after adding a region:
-   `grep CHECK_DENY_ADDRESSES .env.production`.
+   `grep CHECK_DENY_ADDRESSES .env.production`. A worker started with it empty logs the warning
+   `CHECK_DENY_ADDRESSES is empty: TCP port monitors may check HawkEye's own servers`.
 5. Rolling back migration 000060 refuses while any TCP monitor exists (it never deletes customers' monitors) and leaves `schema_migrations`
    marked dirty at version 59. After deciding what to do with those monitors, reset it with
    `UPDATE schema_migrations SET version = 60, dirty = false;` and run the rollback again.
