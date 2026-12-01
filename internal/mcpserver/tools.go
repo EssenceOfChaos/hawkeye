@@ -241,10 +241,10 @@ type CreateMonitorInput struct {
 	Port                 int    `json:"port,omitempty" jsonschema:"tcp only: one of the supported ports, such as 5432"`
 	RecordType           string `json:"record_type,omitempty" jsonschema:"dns only: A, AAAA, MX, NS or TXT (default A)"`
 	Expected             string `json:"expected,omitempty" jsonschema:"dns only: a value the answer must contain; leave out to accept any answer"`
-	CheckIntervalMinutes int    `json:"check_interval_minutes,omitempty" jsonschema:"how often to check (website, dns), or how often the job runs (heartbeat); the plan sets the minimum; default 1 minute (website, dns)"`
-	CheckIntervalSeconds int    `json:"check_interval_seconds,omitempty" jsonschema:"website and dns only, instead of check_interval_minutes: how often to check, in seconds; the Agency plan allows 30"`
+	CheckIntervalMinutes int    `json:"check_interval_minutes,omitempty" jsonschema:"how often to check (website, dns, tcp), or how often the job runs (heartbeat); the plan sets the minimum; default 1 minute (website, dns, tcp)"`
+	CheckIntervalSeconds int    `json:"check_interval_seconds,omitempty" jsonschema:"website, dns and tcp only, instead of check_interval_minutes: how often to check, in seconds; the Agency plan allows 30"`
 	GraceMinutes         int    `json:"grace_minutes,omitempty" jsonschema:"heartbeat only: how late a ping may be before it counts as missed"`
-	Recheck              string `json:"recheck,omitempty" jsonschema:"website and dns only: after a first failure, check again 15 seconds later before alerting: auto (the default) only when every request is GET, HEAD or OPTIONS, so nothing that may change data is sent twice; always; or off"`
+	Recheck              string `json:"recheck,omitempty" jsonschema:"website, dns and tcp only: after a first failure, check again 15 seconds later before alerting: auto (the default; for a website, only when every request is GET, HEAD or OPTIONS, so nothing that may change data is sent twice); always; or off"`
 	FlapSuppression      *bool  `json:"flap_suppression,omitempty" jsonschema:"default true: when the monitor keeps going down and coming back, send one flapping alert instead of one per outage (it is still alerted if it stays down); false alerts on every outage"`
 }
 
@@ -809,13 +809,13 @@ func (s *tools) createMonitor(ctx context.Context, c Caller, in CreateMonitorInp
 	}
 	switch in.Type {
 	case "website":
-		if in.Host != "" || in.RecordType != "" || in.Expected != "" || in.GraceMinutes != 0 {
-			return MonitorDetail{}, refuse("A website monitor takes url (and optionally check_interval_minutes); host, record_type, expected and grace_minutes are for other types.")
+		if in.Host != "" || in.Port != 0 || in.RecordType != "" || in.Expected != "" || in.GraceMinutes != 0 {
+			return MonitorDetail{}, refuse("A website monitor takes url (and optionally check_interval_minutes); host, port, record_type, expected and grace_minutes are for other types.")
 		}
 		ci.Type, ci.URL = "http", in.URL
 	case "heartbeat":
-		if in.URL != "" || in.Host != "" || in.RecordType != "" || in.Expected != "" {
-			return MonitorDetail{}, refuse("A heartbeat monitor takes no address: give check_interval_minutes (how often the job runs) and optionally grace_minutes.")
+		if in.URL != "" || in.Host != "" || in.Port != 0 || in.RecordType != "" || in.Expected != "" {
+			return MonitorDetail{}, refuse("A heartbeat monitor takes no address or port: give check_interval_minutes (how often the job runs) and optionally grace_minutes.")
 		}
 		ci.Type = "heartbeat"
 		if in.GraceMinutes > 0 {
@@ -823,8 +823,8 @@ func (s *tools) createMonitor(ctx context.Context, c Caller, in CreateMonitorInp
 			ci.GraceSeconds = &g
 		}
 	case "dns":
-		if in.URL != "" || in.GraceMinutes != 0 {
-			return MonitorDetail{}, refuse("A DNS monitor takes host, and optionally record_type and expected; url and grace_minutes are for other types.")
+		if in.URL != "" || in.Port != 0 || in.GraceMinutes != 0 {
+			return MonitorDetail{}, refuse("A DNS monitor takes host, and optionally record_type and expected; url, port and grace_minutes are for other types.")
 		}
 		ci.Type, ci.URL = "dns", in.Host
 		if in.Expected != "" {

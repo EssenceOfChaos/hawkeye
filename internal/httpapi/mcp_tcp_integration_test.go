@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -103,4 +104,54 @@ func TestMCPCreateTCPRequiresVerifiedEmail(t *testing.T) {
 
 	e.markVerified(t, "owner@example.com")
 	mustOK(t, callTool(t, s, "create_monitor", args), "verified")
+}
+
+// port belongs to TCP monitors: the other types refuse it the way they refuse each other's fields.
+func TestMCPCreateRefusesPortOnOtherTypes(t *testing.T) {
+	e := newEnv(t, 1000)
+	owner, org := e.register(t, "owner@example.com")
+	e.markVerified(t, "owner@example.com")
+	e.setOrgPlan(t, org, "pro")
+	_, token := newKey(t, owner, map[string]any{"name": "Claude", "scope": "write"})
+	s := e.mcpSession(t, token)
+
+	for _, args := range []map[string]any{
+		{"type": "website", "name": "Site", "url": "https://example.com", "port": 5432},
+		{"type": "heartbeat", "name": "Backup", "check_interval_minutes": 60, "port": 5432},
+		{"type": "dns", "name": "Records", "host": "example.com", "port": 5432},
+	} {
+		if r := callTool(t, s, "create_monitor", args); !r.IsError || !strings.Contains(r.Text, "port") {
+			t.Fatalf("%v should be refused, naming port: %+v", args, r)
+		}
+	}
+	if r := callTool(t, s, "create_monitor", map[string]any{"type": "website", "name": "Site", "url": "https://example.com", "port": 5432}); r.Text !=
+		"A website monitor takes url (and optionally check_interval_minutes); host, port, record_type, expected and grace_minutes are for other types." {
+		t.Fatalf("website message: %q", r.Text)
+	}
+}
+
+// The schema says which types take check intervals in seconds and recheck: TCP monitors do.
+func TestMCPCreateMonitorSchemaNamesTCP(t *testing.T) {
+	e := newEnv(t, 1000)
+	owner, _ := e.register(t, "owner@example.com")
+	e.markVerified(t, "owner@example.com")
+	_, token := newKey(t, owner, map[string]any{"name": "Claude", "scope": "write"})
+	s := e.mcpSession(t, token)
+
+	res, err := s.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range res.Tools {
+		if tool.Name != "create_monitor" {
+			continue
+		}
+		raw, _ := json.Marshal(tool.InputSchema)
+		schema := string(raw)
+		if strings.Contains(schema, "website and dns only") || strings.Count(schema, "website, dns and tcp only") != 2 {
+			t.Fatalf("check_interval_seconds and recheck should say website, dns and tcp only: %s", schema)
+		}
+		return
+	}
+	t.Fatal("create_monitor not listed")
 }
