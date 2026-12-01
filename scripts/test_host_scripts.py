@@ -255,6 +255,99 @@ class EgressFilterTests(HostScriptBase):
         self.assertNotIn("25", accepted)
 
 
+class EgressFilterStateTests(HostScriptBase):
+    """deploy/egress-filter.sh records which copy of itself it applied, so a release can tell whether its rules are the ones loaded."""
+
+    def run_filter(self, action, state):
+        self.stub("id", 'echo 0\n')
+        self.stub("iptables", 'exit 0\n')
+        return subprocess.run(["bash", str(HERE.parent / "deploy" / "egress-filter.sh"), action], capture_output=True, text=True,
+                              env=self.env(ALLOW_DNS="1.1.1.1", EGRESS_STATE=str(state)))
+
+    def test_apply_records_its_fingerprint_and_remove_forgets_it(self):
+        import hashlib
+        state = self.tmp / "egress.sha256"
+        self.assertEqual(self.run_filter("apply", state).returncode, 0)
+        want = hashlib.sha256((HERE.parent / "deploy" / "egress-filter.sh").read_bytes()).hexdigest()
+        self.assertEqual(state.read_text().strip(), want)
+        self.run_filter("remove", state)
+        self.assertFalse(state.exists())
+
+    def test_a_state_file_that_cannot_be_written_does_not_stop_the_rules(self):
+        r = self.run_filter("apply", self.tmp / "missing-dir" / "egress.sha256")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("next release reloads them", r.stderr)
+
+
+class EgressRefreshTests(HostScriptBase):
+    """scripts/egress-refresh.sh: reload the worker firewall when this release changed it, prove it every time, and report the result."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = self.tmp / "repo"
+        (self.repo / "scripts").mkdir(parents=True)
+        (self.repo / "deploy").mkdir()
+        shutil.copy(HERE / "egress-refresh.sh", self.repo / "scripts" / "egress-refresh.sh")
+        (self.repo / "deploy" / "egress-filter.sh").write_text("# the rules\n")
+        self.state = self.tmp / "egress.sha256"
+        log = self.calls
+        p = self.repo / "scripts" / "verify-egress.sh"
+        p.write_text(f'#!/bin/sh\necho "verify" >> "{log}"\necho "  PASS something"\n[ -f "{self.tmp}/verify-fails" ] && {{ echo "  FAIL reached public port 25"; echo "Result: 1 passed, 1 failed"; exit 1; }}\necho "Result: 1 passed, 0 failed"\n')
+        p.chmod(0o755)
+        r = self.repo / "scripts" / "regions.py"
+        r.write_text('import sys\nprint("https://hc-ping.com/" + sys.argv[2].replace(" ", "-"))\n')
+        self.stub("sudo", f'echo "sudo $*" >> "{log}"\n[ ! -f "{self.tmp}/sudo-fails" ]\n')
+        self.stub("curl", f'echo "curl $*" >> "{log}"\n')
+
+    def refresh(self, *args):
+        return subprocess.run(["bash", str(self.repo / "scripts" / "egress-refresh.sh"), *args], capture_output=True, text=True,
+                              env=self.env(EGRESS_STATE=str(self.state), HAWKEYE_HOST_ENV=str(self.tmp / "none")), timeout=60)
+
+    def loaded(self):
+        import hashlib
+        self.state.write_text(hashlib.sha256((self.repo / "deploy" / "egress-filter.sh").read_bytes()).hexdigest() + "\n")
+
+    def test_rules_this_release_changed_are_reloaded_then_proven(self):
+        r = self.refresh()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        lines = self.calls_text().splitlines()
+        self.assertEqual(lines, ["sudo -n systemctl restart hawkeye-egress", "verify"])
+
+    def test_rules_already_loaded_are_only_proven(self):
+        self.loaded()
+        self.assertEqual(self.refresh().returncode, 0)
+        self.assertEqual(self.calls_text().splitlines(), ["verify"])
+
+    def test_a_failed_proof_fails_and_reports_what_failed(self):
+        self.loaded()
+        (self.tmp / "verify-fails").write_text("")
+        r = self.refresh("--report", "primary")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("FAIL reached public port 25", r.stdout)
+        ping = next(l for l in self.calls_text().splitlines() if l.startswith("curl"))
+        self.assertIn("hc-ping.com/HawkEye-egress-firewall-primary/fail", ping)
+        self.assertIn("FAIL reached public port 25", ping)
+
+    def test_a_passing_proof_reports_success(self):
+        self.loaded()
+        self.assertEqual(self.refresh("--report", "primary").returncode, 0)
+        ping = next(l for l in self.calls_text().splitlines() if l.startswith("curl"))
+        self.assertTrue(ping.rstrip().endswith("hc-ping.com/HawkEye-egress-firewall-primary"), ping)
+
+    def test_nothing_is_reported_without_report(self):
+        self.loaded()
+        self.refresh()
+        self.assertFalse(any(l.startswith("curl") for l in self.calls_text().splitlines()))
+
+    def test_rules_that_cannot_be_reloaded_fail_without_a_proof(self):
+        (self.tmp / "sudo-fails").write_text("")
+        r = self.refresh("--report", "primary")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("could not be reloaded", r.stderr)
+        self.assertNotIn("verify", self.calls_text().splitlines())
+        self.assertIn("/fail", self.calls_text())
+
+
 class VerifyEgressUfwTests(HostScriptBase):
     """scripts/verify-egress.sh opens its listener port to the ordinary docker network in ufw for the run, and removes only a rule it added."""
 

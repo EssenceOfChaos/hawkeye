@@ -44,6 +44,10 @@ class DeployScriptTests(Base):
         # Records that it ran, and fails when the test asks it to.
         (self.repo / "scripts/regional-sync.sh").write_text('#!/bin/sh\necho regional-sync >> "$HOME/events"\n[ ! -f "$HOME/sync-fails" ]\n')
         (self.repo / "scripts/regional-link.sh").write_text('#!/bin/sh\necho "regional-link $*" >> "$HOME/events"\n[ ! -f "$HOME/link-fails" ]\n')
+        (self.repo / "scripts/egress-refresh.sh").write_text('#!/bin/sh\necho "egress-refresh $*" >> "$HOME/events"\n[ ! -f "$HOME/egress-fails" ]\n')
+        # This server's addresses, as `ip -4 -o addr show scope global` prints them: none unless a test writes some.
+        (self.bin / "ip").write_text('#!/bin/sh\n[ ! -f "$HOME/ip-addrs" ] || cat "$HOME/ip-addrs"\n')
+        (self.bin / "ip").chmod(0o755)
         shutil.copy(HERE.parent / "deploy" / "env.manifest", self.repo / "deploy" / "env.manifest")
         (self.repo / "scripts/backup-offsite.sh").write_text("#!/bin/sh\necho backup-ran >> \"$HOME/events\"\n")
         # The smoke test fails while the settings contain SMOKE=fail.
@@ -193,6 +197,38 @@ class DeployScriptTests(Base):
         self.assertEqual(self.head(), self.sha1)
         self.assertNotIn("regional-sync", self.events())
 
+    def test_a_healthy_deploy_reloads_and_proves_the_worker_firewall_before_the_workers(self):
+        r = self.deploy(self.sha2, no_creds=True)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        events = self.events()
+        self.assertIn("egress-refresh --report primary", events)
+        self.assertLess(events.index("egress-refresh --report primary"), events.index("regional-sync"))
+
+    def test_a_failed_firewall_check_never_fails_a_live_release(self):
+        (self.home / "egress-fails").write_text("")
+        r = self.deploy(self.sha2, no_creds=True)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertEqual(self.head(), self.sha2)
+        self.assertIn("the worker firewall needs attention", r.stderr)
+        self.assertIn("regional-sync", self.events())
+
+    def test_a_failed_deploy_does_not_touch_the_worker_firewall(self):
+        self.api.secrets["SMOKE"] = "fail"
+        self.assertEqual(self.deploy(self.sha2).returncode, 1)
+        self.assertFalse(any(e.startswith("egress-refresh") for e in self.events()))
+
+    def test_a_release_lists_hawkeyes_own_addresses_for_tcp_monitors_to_refuse(self):
+        (self.home / "ip-addrs").write_text("2: enp1s0    inet 45.77.1.1/23 brd 45.77.1.255 scope global enp1s0\n3: docker0    inet 172.17.0.1/16 scope global docker0\n")
+        (self.home / ".hawkeye-regional-links").write_text("eu-central 45.77.9.9 " + "E" * 43 + "=\n")
+        r = self.deploy(self.sha2, no_creds=True)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertEqual(self.settings()["CHECK_DENY_OWN"], "45.77.1.1,45.77.9.9")
+
+    def test_own_addresses_are_worked_out_again_after_a_settings_refresh(self):
+        (self.home / "ip-addrs").write_text("2: enp1s0    inet 45.77.1.1/23 scope global enp1s0\n")
+        self.assertEqual(self.deploy(self.sha2).returncode, 0)
+        self.assertEqual(self.settings()["CHECK_DENY_OWN"], "45.77.1.1")
+
     def test_launching_a_region_is_a_commit_not_a_setting(self):
         self.assertNotIn("CHECK_REGIONS", self.settings())
         r = self.deploy(self.launch_a_region(), no_creds=True)
@@ -333,6 +369,14 @@ class DeployScriptTests(Base):
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         self.assertEqual(self.events(), ["regional-link eu-central=203.0.113.2,10.66.0.2 us-west=203.0.113.3,10.66.0.3", "regional-sync"])
         self.assertEqual((self.head(), self.docker_calls()), (self.sha1, []))
+
+    def test_regions_updates_hawkeyes_own_addresses_and_restarts_what_uses_them(self):
+        (self.home / ".hawkeye-regional-links").write_text("eu-central 45.77.9.9 " + "E" * 43 + "=\n")
+        r = self.deploy(ssh_command="regions eu-central=45.77.9.9,10.66.0.2")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertEqual(self.settings()["CHECK_DENY_OWN"], "45.77.9.9")
+        self.assertTrue(any("up -d --remove-orphans" in c for c in self.docker_calls()))
+        self.assertEqual(self.head(), self.sha1)
 
     def test_regions_fails_when_a_worker_is_not_linked(self):
         (self.home / "link-fails").write_text("")

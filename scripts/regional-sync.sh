@@ -12,7 +12,7 @@
 # Only the values in SHARED reach a worker: never SMTP, Stripe, the session secret or the secret manager's credentials.
 set -uo pipefail
 cd "$(dirname "$0")/.."
-SHARED='DATABASE_URL|SECRETS_ENCRYPTION_KEY|SENTRY_DSN|LOG_LEVEL|WORKER_CONCURRENCY|CANARY_URLS|CANARY_INTERVAL|CHECK_DENY_ADDRESSES'
+SHARED='DATABASE_URL|SECRETS_ENCRYPTION_KEY|SENTRY_DSN|LOG_LEVEL|WORKER_CONCURRENCY|CANARY_URLS|CANARY_INTERVAL|CHECK_DENY_ADDRESSES|CHECK_DENY_OWN'
 HUB_TUNNEL_IP=10.66.0.1
 KEY="${HAWKEYE_REGIONAL_KEY:-$HOME/.ssh/hawkeye-regional}"
 HOST_ENV="${HAWKEYE_HOST_ENV:-$HOME/.hawkeye-host.env}"
@@ -55,7 +55,27 @@ while read -r code tunnel_ip; do
   printf "%s\nALLOW_INSECURE_DATABASE=true\nCHECK_REGIONS='%s'\nWORKER_REGION=%s\n" "$SRC" "$(python3 scripts/regions.py worker-check-regions "$code")" "$code" > "$dir/worker.env"
   ping_url "HawkEye worker $code" 60 300 > "$dir/heartbeat.url"
   echo "== regional: $code ($tunnel_ip): release ${VERSION:0:12}"
-  if tar -cf - -C "$dir" . | "${SSH[@]}" "deploy@$tunnel_ip" "$VERSION"; then sent=$((sent+1)); else failed="$failed $code"; fi
+  send() { rc=0; tar -cf - -C "$dir" . | "${SSH[@]}" "deploy@$tunnel_ip" "$VERSION" | tee "$WORK/answer" || rc=$?; }
+  send
+  # A worker takes a release with the copy of scripts/regional-receive.sh it already had. One from before the egress check answers without it:
+  # send the same release once more, so the new copy runs and checks the firewall now rather than at the next release.
+  if [ "$rc" -eq 0 ] && ! grep -q '^== egress:' "$WORK/answer"; then
+    echo "== regional: $code took the release with an older receiving script: sending it again so it checks its egress firewall"
+    send
+  fi
+  # 3: the release is running there, but its egress firewall did not pass its checks (scripts/regional-receive.sh). Each worker has its own
+  # "HawkEye egress firewall CODE" check, pinged only by releases, so it never times out by itself.
+  case "$rc" in
+    0|3) sent=$((sent+1))
+         egress_url="$(ping_url "HawkEye egress firewall $code" 31536000 60)"
+         if [ "$rc" -eq 3 ]; then
+           echo "!! regional: $code is on ${VERSION:0:12}, but its egress firewall did not pass its checks" >&2
+           [ -z "$egress_url" ] || curl -fsS -m 10 --retry 2 -o /dev/null "$egress_url/fail" --data-raw "${VERSION:0:12} on $code: the worker firewall did not pass its checks" || true
+         else
+           [ -z "$egress_url" ] || curl -fsS -m 10 --retry 2 -o /dev/null "$egress_url" || true
+         fi ;;
+    *) failed="$failed $code" ;;
+  esac
   rm -rf "$dir"
 done <<<"$WORKERS"
 

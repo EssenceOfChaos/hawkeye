@@ -488,3 +488,17 @@ func TestConfigCheckDenyAddresses(t *testing.T) {
 		}
 	}
 }
+
+func TestConfigCheckDenyOwnJoinsTheSetList(t *testing.T) {
+	c, err := load(env(map[string]string{"DATABASE_URL": "postgres://x", "CHECK_DENY_OWN": "203.0.113.7,198.51.100.9", "CHECK_DENY_ADDRESSES": "192.0.2.0/28"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []netip.Prefix{netip.MustParsePrefix("203.0.113.7/32"), netip.MustParsePrefix("198.51.100.9/32"), netip.MustParsePrefix("192.0.2.0/28")}
+	if !slices.Equal(c.CheckDeny, want) {
+		t.Fatalf("got %v, want %v", c.CheckDeny, want)
+	}
+	if _, err := load(env(map[string]string{"DATABASE_URL": "postgres://x", "CHECK_DENY_OWN": "nonsense"})); err == nil || !strings.Contains(err.Error(), "CHECK_DENY_OWN") {
+		t.Errorf("a bad CHECK_DENY_OWN: got %v", err)
+	}
+}

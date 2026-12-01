@@ -40,17 +40,19 @@ internet ─443/80─▶ web (Caddy: TLS, HSTS, CSP, static SPA, proxies /api /h
 2. Run migrations once: `docker compose --env-file .env.production -f deploy/docker-compose.prod.yml run --rm migrate` (or `make migrate` against the target `DATABASE_URL`). Migrations are embedded in the binary and forward-only.
 3. Build and start: `docker compose --env-file .env.production -f deploy/docker-compose.prod.yml up -d --build`. Caddy obtains the certificate on first request; watch `docker compose logs -f web`.
 4. Verify: `scripts/smoke.sh https://your-domain` (42 checks: health, redirect to HTTPS, HSTS and CSP headers, security-sensitive routes, auth flow; `--full` also drives the registration and account-deletion lifecycle and needs a mail API).
-5. Apply the egress firewall on the host and prove it: `sudo ALLOW_TCP=... ALLOW_DNS=... deploy/egress-filter.sh apply`, then `scripts/verify-egress.sh`. **This script has not been tested on Linux by the author; do not skip the verifier.**
+5. The egress firewall is applied by the `hawkeye-egress` service from first boot, and **every release reloads it when it changed and proves it**
+   (`scripts/egress-refresh.sh`, from `scripts/deploy.sh` here and `scripts/regional-receive.sh` on each regional worker): it runs
+   `scripts/verify-egress.sh`, and a failure alerts through the healthchecks.io check "HawkEye egress firewall CODE" (`primary` for this server)
+   without rolling the release back. Nobody runs these by hand.
    The firewall also limits TCP to the public internet to `TCP_PORTS`: 80 and 443 (website checks and alert webhooks) plus the TCP port monitor
    allowlist (`internal/checks/tcp_ports.go`; a test keeps the two lists equal), and to `INFRA_TCP_PORTS`, the ports HawkEye itself needs: 43
    for WHOIS (domain expiry) and the SMTP submission ports 465, 587, 2465, 2525 and 2587 for the relay at `SMTP_HOST:SMTP_PORT`. Port 25 is never
    allowed, so the relay must use a submission port. Stripe and the ads API use 443. `ALLOW_TCP` is only for private addresses: the database, or
    an SMTP relay on a private network. The verifier checks that ports 5432, 43 and 587 are reachable and that 2375, 11211 and 25 are not (port 25
    reports "cannot prove" when the provider already blocks it upstream).
-6. Set `CHECK_DENY_ADDRESSES` in the production settings to HawkEye's own public IPs (this server and every regional worker), comma
-   separated. Get them with `tofu output public_ip` and `tofu output workers` from `infra/` on your own machine (the servers have no
-   `tofu`; it needs the state credentials from "Infrastructure changes"), or run `curl -4 -s https://ifconfig.me` on each server. TCP port monitors refuse those addresses. `scripts/regional-sync.sh` copies the value to every
-   regional worker. **When a region is added, add its public IP here too.**
+6. HawkEye's own public IPs, which TCP port monitors refuse, are worked out by every release and set as `CHECK_DENY_OWN`: this server's
+   address and every linked regional worker's (from `scripts/regional-link.sh`, so a new region is included by itself). `scripts/regional-sync.sh`
+   copies it to the workers. `CHECK_DENY_ADDRESSES` in the secret manager is optional, for any extra addresses to refuse.
 7. Add the Stripe webhook endpoint `https://your-domain/api/v1/webhooks/stripe`, put its signing secret in `STRIPE_WEBHOOK_SECRET`, restart `api` and `worker`.
    For one-tap Telegram alerts, set `TELEGRAM_BOT_TOKEN` (from @BotFather) and `TELEGRAM_WEBHOOK_SECRET` (`openssl rand -hex 32`). Nothing else: the API registers its webhook with Telegram at startup and logs `telegram bot ready`. Only one deployment may use a given bot (Telegram sends its updates to the last webhook registered), so never give a staging or development server the production bot's token.
 8. Set up our own alerting: add `-f deploy/docker-compose.monitoring.yml` to the Compose command, set `ALERTS_TELEGRAM_BOT_TOKEN`, `ALERTS_TELEGRAM_CHAT_ID` and `ALERTS_WATCHDOG_URL`, and prove it with `scripts/alerts.sh test page` (`docs/operations.md#alerting-and-external-monitoring`). Add an external uptime check on `/readyz` (`scripts/heartbeat.sh` does this with healthchecks.io) and schedule backups (`docs/backup-restore.md`).
@@ -255,6 +257,8 @@ How the production server (the hub) and a small server per extra location fit to
 
 - The worker gets the same release and the current settings. If it does not become healthy it goes back to the release it had, by itself.
 - A problem with a worker never fails or rolls back a production deploy. Other workers still update, and the "HawkEye regional deploys" check in healthchecks.io goes down until a deploy reaches them all.
+- Each worker reloads and proves its egress firewall after a healthy release, and production reports the result to "HawkEye egress firewall CODE". A worker still
+  on a receiving script from before that check is sent the same release once more, so the new script checks its firewall straight away.
 - A failed production deploy sends workers nothing.
 - Each worker pings its own "HawkEye worker <code>" check every minute. Its health check needs the database, so a missed ping means the host, the container or the tunnel has a problem. The production server creates these checks, with all your integrations attached, when `HEALTHCHECKS_API_KEY` is in the secret manager (a read-write key from your healthchecks.io project). Free accounts allow 20 checks.
 

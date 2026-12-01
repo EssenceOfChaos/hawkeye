@@ -103,7 +103,7 @@ not depend on the thing that failed:
    `python3 scripts/regions.py healthcheck "HawkEye alerting" 120 480` (prints the URL). In healthchecks.io, add a **Telegram integration** (its own bot, independent of ours)
    and a second channel such as email or the mobile app, and make sure it is attached to this check, the "HawkEye" heartbeat check and the regional worker checks.
 4. **The egress filter** lets Prometheus (fixed address 172.30.10.6) read the worker's metrics on the worker network. A server whose filter was applied before this change
-   needs it reapplied once: `sudo systemctl restart hawkeye-egress`, then `scripts/verify-egress.sh`.
+   gets it with the next release, which reloads changed rules and proves them by itself (`scripts/egress-refresh.sh`).
 5. **Prove it:** `scripts/alerts.sh targets` (every target `up`), `scripts/alerts.sh test page` (your phone rings within about 30 seconds), and in healthchecks.io the
    "HawkEye alerting" check shows a ping every minute or two. Repeat the test page after changing the bot, the chat or your phone.
 
@@ -228,10 +228,14 @@ addresses, or a burst of TCP monitors aimed at one network, is handled here.
 3. A site owner who complains: each check only opens a TCP connection and closes it, and sends nothing: about once per 10 seconds per address
    from each worker, plus a re-check after a failure (which always dials again). Tell them which of their addresses and ports are checked, and that the customer must be authorized to monitor them
    (Terms, acceptable use).
-4. HawkEye's own servers are refused through `CHECK_DENY_ADDRESSES` (production and every regional IP). Check it after adding a region:
-   `grep CHECK_DENY_ADDRESSES .env.production`. A worker started with it empty logs the warning
-   `CHECK_DENY_ADDRESSES is empty: TCP port monitors may check HawkEye's own servers`.
-5. Rolling back migration 000060 refuses while any TCP monitor exists (it never deletes customers' monitors) and leaves `schema_migrations`
+4. HawkEye's own servers are refused through `CHECK_DENY_OWN`, which every release works out (production's address and every linked
+   regional worker's), plus any extra addresses in `CHECK_DENY_ADDRESSES`. A worker started with both empty logs the warning
+   `CHECK_DENY_OWN and CHECK_DENY_ADDRESSES are empty: TCP port monitors may check HawkEye's own servers`.
+5. **"HawkEye egress firewall CODE" is down** (healthchecks.io): after a release, that host's worker firewall did not pass `scripts/verify-egress.sh`
+   (the message lists the lines marked FAIL), or could not be reloaded. The release itself is live, and the worker still refuses the same traffic in
+   the application, so this is the second layer missing, not an open door. The deploy log (Actions, Deploy) shows the full output. The next release
+   reloads and proves the rules again; to retry sooner, run the Deploy workflow from the Actions tab.
+6. Rolling back migration 000060 refuses while any TCP monitor exists (it never deletes customers' monitors) and leaves `schema_migrations`
    marked dirty at version 59. After deciding what to do with those monitors, reset it with
    `UPDATE schema_migrations SET version = 60, dirty = false;` and run the rollback again.
 
@@ -671,6 +675,8 @@ ORDER BY started_at DESC LIMIT 5;` and `SELECT * FROM flap_episodes WHERE monito
 same location checks it again (`docs/plan-immediate-recheck.md`). Shorter alerts sooner but is more likely to land in the same blip. A re-check reuses
 the failed job's queue row, so it adds no queue depth; at most one runs per failure streak, and none while a monitor is down.
 
-`CHECK_DENY_ADDRESSES` (comma-separated IP addresses or CIDR ranges; empty by default) lists HawkEye's own public addresses: the production host
-and every regional host. TCP port monitors refuse them exactly like private addresses, so a customer can't point one at HawkEye's own services.
-An entry that is neither an address nor a range stops the process at startup. Only the worker runs TCP checks; give every worker the same list.
+`CHECK_DENY_OWN` lists HawkEye's own public addresses: the production host and every linked regional host. `scripts/deploy.sh` writes it on every
+release (`scripts/regions.py apply-deny`), and `scripts/regional-sync.sh` gives every worker the same list. `CHECK_DENY_ADDRESSES` (comma-separated
+IP addresses or CIDR ranges; empty by default) is for any extra addresses, set in the secret manager. TCP port monitors refuse both lists exactly
+like private addresses, so a customer can't point one at HawkEye's own services. An entry that is neither an address nor a range stops the process
+at startup. Only the worker runs TCP checks.

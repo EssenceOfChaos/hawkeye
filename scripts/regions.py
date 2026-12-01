@@ -15,9 +15,13 @@ and be proven first, and going live is a reviewed pull request that flips one wo
     scripts/regions.py worker-check-regions CODE  the same, plus that worker's own region: it has to be valid there before launch
     scripts/regions.py workers                    one "CODE TUNNEL_IP" per line
     scripts/regions.py apply-env FILE             make CHECK_REGIONS in an .env file match
+    scripts/regions.py apply-deny FILE LINKS [ADDRESS ...]
+                                                  make CHECK_DENY_OWN in an .env file list HawkEye's own public addresses: the ADDRESSes
+                                                  given (this server's) and every linked worker's in LINKS (~/.hawkeye-regional-links)
     scripts/regions.py healthcheck NAME TIMEOUT GRACE
                                                   create or find a healthchecks.io check and print its ping URL (needs HEALTHCHECKS_API_KEY)
 """
+import ipaddress
 import json
 import os
 import re
@@ -80,13 +84,13 @@ def region_list(data, include=None):
     return ",".join([entry("primary", data["primary"])] + [entry(c, data["workers"][c]) for c in codes])
 
 
-def apply_env(path, value):
+def apply_env(path, value, key="CHECK_REGIONS", quote=True):
     path = Path(path)
     # Replaced where it stands: scripts/deploy.sh compares the settings as text, and a line that moved would look like a change and restart production.
-    new = f"CHECK_REGIONS='{value}'"
+    new = f"{key}='{value}'" if quote else f"{key}={value}"
     lines, found = [], False
     for line in path.read_text().splitlines():
-        if not line.startswith("CHECK_REGIONS="):
+        if not line.startswith(f"{key}="):
             lines.append(line)
         elif value and not found:
             lines.append(new)
@@ -98,6 +102,23 @@ def apply_env(path, value):
         f.write("\n".join(lines) + "\n")
     os.chmod(tmp, path.stat().st_mode & 0o777)
     os.replace(tmp, path)
+
+
+def own_addresses(links, given):
+    """HawkEye's own public IPv4 addresses, sorted: the ones given (this server's) and the second field of each line of the links file. Private,
+    tunnel and Docker addresses are left out (TCP checks refuse those anyway), and so is anything that is not an address."""
+    found = set()
+    words = list(given)
+    if links and Path(links).exists():
+        words += [line.split()[1] for line in Path(links).read_text().splitlines() if len(line.split()) >= 2]
+    for word in words:
+        try:
+            ip = ipaddress.ip_address(word.split("/")[0])
+        except ValueError:
+            continue
+        if ip.version == 4 and ip.is_global:
+            found.add(ip)
+    return ",".join(str(ip) for ip in sorted(found))
 
 
 def healthcheck(name, timeout, grace):
@@ -132,6 +153,8 @@ def main(argv):
             print(code, w["tunnel_ip"])
     elif cmd == "apply-env" and len(argv) == 2:
         apply_env(argv[1], region_list(data))
+    elif cmd == "apply-deny" and len(argv) >= 3:
+        apply_env(argv[1], own_addresses(argv[2], argv[3:]), key="CHECK_DENY_OWN", quote=False)
     else:
         print(__doc__, file=sys.stderr)
         return 2

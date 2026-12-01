@@ -23,9 +23,12 @@
 # WORKER_SUBNET: the worker network's subnet (default 172.30.10.0/24).
 # Rules live in the chains HAWKEYE-WORKER-EGRESS / HAWKEYE-WORKER-INPUT, are removed by `remove`, and are NOT persistent across reboots
 # (re-run at boot, e.g. from a systemd unit ordered after docker.service). IPv6 is not routed to the worker network by default; keep it that way.
-# NOT tested on the development machine (macOS): verify on the real host with scripts/verify-egress.sh.
+# `apply` records a fingerprint of this script in EGRESS_STATE (default /run/hawkeye-egress.sha256, gone at reboot like the rules), so each release
+# can tell whether the rules loaded are this copy's: scripts/egress-refresh.sh reloads them when they are not, then proves them with
+# scripts/verify-egress.sh. Nobody runs this by hand.
 set -euo pipefail
 ACTION="${1:-}"; SUBNET="${WORKER_SUBNET:-172.30.10.0/24}"; SCRAPE="${ALLOW_SCRAPE-172.30.10.6:9090}"
+STATE="${EGRESS_STATE:-/run/hawkeye-egress.sha256}"
 EGRESS=HAWKEYE-WORKER-EGRESS; INPUTC=HAWKEYE-WORKER-INPUT
 # 80 and 443 for website checks and alert webhooks, then the TCP port monitor allowlist. Never add 23, 25, 139, 445, 2375 or 11211.
 TCP_PORTS="80 443 21 22 110 143 465 587 990 993 995 1433 1883 2083 2087 2096 3000 3306 3389 4200 5000 5432 5672 6379 6443 8000 8080 8081 8443 8883 9200 25565 27015 27017"
@@ -74,8 +77,9 @@ case "$ACTION" in
     for d in "${DNS[@]}"; do ipt -A "$INPUTC" -p udp -d "$d" --dport 53 -j ACCEPT; done
     ipt -A "$INPUTC" -j DROP
     ipt -I INPUT 1 -s "$SUBNET" -j "$INPUTC"
+    { sha256sum "$0" | cut -d' ' -f1 > "$STATE"; } 2>/dev/null || echo "could not record the applied rules in $STATE: the next release reloads them" >&2
     echo "egress filter applied for $SUBNET"; ;;
-  remove) need_root; remove; echo "egress filter removed" ;;
+  remove) need_root; remove; rm -f "$STATE"; echo "egress filter removed" ;;
   status) ipt -S "$EGRESS" 2>/dev/null || echo "not applied"; ipt -S "$INPUTC" 2>/dev/null || true ;;
   *) echo "usage: $0 apply|remove|status" >&2; exit 2 ;;
 esac

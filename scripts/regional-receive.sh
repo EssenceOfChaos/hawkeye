@@ -8,6 +8,8 @@
 #   link-apply HUB_PUBKEY  join the tunnel to the production server; its address and this host's tunnel address come from the first boot
 #
 # If a new release does not become healthy, the worker goes back to what it was running and this exits non-zero, which is how the production server finds out.
+# A healthy release then loads and proves this release's egress firewall (scripts/egress-refresh.sh). If that fails, the release stays (the checks refuse
+# the same traffic themselves) and this exits 3, so the production server can alert about this worker's firewall without counting it as not updated.
 set -euo pipefail
 REGION_ENV="${HAWKEYE_REGION_ENV:-/etc/hawkeye-region.env}"
 FIRSTBOOT="${HAWKEYE_FIRSTBOOT:-/var/lib/hawkeye-firstboot-done}"
@@ -66,6 +68,7 @@ main() {
       [ "$tag" = "$version" ] || [ "$tag" = "$keep" ] || docker rmi "hawkeye-worker:$tag" >/dev/null || true
     done
     echo "healthy on ${version:0:12}"
+    if [ -x scripts/egress-refresh.sh ] && ! scripts/egress-refresh.sh; then exit 3; fi
     exit 0
   fi
 

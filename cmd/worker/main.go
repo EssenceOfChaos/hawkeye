@@ -298,10 +298,11 @@ func groupWindow(d time.Duration) time.Duration {
 	return d
 }
 
-// warnEmptyCheckDeny warns once at startup when CHECK_DENY_ADDRESSES is empty: TCP checks then refuse only private addresses, not HawkEye's
-// own public ones. It is a warning, not a refusal, so development and a fresh host still start.
+// warnEmptyCheckDeny warns once at startup when the deny list is empty (CHECK_DENY_OWN and CHECK_DENY_ADDRESSES): TCP checks then refuse only
+// private addresses, not HawkEye's own public ones. A release sets CHECK_DENY_OWN by itself, so this means one that could not work it out. It is
+// a warning, not a refusal, so development and a fresh host still start.
 func warnEmptyCheckDeny(log *slog.Logger, deny []netip.Prefix) {
 	if len(deny) == 0 {
-		log.Warn("CHECK_DENY_ADDRESSES is empty: TCP port monitors may check HawkEye's own servers")
+		log.Warn("CHECK_DENY_OWN and CHECK_DENY_ADDRESSES are empty: TCP port monitors may check HawkEye's own servers")
 	}
 }
