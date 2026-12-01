@@ -41,6 +41,13 @@ internet ─443/80─▶ web (Caddy: TLS, HSTS, CSP, static SPA, proxies /api /h
 3. Build and start: `docker compose --env-file .env.production -f deploy/docker-compose.prod.yml up -d --build`. Caddy obtains the certificate on first request; watch `docker compose logs -f web`.
 4. Verify: `scripts/smoke.sh https://your-domain` (42 checks: health, redirect to HTTPS, HSTS and CSP headers, security-sensitive routes, auth flow; `--full` also drives the registration and account-deletion lifecycle and needs a mail API).
 5. Apply the egress firewall on the host and prove it: `sudo ALLOW_TCP=... ALLOW_DNS=... deploy/egress-filter.sh apply`, then `scripts/verify-egress.sh`. **This script has not been tested on Linux by the author; do not skip the verifier.**
+   The firewall also limits TCP to the public internet to `TCP_PORTS`: 80 and 443 (website checks and alert webhooks) plus the TCP port monitor
+   allowlist (`internal/checks/tcp_ports.go`; a test keeps the two lists equal). Nothing else the worker sends needs another public port: alert
+   webhooks go through `safehttp` on 80/443, Stripe and the ads API use 443, and the SMTP relay and the database are reached through `ALLOW_TCP`.
+   The verifier checks that port 5432 is reachable and that 25, 2375 and 11211 are not.
+6. Set `CHECK_DENY_ADDRESSES` in the production settings to HawkEye's own public IPs (this server and every regional worker,
+   `tofu output workers`), comma separated. TCP port monitors refuse those addresses. `scripts/regional-sync.sh` copies the value to every
+   regional worker. **When a region is added, add its public IP here too.**
 6. Add the Stripe webhook endpoint `https://your-domain/api/v1/webhooks/stripe`, put its signing secret in `STRIPE_WEBHOOK_SECRET`, restart `api` and `worker`.
    For one-tap Telegram alerts, set `TELEGRAM_BOT_TOKEN` (from @BotFather) and `TELEGRAM_WEBHOOK_SECRET` (`openssl rand -hex 32`). Nothing else: the API registers its webhook with Telegram at startup and logs `telegram bot ready`. Only one deployment may use a given bot (Telegram sends its updates to the last webhook registered), so never give a staging or development server the production bot's token.
 7. Set up our own alerting: add `-f deploy/docker-compose.monitoring.yml` to the Compose command, set `ALERTS_TELEGRAM_BOT_TOKEN`, `ALERTS_TELEGRAM_CHAT_ID` and `ALERTS_WATCHDOG_URL`, and prove it with `scripts/alerts.sh test page` (`docs/operations.md#alerting-and-external-monitoring`). Add an external uptime check on `/readyz` (`scripts/heartbeat.sh` does this with healthchecks.io) and schedule backups (`docs/backup-restore.md`).

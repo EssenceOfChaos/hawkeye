@@ -27,7 +27,14 @@ echo "== positive controls (must succeed, otherwise the checks below prove nothi
 if probe bridge "http://host.docker.internal:$PORT/"; then ok "host listener reachable from an ordinary container"; else bad "host listener not reachable from a normal container: cannot run the host-service check"; fi
 if probe "$NET" "https://example.com/"; then ok "public internet reachable from the worker network"; else bad "worker network cannot reach the public internet"; fi
 
+# portquiz.net answers HTTP on every port, so it shows which ports the firewall lets through.
+if probe bridge "http://portquiz.net:2375/"; then ok "port 2375 reachable from an ordinary container (control for the port checks)"; else bad "port 2375 not reachable even outside the worker network: cannot run the port checks"; fi
+if probe "$NET" "http://portquiz.net:5432/"; then ok "an allowed TCP monitor port (5432) is reachable"; else bad "worker network cannot reach port 5432, which TCP monitors may check"; fi
+
 echo "== must be blocked"
+for port in 25 2375 11211; do
+  if probe "$NET" "http://portquiz.net:$port/"; then bad "reached public port $port"; else ok "blocked public port $port"; fi
+done
 if probe "$NET" "http://host.docker.internal:$PORT/"; then bad "worker network CAN reach a service on the docker host"; else ok "docker host services are unreachable from the worker network"; fi
 for target in "http://169.254.169.254/latest/meta-data/" "http://10.0.0.1/" "http://192.168.1.1/" "http://172.17.0.1/" "http://100.100.100.200/"; do
   if probe "$NET" "$target"; then bad "reached $target"; else ok "blocked $target"; fi

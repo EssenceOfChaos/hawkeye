@@ -213,3 +213,39 @@ class RebuildCredentialsTests(HostScriptBase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("[dry-run]", r.stdout)
         self.assertEqual(self.calls_text(), "")
+
+
+class EgressFilterTests(HostScriptBase):
+    """deploy/egress-filter.sh: TCP to the public internet only on the allowed ports, after the explicit allows and the private-range drops."""
+
+    def run_apply(self):
+        self.stub("id", 'echo 0\n')
+        self.stub("iptables", f'echo "$*" >> "{self.calls}"\n')
+        r = subprocess.run(["bash", str(HERE.parent / "deploy" / "egress-filter.sh"), "apply"], capture_output=True, text=True,
+                           env=self.env(ALLOW_DNS="1.1.1.1", ALLOW_TCP="10.0.0.5:5432"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return [l for l in self.calls_text().splitlines() if l.startswith("-w -A HAWKEYE-WORKER-EGRESS")]
+
+    def test_tcp_is_limited_to_the_allowed_ports_and_explicit_allows_come_first(self):
+        rules = self.run_apply()
+        allow_db = next(i for i, l in enumerate(rules) if "-d 10.0.0.5 --dport 5432" in l)
+        first_drop = next(i for i, l in enumerate(rules) if l.endswith("-j DROP"))
+        multiport = [i for i, l in enumerate(rules) if "multiport" in l]
+        tcp_drop = rules.index("-w -A HAWKEYE-WORKER-EGRESS -p tcp -j DROP")
+        self.assertLess(allow_db, first_drop)
+        self.assertTrue(multiport)
+        self.assertTrue(all(first_drop < i < tcp_drop for i in multiport))
+        self.assertEqual(rules[-1], "-w -A HAWKEYE-WORKER-EGRESS -j ACCEPT")
+        ports = ",".join(rules[i].split("--dports ")[1].split()[0] for i in multiport).split(",")
+        self.assertTrue(all(len(rules[i].split("--dports ")[1].split()[0].split(",")) <= 15 for i in multiport))
+        self.assertIn("443", ports)
+        self.assertIn("5432", ports)
+        for never in ("23", "25", "139", "445", "2375", "11211"):
+            self.assertNotIn(never, ports)
+
+
+class RegionalSyncSharesTheDenyList(unittest.TestCase):
+    def test_regional_workers_get_the_deny_list(self):
+        text = (HERE / "regional-sync.sh").read_text()
+        shared = next(l for l in text.splitlines() if l.startswith("SHARED="))
+        self.assertIn("CHECK_DENY_ADDRESSES", shared)

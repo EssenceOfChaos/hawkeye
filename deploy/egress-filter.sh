@@ -6,7 +6,9 @@
 #   * traffic to private, loopback, link-local (cloud metadata!), CGNAT, multicast and reserved ranges is DROPPED,
 #   * except the few internal endpoints the worker legitimately needs, which you list explicitly (database, DNS resolvers, mail relay),
 #   * traffic to the DOCKER HOST ITSELF is dropped (INPUT chain), so a worker cannot reach services bound on the host,
-#   * everything else (the public internet) is allowed.
+#   * TCP to the public internet is allowed only on TCP_PORTS: the web ports and the ports TCP port monitors may check
+#     (internal/checks/tcp_ports.go; TestEgressScriptPortsMatchAllowlist keeps the two lists equal), so port 25 and the rest are dropped,
+#   * everything else (UDP and other protocols to the public internet) is allowed.
 #
 #   sudo ALLOW_TCP="10.0.0.5:5432,172.30.10.5:5432,203.0.113.10:587" ALLOW_DNS="10.0.0.2,1.1.1.1" deploy/egress-filter.sh apply
 #   sudo deploy/egress-filter.sh status | remove
@@ -23,6 +25,8 @@
 set -euo pipefail
 ACTION="${1:-}"; SUBNET="${WORKER_SUBNET:-172.30.10.0/24}"; SCRAPE="${ALLOW_SCRAPE-172.30.10.6:9090}"
 EGRESS=HAWKEYE-WORKER-EGRESS; INPUTC=HAWKEYE-WORKER-INPUT
+# 80 and 443 for website checks and alert webhooks, then the TCP port monitor allowlist. Never add 23, 25, 139, 445, 2375 or 11211.
+TCP_PORTS="80 443 21 22 110 143 465 587 990 993 995 1433 1883 2083 2087 2096 3000 3306 3389 4200 5000 5432 5672 6379 6443 8000 8080 8081 8443 8883 9200 25565 27015 27017"
 PRIVATE_RANGES="0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 192.0.2.0/24 192.168.0.0/16 198.18.0.0/15 198.51.100.0/24 203.0.113.0/24 224.0.0.0/4 240.0.0.0/4"
 
 need_root() { [ "$(id -u)" = 0 ] || { echo "run as root (sudo)" >&2; exit 1; }; }
@@ -50,6 +54,12 @@ case "$ACTION" in
     IFS=, read -ra SCR <<< "$SCRAPE"
     for e in "${SCR[@]:-}"; do [ -n "$e" ] && ipt -A "$EGRESS" -p tcp -s "${e%:*}" -d "$SUBNET" --dport "${e##*:}" -j ACCEPT; done
     for r in $PRIVATE_RANGES; do ipt -A "$EGRESS" -d "$r" -j DROP; done
+    # multiport takes at most 15 ports per rule.
+    read -ra PORTS <<< "$TCP_PORTS"
+    for ((i = 0; i < ${#PORTS[@]}; i += 15)); do
+      chunk="${PORTS[*]:i:15}"; ipt -A "$EGRESS" -p tcp -m multiport --dports "${chunk// /,}" -j ACCEPT
+    done
+    ipt -A "$EGRESS" -p tcp -j DROP
     ipt -A "$EGRESS" -j ACCEPT
     ipt -I DOCKER-USER 1 -s "$SUBNET" -j "$EGRESS"
     # --- traffic addressed to the host itself
