@@ -148,7 +148,8 @@ func (c *Checker) CheckTCP(ctx context.Context, t TCPTarget) (Result, error) {
 	if err != nil {
 		res.ErrorCategory, res.ErrorSummary = classifyTCP(err, t)
 	} else {
-		elapsed := min(int((dnsTime+connectTime)/time.Millisecond), 32767)
+		// The sum of the truncated phases, so the response time always equals what the timings show.
+		elapsed := min(res.Timings.DNSMs+res.Timings.ConnectMs, 32767)
 		res.Success, res.ResponseTimeMs = true, &elapsed
 	}
 	// The window counts from when the result was produced: a timeout as long as the window must still be shared.
