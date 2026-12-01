@@ -47,8 +47,9 @@ internet ─443/80─▶ web (Caddy: TLS, HSTS, CSP, static SPA, proxies /api /h
    allowed, so the relay must use a submission port. Stripe and the ads API use 443. `ALLOW_TCP` is only for private addresses: the database, or
    an SMTP relay on a private network. The verifier checks that ports 5432, 43 and 587 are reachable and that 2375, 11211 and 25 are not (port 25
    reports "cannot prove" when the provider already blocks it upstream).
-6. Set `CHECK_DENY_ADDRESSES` in the production settings to HawkEye's own public IPs (this server and every regional worker,
-   `tofu output workers`), comma separated. TCP port monitors refuse those addresses. `scripts/regional-sync.sh` copies the value to every
+6. Set `CHECK_DENY_ADDRESSES` in the production settings to HawkEye's own public IPs (this server and every regional worker), comma
+   separated. Get them with `tofu output public_ip` and `tofu output workers` from `infra/` on your own machine (the servers have no
+   `tofu`; it needs the state credentials from "Infrastructure changes"), or run `curl -4 -s https://ifconfig.me` on each server. TCP port monitors refuse those addresses. `scripts/regional-sync.sh` copies the value to every
    regional worker. **When a region is added, add its public IP here too.**
 7. Add the Stripe webhook endpoint `https://your-domain/api/v1/webhooks/stripe`, put its signing secret in `STRIPE_WEBHOOK_SECRET`, restart `api` and `worker`.
    For one-tap Telegram alerts, set `TELEGRAM_BOT_TOKEN` (from @BotFather) and `TELEGRAM_WEBHOOK_SECRET` (`openssl rand -hex 32`). Nothing else: the API registers its webhook with Telegram at startup and logs `telegram bot ready`. Only one deployment may use a given bot (Telegram sends its updates to the last webhook registered), so never give a staging or development server the production bot's token.
