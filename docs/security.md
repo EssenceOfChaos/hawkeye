@@ -390,7 +390,8 @@ HawkEye into a port scanner aimed at third parties, so these controls apply:
 - **Only the worker opens TCP connections.** The API process (deploy checks) never does: `runcheck` returns `ErrWorkerOnly`, and deploy
   checks list TCP monitors as "checked on schedule only".
 - **The worker firewall enforces the list too**: `deploy/egress-filter.sh` allows TCP to the public internet only on 80, 443 and the allowlist
-  (`TestEgressScriptPortsMatchAllowlist`; `scripts/verify-egress.sh` proves 25, 2375 and 11211 are dropped).
+  (`TestEgressScriptPortsMatchAllowlist`), plus WHOIS (43) and SMTP submission for HawkEye's own use, never 25. `scripts/verify-egress.sh`
+  proves 2375 and 11211 are dropped, and 25 too unless the provider already blocks it upstream.
 - **Downgrades stop the checks at once.** The scheduler sets `plan_paused` on TCP monitors whose plan no longer includes them, closes any open
   incident without a recovery alert and resets their health; `runcheck` refuses them as a second guard. The reason
   (`incidents.stopped_reason`) is shown in the app only, never on status pages (`TestPlanStoppedReasonIsForTheTeamOnly`).

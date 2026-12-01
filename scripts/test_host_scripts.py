@@ -243,6 +243,17 @@ class EgressFilterTests(HostScriptBase):
         for never in ("23", "25", "139", "445", "2375", "11211"):
             self.assertNotIn(never, ports)
 
+    def test_ports_hawkeye_itself_needs_are_accepted_before_the_tcp_drop(self):
+        rules = self.run_apply()
+        tcp_drop = rules.index("-w -A HAWKEYE-WORKER-EGRESS -p tcp -j DROP")
+        accepted = set()
+        for l in rules[:tcp_drop]:
+            if "--dports " in l and l.endswith("-j ACCEPT"):
+                accepted.update(l.split("--dports ")[1].split()[0].split(","))
+        for infra in ("43", "465", "587", "2465", "2525", "2587"):  # WHOIS and SMTP submission
+            self.assertIn(infra, accepted)
+        self.assertNotIn("25", accepted)
+
 
 class RegionalSyncSharesTheDenyList(unittest.TestCase):
     def test_regional_workers_get_the_deny_list(self):

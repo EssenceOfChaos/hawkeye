@@ -42,9 +42,11 @@ internet ─443/80─▶ web (Caddy: TLS, HSTS, CSP, static SPA, proxies /api /h
 4. Verify: `scripts/smoke.sh https://your-domain` (42 checks: health, redirect to HTTPS, HSTS and CSP headers, security-sensitive routes, auth flow; `--full` also drives the registration and account-deletion lifecycle and needs a mail API).
 5. Apply the egress firewall on the host and prove it: `sudo ALLOW_TCP=... ALLOW_DNS=... deploy/egress-filter.sh apply`, then `scripts/verify-egress.sh`. **This script has not been tested on Linux by the author; do not skip the verifier.**
    The firewall also limits TCP to the public internet to `TCP_PORTS`: 80 and 443 (website checks and alert webhooks) plus the TCP port monitor
-   allowlist (`internal/checks/tcp_ports.go`; a test keeps the two lists equal). Nothing else the worker sends needs another public port: alert
-   webhooks go through `safehttp` on 80/443, Stripe and the ads API use 443, and the SMTP relay and the database are reached through `ALLOW_TCP`.
-   The verifier checks that port 5432 is reachable and that 25, 2375 and 11211 are not.
+   allowlist (`internal/checks/tcp_ports.go`; a test keeps the two lists equal), and to `INFRA_TCP_PORTS`, the ports HawkEye itself needs: 43
+   for WHOIS (domain expiry) and the SMTP submission ports 465, 587, 2465, 2525 and 2587 for the relay at `SMTP_HOST:SMTP_PORT`. Port 25 is never
+   allowed, so the relay must use a submission port. Stripe and the ads API use 443. `ALLOW_TCP` is only for private addresses: the database, or
+   an SMTP relay on a private network. The verifier checks that ports 5432, 43 and 587 are reachable and that 2375, 11211 and 25 are not (port 25
+   reports "cannot prove" when the provider already blocks it upstream).
 6. Set `CHECK_DENY_ADDRESSES` in the production settings to HawkEye's own public IPs (this server and every regional worker,
    `tofu output workers`), comma separated. TCP port monitors refuse those addresses. `scripts/regional-sync.sh` copies the value to every
    regional worker. **When a region is added, add its public IP here too.**
