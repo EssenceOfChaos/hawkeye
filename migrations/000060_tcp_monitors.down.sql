@@ -6,6 +6,8 @@ BEGIN
     END IF;
 END $$;
 
+ALTER TABLE incidents DROP COLUMN stopped_reason;
+DROP INDEX monitors_tcp_org_idx;
 ALTER TABLE plans DROP COLUMN tcp_enabled;
 ALTER TABLE monitors
     DROP CONSTRAINT monitors_tcp_fields,

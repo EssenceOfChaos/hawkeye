@@ -11,3 +11,10 @@ ALTER TABLE monitors
 
 ALTER TABLE plans ADD COLUMN tcp_enabled boolean NOT NULL DEFAULT false;
 UPDATE plans SET tcp_enabled = true WHERE code IN ('pro', 'agency');
+
+-- The scheduler looks for out-of-date plan_paused flags on every tick (internal/scheduler syncPlanPauses); this keeps that to the TCP monitors.
+CREATE INDEX monitors_tcp_org_idx ON monitors (organization_id) WHERE kind = 'tcp' AND deleted_at IS NULL;
+
+-- Why HawkEye closed an incident itself rather than a recovery: 'plan' when the scheduler stopped checking the monitor because the plan no longer
+-- includes its type. For the team only: status pages never show it.
+ALTER TABLE incidents ADD COLUMN stopped_reason text CHECK (stopped_reason IN ('plan'));

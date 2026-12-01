@@ -236,6 +236,16 @@ func TestListFilteringPaginationAndSoftDelete(t *testing.T) {
 	if l, _, _ := svc.List(t.Context(), org, monitors.ListFilter{Limit: 10, Enabled: &off}); len(l) != 1 || l[0].Name != "Gamma" {
 		t.Errorf("enabled filter: %v", l)
 	}
+	// A monitor paused because the plan no longer includes its type is filtered as paused, though enabled is untouched.
+	_, _ = pool.Exec(t.Context(), `UPDATE monitors SET plan_paused = true WHERE id = $1`, ids[0])
+	on := true
+	if l, _, _ := svc.List(t.Context(), org, monitors.ListFilter{Limit: 10, Enabled: &off}); len(l) != 2 {
+		t.Errorf("enabled filter with a plan-paused monitor: %v", l)
+	}
+	if l, _, _ := svc.List(t.Context(), org, monitors.ListFilter{Limit: 10, Enabled: &on}); len(l) != 2 {
+		t.Errorf("enabled filter with a plan-paused monitor: %v", l)
+	}
+	_, _ = pool.Exec(t.Context(), `UPDATE monitors SET plan_paused = false WHERE id = $1`, ids[0])
 	if l, _, _ := svc.List(t.Context(), org, monitors.ListFilter{Limit: 10, Query: "alp"}); len(l) != 1 {
 		t.Errorf("search: %v", l)
 	}

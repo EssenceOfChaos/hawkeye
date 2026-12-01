@@ -234,3 +234,30 @@ func TestFlappingIsPerMonitor(t *testing.T) {
 		t.Fatalf("the other monitor's outage is alerted: %d", n)
 	}
 }
+
+// A flapping TCP monitor whose plan no longer includes TCP monitors is no longer checked: its episode ends as for a monitor the customer paused,
+// and an outage held back by the episode is not alerted.
+func TestPlanPausingAFlappingMonitorEndsTheEpisodeWithoutAnAlert(t *testing.T) {
+	e := newEnv(t, 5)
+	e.recipient(t, "a@example.com", true, true)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE monitors SET kind = 'tcp', url = 'db.example.com', tcp_port = 5432 WHERE id = $1`, e.monitor); err != nil {
+		t.Fatal(err)
+	}
+	e.clock = time.Now().UTC().Add(-30 * time.Minute)
+	e.result(t, e.monitor, true)
+	for range 3 {
+		e.outage(t, e.monitor, true)
+	}
+	e.outage(t, e.monitor, false) // still down, its alerts paused by the episode
+	if e.count(t, `SELECT count(*) FROM incidents WHERE status = 'open' AND alerts_paused`) != 1 {
+		t.Fatal("want an open outage with its alerts paused")
+	}
+	outages := e.events(t, "outage")
+	e.pool.Exec(t.Context(), `UPDATE monitors SET plan_paused = true WHERE id = $1`, e.monitor)
+	if sweep(t, e) != 1 {
+		t.Fatal("the episode ends")
+	}
+	if s, _ := e.episode(t); s != "ended" || e.events(t, "outage") != outages {
+		t.Fatalf("status %s, outage alerts %d -> %d", s, outages, e.events(t, "outage"))
+	}
+}

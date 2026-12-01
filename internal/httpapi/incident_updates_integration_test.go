@@ -6,6 +6,11 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"hawkeye/internal/incidents"
 )
 
 // openIncident starts an incident on a monitor directly in the database, as the worker would, and returns its id.
@@ -185,5 +190,51 @@ func TestIncidentUpdatesAreInTheAccountExport(t *testing.T) {
 	raw, _ := io.ReadAll(res.Body)
 	if res.StatusCode != 200 || !strings.Contains(string(raw), "The database ran out of disk.") {
 		t.Fatalf("%d %s", res.StatusCode, raw)
+	}
+}
+
+// An incident HawkEye closed because the plan no longer includes TCP monitors says so to the team, never on the public status page.
+func TestPlanStoppedReasonIsForTheTeamOnly(t *testing.T) {
+	e := newEnv(t, 1000)
+	owner, _ := e.register(t, "owner@example.com")
+	mon := owner.call("POST", "/api/v1/monitors", monitorBody("Website")).Body["monitor"].(map[string]any)["id"].(string)
+	page := map[string]any{"slug": "acme", "title": "Acme status", "published": true, "monitors": []map[string]any{{"monitor_id": mon}}}
+	if r := owner.call("POST", "/api/v1/status-pages", page); r.Status != 201 {
+		t.Fatalf("%d %v", r.Status, r.Body)
+	}
+	ordinary := e.openIncident(t, mon)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE incidents SET status = 'resolved', resolved_at = now() WHERE id = $1`, ordinary); err != nil {
+		t.Fatal(err)
+	}
+	stopped := e.openIncident(t, mon)
+	monitorID := uuid.MustParse(mon)
+	if err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		return incidents.Engine{}.StoppedForPlan(t.Context(), tx, monitorID)
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	reasons := map[string]any{}
+	for _, in := range owner.call("GET", "/api/v1/incidents", nil).Body["incidents"].([]any) {
+		m := in.(map[string]any)
+		v, ok := m["stopped_reason"]
+		if !ok {
+			t.Fatalf("the team's incident list always has stopped_reason: %v", m)
+		}
+		reasons[m["id"].(string)] = v
+	}
+	if reasons[stopped] != "plan" || reasons[ordinary] != nil {
+		t.Fatalf("stopped_reason: %v", reasons)
+	}
+
+	anon := e.newClient(t)
+	if got := publicIncidents(t, anon, "acme"); len(got) != 2 {
+		t.Fatalf("both incidents are on the page: %v", got)
+	}
+	b, _ := json.Marshal(anon.do("GET", "/api/v1/public/status/acme", nil, false).Body)
+	for _, secret := range []string{"stopped_reason", "paid plan", "plan"} {
+		if strings.Contains(strings.ToLower(string(b)), secret) {
+			t.Errorf("the public page must not say why the incident was closed (%q): %s", secret, b)
+		}
 	}
 }

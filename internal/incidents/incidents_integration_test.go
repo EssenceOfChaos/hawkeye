@@ -330,14 +330,15 @@ func TestPlanPauseResolvesOpenIncidentWithoutRecoveryAlert(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var status, note, noteStatus string
-	var resolved *time.Time
-	if err := e.pool.QueryRow(t.Context(), `SELECT i.status, i.resolved_at, u.status, u.message FROM incidents i
-		JOIN incident_updates u ON u.incident_id = i.id WHERE i.monitor_id = $1`, e.monitor).Scan(&status, &resolved, &noteStatus, &note); err != nil {
+	list, _, err := incidents.List(t.Context(), e.pool, e.org, incidents.Filter{Limit: 10})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if status != "resolved" || resolved == nil || noteStatus != "resolved" || note != "Monitoring stopped: TCP monitors need a paid plan" {
-		t.Fatalf("status=%s resolved_at=%v note=%s %q", status, resolved, noteStatus, note)
+	if len(list) != 1 || list[0].Status != "resolved" || list[0].ResolvedAt == nil || list[0].StoppedReason == nil || *list[0].StoppedReason != "plan" {
+		t.Fatalf("want the incident resolved with stopped_reason plan: %+v", list)
+	}
+	if n := e.count(t, `SELECT count(*) FROM incident_updates`); n != 0 {
+		t.Fatalf("the reason is not an incident update (those are public on status pages): %d", n)
 	}
 	if n := e.count(t, `SELECT count(*) FROM notification_deliveries WHERE event_type = 'recovery'`); n != 0 {
 		t.Fatalf("monitoring stopped, the service did not recover: %d recovery alerts", n)
@@ -347,8 +348,8 @@ func TestPlanPauseResolvesOpenIncidentWithoutRecoveryAlert(t *testing.T) {
 	err = pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
 		return incidents.Engine{}.StoppedForPlan(t.Context(), tx, e.monitor)
 	})
-	if err != nil || e.count(t, `SELECT count(*) FROM incident_updates`) != 1 {
-		t.Fatalf("a second call adds nothing: %v", err)
+	if err != nil || e.count(t, `SELECT count(*) FROM incidents WHERE stopped_reason IS NOT NULL`) != 1 {
+		t.Fatalf("a second call changes nothing: %v", err)
 	}
 
 	// A check that was already running when the monitor was paused is discarded, so it can't open a new incident.

@@ -113,18 +113,13 @@ func (Engine) Resolved(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, succ
 	return err
 }
 
-// PlanStoppedNote is the note left on an incident that was resolved because the plan no longer includes the monitor's type.
-const PlanStoppedNote = "Monitoring stopped: TCP monitors need a paid plan"
-
 // StoppedForPlan resolves the monitor's open incident, if any, when the scheduler stops checking it because the plan no longer includes TCP
-// monitors, and leaves PlanStoppedNote on it. Nobody is told it recovered: it is no longer checked, so nothing says it did. An outage alert still
-// held (alert delay or quiet hours) is canceled too.
+// monitors, and records why (stopped_reason 'plan', shown to the team only: a status page would tell visitors about the customer's plan). Nobody
+// is told it recovered: it is no longer checked, so nothing says it did. An outage alert still held (alert delay or quiet hours) is canceled too.
 func (Engine) StoppedForPlan(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID) error {
 	var id uuid.UUID
-	err := tx.QueryRow(ctx, `WITH r AS (UPDATE incidents SET status = 'resolved', resolved_at = GREATEST(started_at, now())
-			WHERE monitor_id = $1 AND status = 'open' RETURNING id)
-		INSERT INTO incident_updates (incident_id, status, message) SELECT id, 'resolved', $2 FROM r RETURNING incident_id`,
-		monitorID, PlanStoppedNote).Scan(&id)
+	err := tx.QueryRow(ctx, `UPDATE incidents SET status = 'resolved', resolved_at = GREATEST(started_at, now()), stopped_reason = 'plan'
+		WHERE monitor_id = $1 AND status = 'open' RETURNING id`, monitorID).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -209,4 +204,7 @@ type Incident struct {
 	HasSnapshot bool `json:"has_snapshot"`
 	// HasAnalysis: an AI analysis was asked for, written or tried (GET /incidents/:id/analysis).
 	HasAnalysis bool `json:"has_analysis"`
+	// StoppedReason is "plan" when HawkEye closed the incident because it stopped checking the monitor (the plan no longer includes TCP
+	// monitors), null otherwise. For the team only: status pages never show it.
+	StoppedReason *string `json:"stopped_reason"`
 }

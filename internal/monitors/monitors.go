@@ -339,7 +339,7 @@ type UpdateInput struct {
 
 type ListFilter struct {
 	Status  string // unknown|up|down, or empty
-	Enabled *bool
+	Enabled *bool  // true: being checked; false: paused by the customer or by the plan
 	Query   string
 	TagID   *uuid.UUID // only monitors with this tag
 	Limit   int
@@ -1137,7 +1137,8 @@ func (s *Service) List(ctx context.Context, orgID uuid.UUID, f ListFilter) ([]Mo
 		add("current_status = $%d", f.Status)
 	}
 	if f.Enabled != nil {
-		add("enabled = $%d", *f.Enabled)
+		// Being checked: a monitor paused because the plan no longer includes its type is listed with the paused ones.
+		add("(enabled AND NOT plan_paused) = $%d", *f.Enabled)
 	}
 	if q := strings.TrimSpace(f.Query); q != "" {
 		esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q)
