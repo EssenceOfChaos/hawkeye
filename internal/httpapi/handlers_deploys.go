@@ -35,11 +35,20 @@ func deployOutcome(c *echo.Context, d *deploys.Deploy, out deploys.Outcome, veri
 			failed++
 		}
 	}
+	// TCP monitors are not checked here; saying how many keeps "0 checked" from reading as if the deploy covered nothing.
+	left := ""
+	switch n := len(scheduledOnly); n {
+	case 0:
+	case 1:
+		left = " 1 monitor left to its schedule."
+	default:
+		left = " " + strconv.Itoa(n) + " monitors left to their schedule."
+	}
 	switch {
 	case !verified:
 		body.Message = "Deploy finished: alerts are back on. No check was asked for."
 	case passed:
-		body.Message = "Every monitor passed its check (" + strconv.Itoa(len(checks)) + " checked)."
+		body.Message = "Every monitor passed its check (" + strconv.Itoa(len(checks)) + " checked)." + left
 	default:
 		msg := strconv.Itoa(failed) + " of " + strconv.Itoa(len(checks)) + " monitors failed their check:"
 		for _, ch := range checks {
@@ -47,7 +56,7 @@ func deployOutcome(c *echo.Context, d *deploys.Deploy, out deploys.Outcome, veri
 				msg += " " + ch.Name + " (" + *ch.Error + ");"
 			}
 		}
-		body.Message = msg[:len(msg)-1] + "."
+		body.Message = msg[:len(msg)-1] + "." + left
 		return c.JSON(http.StatusUnprocessableEntity, body)
 	}
 	return c.JSON(http.StatusOK, body)
