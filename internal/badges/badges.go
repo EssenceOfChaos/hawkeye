@@ -210,7 +210,7 @@ func (s *Service) view(ctx context.Context, token string, now time.Time) (View, 
 	var id, orgID uuid.UUID
 	var enabled, maint bool
 	var status string
-	err := s.pool.QueryRow(ctx, `SELECT id, organization_id, enabled, current_status, in_maintenance(organization_id, id, $2)
+	err := s.pool.QueryRow(ctx, `SELECT id, organization_id, enabled AND NOT plan_paused, current_status, in_maintenance(organization_id, id, $2)
 		FROM monitors WHERE badge_token = $1 AND deleted_at IS NULL`, token, now).Scan(&id, &orgID, &enabled, &status, &maint)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return View{}, ErrNotFound

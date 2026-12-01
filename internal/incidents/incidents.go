@@ -113,6 +113,27 @@ func (Engine) Resolved(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, succ
 	return err
 }
 
+// PlanStoppedNote is the note left on an incident that was resolved because the plan no longer includes the monitor's type.
+const PlanStoppedNote = "Monitoring stopped: TCP monitors need a paid plan"
+
+// StoppedForPlan resolves the monitor's open incident, if any, when the scheduler stops checking it because the plan no longer includes TCP
+// monitors, and leaves PlanStoppedNote on it. Nobody is told it recovered: it is no longer checked, so nothing says it did. An outage alert still
+// held (alert delay or quiet hours) is canceled too.
+func (Engine) StoppedForPlan(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID) error {
+	var id uuid.UUID
+	err := tx.QueryRow(ctx, `WITH r AS (UPDATE incidents SET status = 'resolved', resolved_at = GREATEST(started_at, now())
+			WHERE monitor_id = $1 AND status = 'open' RETURNING id)
+		INSERT INTO incident_updates (incident_id, status, message) SELECT id, 'resolved', $2 FROM r RETURNING incident_id`,
+		monitorID, PlanStoppedNote).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return notifications.CancelHeldOutage(ctx, tx, id)
+}
+
 // SlowStarted opens a slowdown for a monitor whose responses have stayed above its threshold, and queues the slow-response alerts. At most one
 // slowdown is open per monitor (partial unique index); a second call is a no-op.
 func (Engine) SlowStarted(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, thresholdMs, responseMs int, timings *checks.Timings, at time.Time) error {

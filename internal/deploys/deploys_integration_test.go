@@ -127,8 +127,12 @@ func TestDeployCheckListsTCPAsScheduledOnly(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `UPDATE monitors SET enabled = false WHERE id = $1`, paused); err != nil {
 		t.Fatal(err)
 	}
+	planPaused := tcpMonitor(t, pool, org, "Plan paused") // the plan no longer includes TCP monitors: not checked on schedule either
+	if _, err := pool.Exec(t.Context(), `UPDATE monitors SET plan_paused = true WHERE id = $1`, planPaused); err != nil {
+		t.Fatal(err)
+	}
 
-	if _, _, err := s.Start(t.Context(), org, nil, StartInput{Target: Target{MonitorIDs: []uuid.UUID{web, db}}}); err != nil {
+	if _, _, err := s.Start(t.Context(), org, nil, StartInput{Target: Target{MonitorIDs: []uuid.UUID{web, db, planPaused}}}); err != nil {
 		t.Fatal(err)
 	}
 	_, out, err := s.Finish(t.Context(), org, nil, "latest", true)

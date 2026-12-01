@@ -226,8 +226,9 @@ func ptr[T any](v T) *T { return &v }
 func TestDashboardSummaryCountsAndOpenIncidents(t *testing.T) {
 	e := newEnv(t)
 	up, down, pending, paused := e.monitor(t, e.org, "up"), e.monitor(t, e.org, "down"), e.monitor(t, e.org, "pending"), e.monitor(t, e.org, "paused")
-	deleted := e.monitor(t, e.org, "deleted")
+	deleted, planPaused := e.monitor(t, e.org, "deleted"), e.monitor(t, e.org, "plan paused")
 	e.pool.Exec(t.Context(), `UPDATE monitors SET current_status='up' WHERE id=$1`, up)
+	e.pool.Exec(t.Context(), `UPDATE monitors SET kind='tcp', url='db.example.com', tcp_port=5432, plan_paused=true, current_status='down' WHERE id=$1`, planPaused)
 	e.pool.Exec(t.Context(), `UPDATE monitors SET current_status='down' WHERE id=$1`, down)
 	e.pool.Exec(t.Context(), `UPDATE monitors SET enabled=false, current_status='up' WHERE id=$1`, paused) // paused wins over status
 	e.pool.Exec(t.Context(), `UPDATE monitors SET deleted_at=now(), current_status='down' WHERE id=$1`, deleted)
@@ -239,7 +240,7 @@ func TestDashboardSummaryCountsAndOpenIncidents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Monitors != (reports.MonitorCounts{Total: 4, Up: 1, Down: 1, Pending: 1, Paused: 1}) || s.OpenIncidents != 1 || s.Uptime.TotalChecks != 10 {
+	if s.Monitors != (reports.MonitorCounts{Total: 5, Up: 1, Down: 1, Pending: 1, Paused: 2}) || s.OpenIncidents != 1 || s.Uptime.TotalChecks != 10 {
 		t.Fatalf("%+v", s)
 	}
 }

@@ -253,3 +253,120 @@ func TestBatchLimit(t *testing.T) {
 		t.Fatalf("%+v", st)
 	}
 }
+
+func newTCPMonitor(t *testing.T, pool *pgxpool.Pool, org uuid.UUID) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	if err := pool.QueryRow(t.Context(), `INSERT INTO monitors (organization_id, name, url, check_interval_seconds, kind, tcp_port)
+		VALUES ($1, 't', 'db.example.com', 60, 'tcp', 5432) RETURNING id`, org).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// changePlan moves the organization's subscription to another plan, as an upgrade or downgrade does.
+func changePlan(t *testing.T, pool *pgxpool.Pool, org uuid.UUID, plan string) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), `UPDATE subscriptions SET plan_id = (SELECT id FROM plans WHERE code = $2) WHERE organization_id = $1`, org, plan); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func monitorFlags(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) (enabled, planPaused bool) {
+	t.Helper()
+	if err := pool.QueryRow(t.Context(), `SELECT enabled, plan_paused FROM monitors WHERE id = $1`, id).Scan(&enabled, &planPaused); err != nil {
+		t.Fatal(err)
+	}
+	return enabled, planPaused
+}
+
+func jobsFor(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM check_jobs WHERE monitor_id = $1`, id).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestPlanPauseStopsScheduling(t *testing.T) {
+	pool := testutil.NewPool(t)
+	org := newOrg(t, pool, "pro", "active")
+	id := newTCPMonitor(t, pool, org)
+	var incident uuid.UUID
+	if err := pool.QueryRow(t.Context(), `INSERT INTO incidents (monitor_id, started_at, cause_category, summary)
+		VALUES ($1, now() - interval '10 minutes', 'connect', 'Connection refused') RETURNING id`, id).Scan(&incident); err != nil {
+		t.Fatal(err)
+	}
+	changePlan(t, pool, org, "free")
+
+	s := newScheduler(pool, scheduler.Config{})
+	if _, err := s.Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if n := jobsFor(t, pool, id); n != 0 {
+		t.Fatalf("a TCP monitor on Free must not be queued, have %d jobs", n)
+	}
+	if enabled, paused := monitorFlags(t, pool, id); !enabled || !paused {
+		t.Fatalf("enabled=%v plan_paused=%v, want the plan pause set and the customer's switch untouched", enabled, paused)
+	}
+	var status string
+	if err := pool.QueryRow(t.Context(), `SELECT status FROM incidents WHERE id = $1`, incident).Scan(&status); err != nil || status != "resolved" {
+		t.Fatalf("the open incident is resolved when monitoring stops: %q %v", status, err)
+	}
+	if lag, err := scheduler.Lag(t.Context(), pool); err != nil || lag != 0 {
+		t.Fatalf("a plan-paused monitor is not overdue: %v %v", lag, err)
+	}
+	// Later ticks change nothing.
+	if _, err := s.Tick(t.Context()); err != nil || jobsFor(t, pool, id) != 0 {
+		t.Fatalf("still paused: %v", err)
+	}
+}
+
+func TestPlanPauseResumesOnUpgrade(t *testing.T) {
+	pool := testutil.NewPool(t)
+	org := newOrg(t, pool, "pro", "active")
+	running := newTCPMonitor(t, pool, org)
+	customerPaused := newTCPMonitor(t, pool, org)
+	pool.Exec(t.Context(), `UPDATE monitors SET enabled = false WHERE id = $1`, customerPaused)
+	s := newScheduler(pool, scheduler.Config{})
+
+	changePlan(t, pool, org, "free")
+	if _, err := s.Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, paused := monitorFlags(t, pool, customerPaused); !paused {
+		t.Fatal("a TCP monitor the customer paused is plan-paused too")
+	}
+
+	changePlan(t, pool, org, "pro")
+	if _, err := s.Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if enabled, paused := monitorFlags(t, pool, running); !enabled || paused || jobsFor(t, pool, running) != 1 {
+		t.Fatalf("enabled=%v plan_paused=%v jobs=%d, want it queued again", enabled, paused, jobsFor(t, pool, running))
+	}
+	if enabled, paused := monitorFlags(t, pool, customerPaused); enabled || paused || jobsFor(t, pool, customerPaused) != 0 {
+		t.Fatalf("enabled=%v plan_paused=%v, want the customer's pause kept", enabled, paused)
+	}
+}
+
+func TestPlanPauseLeavesOtherTypesAlone(t *testing.T) {
+	pool := testutil.NewPool(t)
+	org := newOrg(t, pool, "pro", "active")
+	web := newMonitor(t, pool, org, 300)
+	var dns uuid.UUID
+	if err := pool.QueryRow(t.Context(), `INSERT INTO monitors (organization_id, name, url, check_interval_seconds, kind, dns_record_type)
+		VALUES ($1, 'd', 'example.com', 300, 'dns', 'A') RETURNING id`, org).Scan(&dns); err != nil {
+		t.Fatal(err)
+	}
+	changePlan(t, pool, org, "free")
+	if _, err := newScheduler(pool, scheduler.Config{}).Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []uuid.UUID{web, dns} {
+		if enabled, paused := monitorFlags(t, pool, id); !enabled || paused || jobsFor(t, pool, id) != 1 {
+			t.Fatalf("%v: enabled=%v plan_paused=%v jobs=%d", id, enabled, paused, jobsFor(t, pool, id))
+		}
+	}
+}

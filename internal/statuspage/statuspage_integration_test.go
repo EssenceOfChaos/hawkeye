@@ -283,3 +283,26 @@ func TestPublicResultsAreCachedBrieflyAndEditsTakeEffectAtOnce(t *testing.T) {
 		t.Fatalf("saving the page must drop the cache: %+v", p.Monitors[0])
 	}
 }
+
+func TestStatusPageShowsPlanPausedAsPaused(t *testing.T) {
+	e := newEnv(t, "pro")
+	paused, planPaused := e.monitor(t, "Paused", "down"), e.monitor(t, "Plan paused", "down")
+	if _, err := e.pool.Exec(t.Context(), `UPDATE monitors SET enabled = false WHERE id = $1`, paused); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE monitors SET kind = 'tcp', url = 'db.example.com', tcp_port = 5432, plan_paused = true WHERE id = $1`, planPaused); err != nil {
+		t.Fatal(err)
+	}
+	e.publish(t, "acme", statuspage.MonitorConfig{MonitorID: paused}, statuspage.MonitorConfig{MonitorID: planPaused})
+
+	p, err := e.svc.Public(t.Context(), "acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Monitors) != 2 || p.Monitors[0].State != statuspage.StateUnknown || p.Monitors[1].State != p.Monitors[0].State {
+		t.Fatalf("a plan-paused monitor shows as paused: %+v", p.Monitors)
+	}
+	if p.Overall == statuspage.Partial || p.Overall == statuspage.Major {
+		t.Fatalf("paused monitors are not an outage: %v", p.Overall)
+	}
+}

@@ -281,10 +281,10 @@ type CertificateAlert struct {
 func DashboardSummary(ctx context.Context, db DB, orgID uuid.UUID, r Range, now time.Time) (Summary, error) {
 	s := Summary{GeneratedAt: now.UTC()}
 	err := db.QueryRow(ctx, `SELECT count(*),
-			count(*) FILTER (WHERE enabled AND current_status = 'up'),
-			count(*) FILTER (WHERE enabled AND current_status = 'down'),
-			count(*) FILTER (WHERE enabled AND current_status = 'unknown'),
-			count(*) FILTER (WHERE NOT enabled)
+			count(*) FILTER (WHERE enabled AND NOT plan_paused AND current_status = 'up'),
+			count(*) FILTER (WHERE enabled AND NOT plan_paused AND current_status = 'down'),
+			count(*) FILTER (WHERE enabled AND NOT plan_paused AND current_status = 'unknown'),
+			count(*) FILTER (WHERE NOT enabled OR plan_paused)
 		FROM monitors WHERE organization_id = $1 AND deleted_at IS NULL`, orgID).
 		Scan(&s.Monitors.Total, &s.Monitors.Up, &s.Monitors.Down, &s.Monitors.Pending, &s.Monitors.Paused)
 	if err != nil {

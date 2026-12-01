@@ -145,7 +145,7 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 		var cert certNotified
 		// Heartbeats are pinged, not checked, so there is nothing to re-check. readOnly: the monitor's own method, and for a multi-step check every
 		// step's. A DNS monitor's method column is the GET default.
-		err := tx.QueryRow(ctx, `SELECT current_status, consecutive_failures, consecutive_successes, enabled, in_maintenance(organization_id, id, $2), organization_id, regions,
+		err := tx.QueryRow(ctx, `SELECT current_status, consecutive_failures, consecutive_successes, enabled AND NOT plan_paused, in_maintenance(organization_id, id, $2), organization_id, regions,
 				slow_threshold_ms, slow_checks, slow_streak, normal_streak, EXISTS (SELECT 1 FROM slowdowns WHERE monitor_id = monitors.id AND status = 'open'),
 				CASE WHEN kind = 'heartbeat' THEN 'off' ELSE recheck END, upper(method) NOT IN `+writeMethodsSQL+` AND NOT EXISTS (SELECT 1 FROM monitor_steps WHERE monitor_id = monitors.id AND upper(method) IN `+writeMethodsSQL+`),
 				COALESCE(EXTRACT(EPOCH FROM next_check_at - $2), 0)::float8,

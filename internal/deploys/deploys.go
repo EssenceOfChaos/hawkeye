@@ -347,7 +347,7 @@ func (s *Service) find(ctx context.Context, orgID uuid.UUID, tokenID *uuid.UUID,
 // a failing one once more after a short pause when there is time. The whole check fits in an API request.
 func (s *Service) check(ctx context.Context, orgID uuid.UUID, r resolved) (Outcome, error) {
 	// One query for both lists: TCP monitors are split off below.
-	rows, err := s.pool.Query(ctx, `SELECT id, name, kind = 'tcp' FROM monitors WHERE organization_id = $1 AND deleted_at IS NULL AND enabled
+	rows, err := s.pool.Query(ctx, `SELECT id, name, kind = 'tcp' FROM monitors WHERE organization_id = $1 AND deleted_at IS NULL AND enabled AND NOT plan_paused
 			AND kind <> 'heartbeat' AND ($2 OR id = ANY($3)) ORDER BY name, id`, orgID, r.all, r.monitorIDs)
 	if err != nil {
 		return Outcome{}, err

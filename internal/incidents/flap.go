@@ -159,7 +159,7 @@ func closeEpisode(ctx context.Context, tx pgx.Tx, episodeID, monitorID uuid.UUID
 	var orgID uuid.UUID
 	var active, on, maintenance bool
 	var intervalSec int
-	err := tx.QueryRow(ctx, `SELECT organization_id, enabled AND deleted_at IS NULL, flap_suppression, in_maintenance(organization_id, id, $2),
+	err := tx.QueryRow(ctx, `SELECT organization_id, enabled AND NOT plan_paused AND deleted_at IS NULL, flap_suppression, in_maintenance(organization_id, id, $2),
 			check_interval_seconds
 		FROM monitors WHERE id = $1 FOR NO KEY UPDATE`, monitorID, now).Scan(&orgID, &active, &on, &maintenance, &intervalSec)
 	if errors.Is(err, pgx.ErrNoRows) {
