@@ -20,11 +20,31 @@ docker network inspect "$NET" >/dev/null 2>&1 || { echo "network $NET not found 
 
 # A listener on the host, reachable on all interfaces.
 python3 -m http.server "$PORT" --bind 0.0.0.0 >/dev/null 2>&1 &
-LISTENER=$!; trap 'kill $LISTENER 2>/dev/null' EXIT; sleep 1
+LISTENER=$!
+UFW_RULE=()
+cleanup() {
+  kill "$LISTENER" 2>/dev/null
+  if [ ${#UFW_RULE[@]} -gt 0 ]; then sudo -n ufw delete allow "${UFW_RULE[@]}" >/dev/null 2>&1 || echo "could not remove: ufw allow ${UFW_RULE[*]}" >&2; fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
 
 echo "Egress verification on network $NET"
+
+# Our servers run ufw with incoming traffic denied, which drops the listener for every container, so the first control could never pass.
+# For this run only, open the port to the ordinary docker network (not the worker network: its own INPUT rule comes before ufw's and still
+# decides for it). A rule that was already there is left alone.
+if command -v ufw >/dev/null 2>&1 && sudo -n ufw status 2>/dev/null | grep -q '^Status: active'; then
+  BRIDGE=$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Subnet}}' 2>/dev/null)
+  if [ -n "$BRIDGE" ] && sudo -n ufw allow from "$BRIDGE" to any port "$PORT" proto tcp 2>/dev/null | grep -q '^Rule added'; then
+    UFW_RULE=(from "$BRIDGE" to any port "$PORT" proto tcp)
+    echo "   (ufw: opened port $PORT to $BRIDGE for this run; it is removed when the script ends)"
+  fi
+fi
+sleep 1
+
 echo "== positive controls (must succeed, otherwise the checks below prove nothing)"
-if probe bridge "http://host.docker.internal:$PORT/"; then ok "host listener reachable from an ordinary container"; else bad "host listener not reachable from a normal container: cannot run the host-service check"; fi
+if probe bridge "http://host.docker.internal:$PORT/"; then ok "host listener reachable from an ordinary container"; else bad "host listener not reachable from a normal container: cannot run the host-service check (a host firewall other than ufw, or no sudo?)"; fi
 if probe "$NET" "https://example.com/"; then ok "public internet reachable from the worker network"; else bad "worker network cannot reach the public internet"; fi
 
 # portquiz.net answers HTTP on every port, so it shows which ports the firewall lets through.

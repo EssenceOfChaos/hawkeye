@@ -255,6 +255,42 @@ class EgressFilterTests(HostScriptBase):
         self.assertNotIn("25", accepted)
 
 
+class VerifyEgressUfwTests(HostScriptBase):
+    """scripts/verify-egress.sh opens its listener port to the ordinary docker network in ufw for the run, and removes only a rule it added."""
+
+    def run_verify(self, ufw_status="Status: active", ufw_allow="Rule added"):
+        log = self.calls
+        self.stub("python3", "exec sleep 30\n")
+        self.stub("sleep", "exit 0\n")
+        self.stub("sudo", '[ "$1" = "-n" ] && shift\nexec "$@"\n')
+        self.stub("docker", f'echo "docker $*" >> "{log}"\n'
+                            'case "$1 $2" in "network inspect") [ "$3" = bridge ] && echo 172.17.0.0/16; exit 0 ;; esac\nexit 1\n')
+        self.stub("ufw", f'echo "ufw $*" >> "{log}"\n'
+                         f'case "$1" in status) echo "{ufw_status}" ;; allow) echo "{ufw_allow}" ;; esac\n')
+        r = subprocess.run(["bash", str(HERE / "verify-egress.sh")], capture_output=True, text=True, env=self.env(), timeout=60)
+        return r, self.calls_text().splitlines()
+
+    RULE = "from 172.17.0.0/16 to any port 18999 proto tcp"
+
+    def test_the_port_is_opened_before_the_probes_and_closed_after_them(self):
+        r, lines = self.run_verify()
+        added = lines.index(f"ufw allow {self.RULE}")
+        removed = lines.index(f"ufw delete allow {self.RULE}")
+        probes = [i for i, l in enumerate(lines) if l.startswith("docker run")]
+        self.assertTrue(probes)
+        self.assertTrue(all(added < i < removed for i in probes))
+        self.assertIn("opened port 18999", r.stdout)
+
+    def test_a_rule_that_was_already_there_is_left_alone(self):
+        _, lines = self.run_verify(ufw_allow="Skipping adding existing rule")
+        self.assertIn(f"ufw allow {self.RULE}", lines)
+        self.assertFalse(any(l.startswith("ufw delete") for l in lines))
+
+    def test_nothing_is_changed_when_ufw_is_off(self):
+        _, lines = self.run_verify(ufw_status="Status: inactive")
+        self.assertFalse(any(l.startswith(("ufw allow", "ufw delete")) for l in lines))
+
+
 class RegionalSyncSharesTheDenyList(unittest.TestCase):
     def test_regional_workers_get_the_deny_list(self):
         text = (HERE / "regional-sync.sh").read_text()
