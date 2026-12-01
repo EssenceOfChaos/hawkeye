@@ -209,7 +209,7 @@ func TestPlanStoppedReasonIsForTheTeamOnly(t *testing.T) {
 	stopped := e.openIncident(t, mon)
 	monitorID := uuid.MustParse(mon)
 	if err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
-		return incidents.Engine{}.StoppedForPlan(t.Context(), tx, monitorID)
+		return incidents.Engine{}.StoppedForPlan(t.Context(), tx, []uuid.UUID{monitorID})
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -269,47 +269,35 @@ func outstandingJobs(ctx context.Context, tx pgx.Tx, monitors []uuid.UUID) (map[
 }
 
 // syncPlanPauses pauses the TCP monitors of organizations whose effective plan no longer includes TCP monitors, and resumes them once it does
-// again (plan_paused; enabled, the customer's own pause, is never touched). An incident open on a monitor it pauses is resolved in the same
-// transaction (incidents.Engine.StoppedForPlan). One statement finds and flips every monitor whose flag is out of date; only a monitor that has
-// just been paused costs more. The effective plan is worked out as in runcheck.Run: the subscribed plan while the subscription grants paid
-// access, otherwise Free. Monitors another transaction holds (a check being recorded, another scheduler) are left for the next tick.
+// again (plan_paused; enabled, the customer's own pause, is never touched). The effective plan is plans.TCPEnabledSQL, as in runcheck.Run.
+// A monitor it pauses starts afresh: its status goes back to unknown and its streaks (overall and per region) are cleared, so after an upgrade
+// a target that is still down opens a new incident and is alerted. Its open incident is resolved in the same transaction
+// (incidents.Engine.StoppedForPlan). At most three statements whatever the number of monitors. Monitors another transaction holds (a check
+// being recorded, another scheduler) are left for the next tick.
 func (s *Scheduler) syncPlanPauses(ctx context.Context) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// The flag is out of date when it equals the plan's tcp_enabled: paused on a plan with TCP, or running on one without.
 		rows, err := tx.Query(ctx, `WITH stale AS (
 				SELECT m.id FROM monitors m
-				WHERE m.kind = 'tcp' AND m.deleted_at IS NULL AND m.plan_paused = COALESCE(
-					(SELECT p.tcp_enabled FROM subscriptions s JOIN plans p ON p.id = s.plan_id
-						WHERE s.organization_id = m.organization_id AND s.status = ANY($1)),
-					(SELECT p.tcp_enabled FROM plans p WHERE p.code = $2), false)
-				FOR NO KEY UPDATE OF m SKIP LOCKED)
-			UPDATE monitors m SET plan_paused = NOT m.plan_paused FROM stale WHERE m.id = stale.id
-			RETURNING m.id, m.plan_paused`, plans.PaidAccessStatuses(), plans.FreeCode)
+				WHERE m.kind = 'tcp' AND m.deleted_at IS NULL AND m.plan_paused = `+plans.TCPEnabledSQL("m.organization_id", "$1", "$2")+`
+				FOR NO KEY UPDATE OF m SKIP LOCKED),
+			flipped AS (
+				UPDATE monitors m SET plan_paused = NOT m.plan_paused,
+					current_status = CASE WHEN m.plan_paused THEN m.current_status ELSE 'unknown' END,
+					consecutive_failures = CASE WHEN m.plan_paused THEN m.consecutive_failures ELSE 0 END,
+					consecutive_successes = CASE WHEN m.plan_paused THEN m.consecutive_successes ELSE 0 END
+				FROM stale WHERE m.id = stale.id
+				RETURNING m.id, m.plan_paused),
+			cleared AS (DELETE FROM monitor_region_state WHERE monitor_id IN (SELECT id FROM flipped WHERE plan_paused))
+			SELECT id FROM flipped WHERE plan_paused`, plans.PaidAccessStatuses(), plans.FreeCode)
 		if err != nil {
 			return err
 		}
-		var paused []uuid.UUID
-		for rows.Next() {
-			var id uuid.UUID
-			var nowPaused bool
-			if err := rows.Scan(&id, &nowPaused); err != nil {
-				rows.Close()
-				return err
-			}
-			if nowPaused {
-				paused = append(paused, id)
-			}
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
+		paused, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		if err != nil {
 			return err
 		}
-		for _, id := range paused {
-			if err := (incidents.Engine{}).StoppedForPlan(ctx, tx, id); err != nil {
-				return err
-			}
-		}
-		return nil
+		return incidents.Engine{}.StoppedForPlan(ctx, tx, paused)
 	})
 }
 

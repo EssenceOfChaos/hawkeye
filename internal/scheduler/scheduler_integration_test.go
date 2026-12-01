@@ -10,6 +10,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"hawkeye/internal/checks"
+	"hawkeye/internal/incidents"
 	"hawkeye/internal/metrics"
 	"hawkeye/internal/scheduler"
 	"hawkeye/internal/testutil"
@@ -368,5 +370,62 @@ func TestPlanPauseLeavesOtherTypesAlone(t *testing.T) {
 		if enabled, paused := monitorFlags(t, pool, id); !enabled || paused || jobsFor(t, pool, id) != 1 {
 			t.Fatalf("%v: enabled=%v plan_paused=%v jobs=%d", id, enabled, paused, jobsFor(t, pool, id))
 		}
+	}
+}
+
+// A TCP monitor that was down when the plan paused it starts afresh on upgrade: if it is still down, a new incident opens and is alerted.
+func TestPlanPauseResetsHealthSoAStillDownMonitorIsAlertedAfterUpgrade(t *testing.T) {
+	pool := testutil.NewPool(t)
+	org := newOrg(t, pool, "pro", "active")
+	id := newTCPMonitor(t, pool, org)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO notification_settings (organization_id, channel, destination, enabled, verified_at)
+		VALUES ($1, 'email', 'a@example.com', true, now())`, org); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE monitors SET current_status = 'down', consecutive_failures = 5, consecutive_successes = 0 WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO monitor_region_state (monitor_id, region, status, consecutive_failures, consecutive_successes)
+		VALUES ($1, 'primary', 'down', 5, 0)`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO incidents (monitor_id, started_at) VALUES ($1, now() - interval '1 hour')`, id); err != nil {
+		t.Fatal(err)
+	}
+	s := newScheduler(pool, scheduler.Config{})
+	changePlan(t, pool, org, "free")
+	if _, err := s.Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	var failures, successes, regionRows int
+	if err := pool.QueryRow(t.Context(), `SELECT current_status, consecutive_failures, consecutive_successes,
+		(SELECT count(*) FROM monitor_region_state WHERE monitor_id = $1) FROM monitors WHERE id = $1`, id).Scan(&status, &failures, &successes, &regionRows); err != nil {
+		t.Fatal(err)
+	}
+	if status != "unknown" || failures != 0 || successes != 0 || regionRows != 0 {
+		t.Fatalf("health is reset on a plan pause: status=%s failures=%d successes=%d region rows=%d", status, failures, successes, regionRows)
+	}
+
+	changePlan(t, pool, org, "pro")
+	if _, err := s.Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	store := checks.NewStore(pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{})
+	at := time.Now()
+	for i := range 2 {
+		r := checks.Result{CheckedAt: at.Add(time.Duration(i) * time.Second), FinishedAt: at.Add(time.Duration(i) * time.Second),
+			ErrorCategory: checks.CatConnect, ErrorSummary: "Connection refused"}
+		if _, err := store.Record(t.Context(), id, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var open, outages int
+	if err := pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM incidents WHERE monitor_id = $1 AND status = 'open'),
+		(SELECT count(*) FROM notification_deliveries WHERE event_type = 'outage')`, id).Scan(&open, &outages); err != nil {
+		t.Fatal(err)
+	}
+	if open != 1 || outages != 1 {
+		t.Fatalf("still down after the upgrade: open incidents %d, outage alerts %d, want 1 and 1", open, outages)
 	}
 }

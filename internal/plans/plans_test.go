@@ -35,3 +35,12 @@ func TestLimitMessageTCP(t *testing.T) {
 		t.Errorf("message: %s", got)
 	}
 }
+
+func TestTCPEnabledSQLUsesTheGivenColumnAndArguments(t *testing.T) {
+	got := TCPEnabledSQL("m.organization_id", "$7", "$8")
+	for _, want := range []string{"s.organization_id = m.organization_id", "s.status = ANY($7)", "p.code = $8", "COALESCE("} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %s", want, got)
+		}
+	}
+}

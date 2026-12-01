@@ -147,6 +147,11 @@ func CancelHeldOutage(ctx context.Context, tx pgx.Tx, incidentID uuid.UUID) erro
 	return cancelHeld(ctx, tx, "incident_id", incidentID, EventOutage)
 }
 
+// CancelHeldOutages is CancelHeldOutage for several incidents, in one statement.
+func CancelHeldOutages(ctx context.Context, tx pgx.Tx, incidentIDs []uuid.UUID) error {
+	return cancelHeldAll(ctx, tx, "incident_id", incidentIDs, EventOutage)
+}
+
 // CancelHeldSlow skips a slowdown's slow alerts that are still held. Call it when the slowdown ends, before EnqueueSlowdown(slow_recovery).
 func CancelHeldSlow(ctx context.Context, tx pgx.Tx, slowdownID uuid.UUID) error {
 	return cancelHeld(ctx, tx, "slowdown_id", slowdownID, EventSlow)

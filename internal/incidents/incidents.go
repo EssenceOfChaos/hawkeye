@@ -113,20 +113,24 @@ func (Engine) Resolved(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, succ
 	return err
 }
 
-// StoppedForPlan resolves the monitor's open incident, if any, when the scheduler stops checking it because the plan no longer includes TCP
-// monitors, and records why (stopped_reason 'plan', shown to the team only: a status page would tell visitors about the customer's plan). Nobody
-// is told it recovered: it is no longer checked, so nothing says it did. An outage alert still held (alert delay or quiet hours) is canceled too.
-func (Engine) StoppedForPlan(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID) error {
-	var id uuid.UUID
-	err := tx.QueryRow(ctx, `UPDATE incidents SET status = 'resolved', resolved_at = GREATEST(started_at, now()), stopped_reason = 'plan'
-		WHERE monitor_id = $1 AND status = 'open' RETURNING id`, monitorID).Scan(&id)
-	if errors.Is(err, pgx.ErrNoRows) {
+// StoppedForPlan resolves the open incidents of monitors the scheduler has stopped checking because the plan no longer includes TCP monitors,
+// and records why (stopped_reason 'plan', shown to the team only: a status page would tell visitors about the customer's plan). Nobody is told
+// they recovered: they are no longer checked, so nothing says they did. Outage alerts still held (alert delay or quiet hours) are canceled too.
+// Two statements however many monitors, so a scheduler tick stays a fixed number of statements.
+func (Engine) StoppedForPlan(ctx context.Context, tx pgx.Tx, monitorIDs []uuid.UUID) error {
+	if len(monitorIDs) == 0 {
 		return nil
 	}
+	rows, err := tx.Query(ctx, `UPDATE incidents SET status = 'resolved', resolved_at = GREATEST(started_at, now()), stopped_reason = 'plan'
+		WHERE monitor_id = ANY($1) AND status = 'open' RETURNING id`, monitorIDs)
 	if err != nil {
 		return err
 	}
-	return notifications.CancelHeldOutage(ctx, tx, id)
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	return notifications.CancelHeldOutages(ctx, tx, ids)
 }
 
 // SlowStarted opens a slowdown for a monitor whose responses have stayed above its threshold, and queues the slow-response alerts. At most one

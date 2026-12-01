@@ -259,3 +259,31 @@ func TestMonitorsTCPPortConstraint(t *testing.T) {
 		t.Errorf("tcp_enabled free=%v pro=%v agency=%v (%v)", free, pro, agency, err)
 	}
 }
+
+// TCPEnabledSQL, which the scheduler and runcheck use, agrees with EffectivePlan for every kind of subscription.
+func TestTCPEnabledSQLAgreesWithEffectivePlan(t *testing.T) {
+	pool := testutil.NewPool(t)
+	orgs := []uuid.UUID{
+		newOrg(t, pool, "pro", plans.StatusActive), newOrg(t, pool, "agency", plans.StatusTrialing), newOrg(t, pool, "pro", plans.StatusPastDue),
+		newOrg(t, pool, "pro", plans.StatusCanceled), newOrg(t, pool, "pro", plans.StatusIncomplete), newOrg(t, pool, "free", plans.StatusActive),
+	}
+	var bare uuid.UUID // no subscription at all
+	if err := pool.QueryRow(t.Context(), `INSERT INTO organizations (name) VALUES ('o') RETURNING id`).Scan(&bare); err != nil {
+		t.Fatal(err)
+	}
+	orgs = append(orgs, bare)
+	for i, org := range orgs {
+		p, err := plans.EffectivePlan(t.Context(), pool, org)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got bool
+		if err := pool.QueryRow(t.Context(), `SELECT `+plans.TCPEnabledSQL("o.id", "$2", "$3")+` FROM organizations o WHERE o.id = $1`,
+			org, plans.PaidAccessStatuses(), plans.FreeCode).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != p.TCPEnabled {
+			t.Errorf("org %d: SQL says %v, EffectivePlan (%s) says %v", i, got, p.Code, p.TCPEnabled)
+		}
+	}
+}

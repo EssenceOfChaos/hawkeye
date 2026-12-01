@@ -81,6 +81,15 @@ var paidAccessStatuses = []string{StatusActive, StatusTrialing, StatusPastDue}
 // PaidAccessStatuses lists the statuses GrantsPaidAccess accepts, for a query that works out an organization's plan in SQL.
 func PaidAccessStatuses() []string { return slices.Clone(paidAccessStatuses) }
 
+// TCPEnabledSQL is an SQL expression for whether an organization's effective plan (EffectivePlan's rules: the subscribed plan while the
+// subscription grants paid access, otherwise Free) includes TCP monitors, for queries that decide it for many monitors or in one round trip.
+// orgCol is the organization id column; statusesArg and freeArg are the placeholders bound to PaidAccessStatuses() and FreeCode.
+func TCPEnabledSQL(orgCol, statusesArg, freeArg string) string {
+	return `COALESCE((SELECT p.tcp_enabled FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+			WHERE s.organization_id = ` + orgCol + ` AND s.status = ANY(` + statusesArg + `)),
+		(SELECT p.tcp_enabled FROM plans p WHERE p.code = ` + freeArg + `), false)`
+}
+
 // DB is satisfied by *pgxpool.Pool and pgx.Tx, so checks can run inside a caller's transaction.
 type DB interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)

@@ -318,14 +318,18 @@ func TestPlanPauseResolvesOpenIncidentWithoutRecoveryAlert(t *testing.T) {
 	if _, err := e.pool.Exec(t.Context(), `UPDATE monitors SET kind = 'tcp', url = 'db.example.com', tcp_port = 5432 WHERE id = $1`, e.monitor); err != nil {
 		t.Fatal(err)
 	}
-	e.result(t, e.monitor, false)
-	e.result(t, e.monitor, false)
-	if e.count(t, `SELECT count(*) FROM incidents WHERE status = 'open'`) != 1 {
-		t.Fatal("want an open incident")
+	second := e.newMonitor(t)
+	for _, m := range []uuid.UUID{e.monitor, second} {
+		e.result(t, m, false)
+		e.result(t, m, false)
+	}
+	if e.count(t, `SELECT count(*) FROM incidents WHERE status = 'open'`) != 2 {
+		t.Fatal("want two open incidents")
 	}
 
+	// One call resolves every listed monitor's incident.
 	err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
-		return incidents.Engine{}.StoppedForPlan(t.Context(), tx, e.monitor)
+		return incidents.Engine{}.StoppedForPlan(t.Context(), tx, []uuid.UUID{e.monitor, second})
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -334,8 +338,13 @@ func TestPlanPauseResolvesOpenIncidentWithoutRecoveryAlert(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 1 || list[0].Status != "resolved" || list[0].ResolvedAt == nil || list[0].StoppedReason == nil || *list[0].StoppedReason != "plan" {
-		t.Fatalf("want the incident resolved with stopped_reason plan: %+v", list)
+	if len(list) != 2 {
+		t.Fatalf("%+v", list)
+	}
+	for _, in := range list {
+		if in.Status != "resolved" || in.ResolvedAt == nil || in.StoppedReason == nil || *in.StoppedReason != "plan" {
+			t.Fatalf("want every incident resolved with stopped_reason plan: %+v", in)
+		}
 	}
 	if n := e.count(t, `SELECT count(*) FROM incident_updates`); n != 0 {
 		t.Fatalf("the reason is not an incident update (those are public on status pages): %d", n)
@@ -346,9 +355,9 @@ func TestPlanPauseResolvesOpenIncidentWithoutRecoveryAlert(t *testing.T) {
 
 	// Without an open incident there is nothing to do.
 	err = pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
-		return incidents.Engine{}.StoppedForPlan(t.Context(), tx, e.monitor)
+		return incidents.Engine{}.StoppedForPlan(t.Context(), tx, []uuid.UUID{e.monitor})
 	})
-	if err != nil || e.count(t, `SELECT count(*) FROM incidents WHERE stopped_reason IS NOT NULL`) != 1 {
+	if err != nil || e.count(t, `SELECT count(*) FROM incidents WHERE stopped_reason IS NOT NULL`) != 2 {
 		t.Fatalf("a second call changes nothing: %v", err)
 	}
 
