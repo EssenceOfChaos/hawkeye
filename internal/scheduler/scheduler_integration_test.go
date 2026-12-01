@@ -429,3 +429,50 @@ func TestPlanPauseResetsHealthSoAStillDownMonitorIsAlertedAfterUpgrade(t *testin
 		t.Fatalf("still down after the upgrade: open incidents %d, outage alerts %d, want 1 and 1", open, outages)
 	}
 }
+
+// A plan pause quietly ends an open slowdown and clears the slow streaks, the way pausing a monitor by hand does: no slowdown alert is sent.
+func TestPlanPauseClosesAnOpenSlowdownQuietly(t *testing.T) {
+	pool := testutil.NewPool(t)
+	org := newOrg(t, pool, "pro", "active")
+	id := newTCPMonitor(t, pool, org)
+	other := newTCPMonitor(t, pool, newOrg(t, pool, "pro", "active"))
+	if _, err := pool.Exec(t.Context(), `INSERT INTO notification_settings (organization_id, channel, destination, enabled, verified_at)
+		VALUES ($1, 'email', 'a@example.com', true, now())`, org); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []uuid.UUID{id, other} {
+		if _, err := pool.Exec(t.Context(), `UPDATE monitors SET slow_streak = 3, normal_streak = 1 WHERE id = $1`, m); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(t.Context(), `INSERT INTO slowdowns (monitor_id, started_at, threshold_ms, peak_ms)
+			VALUES ($1, now() - interval '5 minutes', 1000, 2500)`, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	changePlan(t, pool, org, "free")
+	if _, err := newScheduler(pool, scheduler.Config{}).Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	slowState := func(m uuid.UUID) (open, slow, normal int) {
+		t.Helper()
+		if err := pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM slowdowns WHERE monitor_id = $1 AND status = 'open'), slow_streak, normal_streak
+			FROM monitors WHERE id = $1`, m).Scan(&open, &slow, &normal); err != nil {
+			t.Fatal(err)
+		}
+		return open, slow, normal
+	}
+	if open, slow, normal := slowState(id); open != 0 || slow != 0 || normal != 0 {
+		t.Fatalf("plan-paused monitor: open slowdowns %d, slow_streak %d, normal_streak %d, want all 0", open, slow, normal)
+	}
+	if open, slow, normal := slowState(other); open != 1 || slow != 3 || normal != 1 {
+		t.Fatalf("a monitor still on its plan is untouched: open slowdowns %d, slow_streak %d, normal_streak %d", open, slow, normal)
+	}
+	var resolvedOK bool
+	if err := pool.QueryRow(t.Context(), `SELECT resolved_at IS NOT NULL AND resolved_at >= started_at FROM slowdowns WHERE monitor_id = $1`, id).Scan(&resolvedOK); err != nil || !resolvedOK {
+		t.Fatalf("slowdown resolved_at: %v %v", resolvedOK, err)
+	}
+	var deliveries int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM notification_deliveries`).Scan(&deliveries); err != nil || deliveries != 0 {
+		t.Fatalf("no alert is sent for a slowdown closed by a plan pause: %d deliveries, %v", deliveries, err)
+	}
+}
