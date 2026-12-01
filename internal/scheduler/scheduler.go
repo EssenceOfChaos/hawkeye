@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hawkeye/internal/errtrack"
+	"hawkeye/internal/incidents"
 	"hawkeye/internal/jobs"
 	"hawkeye/internal/metrics"
 	"hawkeye/internal/plans"
@@ -102,6 +103,11 @@ type dueMonitor struct {
 // concurrent schedulers take disjoint sets, and the UNIQUE(monitor_id, region) constraint on jobs guarantees
 // a monitor never has two outstanding jobs for one region.
 func (s *Scheduler) Tick(ctx context.Context) (Stats, error) {
+	// A failure here must not stop every other monitor from being checked: the TCP monitors it should have paused are still refused by runcheck.
+	if err := s.syncPlanPauses(ctx); err != nil && ctx.Err() == nil {
+		s.log.Error("plan pauses", "err", err)
+		s.rep.Capture(ctx, fmt.Errorf("plan pauses: %w", err), map[string]string{"job": "scheduler"})
+	}
 	var st Stats
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var now time.Time
@@ -138,7 +144,7 @@ func (s *Scheduler) Tick(ctx context.Context) (Stats, error) {
 
 		// Heartbeat monitors are never checked: their jobs ping them (internal/heartbeats).
 		rows, err := tx.Query(ctx, `SELECT id, organization_id, check_interval_seconds, next_check_at, regions FROM monitors
-			WHERE enabled AND deleted_at IS NULL AND next_check_at <= now() AND kind <> 'heartbeat'
+			WHERE enabled AND NOT plan_paused AND deleted_at IS NULL AND next_check_at <= now() AND kind <> 'heartbeat'
 			ORDER BY next_check_at
 			FOR UPDATE SKIP LOCKED
 			LIMIT $1`, min(s.cfg.Batch, capacity))
@@ -262,10 +268,48 @@ func outstandingJobs(ctx context.Context, tx pgx.Tx, monitors []uuid.UUID) (map[
 	return out, rows.Err()
 }
 
-// Lag returns how overdue the most overdue enabled monitor is (0 when none is overdue).
+// syncPlanPauses pauses the TCP monitors of organizations whose effective plan no longer includes TCP monitors, and resumes them once it does
+// again (plan_paused; enabled, the customer's own pause, is never touched). The effective plan is plans.TCPEnabledSQL, as in runcheck.Run.
+// A monitor it pauses starts afresh: its status goes back to unknown and its streaks (overall and per region, slow-response ones too) are
+// cleared, so after an upgrade a target that is still down opens a new incident and is alerted. Its open slowdown ends quietly and its open
+// incident is resolved in the same transaction (incidents.Engine.StoppedForPlan). At most three statements whatever the number of monitors. Monitors another transaction holds (a check
+// being recorded, another scheduler) are left for the next tick.
+func (s *Scheduler) syncPlanPauses(ctx context.Context) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// The flag is out of date when it equals the plan's tcp_enabled: paused on a plan with TCP, or running on one without.
+		rows, err := tx.Query(ctx, `WITH stale AS (
+				SELECT m.id FROM monitors m
+				WHERE m.kind = 'tcp' AND m.deleted_at IS NULL AND m.plan_paused = `+plans.TCPEnabledSQL("m.organization_id", "$1", "$2")+`
+				FOR NO KEY UPDATE OF m SKIP LOCKED),
+			flipped AS (
+				UPDATE monitors m SET plan_paused = NOT m.plan_paused,
+					current_status = CASE WHEN m.plan_paused THEN m.current_status ELSE 'unknown' END,
+					consecutive_failures = CASE WHEN m.plan_paused THEN m.consecutive_failures ELSE 0 END,
+					consecutive_successes = CASE WHEN m.plan_paused THEN m.consecutive_successes ELSE 0 END,
+					slow_streak = CASE WHEN m.plan_paused THEN m.slow_streak ELSE 0 END,
+					normal_streak = CASE WHEN m.plan_paused THEN m.normal_streak ELSE 0 END
+				FROM stale WHERE m.id = stale.id
+				RETURNING m.id, m.plan_paused),
+			cleared AS (DELETE FROM monitor_region_state WHERE monitor_id IN (SELECT id FROM flipped WHERE plan_paused)),
+			-- An open slowdown ends quietly, as when the customer pauses the monitor (monitors.resetSpeed): no alert is sent.
+			ended AS (UPDATE slowdowns SET status = 'resolved', resolved_at = GREATEST(started_at, now())
+				WHERE status = 'open' AND monitor_id IN (SELECT id FROM flipped WHERE plan_paused))
+			SELECT id FROM flipped WHERE plan_paused`, plans.PaidAccessStatuses(), plans.FreeCode)
+		if err != nil {
+			return err
+		}
+		paused, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		if err != nil {
+			return err
+		}
+		return incidents.Engine{}.StoppedForPlan(ctx, tx, paused)
+	})
+}
+
+// Lag returns how overdue the most overdue monitor that is being checked is (0 when none is overdue).
 func Lag(ctx context.Context, db plans.DB) (time.Duration, error) {
 	var secs float64
 	err := db.QueryRow(ctx, `SELECT COALESCE(EXTRACT(EPOCH FROM now() - min(next_check_at)), 0)::float8
-		FROM monitors WHERE enabled AND deleted_at IS NULL AND next_check_at <= now() AND kind <> 'heartbeat'`).Scan(&secs)
+		FROM monitors WHERE enabled AND NOT plan_paused AND deleted_at IS NULL AND next_check_at <= now() AND kind <> 'heartbeat'`).Scan(&secs)
 	return time.Duration(secs * float64(time.Second)), err
 }

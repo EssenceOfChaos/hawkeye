@@ -118,8 +118,13 @@ func (t Timing) At(now time.Time) time.Time { return t.Quiet.Until(now) }
 // alert that is merely late (a busy or stopped dispatcher) is always sent, and so is one held to be grouped with others (group_held): grouping
 // changes how alerts are packaged, never whether they are sent.
 func cancelHeld(ctx context.Context, tx pgx.Tx, column string, id uuid.UUID, event string) error {
+	return cancelHeldAll(ctx, tx, column, []uuid.UUID{id}, event)
+}
+
+// cancelHeldAll is cancelHeld for several rows at once, in one statement.
+func cancelHeldAll(ctx context.Context, tx pgx.Tx, column string, ids []uuid.UUID, event string) error {
 	_, err := tx.Exec(ctx, `UPDATE notification_deliveries SET status = 'skipped', suppressed = 'ended_while_held'
-		WHERE `+column+` = $1 AND event_type = $2 AND status = 'pending' AND attempt_count = 0 AND NOT group_held
-			AND next_attempt_at > created_at AND next_attempt_at > now()`, id, event)
+		WHERE `+column+` = ANY($1) AND event_type = $2 AND status = 'pending' AND attempt_count = 0 AND NOT group_held
+			AND next_attempt_at > created_at AND next_attempt_at > now()`, ids, event)
 	return err
 }

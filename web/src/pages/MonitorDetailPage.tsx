@@ -104,6 +104,12 @@ export function MonitorDetailPage() {
               {shortInterval(m.effective_check_interval_seconds)} ·{' '}
               {m.last_checked_at ? `last run ${formatDateTime(m.last_checked_at)}` : 'not run yet'}
             </p>
+          ) : m.tcp ? (
+            <p className="hint">
+              TCP port {m.url}:{m.tcp.port} ({m.tcp.label}) · every {shortInterval(m.effective_check_interval_seconds)} ·{' '}
+              {m.tcp.paused_for_plan ? 'Paused: TCP monitors need a paid plan'
+                : m.last_checked_at ? `last checked ${formatDateTime(m.last_checked_at)}` : 'not checked yet'}
+            </p>
           ) : dns ? (
             <p className="hint">
               {dns.record_type} record of {m.url} · {dns.expected ? `must match ${dns.expected}` : 'any answer will do'} · every{' '}
@@ -155,7 +161,7 @@ export function MonitorDetailPage() {
             </section>
           )}
 
-          {hb ? <PingSetup monitor={m} onChanged={setChanged} /> : !dns && <CertificateCard monitor={m} />}
+          {hb ? <PingSetup monitor={m} onChanged={setChanged} /> : !dns && !m.tcp && <CertificateCard monitor={m} />}
 
           <ReportDownload monitorID={m.id} plan={usage.data?.usage.plan} />
 
@@ -206,7 +212,7 @@ export function MonitorDetailPage() {
                 <li key={i.id}>
                   <IncidentStatus status={i.status} />{' '}
                   <span>{new Date(i.started_at).toLocaleString()}</span>
-                  <span className="hint"> · {formatDuration(i.duration_seconds)}{i.status === 'open' && ' so far'}{i.summary ? ` · ${i.summary}` : ''}{i.alerts_paused ? ' · no alert (flapping)' : ''}</span>
+                  <span className="hint"> · {formatDuration(i.duration_seconds)}{i.status === 'open' && ' so far'}{i.summary ? ` · ${i.summary}` : ''}{i.alerts_paused ? ' · no alert (flapping)' : ''}{i.stopped_reason === 'plan' ? ' · Monitoring stopped: TCP monitors need a paid plan' : ''}</span>
                   {/* While it lasts, the outage's snapshot is the first thing to look at; past ones are a click away on the Incidents page. */}
                   {i.status === 'open' && i.has_snapshot && <FailureSnapshot incidentID={i.id} monitorID={monitorID} />}
                 </li>

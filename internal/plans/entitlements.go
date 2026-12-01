@@ -26,6 +26,7 @@ const (
 	LimitAIDrafts       = "ai_drafts"
 	LimitAIAnalyses     = "ai_analyses"
 	LimitPageDomains    = "status_page_domains"
+	LimitTCP            = "tcp_monitors"
 )
 
 // LimitError is returned when an operation exceeds the organization's plan.
@@ -100,6 +101,8 @@ func (e *LimitError) Message() string {
 		return fmt.Sprintf("Your %s plan includes %d AI incident analyses a month and all of them are used. More are available from the 1st of next month, or upgrade for more.", e.Plan.Name, e.Limit)
 	case LimitMaintenance:
 		return fmt.Sprintf("Maintenance windows are not included in your %s plan. Upgrade to silence alerts during planned work.", e.Plan.Name)
+	case LimitTCP:
+		return "TCP port monitors are included in the Pro and Agency plans."
 	case LimitReports:
 		return fmt.Sprintf("PDF reports are not included in your %s plan. Upgrade to download a monthly uptime report for each website.", e.Plan.Name)
 	case LimitBrandedReports:
@@ -157,6 +160,19 @@ func (s *Service) CanUseMaintenance(ctx context.Context, db DB, orgID uuid.UUID)
 	}
 	if !p.MaintenanceEnabled {
 		return s.limitError(ctx, db, LimitMaintenance, 0, 0, p)
+	}
+	return nil
+}
+
+// CanUseTCP returns a *LimitError when the plan does not include TCP port monitors. It guards creating one and turning one back on;
+// listing, pausing and deleting stay available after a downgrade.
+func (s *Service) CanUseTCP(ctx context.Context, db DB, orgID uuid.UUID) error {
+	p, err := EffectivePlan(ctx, db, orgID)
+	if err != nil {
+		return err
+	}
+	if !p.TCPEnabled {
+		return s.limitError(ctx, db, LimitTCP, 0, 0, p)
 	}
 	return nil
 }

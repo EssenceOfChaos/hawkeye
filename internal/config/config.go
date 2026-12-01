@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"math"
 	"net/mail"
+	"net/netip"
 	"net/url"
 	"os"
 	"regexp"
@@ -105,6 +106,9 @@ type Config struct {
 	// (default: the primary). Every process (API, scheduler, workers) must be given the same CheckRegions.
 	CheckRegions string
 	WorkerRegion string
+	// CheckDeny (CHECK_DENY_ADDRESSES: comma-separated IPs or CIDRs) lists HawkEye's own public addresses, which TCP checks refuse like private
+	// ones so a customer can't point a monitor at HawkEye's own services. Empty denies nothing beyond the private ranges.
+	CheckDeny []netip.Prefix
 
 	// WorkerConcurrency is how many checks a worker runs at once (default 30). Checks mostly wait on the network, so 30 kept 1,400 monitors on
 	// time on a 2-CPU server with the database at a quarter of its CPU; 10 fell behind at about 1,100 monitors checked every minute
@@ -461,6 +465,8 @@ func load(get func(string) string) (Config, error) {
 		SupportAddress:   str("CONTACT_TO_ADDRESS", "support@example.com"),
 	}
 
+	c.CheckDeny = parseDeny(get("CHECK_DENY_ADDRESSES"), &errs)
+
 	if c.SecretsKey != "" {
 		if _, err := secrets.New(c.SecretsKey); err != nil {
 			errs = append(errs, fmt.Errorf("SECRETS_ENCRYPTION_KEY: %w", err))
@@ -653,4 +659,27 @@ func load(get func(string) string) (Config, error) {
 	}
 
 	return c, errors.Join(errs...)
+}
+
+// parseDeny reads CHECK_DENY_ADDRESSES: IP addresses (each its own one-address prefix) and CIDR ranges, separated by commas.
+func parseDeny(v string, errs *[]error) []netip.Prefix {
+	var out []netip.Prefix
+	for _, item := range strings.Split(v, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		if ip, err := netip.ParseAddr(item); err == nil {
+			ip = ip.Unmap()
+			out = append(out, netip.PrefixFrom(ip, ip.BitLen()))
+			continue
+		}
+		p, err := netip.ParsePrefix(item)
+		if err != nil {
+			*errs = append(*errs, fmt.Errorf("CHECK_DENY_ADDRESSES: %q is not an IP address or CIDR range", item))
+			continue
+		}
+		out = append(out, p.Masked())
+	}
+	return out
 }

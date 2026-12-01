@@ -1,11 +1,13 @@
 package incidents_test
 
 import (
+	"errors"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hawkeye/internal/checks"
@@ -307,5 +309,64 @@ func TestListScopesByOrganizationAndFilters(t *testing.T) {
 	e.pool.QueryRow(t.Context(), `INSERT INTO organizations (name) VALUES ('x') RETURNING id`).Scan(&other)
 	if l, total, _ := incidents.List(t.Context(), e.pool, other, incidents.Filter{Limit: 10}); len(l) != 0 || total != 0 {
 		t.Fatal("incidents leak across organizations")
+	}
+}
+
+func TestPlanPauseResolvesOpenIncidentWithoutRecoveryAlert(t *testing.T) {
+	e := newEnv(t, 5)
+	e.recipient(t, "a@example.com", true, true)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE monitors SET kind = 'tcp', url = 'db.example.com', tcp_port = 5432 WHERE id = $1`, e.monitor); err != nil {
+		t.Fatal(err)
+	}
+	second := e.newMonitor(t)
+	for _, m := range []uuid.UUID{e.monitor, second} {
+		e.result(t, m, false)
+		e.result(t, m, false)
+	}
+	if e.count(t, `SELECT count(*) FROM incidents WHERE status = 'open'`) != 2 {
+		t.Fatal("want two open incidents")
+	}
+
+	// One call resolves every listed monitor's incident.
+	err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		return incidents.Engine{}.StoppedForPlan(t.Context(), tx, []uuid.UUID{e.monitor, second})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _, err := incidents.List(t.Context(), e.pool, e.org, incidents.Filter{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("%+v", list)
+	}
+	for _, in := range list {
+		if in.Status != "resolved" || in.ResolvedAt == nil || in.StoppedReason == nil || *in.StoppedReason != "plan" {
+			t.Fatalf("want every incident resolved with stopped_reason plan: %+v", in)
+		}
+	}
+	if n := e.count(t, `SELECT count(*) FROM incident_updates`); n != 0 {
+		t.Fatalf("the reason is not an incident update (those are public on status pages): %d", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM notification_deliveries WHERE event_type = 'recovery'`); n != 0 {
+		t.Fatalf("monitoring stopped, the service did not recover: %d recovery alerts", n)
+	}
+
+	// Without an open incident there is nothing to do.
+	err = pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		return incidents.Engine{}.StoppedForPlan(t.Context(), tx, []uuid.UUID{e.monitor})
+	})
+	if err != nil || e.count(t, `SELECT count(*) FROM incidents WHERE stopped_reason IS NOT NULL`) != 2 {
+		t.Fatalf("a second call changes nothing: %v", err)
+	}
+
+	// A check that was already running when the monitor was paused is discarded, so it can't open a new incident.
+	if _, err := e.pool.Exec(t.Context(), `UPDATE monitors SET plan_paused = true WHERE id = $1`, e.monitor); err != nil {
+		t.Fatal(err)
+	}
+	r := checks.Result{CheckedAt: e.clock.Add(time.Minute), FinishedAt: e.clock.Add(time.Minute), ErrorCategory: checks.CatConnect, ErrorSummary: "Connection refused"}
+	if _, err := e.store.Record(t.Context(), e.monitor, r); !errors.Is(err, checks.ErrDiscarded) {
+		t.Fatalf("want ErrDiscarded for a plan-paused monitor, got %v", err)
 	}
 }

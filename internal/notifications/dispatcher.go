@@ -275,7 +275,7 @@ func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]c
 	rows, err := tx.Query(ctx, `SELECT p.id, s.id, s.channel, s.hawkeye_bot, COALESCE(s.signing_secret, ''), p.attempt_count, p.event_type, s.destination,
 			s.enabled, s.verified_at IS NOT NULL,
 			COALESCE(i.started_at, sd.started_at, dc.detected_at, fe.started_at, now()), COALESCE(i.resolved_at, sd.resolved_at, dc.closed_at, fe.ended_at),
-			COALESCE(i.summary, fl.summary, ''), COALESCE(m.id::text, ''), COALESCE(m.name, ''), COALESCE(m.url, ''), COALESCE(m.kind, 'http'),
+			COALESCE(i.summary, fl.summary, ''), COALESCE(m.id::text, ''), COALESCE(m.name, ''), COALESCE(m.url, ''), COALESCE(m.kind, 'http'), COALESCE(m.tcp_port, 0),
 			COALESCE(p.ssl_expires_at, now()), COALESCE(p.ssl_bucket, 0),
 			COALESCE(dm.name, ''), COALESCE(p.domain_expires_at, now()), COALESCE(p.domain_bucket, 0),
 			COALESCE(sd.threshold_ms, 0), COALESCE(sd.peak_ms, 0), COALESCE(sd.cause, ''),
@@ -314,7 +314,7 @@ func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]c
 		var locations []checks.LocationState
 		var anCategory, anCause, anNext, anConfidence *string
 		if err := rows.Scan(&c.id, &c.settingID, &c.channel, &c.hawkeyeBot, &c.secret, &c.attempts, &c.alert.Event, &c.alert.To, &c.enabled, &c.verified,
-			&c.alert.StartedAt, &c.alert.ResolvedAt, &c.alert.Cause, &c.alert.MonitorID, &c.alert.MonitorName, &c.alert.MonitorURL, &c.alert.MonitorType,
+			&c.alert.StartedAt, &c.alert.ResolvedAt, &c.alert.Cause, &c.alert.MonitorID, &c.alert.MonitorName, &c.alert.MonitorURL, &c.alert.MonitorType, &c.alert.Port,
 			&c.alert.SSLExpiresAt, &c.alert.SSLBucket, &c.alert.DomainName, &c.alert.DomainExpiresAt, &c.alert.DomainBucket,
 			&c.alert.SlowThresholdMs, &c.alert.SlowPeakMs, &c.alert.SlowCause,
 			&c.alert.DNSRecordType, &c.alert.DNSBefore, &c.alert.DNSAfter, &c.alert.DNSStatus, &c.alert.DNSAcceptedBy,

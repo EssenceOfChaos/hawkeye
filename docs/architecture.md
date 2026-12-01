@@ -27,7 +27,7 @@ internal/plans         plan catalog + the entitlement service (all limit decisio
 internal/monitors      monitor CRUD, validation, soft delete, per-organization scoping
 cmd/worker             monitoring engine process: scheduler + check workers + metrics endpoint (:9090)
 internal/safehttp      SSRF-safe HTTP client (see docs/security.md)
-internal/checks        runs one check (`Check` for websites, `CheckDNS` for DNS records, `RunWorkflow` for multi-step API checks, in workflow.go: values passed between steps, redaction), classifies errors, applies results to monitor state (`Apply`, `Store.Record`)
+internal/checks        runs one check (`Check` for websites, `CheckDNS` for DNS records, `CheckTCP` for TCP ports (worker only, connect-only, results shared per `IP:port` for 10 s), `RunWorkflow` for multi-step API checks, in workflow.go: values passed between steps, redaction), classifies errors, applies results to monitor state (`Apply`, `Store.Record`)
 internal/queue         durable PostgreSQL job queue (claim / lease / complete / release)
 internal/scheduler     finds due monitors, enqueues jobs, jitter, backpressure
 internal/worker        bounded-concurrency polling loops, metrics sampler

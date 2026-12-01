@@ -376,7 +376,7 @@ export const PAGES: readonly PageMeta[] = [
   tool('/tools/ssl-certificate-checker', 'Free SSL Certificate Checker | HawkEye', 'Check when an SSL certificate expires, who issued it and whether browsers trust it. Enter a domain for an instant result. Free, no sign-up.', 'SSL Certificate Checker'),
   tool('/tools/uptime-sla-calculator', 'Uptime SLA Calculator: Allowed Downtime | HawkEye', 'Turn an uptime percentage like 99.9% into allowed downtime per day, week, month, quarter and year. Or work out the uptime you delivered.', 'Uptime SLA Calculator'),
   tool('/tools/downtime-cost-calculator', 'Downtime Cost Calculator | HawkEye', 'Estimate the revenue a website outage puts at risk from your daily revenue, trading hours and how long the site is down. Free.', 'Downtime Cost Calculator'),
-  { path: '/docs', title: 'Documentation | HawkEye', description: 'How to monitor websites, APIs, cron jobs and DNS records with HawkEye, and how to route alerts, delay them and set quiet hours.', index: true },
+  { path: '/docs', title: 'Documentation | HawkEye', description: 'How to monitor websites, APIs, cron jobs, DNS records and TCP ports with HawkEye, and how to route alerts, delay them and set quiet hours.', index: true },
   { path: '/docs/getting-started', title: 'Getting Started with HawkEye | Docs', description: 'Set up HawkEye in minutes: add a website, API, cron job or DNS monitor, choose where alerts go, and share uptime with a status page.', index: true },
   {
     path: '/docs/cron-job-monitoring',
@@ -395,6 +395,12 @@ export const PAGES: readonly PageMeta[] = [
     path: '/docs/dns-monitoring',
     title: 'DNS Monitoring | HawkEye Docs',
     description: 'Get alerted when a DNS record disappears or stops matching the value you expect. Watch A, AAAA, MX, NS and TXT records, including SPF and DMARC.',
+    index: true,
+  },
+  {
+    path: '/docs/tcp-monitoring',
+    title: 'TCP Port Monitoring | HawkEye Docs',
+    description: 'Get alerted when a mail server, database, SSH or game server stops accepting connections. Pro and Agency plans.',
     index: true,
   },
   { path: '/docs/status-page-domains', title: 'Status Pages on Your Own Domain | HawkEye Docs', description: 'Serve a HawkEye status page at an address on your client’s own domain, such as status.yourclient.com, with a certificate HawkEye looks after.', index: true },

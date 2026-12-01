@@ -167,3 +167,11 @@ func TestWebhookCarriesTheFlapEpisode(t *testing.T) {
 		t.Fatalf("%+v", p)
 	}
 }
+
+func TestGroupedMessageNamesATCPMonitorByHostAndPort(t *testing.T) {
+	g := Group([]Alert{tcpAlert(EventOutage), {Event: EventOutage, MonitorName: "Shop", MonitorURL: "https://shop.example.com", StartedAt: time.Now()}})
+	m := Render(g)
+	if !strings.Contains(m.Text, "db.example.com:5432") || strings.Contains(m.Text, "https://db.example.com") {
+		t.Fatalf("%s", m.Text)
+	}
+}

@@ -123,6 +123,22 @@ func TestOutageEmailIsSentOnce(t *testing.T) {
 	}
 }
 
+// A TCP monitor's alert is built from its row: the host from url and the port from tcp_port, named host:port in the email.
+func TestTCPOutageEmailNamesHostAndPort(t *testing.T) {
+	e := newEnv(t, 5)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE monitors SET kind = 'tcp', url = 'db.example.com', tcp_port = 5432 WHERE id = $1`, e.monitor); err != nil {
+		t.Fatal(err)
+	}
+	e.delivery(t, "owner@example.com", "outage")
+	s := &scriptedSender{}
+	if worked, err := dispatcher(e, s, notifications.DispatcherConfig{}).ProcessOne(t.Context()); !worked || err != nil {
+		t.Fatalf("worked=%v err=%v", worked, err)
+	}
+	if len(s.sent) != 1 || s.sent[0].Subject != "HawkEye alert: db.example.com:5432 is not accepting connections" {
+		t.Fatalf("%+v", s.sent)
+	}
+}
+
 // Phase 5 acceptance: temporary email failures are retried safely.
 func TestTransientFailureIsRetriedAndDeliveredOnce(t *testing.T) {
 	e := newEnv(t, 5)

@@ -32,6 +32,7 @@ const regions = (p: Plan) => p.max_regions ?? 1
 const ADDITIONS: { has: (p: Plan) => boolean; label: (p: Plan) => string }[] = [
   { has: (p) => seats(p) > 1, label: (p) => `${seats(p)} team members, with two-factor sign-in you can require` },
   { has: (p) => !!p.maintenance_enabled, label: () => 'Maintenance windows and quiet deploys from CI' },
+  { has: (p) => !!p.tcp_enabled, label: () => 'TCP port monitors' },
   { has: (p) => !!p.api_write_enabled, label: () => 'API and Claude can make changes, not just read' },
   { has: (p) => !!p.status_page_branding, label: () => 'Status pages with your clients’ logos and colors' },
   { has: (p) => !!p.status_page_white_label, label: () => 'White-label status pages, no HawkEye branding' },

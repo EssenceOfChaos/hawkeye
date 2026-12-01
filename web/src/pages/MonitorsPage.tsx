@@ -391,11 +391,11 @@ export function MonitorsPage() {
                     <Link to={`/monitors/${m.id}`}>{m.name}</Link>
                     {m.type === 'heartbeat' ? <div className="hint">Cron job heartbeat</div>
                       : m.workflow ? <div className="hint">Multi-step API check · {m.workflow.steps.length} step{m.workflow.steps.length === 1 ? '' : 's'}</div>
-                      : <div className="hint mono">{m.dns ? `${m.dns.record_type} ${m.url}` : m.url}</div>}
+                      : <div className="hint mono">{m.dns ? `${m.dns.record_type} ${m.url}` : m.tcp ? `${m.url}:${m.tcp.port}` : m.url}</div>}
                     <TagList tags={m.tags ?? []} />
                   </td>
                   <td><StatusBadge monitor={m} /></td>
-                  <td>{m.type === 'dns' ? <span className="hint">—</span> : <CertBadge monitor={m} />}</td>
+                  <td>{m.type === 'dns' || m.type === 'tcp' ? <span className="hint">—</span> : <CertBadge monitor={m} />}</td>
                   <td title={m.type === 'heartbeat' ? `A ping is expected every ${formatPeriod(m.effective_check_interval_seconds)}` : `Checked every ${formatPeriod(m.effective_check_interval_seconds)}`}>
                     {shortInterval(m.effective_check_interval_seconds)}
                   </td>

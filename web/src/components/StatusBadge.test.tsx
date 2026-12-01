@@ -22,4 +22,9 @@ describe('StatusBadge', () => {
     rerender(<StatusBadge monitor={{ enabled: false, current_status: 'down', flapping_since: '2026-11-24T09:00:00Z' }} />)
     expect(screen.getByText('Paused')).toBeInTheDocument()
   })
+
+  it('shows a TCP monitor the plan no longer covers as paused', () => {
+    render(<StatusBadge monitor={{ enabled: true, current_status: 'down', type: 'tcp', tcp: { port: 5432, label: 'PostgreSQL', paused_for_plan: true } }} />)
+    expect(screen.getByText('Paused')).toBeInTheDocument()
+  })
 })

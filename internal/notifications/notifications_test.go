@@ -384,3 +384,121 @@ func TestRenderDNSChangeAlerts(t *testing.T) {
 		t.Fatalf("PagerDuty: %+v %+v", trig, res)
 	}
 }
+
+func tcpAlert(event string) Alert {
+	return Alert{Event: event, MonitorType: "tcp", MonitorID: "m1", MonitorName: "Orders database", MonitorURL: "db.example.com", Port: 5432,
+		Cause: "Connection refused on port 5432", StartedAt: time.Date(2026, 11, 5, 8, 0, 0, 0, time.UTC), AppBaseURL: "https://app",
+		From: "alerts@example.com", To: "me@example.com"}
+}
+
+func TestTCPOutageAlertNamesHostPort(t *testing.T) {
+	now := time.Date(2026, 11, 5, 9, 0, 0, 0, time.UTC)
+	a := tcpAlert(EventOutage)
+	const target, title = "db.example.com:5432", "db.example.com:5432 is not accepting connections"
+	if !a.IsTCP() || a.monitorType() != "tcp" || a.Target() != target {
+		t.Fatalf("%v %q %q", a.IsTCP(), a.monitorType(), a.Target())
+	}
+
+	// A host and port are not a URL: no alert presents the target as a link or as a website.
+	notURL := func(channel, s string) {
+		t.Helper()
+		for _, bad := range []string{"http://db.example", "https://db.example", "//db.example", "](db.example", "Website", "offline", "back online"} {
+			if strings.Contains(s, bad) {
+				t.Errorf("%s: contains %q: %s", channel, bad, s)
+			}
+		}
+	}
+
+	m := Render(a)
+	if m.Subject != "HawkEye alert: "+title {
+		t.Fatalf("subject = %q", m.Subject)
+	}
+	for _, want := range []string{title + " (Connection refused on port 5432)", "Service", target, "Orders database", "https://app/monitors/m1", "2026-11-05 08:00 UTC"} {
+		if !strings.Contains(m.Text, want) {
+			t.Errorf("email misses %q:\n%s", want, m.Text)
+		}
+	}
+	notURL("email text", m.Text)
+	notURL("email html", strings.ReplaceAll(m.HTML, "https://app/", ""))
+
+	p := buildWebhook(a, now)
+	if p.Monitor.Type != "tcp" || p.Monitor.URL != "db.example.com" || p.Monitor.Port != 5432 || p.Incident == nil {
+		t.Fatalf("webhook: %+v", p.Monitor)
+	}
+
+	for _, channel := range []string{ChannelSlack, ChannelDiscord, ChannelTeams, ChannelTelegram} {
+		_, body, _, err := buildRequest(channel, "https://example.test/hook?chat_id=1", a, "", "d", now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(body)
+		if !strings.Contains(s, "db.example.com:5432 is not accepting connections") && !strings.Contains(s, `db.example.com\\:5432`) {
+			t.Errorf("%s misses the target: %s", channel, s)
+		}
+		if !strings.Contains(s, "Connection refused on port 5432") || !strings.Contains(s, "Orders database") {
+			t.Errorf("%s misses the summary or name: %s", channel, s)
+		}
+		notURL(channel, strings.ReplaceAll(s, "https://app/", ""))
+	}
+
+	c := chatContent(a, now)
+	if c.Title != "🔴 "+title || c.Target != "" || c.Tone != toneBad || c.Lines[0] != "Monitor: Orders database" || c.Lines[len(c.Lines)-1] != "Connection refused on port 5432" {
+		t.Fatalf("chat: %+v", c)
+	}
+
+	_, body, _, err := buildRequest(ChannelPagerDuty, "https://events.pagerduty.com/v2/enqueue?routing_key=0123456789abcdef0123456789abcdef", a, "", "d", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ev struct {
+		Payload struct {
+			Summary, Source string
+			Details         map[string]any `json:"custom_details"`
+		}
+	}
+	mustUnmarshal(t, body, &ev)
+	if ev.Payload.Source != "db.example.com" || ev.Payload.Details["monitored"] != target || !strings.Contains(ev.Payload.Summary, title) {
+		t.Fatalf("pagerduty: %s", body)
+	}
+}
+
+func TestTCPRecoveryAlert(t *testing.T) {
+	now := time.Date(2026, 11, 5, 9, 0, 0, 0, time.UTC)
+	end := tcpAlert(EventRecovery).StartedAt.Add(90 * time.Minute)
+	a := tcpAlert(EventRecovery)
+	a.ResolvedAt = &end
+
+	m := Render(a)
+	if m.Subject != "HawkEye recovery: db.example.com:5432 is accepting connections again" || !strings.Contains(m.Text, "1h 30m") ||
+		!strings.Contains(m.Text, "db.example.com:5432 is accepting connections again") || strings.Contains(m.Text, "Website") || strings.Contains(m.Text, "online") {
+		t.Fatalf("email: %q\n%s", m.Subject, m.Text)
+	}
+	c := chatContent(a, now)
+	if c.Title != "✅ db.example.com:5432 is accepting connections again" || c.Tone != toneGood || c.Target != "" ||
+		strings.Join(c.Lines, "|") != "Monitor: Orders database|Not accepting connections for 1h 30m" {
+		t.Fatalf("chat: %+v", c)
+	}
+	for _, channel := range []string{ChannelSlack, ChannelDiscord, ChannelTeams, ChannelTelegram} {
+		_, body, _, err := buildRequest(channel, "https://example.test/hook?chat_id=1", a, "", "d", now)
+		if err != nil || !strings.Contains(string(body), "accepting connections again") || strings.Contains(string(body), "back online") {
+			t.Errorf("%s: %v %s", channel, err, body)
+		}
+	}
+	if p := buildWebhook(a, now); p.Monitor.Type != "tcp" || p.Monitor.Port != 5432 || p.Incident == nil || p.Incident.ResolvedAt == nil {
+		t.Fatalf("webhook: %+v", p)
+	}
+}
+
+// Discord turns a bare host name into a link; the host and port of a TCP monitor must not become one, so a TCP alert's target is escaped like any text.
+func TestTCPFlapAlertNamesHostPortWithoutALink(t *testing.T) {
+	since := time.Date(2026, 11, 5, 8, 0, 0, 0, time.UTC)
+	a := tcpAlert(EventFlapping)
+	a.FlappingSince, a.FlapOutages, a.FlapStatus = &since, 4, "open"
+	if m := Render(a); !strings.Contains(m.Text, "Service") || !strings.Contains(m.Text, "db.example.com:5432") {
+		t.Fatalf("email: %s", m.Text)
+	}
+	_, body, _, err := buildRequest(ChannelDiscord, "https://discord.com/api/webhooks/1/x", a, "", "d", since)
+	if err != nil || strings.Contains(string(body), `"description":"db.example.com:5432`) || !strings.Contains(string(body), `db.example.com\\:5432`) {
+		t.Fatalf("%v %s", err, body)
+	}
+}

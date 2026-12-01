@@ -60,7 +60,7 @@ type Metrics struct {
 
 	AdConversions *prometheus.CounterVec // result=sent|rejected|retry|failed|expired: events sent to OpenAI Ads' Conversions API (internal/adconversions)
 
-	WorkerErrors *prometheus.CounterVec // stage=claim|load|record|complete|sample|schedule|secrets|rollup
+	WorkerErrors *prometheus.CounterVec // stage=claim|load|record|complete|sample|schedule|secrets|tcp|rollup
 	LastPollUnix prometheus.Gauge
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -48,7 +49,7 @@ type IncidentRow struct {
 type Monthly struct {
 	MonitorID uuid.UUID
 	Name      string
-	URL       string // host and path only: no credentials, no query string
+	URL       string // host and path only: no credentials, no query string; "host:port" for a TCP monitor
 	Month     time.Time
 	From, To  time.Time // To is the end of the month, or now for the month in progress
 	Partial   bool      // the month is not over yet
@@ -97,8 +98,10 @@ func BuildMonthly(ctx context.Context, db DB, orgID, monitorID uuid.UUID, month,
 		m.To, m.Partial = now, true
 	}
 
-	var rawURL string
-	err := db.QueryRow(ctx, `SELECT name, url FROM monitors WHERE id = $1 AND organization_id = $2 AND deleted_at IS NULL`, monitorID, orgID).Scan(&m.Name, &rawURL)
+	var rawURL, kind string
+	var port int
+	err := db.QueryRow(ctx, `SELECT name, url, kind, COALESCE(tcp_port, 0) FROM monitors WHERE id = $1 AND organization_id = $2 AND deleted_at IS NULL`,
+		monitorID, orgID).Scan(&m.Name, &rawURL, &kind, &port)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Monthly{}, ErrMonitorNotFound
 	}
@@ -106,6 +109,9 @@ func BuildMonthly(ctx context.Context, db DB, orgID, monitorID uuid.UUID, month,
 		return Monthly{}, err
 	}
 	m.URL = displayURL(rawURL)
+	if kind == "tcp" && port > 0 {
+		m.URL = rawURL + ":" + strconv.Itoa(port) // a TCP monitor is named by host and port, not by a URL
+	}
 
 	if m.Uptime, err = ComputeUptime(ctx, db, orgID, &monitorID, Range{From: m.From, To: m.To}); err != nil {
 		return Monthly{}, err

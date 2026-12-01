@@ -4,6 +4,8 @@
 //
 // The checks a pipeline asks for are not recorded with the monitor's results: a site still warming up would otherwise fail twice in a row and page
 // someone, which is what a deploy window is meant to prevent. Once the window ends, the monitor's scheduled checks alert as usual.
+//
+// TCP monitors are left out of these checks (only the worker opens TCP connections) and listed as checked on schedule only.
 package deploys
 
 import (
@@ -84,6 +86,19 @@ type Check struct {
 	ResponseTimeMs *int      `json:"response_time_ms"`
 	Error          *string   `json:"error"` // why it failed (the check's own summary)
 	Attempts       int       `json:"attempts"`
+}
+
+// ScheduledOnly is a monitor a check after a deploy leaves to its schedule: a TCP monitor, which only the worker checks.
+type ScheduledOnly struct {
+	MonitorID uuid.UUID `json:"monitor_id"`
+	Name      string    `json:"name"`
+}
+
+// Outcome is what a check after a deploy found. Passed is true when every checked monitor passed; ScheduledOnly never affects it.
+type Outcome struct {
+	Checks        []Check
+	ScheduledOnly []ScheduledOnly
+	Passed        bool
 }
 
 type Service struct {
@@ -264,47 +279,46 @@ func sorted(ids []uuid.UUID) []uuid.UUID {
 
 // Finish ends a deploy's quiet period now (if it is still open) and, with verify, checks its monitors. ref is a deploy's id, or "latest": the
 // most recent deploy started with this key (any key or none, for a person), within the last day. Finishing again is allowed: the pipeline may
-// retry until the site is healthy.
-func (s *Service) Finish(ctx context.Context, orgID uuid.UUID, tokenID *uuid.UUID, ref string, verify bool) (Deploy, []Check, bool, error) {
+// retry until the site is healthy. Without verify, the Outcome is empty and Passed.
+func (s *Service) Finish(ctx context.Context, orgID uuid.UUID, tokenID *uuid.UUID, ref string, verify bool) (Deploy, Outcome, error) {
 	id, err := s.find(ctx, orgID, tokenID, ref)
 	if err != nil {
-		return Deploy{}, nil, false, err
+		return Deploy{}, Outcome{}, err
 	}
 	now := s.now()
 	if _, err := s.pool.Exec(ctx, `UPDATE maintenance_windows w SET ended_at = $3
 		WHERE id = $1 AND organization_id = $2 AND ended_at IS NULL AND maintenance_window_active(w, $3)`, id, orgID, now); err != nil {
-		return Deploy{}, nil, false, err
+		return Deploy{}, Outcome{}, err
 	}
-	var results []Check
-	passed := true
+	out := Outcome{Passed: true}
 	if verify {
 		var all bool
 		var ids []uuid.UUID
 		if err := s.pool.QueryRow(ctx, `SELECT w.all_monitors, COALESCE(array_agg(wm.monitor_id) FILTER (WHERE wm.monitor_id IS NOT NULL), '{}')
 			FROM maintenance_windows w LEFT JOIN maintenance_window_monitors wm ON wm.window_id = w.id WHERE w.id = $1 GROUP BY w.id`, id).Scan(&all, &ids); err != nil {
-			return Deploy{}, nil, false, err
+			return Deploy{}, Outcome{}, err
 		}
-		results, passed, err = s.check(ctx, orgID, resolved{all: all, monitorIDs: ids})
+		out, err = s.check(ctx, orgID, resolved{all: all, monitorIDs: ids})
 		if err != nil {
-			return Deploy{}, nil, false, err
+			return Deploy{}, Outcome{}, err
 		}
-		if _, err := s.pool.Exec(ctx, `UPDATE maintenance_windows SET verified = $2 WHERE id = $1`, id, passed); err != nil {
-			return Deploy{}, nil, false, err
+		if _, err := s.pool.Exec(ctx, `UPDATE maintenance_windows SET verified = $2 WHERE id = $1`, id, out.Passed); err != nil {
+			return Deploy{}, Outcome{}, err
 		}
 	}
 	d, err := s.get(ctx, orgID, id)
-	return d, results, passed, err
+	return d, out, err
 }
 
 // CheckNow checks the named monitors without any deploy window: a pipeline check on its own, on every plan.
-func (s *Service) CheckNow(ctx context.Context, orgID uuid.UUID, t Target) ([]Check, bool, error) {
+func (s *Service) CheckNow(ctx context.Context, orgID uuid.UUID, t Target) (Outcome, error) {
 	var r resolved
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
 		r, err = s.resolve(ctx, tx, orgID, t)
 		return err
 	})
 	if err != nil {
-		return nil, false, err
+		return Outcome{}, err
 	}
 	return s.check(ctx, orgID, r)
 }
@@ -329,29 +343,36 @@ func (s *Service) find(ctx context.Context, orgID uuid.UUID, tokenID *uuid.UUID,
 	return id, err
 }
 
-// check runs every named monitor's check at once (heartbeats and paused monitors are skipped), and tries a failing one once more after a short
-// pause when there is time. The whole check fits in an API request.
-func (s *Service) check(ctx context.Context, orgID uuid.UUID, r resolved) ([]Check, bool, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, name FROM monitors WHERE organization_id = $1 AND deleted_at IS NULL AND enabled
+// check runs every named monitor's check at once (heartbeats and paused monitors are skipped, TCP monitors listed as scheduled only), and tries
+// a failing one once more after a short pause when there is time. The whole check fits in an API request.
+func (s *Service) check(ctx context.Context, orgID uuid.UUID, r resolved) (Outcome, error) {
+	// One query for both lists: TCP monitors are split off below.
+	rows, err := s.pool.Query(ctx, `SELECT id, name, kind = 'tcp' FROM monitors WHERE organization_id = $1 AND deleted_at IS NULL AND enabled AND NOT plan_paused
 			AND kind <> 'heartbeat' AND ($2 OR id = ANY($3)) ORDER BY name, id`, orgID, r.all, r.monitorIDs)
 	if err != nil {
-		return nil, false, err
+		return Outcome{}, err
 	}
 	var out []Check
+	scheduledOnly := []ScheduledOnly{}
 	for rows.Next() {
 		var c Check
-		if err := rows.Scan(&c.MonitorID, &c.Name); err != nil {
+		var tcp bool
+		if err := rows.Scan(&c.MonitorID, &c.Name, &tcp); err != nil {
 			rows.Close()
-			return nil, false, err
+			return Outcome{}, err
+		}
+		if tcp {
+			scheduledOnly = append(scheduledOnly, ScheduledOnly{MonitorID: c.MonitorID, Name: c.Name})
+			continue
 		}
 		out = append(out, c)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, false, err
+		return Outcome{}, err
 	}
 	if len(out) > MaxChecked {
-		return nil, false, validation.New("monitors", "a check covers at most 10 monitors: name a tag with fewer, or finish with verify=false")
+		return Outcome{}, validation.New("monitors", "a check covers at most 10 monitors: name a tag with fewer, or finish with verify=false")
 	}
 	ctx, cancel := context.WithDeadline(ctx, s.now().Add(checkBudget))
 	defer cancel()
@@ -403,7 +424,7 @@ func (s *Service) check(ctx context.Context, orgID uuid.UUID, r resolved) ([]Che
 	if out == nil {
 		out = []Check{}
 	}
-	return out, passed, nil
+	return Outcome{Checks: out, ScheduledOnly: scheduledOnly, Passed: passed}, nil
 }
 
 func (s *Service) checkOne(ctx context.Context, c *Check) {

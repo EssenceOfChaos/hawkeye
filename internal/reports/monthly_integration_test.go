@@ -181,3 +181,18 @@ func TestParseMonthAndMonthStart(t *testing.T) {
 		t.Fatalf("MonthStart converts to UTC first: %v", got)
 	}
 }
+
+func TestMonthlyReportNamesATCPMonitorByHostAndPort(t *testing.T) {
+	e := newEnv(t)
+	mon := e.monitor(t, e.org, "Orders database")
+	if _, err := e.pool.Exec(t.Context(), `UPDATE monitors SET kind = 'tcp', url = 'db.example.com', tcp_port = 5432 WHERE id = $1`, mon); err != nil {
+		t.Fatal(err)
+	}
+	m, err := reports.BuildMonthly(t.Context(), e.pool, e.org, mon, sept, now, retention)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.URL != "db.example.com:5432" {
+		t.Fatalf("target = %q, want host:port", m.URL)
+	}
+}

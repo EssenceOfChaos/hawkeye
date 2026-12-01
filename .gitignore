@@ -28,3 +28,6 @@ __pycache__/
 HawkEye-Product-Roadmap.pdf
 HawkEye-Product-Roadmap-2.md
 lessons-learned/
+
+# Agent build plans (one-off execution scripts; the design doc in docs/plan-*.md is what we keep)
+docs/superpowers/

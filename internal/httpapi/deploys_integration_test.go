@@ -117,6 +117,9 @@ func TestADeployQuietsAlertsAndChecksTheSiteWhenItFinishes(t *testing.T) {
 	if len(checks) != 1 || checks[0].(map[string]any)["name"] != "Website" || checks[0].(map[string]any)["passed"] != true {
 		t.Fatalf("checks %v", checks)
 	}
+	if so, ok := r.Body["scheduled_only"].([]any); !ok || len(so) != 0 {
+		t.Fatalf("scheduled_only is an empty list with no TCP monitor: %#v", r.Body["scheduled_only"])
+	}
 	if quiet, _ := e.inMaintenance(t, web); quiet {
 		t.Fatal("finishing ends the quiet period at once")
 	}

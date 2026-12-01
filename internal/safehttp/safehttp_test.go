@@ -417,3 +417,65 @@ func TestNewDialerAppliesTheSamePolicyAsTheClient(t *testing.T) {
 		t.Errorf("dialed %v, want [8.8.8.8:443]", got)
 	}
 }
+
+// networkRecordingResolver records the network each lookup asked for and always answers with one public IPv4 address.
+type networkRecordingResolver struct {
+	mu       sync.Mutex
+	networks []string
+}
+
+func (r *networkRecordingResolver) LookupNetIP(_ context.Context, network, _ string) ([]netip.Addr, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.networks = append(r.networks, network)
+	return addrs("8.8.8.8"), nil
+}
+
+func (r *networkRecordingResolver) asked() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.networks...)
+}
+
+func allowAnyPort(int) bool { return true }
+
+func TestTCP4LooksUpIPv4Only(t *testing.T) {
+	res := &networkRecordingResolver{}
+	rd := &recordingDial{target: "127.0.0.1:1"}
+	dial := NewDialer(Config{Resolver: res, Dial: rd.dial, AllowPort: allowAnyPort})
+	_, _ = dial(context.Background(), "tcp4", "host.example:22")
+	if got := res.asked(); len(got) != 1 || got[0] != "ip4" {
+		t.Fatalf("resolver asked for %v, want [ip4]", got)
+	}
+	if got := rd.addresses(); len(got) != 1 || got[0] != "8.8.8.8:22" {
+		t.Errorf("dialed %v, want [8.8.8.8:22]", got)
+	}
+}
+
+func TestTCP4RefusesIPv6Literal(t *testing.T) {
+	rd := &recordingDial{target: "127.0.0.1:1"}
+	// Allow every address and port so only the IPv4-only rule can refuse the destination.
+	dial := NewDialer(Config{
+		Resolver:  &networkRecordingResolver{},
+		Dial:      rd.dial,
+		AllowIP:   func(netip.Addr) bool { return true },
+		AllowPort: allowAnyPort,
+	})
+	_, err := dial(context.Background(), "tcp4", "[2001:db8::1]:22")
+	if !errors.Is(err, ErrBlocked) {
+		t.Fatalf("err = %v, want ErrBlocked", err)
+	}
+	if got := rd.addresses(); len(got) != 0 {
+		t.Fatalf("an IPv6 literal was dialed: %v", got)
+	}
+}
+
+func TestTCPStillLooksUpBothFamilies(t *testing.T) {
+	res := &networkRecordingResolver{}
+	rd := &recordingDial{target: "127.0.0.1:1"}
+	dial := NewDialer(Config{Resolver: res, Dial: rd.dial})
+	_, _ = dial(context.Background(), "tcp", "host.example:443")
+	if got := res.asked(); len(got) != 1 || got[0] != "ip" {
+		t.Fatalf("resolver asked for %v, want [ip]", got)
+	}
+}

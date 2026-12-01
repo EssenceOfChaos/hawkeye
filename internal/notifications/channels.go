@@ -219,8 +219,9 @@ type PayloadFlapping struct {
 type PayloadTarget struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	Type string `json:"type"` // http, or heartbeat for a cron job monitor
-	URL  string `json:"url"`  // empty for heartbeats
+	Type string `json:"type"`           // http, heartbeat (a cron job), dns or tcp
+	URL  string `json:"url"`            // empty for heartbeats; the host name for DNS and TCP monitors
+	Port int    `json:"port,omitempty"` // TCP monitors only
 }
 
 type PayloadIncident struct {
@@ -287,7 +288,7 @@ func buildWebhook(a Alert, now time.Time) WebhookPayload {
 		p.Domain = &PayloadDomain{Name: a.DomainName, ExpiresAt: a.DomainExpiresAt.UTC(), Bucket: a.DomainBucket}
 		return p
 	}
-	p.Monitor = &PayloadTarget{ID: a.MonitorID, Name: a.MonitorName, Type: a.monitorType(), URL: a.MonitorURL}
+	p.Monitor = &PayloadTarget{ID: a.MonitorID, Name: a.MonitorName, Type: a.monitorType(), URL: a.MonitorURL, Port: a.Port}
 	if a.FlappingSince != nil {
 		p.Flapping = &PayloadFlapping{StartedAt: a.FlappingSince.UTC(), Outages: a.FlapOutages, Status: a.FlapStatus}
 	}
@@ -348,7 +349,8 @@ const (
 // Its text is cleaned of control characters but not escaped: each channel escapes it for its own markup.
 type chatMessage struct {
 	Title  string
-	Target string // the monitor's URL, if the alert is about a monitor
+	Target string // the monitor's URL or host (host:port for TCP), if the alert is about a monitor
+	Plain  bool   // the target is not a URL (a host name, or host:port), so no chat app should turn it into a link
 	Lines  []string
 	Link   string
 	Tone   tone
@@ -369,7 +371,7 @@ func chatContent(a Alert, now time.Time) chatMessage {
 		return groupChat(a)
 	}
 	name := clean(a.MonitorName)
-	m := chatMessage{Target: clean(a.MonitorURL), Link: a.AppBaseURL + "/incidents"}
+	m := chatMessage{Target: a.Target(), Plain: a.IsTCP(), Link: a.AppBaseURL + "/incidents"}
 	if a.Event == EventFlapping || a.Event == EventFlappingEnded {
 		return flapChat(a, m)
 	}
@@ -385,6 +387,10 @@ func chatContent(a Alert, now time.Time) chatMessage {
 		if a.IsDNS() {
 			m.Title = "✅ DNS for " + name + " is resolving correctly again"
 		}
+		if a.IsTCP() {
+			m.Title, m.Target = "✅ "+a.Target()+" is accepting connections again", ""
+			m.Lines = tcpMonitorLine(a, name)
+		}
 		if a.ResolvedAt != nil {
 			m.Lines = []string{"Offline for " + Duration(a.ResolvedAt.Sub(a.StartedAt))}
 			if a.IsHeartbeat() {
@@ -392,6 +398,9 @@ func chatContent(a Alert, now time.Time) chatMessage {
 			}
 			if a.IsDNS() {
 				m.Lines = []string{"Failing for " + Duration(a.ResolvedAt.Sub(a.StartedAt))}
+			}
+			if a.IsTCP() {
+				m.Lines = append(tcpMonitorLine(a, name), "Not accepting connections for "+Duration(a.ResolvedAt.Sub(a.StartedAt)))
 			}
 		}
 		if an := a.Analysis; an != nil {
@@ -442,7 +451,11 @@ func chatContent(a Alert, now time.Time) chatMessage {
 		if a.IsDNS() {
 			m.Title = "🔴 DNS check failing for " + name
 		}
-		m.Lines = []string{"Detected " + a.StartedAt.UTC().Format("2006-01-02 15:04 UTC")}
+		if a.IsTCP() {
+			m.Title, m.Target = "🔴 "+a.Target()+" is not accepting connections", ""
+			m.Lines = tcpMonitorLine(a, name)
+		}
+		m.Lines = append(m.Lines, "Detected "+a.StartedAt.UTC().Format("2006-01-02 15:04 UTC"))
 		if a.Cause != "" {
 			m.Lines = append(m.Lines, clean(a.Cause))
 		}
@@ -454,6 +467,14 @@ func chatContent(a Alert, now time.Time) chatMessage {
 		}
 	}
 	return m
+}
+
+// tcpMonitorLine names the monitor under a TCP alert's title, which names host:port instead, unless the two say the same.
+func tcpMonitorLine(a Alert, name string) []string {
+	if name == "" || name == a.Target() {
+		return nil
+	}
+	return []string{"Monitor: " + name}
 }
 
 // details is the target (if any) followed by the detail lines, each passed through esc.
@@ -492,9 +513,10 @@ var discordColors = map[tone]int{toneGood: 0x2e7d32, toneBad: 0xc62828, toneWarn
 // discordMessage renders an alert as a Discord webhook payload: one embed in the alert's color. Mentions are switched off,
 // so text such as @everyone in a monitor name never pings anyone.
 func discordMessage(m chatMessage) map[string]any {
-	// The target stays unescaped so Discord links it; a validated URL has no spaces, so it is matched whole as a link.
+	// The target stays unescaped so Discord links it; a validated URL has no spaces, so it is matched whole as a link. A host and port
+	// are not a URL, so they are escaped like any other text and never become a link.
 	lines := m.details(discordEscape)
-	if m.Target != "" {
+	if m.Target != "" && !m.Plain {
 		lines[0] = m.Target
 	}
 	lines = append(lines, "[Open in HawkEye]("+m.Link+")")

@@ -13,27 +13,42 @@ import (
 // Deploys (internal/deploys, docs/plan-deploy-maintenance.md): a customer's CI pipeline quiets alerts while it deploys and asks for a check
 // afterwards. Open to deploy keys (which can do nothing else), the owner's own write keys and the owner's session.
 
-// deployOutcome is the body of a finish or a check: 200 when every monitor passed, 422 otherwise, so `curl --fail-with-body` fails the pipeline
-// and prints which monitor failed.
-func deployOutcome(c *echo.Context, d *deploys.Deploy, checks []deploys.Check, passed bool, verified bool) error {
+// deployOutcome is the body of a finish or a check: 200 when every checked monitor passed, 422 otherwise, so `curl --fail-with-body` fails the
+// pipeline and prints which monitor failed. TCP monitors are listed in scheduled_only (always a list) and never fail it.
+func deployOutcome(c *echo.Context, d *deploys.Deploy, out deploys.Outcome, verified bool) error {
+	checks, passed := out.Checks, out.Passed
+	scheduledOnly := out.ScheduledOnly
+	if scheduledOnly == nil {
+		scheduledOnly = []deploys.ScheduledOnly{}
+	}
 	// A struct, not a map, so the sentence a person reads in a CI log comes first.
 	body := struct {
-		Message string          `json:"message"`
-		Passed  bool            `json:"passed"`
-		Checks  []deploys.Check `json:"checks"`
-		Deploy  *deploys.Deploy `json:"deploy,omitempty"`
-	}{Passed: passed, Checks: checks, Deploy: d}
+		Message       string                  `json:"message"`
+		Passed        bool                    `json:"passed"`
+		Checks        []deploys.Check         `json:"checks"`
+		ScheduledOnly []deploys.ScheduledOnly `json:"scheduled_only"` // TCP monitors: checked on schedule only
+		Deploy        *deploys.Deploy         `json:"deploy,omitempty"`
+	}{Passed: passed, Checks: checks, ScheduledOnly: scheduledOnly, Deploy: d}
 	failed := 0
 	for _, ch := range checks {
 		if !ch.Passed {
 			failed++
 		}
 	}
+	// TCP monitors are not checked here; saying how many keeps "0 checked" from reading as if the deploy covered nothing.
+	left := ""
+	switch n := len(scheduledOnly); n {
+	case 0:
+	case 1:
+		left = " 1 monitor left to its schedule."
+	default:
+		left = " " + strconv.Itoa(n) + " monitors left to their schedule."
+	}
 	switch {
 	case !verified:
 		body.Message = "Deploy finished: alerts are back on. No check was asked for."
 	case passed:
-		body.Message = "Every monitor passed its check (" + strconv.Itoa(len(checks)) + " checked)."
+		body.Message = "Every monitor passed its check (" + strconv.Itoa(len(checks)) + " checked)." + left
 	default:
 		msg := strconv.Itoa(failed) + " of " + strconv.Itoa(len(checks)) + " monitors failed their check:"
 		for _, ch := range checks {
@@ -41,7 +56,7 @@ func deployOutcome(c *echo.Context, d *deploys.Deploy, checks []deploys.Check, p
 				msg += " " + ch.Name + " (" + *ch.Error + ");"
 			}
 		}
-		body.Message = msg[:len(msg)-1] + "."
+		body.Message = msg[:len(msg)-1] + "." + left
 		return c.JSON(http.StatusUnprocessableEntity, body)
 	}
 	return c.JSON(http.StatusOK, body)
@@ -86,16 +101,16 @@ func (h *handlers) startDeploy(c *echo.Context) error {
 
 func (h *handlers) finishDeploy(c *echo.Context) error {
 	verify := c.QueryParam("verify") != "false"
-	d, checks, passed, err := h.deploys.Finish(c.Request().Context(), currentOrg(c), principalTokenID(c), c.Param("deployID"), verify)
+	d, out, err := h.deploys.Finish(c.Request().Context(), currentOrg(c), principalTokenID(c), c.Param("deployID"), verify)
 	if err != nil {
 		return mapError(err)
 	}
 	details := map[string]any{}
 	if verify {
-		details["verified"], details["failed"] = passed, failedCount(checks)
+		details["verified"], details["failed"] = out.Passed, failedCount(out.Checks)
 	}
 	h.recordOrg(c, audit.DeployFinished, target{"deploy", d.ID.String(), deployName(d)}, details)
-	return deployOutcome(c, &d, checks, passed, verify)
+	return deployOutcome(c, &d, out, verify)
 }
 
 func (h *handlers) checkDeploy(c *echo.Context) error {
@@ -103,12 +118,12 @@ func (h *handlers) checkDeploy(c *echo.Context) error {
 	if err := bind(c, &in); err != nil {
 		return err
 	}
-	checks, passed, err := h.deploys.CheckNow(c.Request().Context(), currentOrg(c), in)
+	out, err := h.deploys.CheckNow(c.Request().Context(), currentOrg(c), in)
 	if err != nil {
 		return mapError(err)
 	}
-	h.recordOrg(c, audit.DeployChecked, target{"deploy", "", ""}, map[string]any{"passed": passed, "failed": failedCount(checks)})
-	return deployOutcome(c, nil, checks, passed, true)
+	h.recordOrg(c, audit.DeployChecked, target{"deploy", "", ""}, map[string]any{"passed": out.Passed, "failed": failedCount(out.Checks)})
+	return deployOutcome(c, nil, out, true)
 }
 
 func (h *handlers) listDeploys(c *echo.Context) error {

@@ -26,7 +26,7 @@ Starts with Phase 4; extended in Phase 8.
 | `hawkeye_rechecks_total{result}` | immediate re-checks after a first failure: `failed` confirmed it, `passed` was a false alarm avoided. `passed` far above `failed` for one site usually means it is flapping |
 | `hawkeye_jobs_reclaimed_total` | jobs picked up after a worker died or a retry; a steady trickle after deploys is normal, a sustained rate is not |
 | `hawkeye_jobs_dropped_total` | jobs given up after `JOB_MAX_ATTEMPTS` — investigate worker errors |
-| `hawkeye_worker_errors_total{stage}` | internal errors (`claim`, `load`, `record`, `complete`, `sample`, `schedule`) |
+| `hawkeye_worker_errors_total{stage}` | internal errors (`claim`, `load`, `record`, `complete`, `sample`, `schedule`; `tcp`: a worker built without TCP checks claimed a TCP monitor's job, which goes back to the queue unrecorded) |
 | `hawkeye_worker_last_poll_timestamp_seconds` | alert if older than ~1 minute: workers are not polling |
 
 Monitor the engine from outside the application (an external uptime check on `/healthz` and `/readyz`); the product must never be the
@@ -214,6 +214,26 @@ Symptoms: `HawkEyeFreeCheckersHeavyUse`, `HawkEyeFreeCheckersTurningPeopleAway` 
 3. To stop it at once: set `DISABLE_FREE_TOOLS=true` and restart the API; both endpoints then answer 503 and the pages say the tool is unavailable. Monitoring is unaffected.
 4. To block an address, do it at the host firewall (`ufw deny from <ip>`) or in Caddy. If it keeps recurring, add a bot challenge to the two forms (for example Cloudflare Turnstile; the CSP in `deploy/Caddyfile` needs the script and frame origin) and verify the token in `handlers_tools.go` before calling the checker (`docs/security-review.md`, item 12).
 5. A site owner who complains about requests from us: the requests are `GET /` with `User-Agent: HawkEye-StatusChecker/1.0 (+https://hawkeye.observer/tools/is-website-down)`, at most 5 per host per 10 minutes. Tell them they can block that user agent.
+
+### TCP monitor abuse
+
+TCP port monitors connect to `host:port` on 32 allowed ports (`docs/security.md#tcp-port-monitors`). A complaint about connections from our
+addresses, or a burst of TCP monitors aimed at one network, is handled here.
+
+1. Find the monitors behind a destination: `SELECT m.id, m.organization_id, m.url, m.tcp_port, m.created_at FROM monitors m WHERE m.kind = 'tcp'
+   AND m.deleted_at IS NULL AND m.url = '<host or IP>' ORDER BY m.created_at;` For a sweep, group by organization:
+   `SELECT organization_id, count(*), count(DISTINCT url) FROM monitors WHERE kind = 'tcp' AND deleted_at IS NULL GROUP BY 1 ORDER BY 3 DESC;`
+2. To stop one organization's TCP checks at once: `UPDATE monitors SET enabled = false WHERE organization_id = '<org>' AND kind = 'tcp';`
+   (the customer can resume them; if the account is abusive, suspend the account as for any other abuse).
+3. A site owner who complains: each check only opens a TCP connection and closes it, and sends nothing: about once per 10 seconds per address
+   from each worker, plus a re-check after a failure (which always dials again). Tell them which of their addresses and ports are checked, and that the customer must be authorized to monitor them
+   (Terms, acceptable use).
+4. HawkEye's own servers are refused through `CHECK_DENY_ADDRESSES` (production and every regional IP). Check it after adding a region:
+   `grep CHECK_DENY_ADDRESSES .env.production`. A worker started with it empty logs the warning
+   `CHECK_DENY_ADDRESSES is empty: TCP port monitors may check HawkEye's own servers`.
+5. Rolling back migration 000060 refuses while any TCP monitor exists (it never deletes customers' monitors) and leaves `schema_migrations`
+   marked dirty at version 59. After deciding what to do with those monitors, reset it with
+   `UPDATE schema_migrations SET version = 60, dirty = false;` and run the rollback again.
 
 ### API key abuse
 
@@ -650,3 +670,7 @@ ORDER BY started_at DESC LIMIT 5;` and `SELECT * FROM flap_episodes WHERE monito
 `RECHECK_DELAY` (default 15 s; 5 s to 5 min, or 0 to turn re-checks off for the installation) is how long after a healthy monitor's first failure the
 same location checks it again (`docs/plan-immediate-recheck.md`). Shorter alerts sooner but is more likely to land in the same blip. A re-check reuses
 the failed job's queue row, so it adds no queue depth; at most one runs per failure streak, and none while a monitor is down.
+
+`CHECK_DENY_ADDRESSES` (comma-separated IP addresses or CIDR ranges; empty by default) lists HawkEye's own public addresses: the production host
+and every regional host. TCP port monitors refuse them exactly like private addresses, so a customer can't point one at HawkEye's own services.
+An entry that is neither an address nor a range stops the process at startup. Only the worker runs TCP checks; give every worker the same list.

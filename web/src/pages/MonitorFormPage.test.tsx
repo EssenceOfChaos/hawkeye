@@ -444,3 +444,82 @@ describe('MonitorFormPage: DNS monitors', () => {
     expect(await screen.findByText('Enter a domain name, not an IP address.')).toBeInTheDocument()
   })
 })
+
+describe('MonitorFormPage TCP monitors', () => {
+  const PORTS = [
+    { port: 22, label: 'SSH', group: 'Remote access' },
+    { port: 3389, label: 'Remote Desktop (RDP)', group: 'Remote access', warning: 'Remote Desktop open to the internet is a common way in for attackers. Consider putting it behind a VPN. HawkEye only checks that the port accepts connections.' },
+    { port: 143, label: 'IMAP', group: 'Email' },
+    { port: 1433, label: 'SQL Server', group: 'Databases' },
+    { port: 5432, label: 'PostgreSQL', group: 'Databases' },
+  ]
+  function newTcp(tcpEnabled: boolean) {
+    document.cookie = 'csrf_token=t; path=/'
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith('/usage')) return json(200, { usage: { plan: { minimum_check_interval_seconds: 60, tcp_enabled: tcpEnabled } } })
+      if (url.endsWith('/tcp-ports')) return json(200, { ports: PORTS })
+      if (init?.method === 'POST') return json(201, { monitor: { id: 't1' } })
+      return json(200, {})
+    }))
+    render(
+      <MemoryRouter initialEntries={['/monitors/new?type=tcp']}>
+        <Routes>
+          <Route path="/monitors/new" element={<MonitorFormPage />} />
+          <Route path="/monitors" element={<h1>Monitor list</h1>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+  }
+
+  it('creates a TCP monitor with only the TCP fields', async () => {
+    newTcp(true)
+    expect(screen.getByRole('heading', { name: 'Monitor a TCP port' })).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Name'), 'Database')
+    await userEvent.type(screen.getByLabelText('Host'), 'db.example.com')
+    await screen.findByRole('option', { name: '5432 · PostgreSQL' })
+    await userEvent.selectOptions(screen.getByLabelText('Port'), '5432')
+    await userEvent.click(screen.getByRole('button', { name: 'Add monitor' }))
+    expect(await screen.findByRole('heading', { name: 'Monitor list' })).toBeInTheDocument()
+    const post = vi.mocked(globalThis.fetch).mock.calls.find(([, init]) => init?.method === 'POST')!
+    expect(JSON.parse(post[1]!.body as string)).toEqual({
+      type: 'tcp', name: 'Database', url: 'db.example.com', tcp_port: 5432, tag_ids: [], alert_delay_minutes: 0, quiet_hours: null,
+      recheck: 'auto', flap_suppression: true,
+    })
+  })
+
+  it('splits a pasted host:port', async () => {
+    newTcp(true)
+    await screen.findByRole('option', { name: '5432 · PostgreSQL' })
+    await userEvent.click(screen.getByLabelText('Host'))
+    await userEvent.paste('db.example.com:5432')
+    expect(screen.getByLabelText('Host')).toHaveValue('db.example.com')
+    expect(screen.getByLabelText('Port')).toHaveValue('5432')
+  })
+
+  it('does not split a typed host:port until the field is left', async () => {
+    newTcp(true)
+    await screen.findByRole('option', { name: '1433 · SQL Server' })
+    await userEvent.type(screen.getByLabelText('Host'), 'db.example.com:1433')
+    expect(screen.getByLabelText('Host')).toHaveValue('db.example.com:1433')
+    expect(screen.getByLabelText('Port')).toHaveValue('')
+    await userEvent.tab()
+    expect(screen.getByLabelText('Host')).toHaveValue('db.example.com')
+    expect(screen.getByLabelText('Port')).toHaveValue('1433')
+  })
+
+  it('shows the RDP warning only for 3389', async () => {
+    newTcp(true)
+    await screen.findByRole('option', { name: '22 · SSH' })
+    await userEvent.selectOptions(screen.getByLabelText('Port'), '22')
+    expect(screen.queryByText(/common way in for attackers/)).not.toBeInTheDocument()
+    await userEvent.selectOptions(screen.getByLabelText('Port'), '3389')
+    expect(screen.getByText(/common way in for attackers/)).toBeInTheDocument()
+  })
+
+  it('shows the upgrade note on a plan without TCP monitors', async () => {
+    newTcp(false)
+    expect(await screen.findByText(/TCP port monitors are included in the Pro and Agency plans/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/billing')
+    expect(screen.queryByLabelText('Port')).not.toBeInTheDocument()
+  })
+})

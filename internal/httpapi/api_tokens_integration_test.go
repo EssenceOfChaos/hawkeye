@@ -492,7 +492,7 @@ func TestEveryRouteIsClassifiedForAPIKeys(t *testing.T) {
 		"GET /api/v1/monitors/:monitorID/report.pdf",
 		"GET /api/v1/monitors/:monitorID/results", "GET /api/v1/monitors/:monitorID/uptime", "GET /api/v1/monitors/:monitorID/response-times",
 		"GET /api/v1/dashboard/summary", "GET /api/v1/dashboard/recent-incidents", "GET /api/v1/dashboard/response-times",
-		"GET /api/v1/regions", "GET /api/v1/monitors/:monitorID/regions",
+		"GET /api/v1/regions", "GET /api/v1/monitors/:monitorID/regions", "GET /api/v1/tcp-ports",
 		"GET /api/v1/status-pages", "POST /api/v1/status-pages", "GET /api/v1/status-pages/:pageID", "PUT /api/v1/status-pages/:pageID",
 		"DELETE /api/v1/status-pages/:pageID", "GET /api/v1/status-pages/:pageID/logo", "PUT /api/v1/status-pages/:pageID/logo",
 		"DELETE /api/v1/status-pages/:pageID/logo", "GET /api/v1/status-pages/:pageID/domain", "PUT /api/v1/status-pages/:pageID/domain",

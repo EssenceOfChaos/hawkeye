@@ -194,3 +194,96 @@ func TestEffectivePlansAgreesWithEffectivePlanForEachOrganization(t *testing.T) 
 		t.Errorf("no organizations: %v, %v", empty, err)
 	}
 }
+
+func TestCanUseTCP(t *testing.T) {
+	pool := testutil.NewPool(t)
+	svc := plans.NewService("http://app.test")
+
+	cases := []struct {
+		plan, status string
+		allowed      bool
+	}{
+		{"free", "active", false},
+		{"pro", "active", true},
+		{"agency", "active", true},
+		{"pro", "trialing", true},
+		{"pro", "canceled", false},      // a lapsed paid subscription falls back to Free
+		{"agency", "incomplete", false}, // checkout without payment grants nothing
+	}
+	for _, c := range cases {
+		org := newOrg(t, pool, c.plan, c.status)
+		err := svc.CanUseTCP(t.Context(), pool, org)
+		if c.allowed {
+			if err != nil {
+				t.Errorf("%s/%s: want nil, got %v", c.plan, c.status, err)
+			}
+			continue
+		}
+		var le *plans.LimitError
+		if !errors.As(err, &le) || le.Kind != plans.LimitTCP {
+			t.Errorf("%s/%s: want a %q *LimitError, got %#v", c.plan, c.status, plans.LimitTCP, err)
+		}
+	}
+}
+
+func TestMonitorsTCPPortConstraint(t *testing.T) {
+	pool := testutil.NewPool(t)
+	org := newOrg(t, pool, "pro", "active")
+
+	insert := func(kind string, port any) error {
+		_, err := pool.Exec(t.Context(), `INSERT INTO monitors (organization_id, name, url, kind, tcp_port, check_interval_seconds)
+			VALUES ($1, 'm', 'example.com', $2, $3, 300)`, org, kind, port)
+		return err
+	}
+	if err := insert("tcp", nil); err == nil {
+		t.Error("a tcp monitor without a port was accepted")
+	}
+	if err := insert("http", 5432); err == nil {
+		t.Error("an http monitor with a port was accepted")
+	}
+	if err := insert("tcp", 5432); err != nil {
+		t.Errorf("a tcp monitor with a port was refused: %v", err)
+	}
+	if err := insert("http", nil); err != nil {
+		t.Errorf("an http monitor without a port was refused: %v", err)
+	}
+
+	var planPaused bool
+	if err := pool.QueryRow(t.Context(), `SELECT plan_paused FROM monitors WHERE kind = 'tcp'`).Scan(&planPaused); err != nil || planPaused {
+		t.Errorf("plan_paused should default to false: %v, %v", planPaused, err)
+	}
+	var free, pro, agency bool
+	if err := pool.QueryRow(t.Context(), `SELECT
+		(SELECT tcp_enabled FROM plans WHERE code = 'free'), (SELECT tcp_enabled FROM plans WHERE code = 'pro'),
+		(SELECT tcp_enabled FROM plans WHERE code = 'agency')`).Scan(&free, &pro, &agency); err != nil || free || !pro || !agency {
+		t.Errorf("tcp_enabled free=%v pro=%v agency=%v (%v)", free, pro, agency, err)
+	}
+}
+
+// TCPEnabledSQL, which the scheduler and runcheck use, agrees with EffectivePlan for every kind of subscription.
+func TestTCPEnabledSQLAgreesWithEffectivePlan(t *testing.T) {
+	pool := testutil.NewPool(t)
+	orgs := []uuid.UUID{
+		newOrg(t, pool, "pro", plans.StatusActive), newOrg(t, pool, "agency", plans.StatusTrialing), newOrg(t, pool, "pro", plans.StatusPastDue),
+		newOrg(t, pool, "pro", plans.StatusCanceled), newOrg(t, pool, "pro", plans.StatusIncomplete), newOrg(t, pool, "free", plans.StatusActive),
+	}
+	var bare uuid.UUID // no subscription at all
+	if err := pool.QueryRow(t.Context(), `INSERT INTO organizations (name) VALUES ('o') RETURNING id`).Scan(&bare); err != nil {
+		t.Fatal(err)
+	}
+	orgs = append(orgs, bare)
+	for i, org := range orgs {
+		p, err := plans.EffectivePlan(t.Context(), pool, org)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got bool
+		if err := pool.QueryRow(t.Context(), `SELECT `+plans.TCPEnabledSQL("o.id", "$2", "$3")+` FROM organizations o WHERE o.id = $1`,
+			org, plans.PaidAccessStatuses(), plans.FreeCode).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != p.TCPEnabled {
+			t.Errorf("org %d: SQL says %v, EffectivePlan (%s) says %v", i, got, p.Code, p.TCPEnabled)
+		}
+	}
+}

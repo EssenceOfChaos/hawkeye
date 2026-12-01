@@ -32,9 +32,10 @@ const DNS: Partial<Record<Kind, { text: string; tip: string }>> = {
  */
 export function StatusBadge({ monitor }: {
   monitor: Pick<Monitor, 'enabled' | 'current_status'> & { in_maintenance?: boolean; slow_since?: string | null; type?: Monitor['type'] }
-    & { dns?: Monitor['dns']; flapping_since?: string | null }
+    & { dns?: Monitor['dns']; tcp?: Monitor['tcp']; flapping_since?: string | null }
 }) {
-  const kind: Kind = !monitor.enabled
+  // A TCP monitor the plan no longer covers shows exactly like one the customer paused.
+  const kind: Kind = !monitor.enabled || monitor.tcp?.paused_for_plan
     ? 'paused'
     : monitor.in_maintenance
       ? 'maintenance'

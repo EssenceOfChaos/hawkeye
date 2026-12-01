@@ -28,3 +28,19 @@ func TestLimitMessages(t *testing.T) {
 		t.Errorf("over-limit message must explain how to recover: %s", over)
 	}
 }
+
+func TestLimitMessageTCP(t *testing.T) {
+	got := (&LimitError{Kind: LimitTCP, Plan: Plan{Name: "Free"}}).Message()
+	if got != "TCP port monitors are included in the Pro and Agency plans." {
+		t.Errorf("message: %s", got)
+	}
+}
+
+func TestTCPEnabledSQLUsesTheGivenColumnAndArguments(t *testing.T) {
+	got := TCPEnabledSQL("m.organization_id", "$7", "$8")
+	for _, want := range []string{"s.organization_id = m.organization_id", "s.status = ANY($7)", "p.code = $8", "COALESCE("} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %s", want, got)
+		}
+	}
+}

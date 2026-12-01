@@ -130,6 +130,7 @@ export function IncidentsPage() {
                       <td>
                         <IncidentStatus status={i.status} />
                         {i.alerts_paused && <>{' '}<small className="hint" title="It was flapping: one “flapping” alert covered this outage">· no alert (flapping)</small></>}
+                        {i.stopped_reason === 'plan' && <>{' '}<small className="hint">· Monitoring stopped: TCP monitors need a paid plan</small></>}
                       </td>
                       <td><StartedAt iso={i.started_at} /></td>
                       <td>{formatDuration(i.duration_seconds)}{i.status === 'open' && ' so far'}</td>

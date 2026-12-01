@@ -61,12 +61,13 @@ const (
 	maxSecretChars = 2048
 )
 
-// Monitor types. A website (HTTP) monitor is checked by HawkEye, a DNS monitor has a record looked up by HawkEye, and a heartbeat monitor waits for the
-// customer's job to ping it.
+// Monitor types. A website (HTTP) monitor is checked by HawkEye, a DNS monitor has a record looked up by HawkEye, a TCP monitor has a port connected
+// to by HawkEye, and a heartbeat monitor waits for the customer's job to ping it.
 const (
 	TypeHTTP      = "http"
 	TypeHeartbeat = "heartbeat"
 	TypeDNS       = "dns"
+	TypeTCP       = "tcp"
 )
 
 // Methods lists the accepted request methods. Only some of them may carry a body.
@@ -95,7 +96,7 @@ var reservedHeaders = map[string]bool{
 type Monitor struct {
 	ID                   uuid.UUID `json:"id"`
 	OrganizationID       uuid.UUID `json:"organization_id"`
-	Type                 string    `json:"type"` // http, heartbeat or dns; fixed when the monitor is created
+	Type                 string    `json:"type"` // http, heartbeat, dns, tcp or workflow; fixed when the monitor is created
 	Name                 string    `json:"name"`
 	URL                  string    `json:"url"`
 	Method               string    `json:"method"`
@@ -148,6 +149,8 @@ type Monitor struct {
 	Heartbeat *Heartbeat `json:"heartbeat"`
 	// DNS is set for DNS monitors only. For them URL is the host name looked up, and the request fields are unused.
 	DNS *DNSCheck `json:"dns"`
+	// TCP is set for TCP monitors only. For them URL is the host connected to, and the request fields are unused.
+	TCP *TCPCheck `json:"tcp"`
 	// Workflow is set for multi-step API checks only: their steps and the names of their secrets. URL is the first step's address.
 	Workflow  *Workflow `json:"workflow"`
 	CreatedAt time.Time `json:"created_at"`
@@ -264,8 +267,9 @@ func (n *Nullable[T]) UnmarshalJSON(b []byte) error {
 
 // Only client-editable fields exist here; state fields (status, counters, timestamps) cannot be set.
 type CreateInput struct {
-	Type                 string             `json:"type"` // http (the default), heartbeat or dns
+	Type                 string             `json:"type"` // http (the default), heartbeat, dns, tcp or workflow
 	GraceSeconds         *int               `json:"grace_seconds"`
+	TCPPort              *int               `json:"tcp_port"` // TCP monitors: the port connected to (the host goes in url)
 	DNSRecordType        *string            `json:"dns_record_type"`
 	DNSExpected          *string            `json:"dns_expected"`
 	DNSChangeAlerts      *bool              `json:"dns_change_alerts"` // DNS monitors: default true
@@ -325,6 +329,7 @@ type UpdateInput struct {
 	DNSExpected          Nullable[string]     `json:"dns_expected"` // null or empty: any answer will do
 	DNSChangeAlerts      *bool                `json:"dns_change_alerts"`
 	DNSChangeStrict      *bool                `json:"dns_change_strict"`
+	TCPPort              *int                 `json:"tcp_port"` // TCP monitors only
 	// Multi-step API checks only. Steps replace all the steps (a step's credentials are kept by position when not sent again). Secrets set the
 	// listed values; null removes one; names left out are kept.
 	Steps   *[]StepInput       `json:"steps"`
@@ -334,7 +339,7 @@ type UpdateInput struct {
 
 type ListFilter struct {
 	Status  string // unknown|up|down, or empty
-	Enabled *bool
+	Enabled *bool  // true: being checked; false: paused by the customer or by the plan
 	Query   string
 	TagID   *uuid.UUID // only monitors with this tag
 	Limit   int
@@ -436,7 +441,8 @@ const cols = `id, organization_id, name, url, method, expected_status_code, chec
 	alert_delay_minutes, quiet_start, quiet_end, quiet_timezone, kind, COALESCE(ping_token, ''), COALESCE(heartbeat_grace_seconds, 0), last_ping_at, ping_deadline,
 	COALESCE(dns_record_type, ''), dns_expected, trace_context, recheck, dns_change_alerts, dns_change_strict,
 	(SELECT detected_at FROM dns_changes WHERE monitor_id = monitors.id AND status = 'open'),
-	flap_suppression, (SELECT started_at FROM flap_episodes WHERE monitor_id = monitors.id AND status = 'open'), capture_failure_body`
+	flap_suppression, (SELECT started_at FROM flap_episodes WHERE monitor_id = monitors.id AND status = 'open'), capture_failure_body,
+	COALESCE(tcp_port, 0), plan_paused`
 
 func scan(row pgx.Row, minInterval int) (Monitor, error) {
 	var m Monitor
@@ -445,13 +451,14 @@ func scan(row pgx.Row, minInterval int) (Monitor, error) {
 	var quietTZ *string
 	var hb Heartbeat
 	var dns DNSCheck
+	var tcp TCPCheck
 	err := row.Scan(&m.ID, &m.OrganizationID, &m.Name, &m.URL, &m.Method, &m.ExpectedStatusCode, &m.CheckIntervalSeconds,
 		&m.TimeoutSeconds, &m.Enabled, &m.CurrentStatus, &m.LastCheckedAt, &m.LastSuccessAt, &m.ConsecutiveFailures,
 		&m.ConsecutiveSuccesses, &m.CreatedAt, &m.UpdatedAt, &m.Headers, &m.Body, &m.Auth.Type, &m.Auth.Username,
 		&m.Auth.HeaderName, &m.Auth.SecretSet, &m.Assertions, &sslExpires, &sslChecked, &m.InMaintenance, &m.Regions,
 		&m.SlowThresholdMs, &m.SlowChecks, &m.SlowSince, &m.SlowCause, &m.BadgeToken, &m.Tags, &m.AlertDelayMinutes, &quietStart, &quietEnd, &quietTZ,
 		&m.Type, &hb.PingToken, &hb.GraceSeconds, &hb.LastPingAt, &hb.DueBy, &dns.RecordType, &dns.Expected, &m.TraceContext, &m.Recheck, &dns.ChangeAlerts, &dns.ChangeStrict, &dns.ChangedSince,
-		&m.FlapSuppression, &m.FlappingSince, &m.CaptureFailureBody)
+		&m.FlapSuppression, &m.FlappingSince, &m.CaptureFailureBody, &tcp.Port, &tcp.PausedForPlan)
 	if quietStart != nil && quietEnd != nil && quietTZ != nil {
 		m.QuietHours = &QuietHours{Start: formatClock(*quietStart), End: formatClock(*quietEnd), Timezone: *quietTZ}
 	}
@@ -460,6 +467,10 @@ func scan(row pgx.Row, minInterval int) (Monitor, error) {
 	}
 	if m.Type == TypeDNS {
 		m.DNS = &dns
+	}
+	if m.Type == TypeTCP {
+		tcp.Label = tcpLabel(tcp.Port)
+		m.TCP = &tcp
 	}
 	m.EffectiveCheckIntervalSeconds = max(m.CheckIntervalSeconds, minInterval)
 	if sslExpires != nil {
@@ -474,12 +485,14 @@ func scan(row pgx.Row, minInterval int) (Monitor, error) {
 
 // fields are the validated, normalized editable values of a monitor.
 type fields struct {
-	kind              string // TypeHTTP, TypeHeartbeat or TypeDNS
+	kind              string // TypeHTTP, TypeHeartbeat, TypeDNS, TypeTCP or TypeWorkflow
 	grace             int    // heartbeats: seconds allowed after the period before a ping counts as missed
 	dnsType           string // DNS monitors: the record to look up
 	dnsExpected       string // DNS monitors: what an answer must match; "": any answer will do
 	dnsChangeAlerts   bool   // DNS monitors: alert when the answers change
 	dnsChangeStrict   bool   // A/AAAA DNS monitors: on any change, not only an unseen address
+	tcpPort           int    // TCP monitors: the port connected to
+	tcpPortSet        bool   // TCP monitors: the port was sent in this request (a port in the host must then agree with it)
 	name, url, method string
 	expected          *int
 	interval, timeout int
@@ -717,6 +730,8 @@ func (f *fields) validate() error {
 		f.validateHeartbeat(bad)
 	case TypeDNS:
 		f.validateDNS(bad)
+	case TypeTCP:
+		f.validateTCP(bad)
 	case TypeWorkflow:
 		f.validateWorkflowMonitor(bad)
 	default:
@@ -832,6 +847,22 @@ func (f *fields) validateTiming(bad map[string]string) {
 	}
 }
 
+// validateSlow checks the slow-response alert settings of a website or TCP monitor.
+func (f *fields) validateSlow(bad map[string]string) {
+	if f.slowThreshold != nil {
+		switch t := *f.slowThreshold; {
+		case t < MinSlowThresholdMs || t > MaxSlowThresholdMs:
+			bad["slow_threshold_ms"] = fmt.Sprintf("must be between %d and %d milliseconds, or null to turn slow-response alerts off", MinSlowThresholdMs, MaxSlowThresholdMs)
+		case t >= f.timeout*1000:
+			// A response slower than the timeout is a failed check, so a threshold at or above it could never be reached.
+			bad["slow_threshold_ms"] = fmt.Sprintf("must be lower than the timeout (%d seconds)", f.timeout)
+		}
+	}
+	if f.slowChecks < MinSlowChecks || f.slowChecks > MaxSlowChecks {
+		bad["slow_checks"] = fmt.Sprintf("must be between %d and %d", MinSlowChecks, MaxSlowChecks)
+	}
+}
+
 func (f *fields) validateHTTP(bad map[string]string) {
 	if u, reason := NormalizeURL(f.url); reason != "" {
 		bad["url"] = reason
@@ -846,18 +877,7 @@ func (f *fields) validateHTTP(bad map[string]string) {
 		bad["expected_status_code"] = "must be between 100 and 599, or null"
 	}
 	f.validateTiming(bad)
-	if f.slowThreshold != nil {
-		switch t := *f.slowThreshold; {
-		case t < MinSlowThresholdMs || t > MaxSlowThresholdMs:
-			bad["slow_threshold_ms"] = fmt.Sprintf("must be between %d and %d milliseconds, or null to turn slow-response alerts off", MinSlowThresholdMs, MaxSlowThresholdMs)
-		case t >= f.timeout*1000:
-			// A response slower than the timeout is a failed check, so a threshold at or above it could never be reached.
-			bad["slow_threshold_ms"] = fmt.Sprintf("must be lower than the timeout (%d seconds)", f.timeout)
-		}
-	}
-	if f.slowChecks < MinSlowChecks || f.slowChecks > MaxSlowChecks {
-		bad["slow_checks"] = fmt.Sprintf("must be between %d and %d", MinSlowChecks, MaxSlowChecks)
-	}
+	f.validateSlow(bad)
 	if IsWriteMethod(f.method) && f.interval < MinWriteIntervalSeconds {
 		bad["check_interval_seconds"] = fmt.Sprintf("must be at least %d minutes for %s, because the request is repeated on every check", MinWriteIntervalSeconds/60, f.method)
 	}
@@ -930,6 +950,14 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 			if in.DNSChangeStrict != nil {
 				f.dnsChangeStrict = *in.DNSChangeStrict
 			}
+		case TypeTCP:
+			if bad := tcpRejected(in); len(bad) > 0 {
+				return &validation.Error{Fields: bad}
+			}
+			f.kind = TypeTCP
+			if in.TCPPort != nil {
+				f.tcpPort, f.tcpPortSet = *in.TCPPort, true
+			}
 		case TypeWorkflow:
 			f.kind, f.steps, f.newSecrets, f.declared = TypeWorkflow, in.Steps, in.Secrets, in.SecretNames
 			if in.Cookies != nil {
@@ -939,7 +967,10 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 				f.interval = max(f.interval, MinWriteIntervalSeconds)
 			}
 		default:
-			return validation.New("type", "must be http, heartbeat, dns or workflow")
+			return validation.New("type", "must be http, heartbeat, dns, tcp or workflow")
+		}
+		if f.kind != TypeTCP && in.TCPPort != nil {
+			return validation.New("tcp_port", "is only used by TCP monitors")
 		}
 		if f.kind != TypeWorkflow && (in.Steps != nil || in.Secrets != nil || in.Cookies != nil) {
 			return validation.New("steps", "is only used by multi-step API checks (type workflow)")
@@ -989,6 +1020,11 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 		if err := s.plans.CanCreateMonitor(ctx, tx, orgID); err != nil {
 			return err
 		}
+		if f.kind == TypeTCP {
+			if err := s.plans.CanUseTCP(ctx, tx, orgID); err != nil {
+				return err
+			}
+		}
 		if f.kind == TypeWorkflow {
 			if err := s.plans.CanCreateWorkflow(ctx, tx, orgID); err != nil {
 				return err
@@ -1025,13 +1061,13 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 		out, err = scan(tx.QueryRow(ctx, `INSERT INTO monitors
 			(id, organization_id, name, url, method, expected_status_code, check_interval_seconds, timeout_seconds,
 			 request_headers, request_body, auth_type, auth_username, auth_header_name, auth_secret, assertions, regions, slow_threshold_ms, slow_checks,
-			 alert_delay_minutes, quiet_start, quiet_end, quiet_timezone, kind, ping_token, heartbeat_grace_seconds, dns_record_type, dns_expected, trace_context, recheck, dns_change_alerts, dns_change_strict, flap_suppression, capture_failure_body, next_check_at)
-			VALUES ($15,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),NULLIF($12,''),NULLIF($13,''),$14,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,
+			 alert_delay_minutes, quiet_start, quiet_end, quiet_timezone, kind, ping_token, heartbeat_grace_seconds, dns_record_type, dns_expected, trace_context, recheck, dns_change_alerts, dns_change_strict, flap_suppression, capture_failure_body, tcp_port, next_check_at)
+			VALUES ($15,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),NULLIF($12,''),NULLIF($13,''),$14,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,
 				CASE WHEN $23 = 'heartbeat' THEN 'infinity'::timestamptz ELSE now() END) RETURNING `+cols,
 			orgID, f.name, f.url, f.method, f.expected, f.interval, f.timeout,
 			f.headers, f.body, f.auth.Type, f.auth.Username, f.auth.HeaderName, sealed, f.assertions, id, f.regions, f.slowThreshold, f.slowChecks,
 			f.alertDelay, f.quietStart, f.quietEnd, f.quietTZ, f.kind, pingToken, grace, dnsType, dnsExpected, f.traceContext, f.recheck,
-			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody), minInterval)
+			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn()), minInterval)
 		if err != nil {
 			return err
 		}
@@ -1101,7 +1137,8 @@ func (s *Service) List(ctx context.Context, orgID uuid.UUID, f ListFilter) ([]Mo
 		add("current_status = $%d", f.Status)
 	}
 	if f.Enabled != nil {
-		add("enabled = $%d", *f.Enabled)
+		// Being checked: a monitor paused because the plan no longer includes its type is listed with the paused ones.
+		add("(enabled AND NOT plan_paused) = $%d", *f.Enabled)
 	}
 	if q := strings.TrimSpace(f.Query); q != "" {
 		esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q)
@@ -1154,6 +1191,13 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 		}
 		if err != nil {
 			return err
+		}
+		if cur.TCP != nil {
+			if bad := tcpUpdateRejected(in); len(bad) > 0 {
+				return &validation.Error{Fields: bad}
+			}
+		} else if in.TCPPort != nil {
+			return validation.New("tcp_port", "is only used by TCP monitors")
 		}
 		f := fields{kind: cur.Type, name: cur.Name, url: cur.URL, method: cur.Method, expected: cur.ExpectedStatusCode,
 			interval: cur.CheckIntervalSeconds, timeout: cur.TimeoutSeconds, headers: slices.Clone(cur.Headers),
@@ -1216,6 +1260,12 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 		}
 		if in.QuietHours.Set {
 			f.quiet = in.QuietHours.Value
+		}
+		if cur.TCP != nil {
+			f.tcpPort = cur.TCP.Port
+			if in.TCPPort != nil {
+				f.tcpPort, f.tcpPortSet = *in.TCPPort, true
+			}
 		}
 		var grace any // NULL unless a heartbeat
 		if cur.Heartbeat != nil {
@@ -1281,6 +1331,12 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 		if err := f.validate(); err != nil {
 			return err
 		}
+		// A TCP monitor's host or port can change only while the plan includes TCP monitors; after a downgrade, other edits still work.
+		if cur.TCP != nil && (f.url != cur.URL || f.tcpPort != cur.TCP.Port) {
+			if err := s.plans.CanUseTCP(ctx, tx, orgID); err != nil {
+				return err
+			}
+		}
 		// Only a requested interval change is checked: after a downgrade, unrelated edits still work.
 		if in.CheckIntervalSeconds != nil {
 			if err := s.plans.CheckInterval(ctx, tx, orgID, f.interval); err != nil {
@@ -1300,10 +1356,10 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 				return err
 			}
 		}
-		// A changed request (target, headers, body, credentials or the DNS record looked up) invalidates the previous health state.
+		// A changed request (target, headers, body, credentials, the DNS record looked up or the TCP port) invalidates the previous health state.
 		reset := f.url != cur.URL || f.method != cur.Method || !slices.Equal(f.headers, cur.Headers) ||
 			!equalPtr(f.body, cur.Body) || f.auth.Type != cur.Auth.Type || f.auth.Username != cur.Auth.Username || f.auth.HeaderName != cur.Auth.HeaderName ||
-			f.auth.Secret != "" || cur.DNS != nil && (f.dnsType != cur.DNS.RecordType || f.dnsExpected != curExpected) ||
+			f.auth.Secret != "" || cur.DNS != nil && (f.dnsType != cur.DNS.RecordType || f.dnsExpected != curExpected) || cur.TCP != nil && f.tcpPort != cur.TCP.Port ||
 			cur.Type == TypeWorkflow && (in.Steps != nil || len(in.Secrets) > 0 || in.Cookies != nil && *in.Cookies != f.curWorkflow.cookies)
 		dnsType, dnsExpected := f.dnsColumns()
 		sealed, err := s.sealSecret(f.auth.Secret, id)
@@ -1345,7 +1401,7 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 			auth_secret = CASE WHEN $12 = 'none' THEN NULL WHEN $15 THEN auth_secret ELSE NULLIF($16,'') END,
 			assertions=$17, regions=$19, slow_threshold_ms=$20, slow_checks=$21,
 			alert_delay_minutes=$22, quiet_start=$23, quiet_end=$24, quiet_timezone=$25, heartbeat_grace_seconds=$26,
-			dns_record_type=$28, dns_expected=$29, trace_context=$30, recheck=$31, dns_change_alerts=$32, dns_change_strict=$33, flap_suppression=$34, capture_failure_body=$35,
+			dns_record_type=$28, dns_expected=$29, trace_context=$30, recheck=$31, dns_change_alerts=$32, dns_change_strict=$33, flap_suppression=$34, capture_failure_body=$35, tcp_port=$36,
 			ping_deadline = CASE WHEN ping_deadline IS NOT NULL AND last_ping_at IS NOT NULL AND (check_interval_seconds <> $7 OR heartbeat_grace_seconds <> $26)
 				THEN last_ping_at + make_interval(secs => GREATEST($7::int, $27::int) + $26::int) ELSE ping_deadline END,
 			ssl_expires_at = CASE WHEN $18 THEN NULL ELSE ssl_expires_at END, ssl_checked_at = CASE WHEN $18 THEN NULL ELSE ssl_checked_at END,
@@ -1354,7 +1410,7 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 			id, orgID, f.name, f.url, f.method, f.expected, f.interval, f.timeout, reset,
 			f.headers, f.body, f.auth.Type, f.auth.Username, f.auth.HeaderName, f.keepSecret, sealed, f.assertions, f.url != cur.URL, f.regions,
 			f.slowThreshold, f.slowChecks, f.alertDelay, f.quietStart, f.quietEnd, f.quietTZ, grace, minInterval, dnsType, dnsExpected, f.traceContext, f.recheck,
-			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody), minInterval)
+			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn()), minInterval)
 		if err != nil {
 			return err
 		}
@@ -1453,7 +1509,8 @@ func (s *Service) RotatePingToken(ctx context.Context, orgID, id uuid.UUID) (Mon
 	return m, err
 }
 
-// SetEnabled pauses or resumes a monitor. A workflow with secrets not entered yet can't be resumed (*ErrSecretsNotSet).
+// SetEnabled pauses or resumes a monitor. A workflow with secrets not entered yet can't be resumed (*ErrSecretsNotSet), nor a TCP monitor on a plan
+// without TCP monitors (*plans.LimitError).
 func (s *Service) SetEnabled(ctx context.Context, orgID, id uuid.UUID, enabled bool) (Monitor, error) {
 	minInterval, err := s.plans.GetMinimumCheckInterval(ctx, s.pool, orgID)
 	if err != nil {
@@ -1464,6 +1521,9 @@ func (s *Service) SetEnabled(ctx context.Context, orgID, id uuid.UUID, enabled b
 			return Monitor{}, err
 		} else if len(names) > 0 {
 			return Monitor{}, &ErrSecretsNotSet{Names: names}
+		}
+		if err := s.guardTCPResume(ctx, orgID, id); err != nil {
+			return Monitor{}, err
 		}
 	}
 	// Resuming makes the monitor due immediately instead of waiting out a stale schedule; a heartbeat gets a full period (and its grace time) to ping.

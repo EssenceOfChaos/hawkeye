@@ -113,6 +113,26 @@ func (Engine) Resolved(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, succ
 	return err
 }
 
+// StoppedForPlan resolves the open incidents of monitors the scheduler has stopped checking because the plan no longer includes TCP monitors,
+// and records why (stopped_reason 'plan', shown to the team only: a status page would tell visitors about the customer's plan). Nobody is told
+// they recovered: they are no longer checked, so nothing says they did. Outage alerts still held (alert delay or quiet hours) are canceled too.
+// Two statements however many monitors, so a scheduler tick stays a fixed number of statements.
+func (Engine) StoppedForPlan(ctx context.Context, tx pgx.Tx, monitorIDs []uuid.UUID) error {
+	if len(monitorIDs) == 0 {
+		return nil
+	}
+	rows, err := tx.Query(ctx, `UPDATE incidents SET status = 'resolved', resolved_at = GREATEST(started_at, now()), stopped_reason = 'plan'
+		WHERE monitor_id = ANY($1) AND status = 'open' RETURNING id`, monitorIDs)
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	return notifications.CancelHeldOutages(ctx, tx, ids)
+}
+
 // SlowStarted opens a slowdown for a monitor whose responses have stayed above its threshold, and queues the slow-response alerts. At most one
 // slowdown is open per monitor (partial unique index); a second call is a no-op.
 func (Engine) SlowStarted(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, thresholdMs, responseMs int, timings *checks.Timings, at time.Time) error {
@@ -188,4 +208,7 @@ type Incident struct {
 	HasSnapshot bool `json:"has_snapshot"`
 	// HasAnalysis: an AI analysis was asked for, written or tried (GET /incidents/:id/analysis).
 	HasAnalysis bool `json:"has_analysis"`
+	// StoppedReason is "plan" when HawkEye closed the incident because it stopped checking the monitor (the plan no longer includes TCP
+	// monitors), null otherwise. For the team only: status pages never show it.
+	StoppedReason *string `json:"stopped_reason"`
 }
