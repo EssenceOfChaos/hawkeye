@@ -37,7 +37,7 @@ const FEATURES = [
     text: 'Watch address, mail, name server and TXT records, and hear about it when one changes, without typing in what it should be.',
   },
   {
-    icon: brand.icons.monitors,
+    icon: brand.icons.tcp,
     title: 'TCP port monitoring',
     lead: 'Know when a server stops accepting connections.',
     text: 'Check mail servers, databases, SSH and game servers on Pro and Agency.',
