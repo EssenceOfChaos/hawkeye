@@ -28,3 +28,10 @@ func TestLimitMessages(t *testing.T) {
 		t.Errorf("over-limit message must explain how to recover: %s", over)
 	}
 }
+
+func TestLimitMessageTCP(t *testing.T) {
+	got := (&LimitError{Kind: LimitTCP, Plan: Plan{Name: "Free"}}).Message()
+	if got != "TCP port monitors are included in the Pro and Agency plans." {
+		t.Errorf("message: %s", got)
+	}
+}
