@@ -51,7 +51,24 @@ main() {
   [ -n "$SITE" ] || { echo "SITE_ADDRESS not found in .env.production" >&2; exit 1; }
 
   # Check locations come from infra/regions.json in the release itself, never from the secret manager, so a release and its regions move together.
-  apply_regions() { [ ! -f scripts/regions.py ] || python3 scripts/regions.py apply-env .env.production; }
+  # HawkEye's own public addresses, which TCP port monitors refuse (CHECK_DENY_OWN), are worked out here too, on every release: this server's (on
+  # its network interface, and the address the Deploy workflow reached it at) and every linked regional worker's (scripts/regional-link.sh). The
+  # secret manager's CHECK_DENY_ADDRESSES is only for extra ones. A release from before apply-deny existed is left as it is.
+  apply_regions() {
+    [ -f scripts/regions.py ] || return 0
+    python3 scripts/regions.py apply-env .env.production || return 1
+    grep -q '"apply-deny"' scripts/regions.py || return 0
+    local mine
+    mine="$(ip -4 -o addr show scope global 2>/dev/null | awk '{print $4}' | tr '\n' ' ') ${SSH_CONNECTION:+$(cut -d' ' -f3 <<<"$SSH_CONNECTION")}"
+    # shellcheck disable=SC2086 # one address per word
+    python3 scripts/regions.py apply-deny .env.production "${HAWKEYE_REGIONAL_LINKS:-$HOME/.hawkeye-regional-links}" $mine
+  }
+  # Reloads the worker network's firewall when this release changes it and proves it (scripts/egress-refresh.sh). A failure alerts through
+  # healthchecks.io and never fails a release that is live: the checks refuse the same traffic themselves. Missing in a release from before it.
+  egress_check() {
+    [ -x scripts/egress-refresh.sh ] || return 0
+    scripts/egress-refresh.sh --report primary || echo "!! the worker firewall needs attention (an alert went out); the release is live" >&2
+  }
   # Sends this release and its settings to the regional workers. A problem with a worker never fails production: it stays on the release it had and an
   # alert goes out (scripts/regional-sync.sh). The script is missing when rolling back to a release from before it existed.
   update_regions() {
@@ -97,6 +114,12 @@ main() {
     read -ra workers <<<"${TARGET#regions}"
     [ -x scripts/regional-link.sh ] || { echo "this release has no scripts/regional-link.sh: deploy a newer one first" >&2; exit 1; }
     scripts/regional-link.sh "${workers[@]}" || rc=$?
+    # The linked workers' addresses may have changed: TCP port monitors refuse them (CHECK_DENY_OWN), here and on the workers.
+    apply_regions || rc=1
+    if ! diff -q <(grep -v '^#' .env.production) <(grep -v '^#' .env.production.previous) >/dev/null; then
+      echo "== HawkEye's own addresses changed: restarting what uses them"
+      compose up -d --remove-orphans || rc=1
+    fi
     [ "${#workers[@]}" -eq 0 ] || scripts/regional-sync.sh || rc=1
     exit "$rc"
   fi
@@ -135,6 +158,7 @@ main() {
   if release "$TARGET" && healthy; then
     docker image prune -f >/dev/null
     echo "== deployed ${TARGET:0:12}: smoke test passed"
+    egress_check
     update_regions
     # Every release builds here, so old images and build cache fill the disk (25GB of cache after a few weeks). Only after a healthy release
     # (never during a rollback) and after the workers took the running image: remove images no container uses that are over a week old (a

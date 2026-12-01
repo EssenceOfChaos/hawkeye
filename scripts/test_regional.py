@@ -62,7 +62,10 @@ if command.endswith("-key"): print(keys.get(host) or os.environ["KEY_NEW"])
 elif "hawkeye-regional.pub" in command: print(os.environ["RELEASE_KEY"])
 elif "s/^APP_VERSION=//p" in command: print(os.environ.get("WORKER_VERSION" if host != "203.0.113.1" else "HUB_VERSION", "abc123def456"))
 elif "State.Health.Status" in command: print(os.environ.get("HEALTH", "healthy"))
+elif len(raw) > 512: print(os.environ.get("RECEIVE_ANSWER", "healthy\n== egress: proving the worker firewall"))
 if host in os.environ.get("SSH_FAIL_HOSTS", "").split(): sys.exit(255)
+codes = dict(e.split("=") for e in os.environ.get("SSH_EXIT", "").split() if "=" in e)
+if host in codes: sys.exit(int(codes[host]))
 sys.exit(int(os.environ.get("FAIL_PING", "0")) if "ping" in command else 0)
 """
 
@@ -407,6 +410,29 @@ class Sync(Base):
         self.sync()
         self.assertEqual([p.name for p in self.home.iterdir() if p.name.startswith(".regional")], [])
 
+    def test_workers_refuse_the_same_own_addresses_as_production(self):
+        (self.repo / ".env.production").write_text(ENV_PROD + "CHECK_DENY_OWN=45.77.1.2,45.77.1.3\nCHECK_DENY_ADDRESSES=192.0.2.0/28\n")
+        self.sync()
+        env = self.bundle("10.66.0.2")["worker.env"].decode()
+        self.assertIn("CHECK_DENY_OWN=45.77.1.2,45.77.1.3", env)
+        self.assertIn("CHECK_DENY_ADDRESSES=192.0.2.0/28", env)
+
+    def test_a_worker_on_an_older_receiving_script_is_sent_the_release_once_more(self):
+        r = self.sync(RECEIVE_ANSWER="healthy on abc123def456")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual([c["host"] for c in self.calls()], ["10.66.0.3", "10.66.0.3", "10.66.0.2", "10.66.0.2"])
+        self.assertIn("older receiving script", r.stdout)
+
+    def test_a_worker_that_checked_its_firewall_is_sent_the_release_once(self):
+        self.sync()
+        self.assertEqual([c["host"] for c in self.calls()], ["10.66.0.3", "10.66.0.2"])
+
+    def test_a_failed_firewall_check_is_not_a_failed_release(self):
+        r = self.sync(SSH_EXIT="10.66.0.3=3")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("ap-southeast is on abc123def456, but its egress firewall did not pass", r.stderr)
+        self.assertNotIn("not updated", r.stderr)
+
 
 class FakeHealthchecks(http.server.BaseHTTPRequestHandler):
     seen = []
@@ -454,6 +480,15 @@ class Alerts(Sync):
         self.assertIn("HawkEye-regional-deploys/fail", log)
         self.assertIn("eu-central", log)
 
+    def test_each_workers_firewall_has_its_own_check_that_never_times_out(self):
+        self.sync(SSH_EXIT="10.66.0.3=3")
+        check = next(c for c in FakeHealthchecks.seen if c["name"] == "HawkEye egress firewall ap-southeast")
+        self.assertEqual((check["timeout"], check["grace"]), (31536000, 60))
+        log = self.curl_log.read_text()
+        self.assertRegex(log, r"hc-ping.com/HawkEye-egress-firewall-eu-central\s*$|hc-ping.com/HawkEye-egress-firewall-eu-central\n")
+        self.assertIn("HawkEye-egress-firewall-ap-southeast/fail", log)
+        self.assertNotIn("HawkEye-regional-deploys/fail", log)
+
 
 class Receive(unittest.TestCase):
     """scripts/regional-receive.sh on a throwaway clone, with docker reporting whatever health the test asks for."""
@@ -485,6 +520,8 @@ exit 0
         (self.repo / "deploy").mkdir()
         shutil.copy(ROOT / "scripts/regional-receive.sh", self.repo / "scripts/regional-receive.sh")
         (self.repo / "deploy/docker-compose.worker.yml").write_text("services: {}\n")
+        # The release's firewall step: it records that it ran, and fails when the test asks it to.
+        stub(self.repo / "scripts/egress-refresh.sh", '#!/bin/sh\necho "== egress: proving the worker firewall"\necho egress >> "$HOME/egress-ran"\n[ ! -f "$HOME/egress-fails" ]\n')
         (self.repo / ".gitignore").write_text(".env.*\n")
         self.commit("one")
         (self.repo / "marker").write_text("two\n")
@@ -525,6 +562,23 @@ exit 0
         self.assertEqual((self.repo / ".env.worker").read_text(), f"NEW=1\nAPP_VERSION={self.two}\n")
         self.assertIn("HEALTHCHECK_URL=https://hc-ping.com/x", (self.home / ".hawkeye-region-heartbeat").read_text())
         self.assertIn("docker compose --env-file .env.worker -f deploy/docker-compose.worker.yml up -d --remove-orphans", self.docker_log.read_text())
+
+    def test_a_healthy_release_checks_the_egress_firewall(self):
+        r = self.receive(self.two)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(b"== egress:", r.stdout)
+        self.assertTrue((self.home / "egress-ran").exists())
+
+    def test_a_failed_firewall_check_keeps_the_release_and_says_so_with_exit_3(self):
+        (self.home / "egress-fails").write_text("")
+        r = self.receive(self.two)
+        self.assertEqual(r.returncode, 3, r.stderr)
+        self.assertEqual(self.head(), self.two)
+
+    def test_a_release_that_is_undone_does_not_check_the_firewall(self):
+        self.health.write_text("unhealthy\n")
+        self.receive(self.two)
+        self.assertFalse((self.home / "egress-ran").exists())
 
     def test_settings_files_are_private(self):
         self.receive(self.two)
@@ -655,6 +709,25 @@ class Regions(unittest.TestCase):
         env = self.tmp / ".env"
         env.write_text("A=1\nCHECK_REGIONS='primary:US East,eu-central:Europe'\n")
         self.regions("apply-env", str(env))
+        self.assertEqual(env.read_text(), "A=1\n")
+
+    def test_own_addresses_come_from_this_server_and_the_linked_workers(self):
+        env = self.tmp / ".env"
+        env.write_text("A=1\nCHECK_DENY_OWN=9.9.9.9\nB=2\n")
+        env.chmod(0o600)
+        links = self.tmp / "links"
+        links.write_text(f"eu-central 45.77.1.3 {KEY_EU}\nap-southeast 45.77.1.2 {KEY_AU}\n")
+        r = self.regions("apply-deny", str(env), str(links), "45.77.1.1/23", "172.17.0.1/16", "10.66.0.1/24", "45.77.1.1", "not-an-address")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(env.read_text(), "A=1\nCHECK_DENY_OWN=45.77.1.1,45.77.1.2,45.77.1.3\nB=2\n")
+        self.assertEqual(env.stat().st_mode & 0o777, 0o600)
+
+    def test_own_addresses_without_any_linked_worker(self):
+        env = self.tmp / ".env"
+        env.write_text("A=1\n")
+        self.regions("apply-deny", str(env), str(self.tmp / "missing"), "45.77.1.1")
+        self.assertEqual(env.read_text(), "A=1\nCHECK_DENY_OWN=45.77.1.1\n")
+        self.regions("apply-deny", str(env), str(self.tmp / "missing"))
         self.assertEqual(env.read_text(), "A=1\n")
 
     def test_mistakes_are_refused(self):

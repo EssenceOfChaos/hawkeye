@@ -104,7 +104,7 @@ TLS roots; a malicious site can make us send a GET/HEAD with our fixed `User-Age
 - **Account lifecycle:** change password requires the current one, signs out other sessions and emails a notice; export returns the user's own data only; deletion needs password and typed email, cancels the Stripe subscription (customer deleted) *before* removing data, and refuses while the user owns an organization with other members.
 - **Email transport:** SMTP never downgrades from TLS, verifies certificates, strips CR/LF from headers, distinguishes permanent from retryable errors.
 - **Startup guards:** production refuses weak secrets, http URLs, console email, plaintext SMTP/DB. Unknown `/api/v1` paths return 404 (not 401, so route existence is not probed through auth).
-- **Network:** workers sit on a dedicated network; `deploy/egress-filter.sh` drops private/metadata/host traffic at the firewall as a second layer behind `safehttp` (untested on Linux; verify with `scripts/verify-egress.sh`). Its one inbound-style exception, `ALLOW_SCRAPE` (default `172.30.10.6:9090`), lets only the Prometheus container open connections, and only to port 9090 on the worker network, so it can read the worker's metrics. The worker itself still cannot reach Prometheus, Alertmanager or any other private address.
+- **Network:** workers sit on a dedicated network; `deploy/egress-filter.sh` drops private/metadata/host traffic at the firewall as a second layer behind `safehttp` (every release reloads changed rules and proves them with `scripts/verify-egress.sh`, alerting on failure). Its one inbound-style exception, `ALLOW_SCRAPE` (default `172.30.10.6:9090`), lets only the Prometheus container open connections, and only to port 9090 on the worker network, so it can read the worker's metrics. The worker itself still cannot reach Prometheus, Alertmanager or any other private address.
 - **Incident updates are public text:** an owner's update appears on every published status page that lists the monitor. It is stored and served as plain text (control and text-direction characters refused, at most 1,000 characters and 50 per incident), and the page renders it as text through React, never as HTML, so it cannot inject markup, scripts or links. Only owners can post, and the public view never says who posted.
 - **Regional workers:** a regional host runs `WORKER_CHECKS_ONLY=true` and holds only `DATABASE_URL` and `SECRETS_ENCRYPTION_KEY`, never SMTP, Stripe, session or secret manager credentials. It reaches PostgreSQL through WireGuard, where the production server forwards port 5432 alone and drops everything else from the tunnel, including traffic between workers. Those two secrets still allow reading the whole database, so a regional host is as sensitive as the production server; a probe API would remove that (`docs/deployment.md`).
 - **Supply chain:** `govulncheck` (through `scripts/vulncheck.py`, which holds the few accepted findings) and `npm audit` run in CI; images pinned by version, distroless runtime.
@@ -384,14 +384,14 @@ HawkEye into a port scanner aimed at third parties, so these controls apply:
 - **The same destination rules as websites.** The host is resolved once (IPv4 only in v1; IPv6 literals are refused at save), every answer
   must be public, and the validated address is dialed through `safehttp.NewDialer` with the TCP allowlist as its port rule, so the socket-level
   check applies too (`TestTCPMixedPublicPrivateAnswersBlocked`, `TestTCPPortOffListBlocked`).
-- **HawkEye's own servers are refused** (`CHECK_DENY_ADDRESSES`, `TestTCPDeniedOwnAddressBlocked`).
+- **HawkEye's own servers are refused** (`CHECK_DENY_OWN`, set by every release, plus any extra `CHECK_DENY_ADDRESSES`; `TestTCPDeniedOwnAddressBlocked`).
 - **One connection per destination.** Within 10 seconds, every check of the same `IP:port` on a worker shares one connection's result, so many
   monitors on one address (Cloudflare, shared hosting) never multiply into a flood. A re-check after a failure always dials again.
 - **Only the worker opens TCP connections.** The API process (deploy checks) never does: `runcheck` returns `ErrWorkerOnly`, and deploy
   checks list TCP monitors as "checked on schedule only".
 - **The worker firewall enforces the list too**: `deploy/egress-filter.sh` allows TCP to the public internet only on 80, 443 and the allowlist
   (`TestEgressScriptPortsMatchAllowlist`), plus WHOIS (43) and SMTP submission for HawkEye's own use, never 25. `scripts/verify-egress.sh`
-  proves 2375 and 11211 are dropped, and 25 too unless the provider already blocks it upstream.
+  proves 2375 and 11211 are dropped, and 25 too unless the provider already blocks it upstream, on every release (`scripts/egress-refresh.sh`).
 - **Downgrades stop the checks at once.** The scheduler sets `plan_paused` on TCP monitors whose plan no longer includes them, closes any open
   incident without a recovery alert and resets their health; `runcheck` refuses them as a second guard. The reason
   (`incidents.stopped_reason`) is shown in the app only, never on status pages (`TestPlanStoppedReasonIsForTheTeamOnly`).

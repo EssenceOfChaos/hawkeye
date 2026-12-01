@@ -52,7 +52,7 @@ more only: a shorter secret could appear in a summary that quotes it.
 
 1. **Privacy policy and Terms**: reviewed and approved by counsel on 2026-11-08 (`docs/legal-placeholders.md`). Resolved; have counsel look again
    when a feature collects a new kind of personal data.
-2. **`deploy/egress-filter.sh` is untested on Linux.** The application-level SSRF guard is tested, but run `scripts/verify-egress.sh` on the real host; without the firewall a bug in `safehttp` would be exploitable.
+2. **`deploy/egress-filter.sh` is proven on the real hosts by every release.** `scripts/egress-refresh.sh` reloads changed rules and runs `scripts/verify-egress.sh` on production and each regional worker, and a failure alerts through healthchecks.io ("HawkEye egress firewall CODE"). Without the firewall a bug in `safehttp` would be exploitable.
 3. **No independent penetration test.** A security log now records sign-ins and changes (`docs/security.md#security-log`); it is append-only in the
    application, but a database superuser can still change it, and it is not shipped anywhere off the database.
 4. `govulncheck` lists one vulnerability in an unused `x/crypto/openpgp` package with no upstream fix; not reachable from our code, accepted.

@@ -106,8 +106,10 @@ type Config struct {
 	// (default: the primary). Every process (API, scheduler, workers) must be given the same CheckRegions.
 	CheckRegions string
 	WorkerRegion string
-	// CheckDeny (CHECK_DENY_ADDRESSES: comma-separated IPs or CIDRs) lists HawkEye's own public addresses, which TCP checks refuse like private
-	// ones so a customer can't point a monitor at HawkEye's own services. Empty denies nothing beyond the private ranges.
+	// CheckDeny lists HawkEye's own public addresses, which TCP checks refuse like private ones so a customer can't point a monitor at HawkEye's
+	// own services. It joins two comma-separated lists of IPs or CIDRs: CHECK_DENY_OWN, which scripts/deploy.sh works out on every release (this
+	// server's addresses and every linked regional worker's), and CHECK_DENY_ADDRESSES, any extra ones set in the secret manager. Empty denies
+	// nothing beyond the private ranges.
 	CheckDeny []netip.Prefix
 
 	// WorkerConcurrency is how many checks a worker runs at once (default 30). Checks mostly wait on the network, so 30 kept 1,400 monitors on
@@ -465,7 +467,7 @@ func load(get func(string) string) (Config, error) {
 		SupportAddress:   str("CONTACT_TO_ADDRESS", "support@example.com"),
 	}
 
-	c.CheckDeny = parseDeny(get("CHECK_DENY_ADDRESSES"), &errs)
+	c.CheckDeny = append(parseDeny("CHECK_DENY_OWN", get("CHECK_DENY_OWN"), &errs), parseDeny("CHECK_DENY_ADDRESSES", get("CHECK_DENY_ADDRESSES"), &errs)...)
 
 	if c.SecretsKey != "" {
 		if _, err := secrets.New(c.SecretsKey); err != nil {
@@ -661,8 +663,9 @@ func load(get func(string) string) (Config, error) {
 	return c, errors.Join(errs...)
 }
 
-// parseDeny reads CHECK_DENY_ADDRESSES: IP addresses (each its own one-address prefix) and CIDR ranges, separated by commas.
-func parseDeny(v string, errs *[]error) []netip.Prefix {
+// parseDeny reads one deny list (CHECK_DENY_OWN or CHECK_DENY_ADDRESSES): IP addresses (each its own one-address prefix) and CIDR ranges,
+// separated by commas.
+func parseDeny(name, v string, errs *[]error) []netip.Prefix {
 	var out []netip.Prefix
 	for _, item := range strings.Split(v, ",") {
 		item = strings.TrimSpace(item)
@@ -676,7 +679,7 @@ func parseDeny(v string, errs *[]error) []netip.Prefix {
 		}
 		p, err := netip.ParsePrefix(item)
 		if err != nil {
-			*errs = append(*errs, fmt.Errorf("CHECK_DENY_ADDRESSES: %q is not an IP address or CIDR range", item))
+			*errs = append(*errs, fmt.Errorf("%s: %q is not an IP address or CIDR range", name, item))
 			continue
 		}
 		out = append(out, p.Masked())
