@@ -214,9 +214,13 @@ HawkEye's own connections (API, scheduler, worker, regional workers) run with tw
 - `DB_STATEMENT_TIMEOUT` (default 30s) cancels a statement that runs longer. The caller gets SQLSTATE 57014 (`canceling statement due to
   statement timeout`), which is logged and reported to Sentry like any other error. A job that legitimately needs longer raises the limit for its
   own transaction (`database.AllowLongStatement`).
+- **Migrations** wait at most 10 s for a lock (`lock_timeout`), and have no statement timeout, because an index build can take minutes. A
+  migration that needs a table busy with the site's queries would otherwise wait for them, with every later query queued behind it. One that
+  times out (`canceling statement due to lock timeout`) fails the deploy, which rolls back as for any failed migration, and the next deploy
+  tries again. If it keeps failing, the migration takes too strong a lock on a busy table: split it, or use `CREATE INDEX CONCURRENTLY`.
 
 `0` turns either one off. Backups (`pg_dump`) and migrations use their own connections and are not limited this way. Migrations give up waiting
-for a lock after 10 s instead (see Deploys).
+for a lock after 10 s instead (`database.MigrationLockTimeout`).
 
 **A statement timeout in Sentry** means a query that has grown slow, not a broken limit: find it (the error names the statement), look at its
 plan, and fix the query or its index. Raise the limit for that one transaction only if the work is legitimately long and bounded.

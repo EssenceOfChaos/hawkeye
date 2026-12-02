@@ -3,9 +3,12 @@ package database_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -140,5 +143,60 @@ func TestAConnectionIdleOutsideATransactionIsKept(t *testing.T) {
 	time.Sleep(time.Second)
 	if _, err := conn.Exec(ctx, `SELECT pg_advisory_unlock(42)`); err != nil {
 		t.Fatalf("a session lock's connection was closed: %v", err)
+	}
+}
+
+func TestMigrationsWaitForALockAtMost10sAndHaveNoStatementLimit(t *testing.T) {
+	url := testutil.NewDatabase(t)
+	if err := database.MigrateDown(url, migrations.FS); err != nil { // to a clean schema
+		t.Fatal(err)
+	}
+	for v := 1; ; v++ { // all the way down, so the test migration below is the only one
+		if _, _, err := database.Version(url, migrations.FS); err != nil {
+			break
+		}
+		if err := database.MigrateDown(url, migrations.FS); err != nil {
+			break
+		}
+		if v > 200 {
+			t.Fatal("could not migrate down")
+		}
+	}
+	files := fstest.MapFS{
+		"1_limits.up.sql": {Data: []byte(`DO $$ BEGIN
+			IF current_setting('lock_timeout') <> '10s' OR current_setting('statement_timeout') <> '0' THEN
+				RAISE EXCEPTION 'lock_timeout=% statement_timeout=%', current_setting('lock_timeout'), current_setting('statement_timeout');
+			END IF; END $$;`)},
+		"1_limits.down.sql": {Data: []byte(`SELECT 1;`)},
+	}
+	if err := database.MigrateUp(url, files); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAMigrationBlockedByALockFails(t *testing.T) {
+	ctx := context.Background()
+	url := testutil.NewDatabase(t) // already migrated
+	holder, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close(ctx)
+	tx, err := holder.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// Another session holds schema_migrations: the migrator must give up after about 10 s instead of waiting for it.
+	if _, err := tx.Exec(ctx, `LOCK TABLE schema_migrations IN ACCESS EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	err = database.MigrateUp(url, migrations.FS)
+	if err == nil || !strings.Contains(err.Error(), "lock timeout") {
+		t.Fatalf("want a lock timeout, got %v", err)
+	}
+	if d := time.Since(start); d < 9*time.Second || d > 20*time.Second {
+		t.Fatalf("gave up after %v", d)
 	}
 }

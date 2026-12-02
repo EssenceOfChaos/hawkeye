@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/golang-migrate/migrate/v4"
@@ -107,11 +108,29 @@ func Version(url string, files fs.FS) (uint, bool, error) {
 	return v, dirty, err
 }
 
+// MigrationLockTimeout is how long a migration waits for a lock before it fails. Without it, a migration that needs a table busy with the site's
+// queries waits for them, and every query that arrives after it queues behind it, which takes the site down. A failed migration fails the deploy,
+// which rolls back and is tried again by the next one. Migrations get no statement timeout: an index build can take minutes.
+const MigrationLockTimeout = 10 * time.Second
+
 func toMigrateURL(url string) string {
 	for _, p := range []string{"postgresql://", "postgres://"} {
 		if len(url) > len(p) && url[:len(p)] == p {
-			return "pgx5://" + url[len(p):]
+			return withLockTimeout("pgx5://" + url[len(p):])
 		}
 	}
 	return url
+}
+
+// withLockTimeout adds lock_timeout to a migration URL unless it sets one. golang-migrate strips only its own x- parameters, and pgx turns any
+// other parameter it does not know into a runtime parameter of the connection.
+func withLockTimeout(url string) string {
+	if strings.Contains(url, "lock_timeout=") {
+		return url
+	}
+	sep := "?"
+	if strings.Contains(url, "?") {
+		sep = "&"
+	}
+	return url + sep + "lock_timeout=" + strconv.FormatInt(MigrationLockTimeout.Milliseconds(), 10)
 }
