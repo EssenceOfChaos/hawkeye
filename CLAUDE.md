@@ -43,6 +43,9 @@ owner decides so or a third party requires it. Staff-only access is the exceptio
   failures alerting. Settings in the secret manager (Infisical) are the only thing the owner sets; derive values automatically where possible.
 - Infrastructure is OpenTofu in `infra/`, applied only by CI (`.github/workflows/infra.yml`). Never run `tofu apply` against production
   locally; changes are pull requests to `infra/`.
+- Migrations are forward-only and must work with the release before them: regional workers run the old code against the new schema for a
+  moment. Add now, remove in a later release. `scripts/check_migrations.py` fails CI on a drop, rename or type change unless the file has a
+  `-- worker-safe: <reason>` line.
 - Commit or push only when asked. Never merge a pull request. Commits and pull requests end with the attribution lines the session is given.
 
 ## Names
@@ -65,7 +68,8 @@ where needed); everything else says "HawkEye".
 ## Running things
 
 - Go: `go test ./...` with `TEST_DATABASE_URL` pointing at a disposable Postgres; `gofmt -l internal cmd` and `go vet ./...` must be clean.
-  CI also runs `-race`.
+  CI also runs `-race`. Without `TEST_DATABASE_URL` the integration tests skip and the run still passes: never report Go tests green
+  unless it was set (`README.md` says how to start one).
 - Web (`web/`): `npm run lint`, `npm test`, `npx tsc -b`, `npm run build`.
 - Host scripts: `python3 -m unittest discover -s scripts -p 'test_*.py'`. The deploy tests need Linux (see `scripts/CLAUDE.md`).
 

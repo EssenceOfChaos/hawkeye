@@ -12,7 +12,10 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
 - Every new public marketing page (product pages, comparison pages, hubs) gets the motion set from `src/motion.ts`: the rotating scrambled
   hero line (`rotateScramble`, with an sr-only sentence beside it), parallax hero art (`parallax`), and `Reveal` (`src/components/Reveal.tsx`)
   on sections, tables and cards. Comparison pages get it through `useHeroMotion(PHRASES)` in `src/pages/compare/compare.ts`.
-- Never leave the phrases empty, and check in a browser with motion on that it animates. The helpers already skip it under reduced motion.
+- Never leave the phrases empty, and check in a browser with motion on that it animates.
+- Reduced motion: `useHeroMotion` and `Reveal` skip it themselves. If you call `rotateScramble` or `parallax` directly, guard with
+  `prefersReducedMotion()` and run them inside `inScope`, as `src/pages/LandingPage.tsx` does. `Reveal` animates only children marked
+  `data-reveal`.
 
 ## Tests that keep copy in sync
 
@@ -25,4 +28,5 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
 ## A new public page
 
 It needs a route in `src/App.tsx`, an entry in `src/seo.ts`, and its path in the `@app` regex in `deploy/Caddyfile`. Without the Caddy path
-it works in development and returns 404 in production. A staff-only or unlisted page skips `seo.ts` and adds `noindex` instead.
+it works in development and returns 404 in production. A staff-only or unlisted page still gets its `seo.ts` entry, with `index: false`: that makes it `noindex` (`src/usePageMeta.ts`), and
+`src/seo.test.ts` fails for a route without an entry.

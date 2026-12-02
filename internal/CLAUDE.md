@@ -23,4 +23,5 @@ Read with the root `CLAUDE.md`.
 - A new alert watches the symptom that actually happened (queue wait, `HawkEyeChecksDelayed`), and ask whether existing alerts would have
   fired.
 - Prove an optimization gives the same answers with an equivalence test before switching readers to it (as the rollups did).
-- Production is small (1 CPU, 2 GB for everything); check load-test assumptions against it.
+- Production is one small server shared by the API, the worker, Postgres and the builds (its size is in `infra/production.auto.tfvars`); check
+  load-test assumptions against it.

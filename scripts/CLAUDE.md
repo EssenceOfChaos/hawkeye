@@ -28,6 +28,6 @@ Read with the root `CLAUDE.md` ("Production changes": nothing by hand on servers
 
 - Copy only what an expensive step needs (`go.mod`, `package-lock.json`) before it, and the rest after; `COPY . .` first throws the cache
   away. The Dockerfiles use cache mounts for Go modules and builds; keep them.
-- A change to Go modules or `web/package-lock.json` makes the next deploy slower (minutes, on 1 CPU). Group dependency updates.
+- A change to Go modules or `web/package-lock.json` makes the next deploy slower (minutes: the server builds while it serves). Group dependency updates.
 - Know what a cleanup deletes: the deploy trims the build cache to 5 GB; never `docker builder prune -a`.
 - The deploy's time limit is an alarm: a deploy that creeps toward it is a problem to fix, not a limit to raise.
