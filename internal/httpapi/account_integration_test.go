@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"hawkeye/internal/billing/billingtest"
+	"hawkeye/internal/testutil"
 )
 
 // ---- change password
@@ -298,5 +299,19 @@ func TestDeletingAPayingAccountDeletesTheStripeCustomerFirst(t *testing.T) {
 	}
 	if e.countRows(t, `SELECT count(*) FROM billing_webhook_events WHERE payload::text LIKE '%cus_payer%'`) != 0 {
 		t.Fatal("stored webhook payloads mentioning the customer must be removed")
+	}
+}
+
+func TestDeletingAnAccountMayTakeLongerThanTheDefaultLimit(t *testing.T) {
+	e := newEnv(t, 1000)
+	alice, _ := e.register(t, "alice@example.com")
+	e.verify(t, alice, "alice@example.com")
+	m := newMonitorID(t, alice, "Alice Site")
+	seedResults(t, e, m, 20, time.Minute, time.Minute, 0, 100)
+	// Deleting the organizations cascades through every monitor's history, so it must not run under the 30 s default.
+	testutil.RequireLongStatement(t, e.pool, "organizations", "DELETE", 5*time.Minute)
+	r := alice.call("POST", "/api/v1/account/delete", map[string]string{"password": pw, "confirm_email": "alice@example.com"})
+	if r.Status != 204 {
+		t.Fatalf("delete: %d %v", r.Status, r.Body)
 	}
 }

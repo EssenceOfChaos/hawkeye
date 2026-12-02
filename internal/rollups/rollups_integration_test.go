@@ -387,3 +387,16 @@ func TestSubMinuteMonitorsKeepTotalsLongerThanResults(t *testing.T) {
 		t.Fatalf("uptime changed after a rebuild:\nbefore %+v\nafter  %+v", want, got)
 	}
 }
+
+func TestAddingUpMayTakeLongerThanTheDefaultLimit(t *testing.T) {
+	f := setup(t)
+	// One step adds up hours of every monitor's results, so its cost grows with the whole fleet: it must not run under the 30 s default.
+	testutil.RequireLongStatement(t, f.pool, "check_rollups", "INSERT", 5*time.Minute)
+	job := rollups.NewJob(f.pool, rollups.JobConfig{Now: func() time.Time { return f.now }}, metrics.New(), quiet)
+	if _, err := job.Step(t.Context()); err != nil {
+		t.Fatalf("step: %v", err)
+	}
+	if rollupCount(t, f.pool) == 0 {
+		t.Fatal("nothing was added up")
+	}
+}

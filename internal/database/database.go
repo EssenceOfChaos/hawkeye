@@ -13,6 +13,7 @@ import (
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/pgx/v5" // registers the pgx5:// driver
 	"github.com/golang-migrate/migrate/v4/source/iofs"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -29,6 +30,13 @@ type Limits struct {
 
 // DefaultLimits are the production defaults (DB_IDLE_TX_TIMEOUT, DB_STATEMENT_TIMEOUT).
 var DefaultLimits = Limits{IdleInTransaction: time.Minute, Statement: 30 * time.Second}
+
+// AllowLongStatement raises statement_timeout to limit for the rest of tx only (SET LOCAL), for a job whose work legitimately grows with the data:
+// the connection is back to its default once the transaction ends. Callers say in a comment what worst case the limit allows for.
+func AllowLongStatement(ctx context.Context, tx pgx.Tx, limit time.Duration) error {
+	_, err := tx.Exec(ctx, `SELECT set_config('statement_timeout', $1, true)`, strconv.FormatInt(limit.Milliseconds(), 10))
+	return err
+}
 
 // Connect opens a pgx pool whose connections run with limits, and verifies the database is reachable.
 func Connect(ctx context.Context, url string, maxConns int32, timeout time.Duration, limits Limits) (*pgxpool.Pool, error) {

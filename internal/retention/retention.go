@@ -20,9 +20,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hawkeye/internal/audit"
+	"hawkeye/internal/database"
 	"hawkeye/internal/errtrack"
 	"hawkeye/internal/jobs"
 	"hawkeye/internal/metrics"
@@ -214,7 +216,8 @@ func (j *Job) RunOnce(ctx context.Context) (Stats, error) {
 	note(err)
 
 	var err2 error
-	st.Monitors, err2 = j.batchesNoOrg(ctx, `DELETE FROM monitors WHERE id IN (
+	// Each deleted monitor takes its whole history with it (check results, totals, incidents), so a batch may legitimately run long.
+	st.Monitors, err2 = j.batchesNoOrgLong(ctx, `DELETE FROM monitors WHERE id IN (
 			SELECT id FROM monitors WHERE deleted_at IS NOT NULL AND deleted_at < $1 LIMIT $2)`, j.now().Add(-j.cfg.DeletedGrace))
 	note(err2)
 	st.Sessions, err2 = j.batchesNoOrg(ctx, `DELETE FROM sessions WHERE id IN (SELECT id FROM sessions WHERE expires_at < $1 LIMIT $2)`, j.now())
@@ -293,6 +296,23 @@ func (j *Job) batchesNoOrg(ctx context.Context, sql string, cutoff time.Time) (i
 	return j.loop(ctx, func() (int64, error) {
 		tag, err := j.pool.Exec(ctx, sql, cutoff, j.cfg.Batch)
 		return tag.RowsAffected(), err
+	})
+}
+
+// batchesNoOrgLong is batchesNoOrg for a DELETE whose rows cascade over a lot of history: each batch runs in its own transaction with a 5-minute
+// statement limit instead of the 30 s default (docs/plan-database-timeouts.md).
+func (j *Job) batchesNoOrgLong(ctx context.Context, sql string, cutoff time.Time) (int, error) {
+	return j.loop(ctx, func() (int64, error) {
+		var n int64
+		err := pgx.BeginFunc(ctx, j.pool, func(tx pgx.Tx) error {
+			if err := database.AllowLongStatement(ctx, tx, 5*time.Minute); err != nil {
+				return err
+			}
+			tag, err := tx.Exec(ctx, sql, cutoff, j.cfg.Batch)
+			n = tag.RowsAffected()
+			return err
+		})
+		return n, err
 	})
 }
 

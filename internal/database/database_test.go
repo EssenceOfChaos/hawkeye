@@ -200,3 +200,24 @@ func TestAMigrationBlockedByALockFails(t *testing.T) {
 		t.Fatalf("gave up after %v", d)
 	}
 }
+
+func TestAllowLongStatementLastsOneTransaction(t *testing.T) {
+	ctx := context.Background()
+	pool := connect(t, database.Limits{Statement: 200 * time.Millisecond})
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.AllowLongStatement(ctx, tx, 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `SELECT pg_sleep(0.5)`); err != nil {
+		t.Fatalf("the raised limit should allow it: %v", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `SELECT pg_sleep(0.5)`); err == nil {
+		t.Fatal("the default limit should be back after the transaction")
+	}
+}
