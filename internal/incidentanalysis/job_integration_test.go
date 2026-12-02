@@ -2,6 +2,7 @@ package incidentanalysis_test
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"sync"
@@ -264,4 +265,25 @@ func histogramCount(t *testing.T, h prometheus.Histogram) uint64 {
 		t.Fatal(err)
 	}
 	return out.GetHistogram().GetSampleCount()
+}
+
+func TestAFinishedAnalysisKeepsTheFactsItSent(t *testing.T) {
+	e := newEnv(t, "pro", true)
+	inc := e.outage(t)
+	e.runAll(t)
+	if len(e.ai.calls) != 1 {
+		t.Fatalf("calls %d", len(e.ai.calls))
+	}
+	var raw []byte
+	if err := e.pool.QueryRow(t.Context(), `SELECT facts FROM incident_analyses WHERE incident_id = $1`, inc).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var got incidentanalysis.Facts
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("facts %s: %v", raw, err)
+	}
+	want, _ := json.Marshal(e.ai.calls[0])
+	if gotJSON, _ := json.Marshal(got); string(gotJSON) != string(want) {
+		t.Fatalf("stored facts\n%s\nwant\n%s", gotJSON, want)
+	}
 }
