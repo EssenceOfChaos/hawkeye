@@ -216,8 +216,14 @@ HawkEye's own connections (API, scheduler, worker, regional workers) run with tw
   own transaction (`database.AllowLongStatement`).
 - **Migrations** wait at most 10 s for a lock (`lock_timeout`), and have no statement timeout, because an index build can take minutes. A
   migration that needs a table busy with the site's queries would otherwise wait for them, with every later query queued behind it. One that
-  times out (`canceling statement due to lock timeout`) fails the deploy, which rolls back as for any failed migration, and the next deploy
-  tries again. If it keeps failing, the migration takes too strong a lock on a busy table: split it, or use `CREATE INDEX CONCURRENTLY`.
+  times out (`canceling statement due to lock timeout`) is tried twice more, 15 s and then 30 s later. If it still can't get its lock, the
+  migrate step puts the schema's version back to the one before (a timed-out file changed nothing: it runs as one transaction), so the deploy
+  fails cleanly, rolls back, and the next deploy tries again. Nobody has to fix `schema_migrations` by hand.
+
+  If one keeps failing, it needs a strong lock on a table that is rarely free: split it into smaller steps. Don't use
+  `CREATE INDEX CONCURRENTLY` in a migration: it waits for every running transaction, including the 5-minute ones the long jobs are allowed, so
+  under the 10 s limit it fails at random and leaves an invalid index behind. A plain `CREATE INDEX` on a large table blocks writes to it while
+  it builds, so plan one on `check_results` for a quiet time.
 
 `0` turns either one off. Backups (`pg_dump`) and migrations use their own connections and are not limited this way. Migrations give up waiting
 for a lock after 10 s instead (`database.MigrationLockTimeout`).

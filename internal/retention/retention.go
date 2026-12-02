@@ -216,9 +216,21 @@ func (j *Job) RunOnce(ctx context.Context) (Stats, error) {
 	note(err)
 
 	var err2 error
-	// Each deleted monitor takes its whole history with it (check results, totals, incidents), so a batch may legitimately run long.
+	// A deleted monitor's history goes first, in bounded batches like every other delete here. Left to the monitor's cascade, a batch of monitors
+	// with a year of results each would be one statement over hundreds of millions of rows: it would outlast any limit, be canceled, and pick the
+	// same monitors the next night, never making progress.
+	purge := j.now().Add(-j.cfg.DeletedGrace)
+	n, err2 := j.batchesNoOrg(ctx, `DELETE FROM check_results WHERE id IN (
+			SELECT r.id FROM check_results r JOIN monitors m ON m.id = r.monitor_id WHERE m.deleted_at IS NOT NULL AND m.deleted_at < $1 LIMIT $2)`, purge)
+	st.CheckResults += n
+	note(err2)
+	n, err2 = j.batchesNoOrg(ctx, `DELETE FROM check_rollups WHERE ctid IN (
+			SELECT c.ctid FROM check_rollups c JOIN monitors m ON m.id = c.monitor_id WHERE m.deleted_at IS NOT NULL AND m.deleted_at < $1 LIMIT $2)`, purge)
+	st.Rollups += n
+	note(err2)
+	// Then the monitors, a few at a time: what still cascades (incidents, settings, tags) is small. The 5-minute limit is a backstop.
 	st.Monitors, err2 = j.batchesNoOrgLong(ctx, `DELETE FROM monitors WHERE id IN (
-			SELECT id FROM monitors WHERE deleted_at IS NOT NULL AND deleted_at < $1 LIMIT $2)`, j.now().Add(-j.cfg.DeletedGrace))
+			SELECT id FROM monitors WHERE deleted_at IS NOT NULL AND deleted_at < $1 LIMIT least($2, 100))`, purge)
 	note(err2)
 	st.Sessions, err2 = j.batchesNoOrg(ctx, `DELETE FROM sessions WHERE id IN (SELECT id FROM sessions WHERE expires_at < $1 LIMIT $2)`, j.now())
 	note(err2)
@@ -230,7 +242,7 @@ func (j *Job) RunOnce(ctx context.Context) (Stats, error) {
 		note(err)
 	}
 	// Waitlist sign-ups nobody confirmed are dropped once their 48-hour link expires (internal/waitlist).
-	n, err := j.batchesNoOrg(ctx, `DELETE FROM waitlist_entries WHERE id IN (
+	n, err = j.batchesNoOrg(ctx, `DELETE FROM waitlist_entries WHERE id IN (
 		SELECT id FROM waitlist_entries WHERE confirmed_at IS NULL AND confirm_expires_at < $1 LIMIT $2)`, j.now())
 	st.Tokens += n
 	note(err)

@@ -147,21 +147,7 @@ func TestAConnectionIdleOutsideATransactionIsKept(t *testing.T) {
 }
 
 func TestMigrationsWaitForALockAtMost10sAndHaveNoStatementLimit(t *testing.T) {
-	url := testutil.NewDatabase(t)
-	if err := database.MigrateDown(url, migrations.FS); err != nil { // to a clean schema
-		t.Fatal(err)
-	}
-	for v := 1; ; v++ { // all the way down, so the test migration below is the only one
-		if _, _, err := database.Version(url, migrations.FS); err != nil {
-			break
-		}
-		if err := database.MigrateDown(url, migrations.FS); err != nil {
-			break
-		}
-		if v > 200 {
-			t.Fatal("could not migrate down")
-		}
-	}
+	url := emptyDatabase(t)
 	files := fstest.MapFS{
 		"1_limits.up.sql": {Data: []byte(`DO $$ BEGIN
 			IF current_setting('lock_timeout') <> '10s' OR current_setting('statement_timeout') <> '0' THEN
@@ -175,6 +161,7 @@ func TestMigrationsWaitForALockAtMost10sAndHaveNoStatementLimit(t *testing.T) {
 }
 
 func TestAMigrationBlockedByALockFails(t *testing.T) {
+	defer database.SetMigrateRetry(1, 0)() // one attempt: the retries have their own test
 	ctx := context.Background()
 	url := testutil.NewDatabase(t) // already migrated
 	holder, err := pgx.Connect(ctx, url)
@@ -196,7 +183,8 @@ func TestAMigrationBlockedByALockFails(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "lock timeout") {
 		t.Fatalf("want a lock timeout, got %v", err)
 	}
-	if d := time.Since(start); d < 9*time.Second || d > 20*time.Second {
+	// About 10 s for the migration, plus up to 10 s more here: the clean-up after a lock timeout reads schema_migrations, which this test holds.
+	if d := time.Since(start); d < 9*time.Second || d > 40*time.Second {
 		t.Fatalf("gave up after %v", d)
 	}
 }
@@ -219,5 +207,88 @@ func TestAllowLongStatementLastsOneTransaction(t *testing.T) {
 	}
 	if _, err := pool.Exec(ctx, `SELECT pg_sleep(0.5)`); err == nil {
 		t.Fatal("the default limit should be back after the transaction")
+	}
+}
+
+// emptyDatabase is a test database with every HawkEye migration reverted, so a test can run its own migration files from version 1.
+func emptyDatabase(t *testing.T) string {
+	t.Helper()
+	url := testutil.NewDatabase(t)
+	for range 200 {
+		if _, _, err := database.Version(url, migrations.FS); err != nil {
+			return url
+		}
+		if err := database.MigrateDown(url, migrations.FS); err != nil {
+			return url
+		}
+	}
+	t.Fatal("could not migrate down")
+	return ""
+}
+
+var twoMigrations = fstest.MapFS{
+	"1_table.up.sql":    {Data: []byte(`CREATE TABLE busy (id int);`)},
+	"1_table.down.sql":  {Data: []byte(`DROP TABLE busy;`)},
+	"2_column.up.sql":   {Data: []byte(`ALTER TABLE busy ADD COLUMN x int;`)},
+	"2_column.down.sql": {Data: []byte(`ALTER TABLE busy DROP COLUMN x;`)},
+}
+
+// holdBusy reads the table in an open transaction, which blocks the second migration's ALTER until release is called.
+func holdBusy(t *testing.T, url string) (release func()) {
+	t.Helper()
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `SELECT * FROM busy`); err != nil {
+		t.Fatal(err)
+	}
+	return func() { _ = tx.Rollback(ctx); _ = conn.Close(ctx) }
+}
+
+func TestAMigrationThatTimesOutOnALockLeavesTheSchemaCleanForTheNextDeploy(t *testing.T) {
+	defer database.SetMigrateRetry(1, 0)()
+	url := emptyDatabase(t)
+	one := fstest.MapFS{"1_table.up.sql": twoMigrations["1_table.up.sql"], "1_table.down.sql": twoMigrations["1_table.down.sql"]}
+	if err := database.MigrateUp(url, one); err != nil {
+		t.Fatal(err)
+	}
+	release := holdBusy(t, url)
+	if err := database.MigrateUp(url, twoMigrations); err == nil || !strings.Contains(err.Error(), "lock timeout") {
+		release()
+		t.Fatalf("want a lock timeout, got %v", err)
+	}
+	release()
+	v, dirty, err := database.Version(url, twoMigrations)
+	if err != nil || dirty || v != 1 {
+		t.Fatalf("after the lock timeout: version %d dirty=%v err=%v, want 1 and clean", v, dirty, err)
+	}
+	if err := database.MigrateUp(url, twoMigrations); err != nil {
+		t.Fatalf("the next deploy should apply it: %v", err)
+	}
+	if v, dirty, _ := database.Version(url, twoMigrations); v != 2 || dirty {
+		t.Fatalf("version %d dirty=%v, want 2", v, dirty)
+	}
+}
+
+func TestAMigrationRetriesALockTimeoutBeforeGivingUp(t *testing.T) {
+	defer database.SetMigrateRetry(2, time.Second)()
+	url := emptyDatabase(t)
+	one := fstest.MapFS{"1_table.up.sql": twoMigrations["1_table.up.sql"], "1_table.down.sql": twoMigrations["1_table.down.sql"]}
+	if err := database.MigrateUp(url, one); err != nil {
+		t.Fatal(err)
+	}
+	release := holdBusy(t, url)
+	time.AfterFunc(12*time.Second, release) // let go after the first attempt has timed out
+	if err := database.MigrateUp(url, twoMigrations); err != nil {
+		t.Fatalf("the second attempt should succeed: %v", err)
+	}
+	if v, dirty, _ := database.Version(url, twoMigrations); v != 2 || dirty {
+		t.Fatalf("version %d dirty=%v, want 2", v, dirty)
 	}
 }

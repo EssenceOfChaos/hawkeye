@@ -315,3 +315,25 @@ func TestDeletingAnAccountMayTakeLongerThanTheDefaultLimit(t *testing.T) {
 		t.Fatalf("delete: %d %v", r.Status, r.Body)
 	}
 }
+
+func TestDeletingAnAccountFinishesEvenWhenItOutlastsTheRequest(t *testing.T) {
+	e := newEnvOpts(t, 1000, envOpts{reqTimeout: 2 * time.Second})
+	alice, _ := e.register(t, "alice@example.com")
+	e.verify(t, alice, "alice@example.com")
+	newMonitorID(t, alice, "Alice Site")
+	// The organization delete (a cascade through every monitor's history in production) takes longer than the request is allowed: it must still
+	// finish, and not leave an account whose payment customer is already gone.
+	if _, err := e.pool.Exec(t.Context(), `CREATE FUNCTION slow_org_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN PERFORM pg_sleep(3); RETURN NULL; END $$;
+		CREATE TRIGGER slow_org_delete BEFORE DELETE ON organizations FOR EACH STATEMENT EXECUTE FUNCTION slow_org_delete()`); err != nil {
+		t.Fatal(err)
+	}
+	r := alice.call("POST", "/api/v1/account/delete", map[string]string{"password": pw, "confirm_email": "alice@example.com"})
+	if r.Status != 204 {
+		t.Fatalf("delete: %d %v", r.Status, r.Body)
+	}
+	var n int
+	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM users WHERE email = 'alice@example.com'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("the account is still there (%d, %v)", n, err)
+	}
+}
