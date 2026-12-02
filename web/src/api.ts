@@ -635,6 +635,16 @@ export interface IncidentAnalysis {
   model: string | null
   requested_at: string
   finished_at: string | null
+  /** The caller's own vote on this run, or null (absent from older servers). */
+  my_vote?: AnalysisVote | null
+}
+
+/** One member's answer to "Was this helpful?" about one analysis run. reason and note are only for helpful: false, and optional. */
+export interface AnalysisVote {
+  helpful: boolean
+  reason?: 'wrong_cause' | 'too_vague' | 'nothing_new' | 'other' | null
+  note?: string | null
+  at: string
 }
 
 /** What a check saw of a response (no body). Headers come from a fixed allowlist, so cookies and credentials are never among them. */

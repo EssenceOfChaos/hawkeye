@@ -25,7 +25,7 @@ const done = {
   finished_at: '2026-11-27T14:31:04Z',
 }
 
-function renderPage(o: { role?: 'owner' | 'member'; setting?: object; list?: unknown[]; analyses?: unknown[] }) {
+function renderPage(o: { role?: 'owner' | 'member'; setting?: object; list?: unknown[]; analyses?: unknown[]; voteStatus?: number }) {
   const calls: { method: string; url: string; body?: unknown }[] = []
   const analyses = [...(o.analyses ?? [])]
   let setting = { available: true, included: true, enabled: true, limit: 250, used: 3, model: 'Claude Haiku 5.5 by Anthropic', ...o.setting }
@@ -40,6 +40,11 @@ function renderPage(o: { role?: 'owner' | 'member'; setting?: object; list?: unk
     if (url.endsWith('/ai-analysis')) {
       if (method === 'PUT') setting = { ...setting, enabled: body.enabled }
       return json(200, setting)
+    }
+    if (url.endsWith('/analysis/vote')) {
+      const status = o.voteStatus ?? 204
+      return status === 204 ? Promise.resolve(new Response(null, { status }))
+        : json(status, { error: { code: 'ANALYSIS_CHANGED', message: 'The analysis changed. Reload to see the new one.' } })
     }
     if (url.endsWith('/analysis')) {
       if (method === 'POST') {
@@ -142,5 +147,62 @@ describe('AI analysis usage ring', () => {
     renderPage({ setting: { enabled: false } })
     await screen.findByLabelText('Find the likely cause of outages with AI')
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+  })
+})
+
+describe('Was this analysis helpful?', () => {
+  const open = async (o: Parameters<typeof renderPage>[0]) => {
+    const calls = renderPage({ list: [incident({ has_analysis: true })], analyses: [done], ...o })
+    await userEvent.click(await screen.findByRole('button', { name: 'What HawkEye saw' }))
+    await screen.findByText('Cloudflare can’t reach the origin server.')
+    return calls
+  }
+  const votes = (calls: { method: string; url: string; body?: unknown }[]) => calls.filter((c) => c.method === 'PUT' && c.url.endsWith('/incidents/i1/analysis/vote'))
+
+  it('asks whether a finished analysis helped', async () => {
+    await open({})
+    expect(screen.getByText('Was this helpful?')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Yes' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'No' })).toBeInTheDocument()
+  })
+
+  it('does not ask before the analysis is finished', async () => {
+    renderPage({ list: [incident({ has_analysis: true })], analyses: [{ ...done, status: 'over_limit', likely_cause: null, category: null, evidence: [] }] })
+    await userEvent.click(await screen.findByRole('button', { name: 'What HawkEye saw' }))
+    await screen.findByText(/analyses were all used/)
+    expect(screen.queryByText('Was this helpful?')).not.toBeInTheDocument()
+  })
+
+  it('sends Yes at once and thanks the member', async () => {
+    const calls = await open({})
+    await userEvent.click(screen.getByRole('button', { name: 'Yes' }))
+    expect(await screen.findByText('Thanks, that helps us improve it.')).toBeInTheDocument()
+    expect(votes(calls).map((c) => c.body)).toEqual([{ requested_at: done.requested_at, helpful: true }])
+  })
+
+  it('asks for an optional reason after No', async () => {
+    const calls = await open({})
+    await userEvent.click(screen.getByRole('button', { name: 'No' }))
+    expect(screen.getByRole('group', { name: 'What was wrong? (optional)' })).toBeInTheDocument()
+    for (const label of ['Wrong cause', 'Too vague', 'Didn’t tell me anything new', 'Other']) expect(screen.getByLabelText(label)).toBeInTheDocument()
+    expect(screen.getByLabelText('Anything else? (optional)')).toHaveAttribute('maxLength', '280')
+    expect(votes(calls)).toHaveLength(0)
+    await userEvent.click(screen.getByLabelText('Too vague'))
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect(await screen.findByText('Thanks, that helps us improve it.')).toBeInTheDocument()
+    expect(votes(calls).map((c) => c.body)).toEqual([{ requested_at: done.requested_at, helpful: false, reason: 'too_vague', note: '' }])
+  })
+
+  it('shows an earlier vote and lets the member change it', async () => {
+    await open({ analyses: [{ ...done, my_vote: { helpful: true, at: '2026-11-27T15:00:00Z' } }] })
+    expect(screen.getByText('Thanks, that helps us improve it.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }))
+    expect(screen.getByText('Was this helpful?')).toBeInTheDocument()
+  })
+
+  it('explains when the analysis changed meanwhile', async () => {
+    await open({ voteStatus: 409 })
+    await userEvent.click(screen.getByRole('button', { name: 'Yes' }))
+    expect(await screen.findByText('The analysis changed. Reload to see the new one.')).toBeInTheDocument()
   })
 })
