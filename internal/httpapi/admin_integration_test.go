@@ -75,3 +75,20 @@ func TestTurningTwoFactorOffClosesAdminOnTheNextRequest(t *testing.T) {
 		t.Fatalf("after two-factor off: %d", r.Status)
 	}
 }
+
+func TestAdminOverviewReturnsTheOverview(t *testing.T) {
+	e := newEnvOpts(t, 1000, envOpts{admins: []string{"boss@example.com"}})
+	boss := staff(t, e, "boss@example.com")
+	r := boss.call("GET", "/api/v1/admin/overview", nil)
+	if r.Status != 200 {
+		t.Fatalf("%d %v", r.Status, r.Body)
+	}
+	for _, key := range []string{"feedback", "glance", "waitlist"} {
+		if r.Body[key] == nil {
+			t.Errorf("no %s in %v", key, r.Body)
+		}
+	}
+	if n := r.Body["glance"].(map[string]any)["organizations"]; n.(float64) < 1 {
+		t.Errorf("organizations: %v", n)
+	}
+}

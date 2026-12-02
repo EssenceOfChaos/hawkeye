@@ -33,6 +33,16 @@ var Features = map[string]string{
 	"browser_checks":          "browser checks (a real browser clicking through your site)",
 }
 
+// Announcement is a feature's launch, announced to its waitlist from the staff page (docs/plan-admin-and-ai-feedback.md): each confirmed sign-up
+// gets one email, then its address is deleted. FinishedAt is set once none is left to send.
+type Announcement struct {
+	AnnouncedAt time.Time  `json:"announced_at"`
+	Recipients  int        `json:"recipients"`
+	Sent        int        `json:"sent"`
+	Failed      int        `json:"failed"`
+	FinishedAt  *time.Time `json:"finished_at"`
+}
+
 const confirmTTL = 48 * time.Hour
 
 var ErrInvalidToken = errors.New("invalid or expired waitlist link")

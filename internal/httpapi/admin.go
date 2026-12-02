@@ -7,6 +7,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"hawkeye/internal/admin"
 	"hawkeye/internal/audit"
 )
 
@@ -38,6 +39,10 @@ func (h *handlers) requireStaff(next echo.HandlerFunc) echo.HandlerFunc {
 
 // adminOverview is everything the staff page shows. Opening it is recorded in the staff member's own security log.
 func (h *handlers) adminOverview(c *echo.Context) error {
+	o, err := admin.Load(c.Request().Context(), h.pool)
+	if err != nil {
+		return err
+	}
 	h.recordAccount(c, audit.AdminViewed, nil)
-	return c.JSON(http.StatusOK, map[string]any{})
+	return c.JSON(http.StatusOK, o)
 }
