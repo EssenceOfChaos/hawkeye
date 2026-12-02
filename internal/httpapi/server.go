@@ -474,6 +474,7 @@ func registerAPI(e *echo.Echo, o Options) {
 	// new analysis is asked for in the app by any member, since it counts against the plan's monthly allowance.
 	api.GET("/incidents/:incidentID/analysis", h.incidentAnalysis)
 	scoped.POST("/incidents/:incidentID/analysis", h.requestIncidentAnalysis, limit("incident-analysis"))
+	scoped.PUT("/incidents/:incidentID/analysis/vote", h.voteOnAnalysis, limit("incident-analysis-vote"))
 	scoped.GET("/ai-analysis", h.aiAnalysisSetting)
 	scoped.PUT("/ai-analysis", h.setAIAnalysis, requireOwner)
 

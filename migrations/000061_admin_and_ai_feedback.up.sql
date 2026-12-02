@@ -4,7 +4,7 @@
 -- so a later edit to the monitor would change them: a "not helpful" vote copies them from here.
 ALTER TABLE incident_analyses ADD COLUMN facts jsonb;
 
--- One vote per person per analysis run. A run is identified by its incident and requested_at (asking again replaces the analysis and starts with no
+-- One vote per person per analysis run. A "not helpful" vote's reason and note are optional. A run is identified by its incident and requested_at (asking again replaces the analysis and starts with no
 -- votes). Each vote keeps its own copy of what it judged, because a re-run overwrites the analysis. It outlives its incident, so the staff page's
 -- counts keep their history; it goes with its organization or its voter's account, and retention removes it after 365 days.
 CREATE TABLE ai_analysis_feedback (
@@ -27,7 +27,6 @@ CREATE TABLE ai_analysis_feedback (
     created_at      timestamptz NOT NULL DEFAULT now(),
     updated_at      timestamptz NOT NULL DEFAULT now(),
     UNIQUE (incident_id, requested_at, user_id),
-    CHECK (helpful OR reason IS NOT NULL),
     CHECK (NOT helpful OR (reason IS NULL AND note IS NULL AND facts IS NULL))
 );
 CREATE INDEX ai_analysis_feedback_created_idx ON ai_analysis_feedback (created_at);

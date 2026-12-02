@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/labstack/echo/v5"
 
@@ -80,7 +81,50 @@ func (h *handlers) incidentAnalysis(c *echo.Context) error {
 	if a == nil {
 		return echo.NewHTTPError(http.StatusNotFound, "this incident has no analysis")
 	}
-	return c.JSON(http.StatusOK, map[string]any{"analysis": a})
+	// The caller's own vote on this run, so the app shows their answer instead of asking again.
+	vote, err := incidentanalysis.MyVote(ctx, h.db, id, currentUser(c).ID, a.RequestedAt)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, map[string]any{"analysis": analysisWithVote{Analysis: a, MyVote: vote}})
+}
+
+type analysisWithVote struct {
+	*incidentanalysis.Analysis
+	MyVote *incidentanalysis.Vote `json:"my_vote"`
+}
+
+// voteOnAnalysis records whether the analysis helped (docs/plan-admin-and-ai-feedback.md). It names the run the person saw (requested_at): if the
+// analysis was asked for again since, the vote is refused rather than counted for an analysis they didn't read.
+func (h *handlers) voteOnAnalysis(c *echo.Context) error {
+	id, err := incidentID(c)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		RequestedAt time.Time `json:"requested_at"`
+		Helpful     bool      `json:"helpful"`
+		Reason      string    `json:"reason"`
+		Note        string    `json:"note"`
+	}
+	if err := bind(c, &in); err != nil {
+		return err
+	}
+	ctx := c.Request().Context()
+	org := currentOrg(c)
+	if _, err := incidents.Get(ctx, h.db, org, id); err != nil {
+		return mapError(err)
+	}
+	err = incidentanalysis.SaveVote(ctx, h.db, org, id, currentUser(c).ID, in.RequestedAt, incidentanalysis.Vote{Helpful: in.Helpful, Reason: in.Reason, Note: in.Note})
+	switch {
+	case errors.Is(err, incidentanalysis.ErrAnalysisChanged):
+		return &APIError{Status: http.StatusConflict, Code: "ANALYSIS_CHANGED", Message: "The analysis changed. Reload to see the new one."}
+	case errors.Is(err, incidentanalysis.ErrNotDone):
+		return &APIError{Status: http.StatusConflict, Code: "ANALYSIS_NOT_DONE", Message: "This analysis isn't finished, so there is nothing to vote on yet."}
+	case err != nil:
+		return mapError(err)
+	}
+	return c.NoContent(http.StatusNoContent)
 }
 
 // requestIncidentAnalysis asks for a new analysis of an incident (the first, or one replacing the last). It runs in the background; the app polls

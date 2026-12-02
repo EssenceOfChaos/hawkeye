@@ -26,6 +26,7 @@ import (
 type fake struct {
 	mu    sync.Mutex
 	err   error
+	cause string // the likely cause to answer with (empty: the default one)
 	calls []incidentanalysis.Facts
 }
 
@@ -36,7 +37,11 @@ func (f *fake) Analyze(_ context.Context, facts incidentanalysis.Facts) (inciden
 	if f.err != nil {
 		return incidentanalysis.Result{}, incidentanalysis.Usage{}, f.err
 	}
-	return incidentanalysis.Result{Category: "origin_server", LikelyCause: "The origin server is failing behind the proxy.",
+	cause := "The origin server is failing behind the proxy."
+	if f.cause != "" {
+		cause = f.cause
+	}
+	return incidentanalysis.Result{Category: "origin_server", LikelyCause: cause,
 		Evidence: []string{"503 from every check"}, NextStep: "Check the origin's logs.", Confidence: "medium"}, incidentanalysis.Usage{InputTokens: 1500, OutputTokens: 200}, nil
 }
 

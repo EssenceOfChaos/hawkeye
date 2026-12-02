@@ -65,8 +65,8 @@ func (c Config) withDefaults() Config {
 
 // Stats counts what one pass removed.
 type Stats struct {
-	CheckResults, Rollups, Incidents, Slowdowns, Monitors, Sessions, Tokens, BillingEvents, RateLimits, SentEmails, AuditEvents, Deploys, Excerpts, AIUsage int
-	Skipped                                                                                                                                                 bool // another instance holds the lock
+	CheckResults, Rollups, Incidents, Slowdowns, Monitors, Sessions, Tokens, BillingEvents, RateLimits, SentEmails, AuditEvents, Deploys, Excerpts, AIUsage, AIFeedback int
+	Skipped                                                                                                                                                             bool // another instance holds the lock
 }
 
 type Job struct {
@@ -279,6 +279,11 @@ func (j *Job) RunOnce(ctx context.Context) (Stats, error) {
 			SELECT id FROM audit_events WHERE occurred_at < $1 LIMIT $2)`, j.now().Add(-audit.Retention))
 	note(err2)
 
+	// Votes on AI analyses are kept for a year, like the security log (docs/plan-admin-and-ai-feedback.md).
+	st.AIFeedback, err2 = j.batchesNoOrg(ctx, `DELETE FROM ai_analysis_feedback WHERE id IN (
+			SELECT id FROM ai_analysis_feedback WHERE created_at < $1 LIMIT $2)`, j.now().Add(-365*24*time.Hour))
+	note(err2)
+
 	j.m.RetentionDeleted.WithLabelValues("check_results").Add(float64(st.CheckResults))
 	j.m.RetentionDeleted.WithLabelValues("check_rollups").Add(float64(st.Rollups))
 	j.m.RetentionDeleted.WithLabelValues("incidents").Add(float64(st.Incidents))
@@ -290,6 +295,7 @@ func (j *Job) RunOnce(ctx context.Context) (Stats, error) {
 	j.m.RetentionDeleted.WithLabelValues("rate_limits").Add(float64(st.RateLimits))
 	j.m.RetentionDeleted.WithLabelValues("ai_analysis_usage").Add(float64(st.AIUsage))
 	j.m.RetentionDeleted.WithLabelValues("audit_events").Add(float64(st.AuditEvents))
+	j.m.RetentionDeleted.WithLabelValues("ai_analysis_feedback").Add(float64(st.AIFeedback))
 	j.m.RetentionDeleted.WithLabelValues("deploys").Add(float64(st.Deploys))
 	j.m.RetentionDeleted.WithLabelValues("snapshot_excerpts").Add(float64(st.Excerpts))
 	return st, firstErr

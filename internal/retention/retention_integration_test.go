@@ -390,3 +390,23 @@ func TestADeletedMonitorsHistoryGoesInBoundedBatchesBeforeTheMonitor(t *testing.
 		t.Fatal("the deleted monitor is still there")
 	}
 }
+
+func TestAIAnalysisVotesOlderThanAYearAreRemoved(t *testing.T) {
+	e := newEnv(t)
+	org := e.org(t, "pro", "active")
+	var user uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO users (email, password_hash) VALUES ('v@example.com', 'x') RETURNING id`).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO ai_analysis_feedback (organization_id, user_id, requested_at, helpful, created_at)
+		VALUES ($1, $2, now(), true, now() - interval '366 days'), ($1, $2, now() - interval '1 day', true, now() - interval '10 days')`, org, user); err != nil {
+		t.Fatal(err)
+	}
+	st, err := e.job(100).RunOnce(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM ai_analysis_feedback`); n != 1 || st.AIFeedback != 1 {
+		t.Fatalf("left %d, removed %d", n, st.AIFeedback)
+	}
+}
