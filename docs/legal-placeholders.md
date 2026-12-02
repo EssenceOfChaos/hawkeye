@@ -120,3 +120,9 @@ Sub-processors to list: hosting provider, database provider, SMTP provider, Stri
 > sent or stored beyond the result. The Terms' acceptable use (updated 2026-12-01) now says customers may check only servers they run or are
 > authorized to monitor, and may not use port checks to probe or scan networks. Open question for counsel: whether that clause is enough for a
 > feature that connects to third-party servers' non-web ports, or whether the Terms should add an explicit indemnity for misuse.
+
+> **Feedback on AI analyses and the staff page (added 2026-12-02; confirm with counsel):** members can say whether an AI incident analysis was
+> helpful, with an optional reason and note. HawkEye keeps the answer with a copy of the analysis, and for an unhelpful one the facts it was given,
+> for up to a year, and HawkEye staff read them on an internal staff page to improve the feature. The facts can include step names the customer
+> chose and text sent by the monitored site. The Privacy Policy now says so (the Anthropic item) and its "Last updated" date is 2026-12-02. Open
+> question for counsel: whether staff reading this data for product improvement needs more than the Privacy Policy's statement.

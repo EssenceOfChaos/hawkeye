@@ -453,15 +453,27 @@ SELECT feature, count(*) FILTER (WHERE confirmed_at IS NOT NULL) AS confirmed, c
 FROM waitlist_entries GROUP BY feature ORDER BY confirmed DESC;
 ```
 
-**Announcing a launch.** Email each confirmed address for that feature once, including its own removal link (`<APP_BASE_URL>/waitlist/leave?token=<remove_token>`), then delete that feature's rows: the address was given for that one email and nothing else.
+The same counts are on the staff page (below).
 
-```sql
-SELECT email, remove_token FROM waitlist_entries WHERE feature = '<feature>' AND confirmed_at IS NOT NULL;
--- after sending:
-DELETE FROM waitlist_entries WHERE feature = '<feature>';
-```
+**Announcing a launch** is a button on the staff page, once the feature is live in production: **Announce launch** shows how many confirmed people
+will get the email and the email itself, and **Send to N people** confirms it. The worker then sends each confirmed address one fixed email
+(`waitlist.AnnounceJob`, one a second) and deletes the address after it is sent; a failing send is retried 5 times with a growing pause, then the
+address is deleted and counted as failed. Unconfirmed sign-ups are deleted without an email. The feature then refuses new sign-ups
+(`FEATURE_LAUNCHED`) and can't be announced twice. Each feature's link in the email is `waitlist.Links`.
 
 **Adding or removing a feature** takes a migration (the table's `CHECK`), `waitlist.Features`, and the cards in `web/src/components/ComingSoon.tsx`. Remove a feature's card when it launches.
+
+### Staff page
+
+`/admin` shows feedback on AI analyses (helpful or not, by category and confidence, with the latest misses and the facts each was given), a few
+numbers about the service (organizations, paying ones by plan, monitors by kind, incidents this week, analyses this month), and the feature
+waitlist, with **Announce launch** (above). It is linked from nowhere and answers like a missing page to anyone else: the server returns the 404
+of an unknown path, and Caddy serves `/admin` with HTTP 404 (it isn't in the `@app` list), so only staff see it render.
+
+**Granting access:** add the person's email address to `ADMINS` (comma separated) in the secret manager and run a settings-only deploy (Actions,
+Deploy, secrets only). The account needs a verified email address and two-factor sign-in turned on; without either, the page stays a 404. Each
+opening is recorded in that person's own security log (`account.staff_page_viewed`), and each announcement as
+`account.waitlist_launch_announced`.
 
 ### Monthly PDF reports
 
