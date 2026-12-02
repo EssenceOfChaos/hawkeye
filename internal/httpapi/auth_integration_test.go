@@ -90,6 +90,7 @@ type envOpts struct {
 	adConv     bool                       // record OpenAI Ads conversions (as with OPENAI_ADS_API_KEY set)
 	social     *fakeSocial                // fake Google and GitHub for social sign-in (nil: newEnvOpts makes one)
 	reqTimeout time.Duration              // REQUEST_TIMEOUT (0: 10 s)
+	admins     []string                   // ADMINS: staff email addresses
 }
 
 func newEnv(t *testing.T, rateLimit int) *env { return newEnvOpts(t, rateLimit, envOpts{}) }
@@ -119,7 +120,7 @@ func buildApp(t *testing.T, pool *pgxpool.Pool, mail *email.Memory, rateLimit in
 	}
 	opts := httpapi.Options{
 		Logger: log, DB: pool, RequestTimeout: reqTimeout, BodyLimit: 1_000_000, SecretBox: testutil.SecretBox(),
-		Auth: svc, Orgs: organizations.NewService(pool), AuthRateLimitPerMin: rateLimit,
+		Auth: svc, Orgs: organizations.NewService(pool), AuthRateLimitPerMin: rateLimit, Admins: o.admins,
 		Plans: planSvc, Monitors: monitors.NewService(pool, planSvc, monitors.WithSecretBox(testutil.SecretBox()), monitors.WithDomainSync(domains.SyncTx)), Pool: pool, PgPool: pool,
 		Notifications: notifications.NewService(pool, mail, log, "http://app.test", "alerts@test", notifications.WithTelegramBot(o.telegram),
 			notifications.WithAudit(auditLog)),
