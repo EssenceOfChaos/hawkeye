@@ -2,8 +2,12 @@ package database_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hawkeye/internal/database"
 	"hawkeye/internal/testutil"
@@ -27,7 +31,7 @@ func TestMigrateUpDownAndConnect(t *testing.T) {
 		t.Fatalf("version = %d dirty=%v err=%v", v, dirty, err)
 	}
 
-	pool, err := database.Connect(context.Background(), url, 2, 5*time.Second)
+	pool, err := database.Connect(context.Background(), url, 2, 5*time.Second, database.DefaultLimits)
 	if err != nil {
 		t.Fatalf("connect: %v", err)
 	}
@@ -48,8 +52,93 @@ func TestMigrateUpDownAndConnect(t *testing.T) {
 }
 
 func TestConnectFailsFast(t *testing.T) {
-	_, err := database.Connect(context.Background(), "postgres://u:p@127.0.0.1:1/none?sslmode=disable", 1, time.Second)
+	_, err := database.Connect(context.Background(), "postgres://u:p@127.0.0.1:1/none?sslmode=disable", 1, time.Second, database.Limits{})
 	if err == nil {
 		t.Fatal("expected error")
+	}
+}
+
+func connect(t *testing.T, limits database.Limits) *pgxpool.Pool {
+	t.Helper()
+	pool, err := database.Connect(context.Background(), testutil.NewDatabase(t), 4, 5*time.Second, limits)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
+func assertSetting(t *testing.T, pool *pgxpool.Pool, name, want string) {
+	t.Helper()
+	var got string
+	if err := pool.QueryRow(context.Background(), "SHOW "+name).Scan(&got); err != nil {
+		t.Fatalf("SHOW %s: %v", name, err)
+	}
+	if got != want {
+		t.Errorf("%s = %q, want %q", name, got, want)
+	}
+}
+
+func TestConnectSetsTheLimits(t *testing.T) {
+	pool := connect(t, database.Limits{IdleInTransaction: 60 * time.Second, Statement: 30 * time.Second})
+	assertSetting(t, pool, "idle_in_transaction_session_timeout", "1min")
+	assertSetting(t, pool, "statement_timeout", "30s")
+}
+
+func TestDefaultLimitsAreOneMinuteIdleAndThirtySecondsPerStatement(t *testing.T) {
+	if database.DefaultLimits != (database.Limits{IdleInTransaction: time.Minute, Statement: 30 * time.Second}) {
+		t.Fatalf("DefaultLimits = %+v", database.DefaultLimits)
+	}
+}
+
+func TestZeroTurnsALimitOff(t *testing.T) {
+	pool := connect(t, database.Limits{})
+	assertSetting(t, pool, "idle_in_transaction_session_timeout", "0")
+	assertSetting(t, pool, "statement_timeout", "0")
+}
+
+func TestALongStatementIsCanceled(t *testing.T) {
+	pool := connect(t, database.Limits{Statement: 200 * time.Millisecond})
+	_, err := pool.Exec(context.Background(), `SELECT pg_sleep(2)`)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "57014" {
+		t.Fatalf("want query_canceled (57014), got %v", err)
+	}
+}
+
+func TestAnIdleTransactionIsClosedAndThePoolRecovers(t *testing.T) {
+	ctx := context.Background()
+	pool := connect(t, database.Limits{IdleInTransaction: 200 * time.Millisecond})
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Second)
+	if _, err := tx.Exec(ctx, `SELECT 1`); err == nil {
+		t.Fatal("the idle transaction should have been closed")
+	}
+	_ = tx.Rollback(ctx)
+	for range 4 { // every connection the pool hands out must work, not only a fresh one
+		var n int
+		if err := pool.QueryRow(ctx, `SELECT 1`).Scan(&n); err != nil {
+			t.Fatalf("the pool should still serve queries: %v", err)
+		}
+	}
+}
+
+func TestAConnectionIdleOutsideATransactionIsKept(t *testing.T) {
+	ctx := context.Background()
+	pool := connect(t, database.Limits{IdleInTransaction: 200 * time.Millisecond})
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, `SELECT pg_try_advisory_lock(42)`); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Second)
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_unlock(42)`); err != nil {
+		t.Fatalf("a session lock's connection was closed: %v", err)
 	}
 }

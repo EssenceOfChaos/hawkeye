@@ -72,7 +72,7 @@ func NewPool(t testing.TB) *pgxpool.Pool { return NewPoolSize(t, 5) }
 // NewPoolSize is NewPool with a chosen connection limit (for concurrency tests).
 func NewPoolSize(t testing.TB, conns int32) *pgxpool.Pool {
 	t.Helper()
-	pool, err := database.Connect(context.Background(), NewDatabase(t), conns, 10*time.Second)
+	pool, err := database.Connect(context.Background(), NewDatabase(t), conns, 10*time.Second, database.DefaultLimits) // tests run under production limits
 	if err != nil {
 		t.Fatalf("connect: %v", err)
 	}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"strconv"
 	"time"
 
 	"github.com/golang-migrate/migrate/v4"
@@ -14,13 +15,30 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Connect opens a pgx pool and verifies the database is reachable.
-func Connect(ctx context.Context, url string, maxConns int32, timeout time.Duration) (*pgxpool.Pool, error) {
+// Limits bound HawkEye's own connections (docs/plan-database-timeouts.md). A zero field turns that limit off. Backups and migrations use their own
+// connections and are not limited this way.
+type Limits struct {
+	// IdleInTransaction closes a transaction left open with nothing running (idle_in_transaction_session_timeout), so a forgotten transaction can't
+	// hold back vacuum or keep its locks. A connection idle outside a transaction (a session advisory lock's) is not affected.
+	IdleInTransaction time.Duration
+	// Statement cancels a statement that runs longer (statement_timeout, SQLSTATE 57014). A job that legitimately needs longer raises it for its
+	// own transaction with AllowLongStatement.
+	Statement time.Duration
+}
+
+// DefaultLimits are the production defaults (DB_IDLE_TX_TIMEOUT, DB_STATEMENT_TIMEOUT).
+var DefaultLimits = Limits{IdleInTransaction: time.Minute, Statement: 30 * time.Second}
+
+// Connect opens a pgx pool whose connections run with limits, and verifies the database is reachable.
+func Connect(ctx context.Context, url string, maxConns int32, timeout time.Duration, limits Limits) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, fmt.Errorf("parse database url: %w", err)
 	}
 	cfg.MaxConns = maxConns
+	// Set even when off ("0"), so a value from PGOPTIONS or the role can't apply unseen.
+	cfg.ConnConfig.RuntimeParams["idle_in_transaction_session_timeout"] = strconv.FormatInt(limits.IdleInTransaction.Milliseconds(), 10)
+	cfg.ConnConfig.RuntimeParams["statement_timeout"] = strconv.FormatInt(limits.Statement.Milliseconds(), 10)
 
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
