@@ -19,6 +19,7 @@ import (
 	"hawkeye/internal/auth"
 	"hawkeye/internal/billing"
 	"hawkeye/internal/checks"
+	"hawkeye/internal/database"
 	"hawkeye/internal/email"
 	"hawkeye/internal/monitors"
 	"hawkeye/internal/validation"
@@ -498,7 +499,17 @@ func (s *Service) Delete(ctx context.Context, user auth.User, sessionToken, pass
 		}
 	}
 
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	// By now the payment customers are gone, so the local deletion must finish even if it outlasts the request (REQUEST_TIMEOUT, 30 s): it gets
+	// its own 5 minutes instead of the request's deadline, which would cancel it and leave an account with no payment customer behind it.
+	dbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+	defer cancel()
+	err = pgx.BeginFunc(dbCtx, s.pool, func(tx pgx.Tx) error {
+		ctx := dbCtx
+		// Deleting the organizations cascades through every monitor's check history, and the webhook clean-up scans its whole table: both grow
+		// with the data, so 5 minutes rather than the 30 s default (docs/plan-database-timeouts.md).
+		if err := database.AllowLongStatement(ctx, tx, 5*time.Minute); err != nil {
+			return err
+		}
 		for _, id := range customers {
 			if _, err := tx.Exec(ctx, `DELETE FROM billing_webhook_events WHERE payload::text LIKE '%' || $1 || '%'`, id); err != nil {
 				return err

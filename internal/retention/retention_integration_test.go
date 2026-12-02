@@ -346,3 +346,47 @@ func TestSnapshotExcerptsAreClearedAfterThirtyDays(t *testing.T) {
 		t.Fatal("the cleared snapshot should say when")
 	}
 }
+
+func TestPurgingDeletedMonitorsMayTakeLongerThanTheDefaultLimit(t *testing.T) {
+	e := newEnv(t)
+	m := e.monitor(t, e.org(t, "pro", "active"))
+	if _, err := e.pool.Exec(t.Context(), `UPDATE monitors SET deleted_at = now() - interval '400 days' WHERE id = $1`, m); err != nil {
+		t.Fatal(err)
+	}
+	// Each deleted monitor takes its whole history with it, so the purge must not run under the 30 s default.
+	testutil.RequireLongStatement(t, e.pool, "monitors", "DELETE", 5*time.Minute)
+	if _, err := e.job(100).RunOnce(t.Context()); err != nil {
+		t.Fatalf("purge: %v", err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM monitors WHERE id = $1`, m); n != 0 {
+		t.Fatalf("the deleted monitor is still there")
+	}
+}
+
+func TestADeletedMonitorsHistoryGoesInBoundedBatchesBeforeTheMonitor(t *testing.T) {
+	e := newEnv(t)
+	m := e.monitor(t, e.org(t, "pro", "active"))
+	e.results(t, m, 300, 1)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE monitors SET deleted_at = now() - interval '400 days' WHERE id = $1`, m); err != nil {
+		t.Fatal(err)
+	}
+	// A result removed by the monitor's cascade (a trigger nested in the monitor delete) means the whole history went in one statement, which for
+	// hundreds of monitors with a year of results can outlast any limit and then never make progress.
+	if _, err := e.pool.Exec(t.Context(), `CREATE FUNCTION no_cascaded_results() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF pg_trigger_depth() > 1 THEN RAISE EXCEPTION 'check results deleted by the monitor cascade'; END IF;
+			RETURN OLD;
+		END $$;
+		CREATE TRIGGER no_cascaded_results BEFORE DELETE ON check_results FOR EACH ROW EXECUTE FUNCTION no_cascaded_results()`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.job(100).RunOnce(t.Context()); err != nil {
+		t.Fatalf("purge: %v", err)
+	}
+	if n := e.resultsOf(t, m); n != 0 {
+		t.Fatalf("%d results left", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM monitors WHERE id = $1`, m); n != 0 {
+		t.Fatal("the deleted monitor is still there")
+	}
+}

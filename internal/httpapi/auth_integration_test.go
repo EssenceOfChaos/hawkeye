@@ -71,24 +71,25 @@ type envOpts struct {
 	provider   billing.Provider
 
 	// Phase 8 hardening, off by default so older tests keep their simple setup.
-	shared    bool // use the database-backed shared rate limiter
-	hsts      bool
-	metrics   *metrics.APIMetrics
-	reporter  errtrack.Reporter
-	emailPerH int
-	global    int
-	ssl       *sslcheck.Service
-	site      *sitecheck.Service
-	setup     *discovery.Service
-	drafts    *incidentdraft.Service
-	analysis  bool // AI incident analysis available on the server
-	telegram  *notifications.TelegramBot
-	noAPIKeys bool                       // DISABLE_API_KEYS
-	oauthPerM int                        // OAUTH_TOKEN_RATE_LIMIT_PER_MIN (0: the default)
-	clock     func() time.Time           // two-factor codes and grace periods (nil: the real clock)
-	dns       statuspagedomains.Resolver // custom domain lookups (nil: every name is unknown)
-	adConv    bool                       // record OpenAI Ads conversions (as with OPENAI_ADS_API_KEY set)
-	social    *fakeSocial                // fake Google and GitHub for social sign-in (nil: newEnvOpts makes one)
+	shared     bool // use the database-backed shared rate limiter
+	hsts       bool
+	metrics    *metrics.APIMetrics
+	reporter   errtrack.Reporter
+	emailPerH  int
+	global     int
+	ssl        *sslcheck.Service
+	site       *sitecheck.Service
+	setup      *discovery.Service
+	drafts     *incidentdraft.Service
+	analysis   bool // AI incident analysis available on the server
+	telegram   *notifications.TelegramBot
+	noAPIKeys  bool                       // DISABLE_API_KEYS
+	oauthPerM  int                        // OAUTH_TOKEN_RATE_LIMIT_PER_MIN (0: the default)
+	clock      func() time.Time           // two-factor codes and grace periods (nil: the real clock)
+	dns        statuspagedomains.Resolver // custom domain lookups (nil: every name is unknown)
+	adConv     bool                       // record OpenAI Ads conversions (as with OPENAI_ADS_API_KEY set)
+	social     *fakeSocial                // fake Google and GitHub for social sign-in (nil: newEnvOpts makes one)
+	reqTimeout time.Duration              // REQUEST_TIMEOUT (0: 10 s)
 }
 
 func newEnv(t *testing.T, rateLimit int) *env { return newEnvOpts(t, rateLimit, envOpts{}) }
@@ -112,8 +113,12 @@ func buildApp(t *testing.T, pool *pgxpool.Pool, mail *email.Memory, rateLimit in
 		t.Fatal(err)
 	}
 	planSvc := plans.NewService("http://app.test")
+	reqTimeout := 10 * time.Second
+	if o.reqTimeout > 0 {
+		reqTimeout = o.reqTimeout
+	}
 	opts := httpapi.Options{
-		Logger: log, DB: pool, RequestTimeout: 10 * time.Second, BodyLimit: 1_000_000, SecretBox: testutil.SecretBox(),
+		Logger: log, DB: pool, RequestTimeout: reqTimeout, BodyLimit: 1_000_000, SecretBox: testutil.SecretBox(),
 		Auth: svc, Orgs: organizations.NewService(pool), AuthRateLimitPerMin: rateLimit,
 		Plans: planSvc, Monitors: monitors.NewService(pool, planSvc, monitors.WithSecretBox(testutil.SecretBox()), monitors.WithDomainSync(domains.SyncTx)), Pool: pool, PgPool: pool,
 		Notifications: notifications.NewService(pool, mail, log, "http://app.test", "alerts@test", notifications.WithTelegramBot(o.telegram),

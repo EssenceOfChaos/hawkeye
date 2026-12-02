@@ -205,6 +205,32 @@ Each section is linked from an alert in `deploy/prometheus-alerts.yml`.
 3. Latency up with CPU low → database. Latency up with CPU high on the API container → scale `api` replicas (they are stateless; sessions and rate limits are in PostgreSQL).
 4. A burst of 429s: see `hawkeye_rate_limited_total` by scope; legitimate NAT'd offices can hit the per-IP limits (raise `AUTH_RATE_LIMIT_PER_MIN` / `GLOBAL_RATE_LIMIT_PER_MIN`).
 
+### Database timeouts
+
+HawkEye's own connections (API, scheduler, worker, regional workers) run with two limits (`internal/database`, `docs/plan-database-timeouts.md`):
+
+- `DB_IDLE_TX_TIMEOUT` (default 60s) closes a transaction left open with nothing running, so a forgotten transaction can't hold back vacuum
+  (the busy tables bloat while it is open) or keep its locks. Postgres ends that connection, and the pool replaces it.
+- `DB_STATEMENT_TIMEOUT` (default 30s) cancels a statement that runs longer. The caller gets SQLSTATE 57014 (`canceling statement due to
+  statement timeout`), which is logged and reported to Sentry like any other error. A job that legitimately needs longer raises the limit for its
+  own transaction (`database.AllowLongStatement`).
+- **Migrations** wait at most 10 s for a lock (`lock_timeout`), and have no statement timeout, because an index build can take minutes. A
+  migration that needs a table busy with the site's queries would otherwise wait for them, with every later query queued behind it. One that
+  times out (`canceling statement due to lock timeout`) is tried twice more, 15 s and then 30 s later. If it still can't get its lock, the
+  migrate step puts the schema's version back to the one before (a timed-out file changed nothing: it runs as one transaction), so the deploy
+  fails cleanly, rolls back, and the next deploy tries again. Nobody has to fix `schema_migrations` by hand.
+
+  If one keeps failing, it needs a strong lock on a table that is rarely free: split it into smaller steps. Don't use
+  `CREATE INDEX CONCURRENTLY` in a migration: it waits for every running transaction, including the 5-minute ones the long jobs are allowed, so
+  under the 10 s limit it fails at random and leaves an invalid index behind. A plain `CREATE INDEX` on a large table blocks writes to it while
+  it builds, so plan one on `check_results` for a quiet time.
+
+`0` turns either one off. Backups (`pg_dump`) and migrations use their own connections and are not limited this way. Migrations give up waiting
+for a lock after 10 s instead (`database.MigrationLockTimeout`).
+
+**A statement timeout in Sentry** means a query that has grown slow, not a broken limit: find it (the error names the statement), look at its
+plan, and fix the query or its index. Raise the limit for that one transaction only if the work is legitimately long and bounded.
+
 ### Free tools abuse
 
 Symptoms: `HawkEyeFreeCheckersHeavyUse`, `HawkEyeFreeCheckersTurningPeopleAway` or `HawkEyeFreeCheckersClientsThrottled`. The SSL and website checkers (`POST /api/v1/tools/ssl-check` and `/tools/site-check`) are public and connect to hosts visitors name.

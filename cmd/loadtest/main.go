@@ -259,7 +259,7 @@ func readDBStats(ctx context.Context, pool *pgxpool.Pool) (dbStats, error) {
 
 func (o *liveOpts) run(ctx context.Context, dsn string) error {
 	conns := config.Config{WorkerConcurrency: o.concurrency, DBMaxConns: 20}.WorkerPoolConns() // production: DB_MAX_CONNS=20
-	pool, err := database.Connect(ctx, dsn, conns, 10*time.Second)
+	pool, err := database.Connect(ctx, dsn, conns, 10*time.Second, database.Limits{})          // seeds and reads in bulk
 	if err != nil {
 		return err
 	}
@@ -465,7 +465,7 @@ func parseRead(args []string) *readOpts {
 }
 
 func (o *readOpts) run(ctx context.Context, dsn string) error {
-	pool, err := database.Connect(ctx, dsn, 5, 10*time.Second)
+	pool, err := database.Connect(ctx, dsn, 5, 10*time.Second, database.Limits{})
 	if err != nil {
 		return err
 	}

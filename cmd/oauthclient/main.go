@@ -46,7 +46,7 @@ func run(args []string, out io.Writer) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	pool, err := database.Connect(ctx, url, 2, 10*time.Second)
+	pool, err := database.Connect(ctx, url, 2, 10*time.Second, database.Limits{}) // a one-off tool, not a server: no limits
 	if err != nil {
 		return err
 	}

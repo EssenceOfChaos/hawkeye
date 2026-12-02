@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"hawkeye/internal/database"
 	"hawkeye/internal/errtrack"
 	"hawkeye/internal/jobs"
 	"hawkeye/internal/metrics"
@@ -100,6 +101,11 @@ func (j *Job) Step(ctx context.Context) (more bool, err error) {
 	target := j.cfg.Now().UTC().Add(-j.cfg.Settle).Truncate(time.Hour)
 	var through time.Time
 	err = pgx.BeginFunc(ctx, j.pool, func(tx pgx.Tx) error {
+		// One step adds up Chunk hours of every monitor's results, and catching up after downtime takes the largest chunks: the cost grows with
+		// the whole fleet, so 5 minutes rather than the 30 s default (docs/plan-database-timeouts.md).
+		if err := database.AllowLongStatement(ctx, tx, 5*time.Minute); err != nil {
+			return err
+		}
 		var cur *time.Time
 		var seen *int64
 		if err := tx.QueryRow(ctx, `SELECT through, seen_id FROM rollup_state FOR UPDATE`).Scan(&cur, &seen); err != nil {

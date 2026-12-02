@@ -502,3 +502,24 @@ func TestConfigCheckDenyOwnJoinsTheSetList(t *testing.T) {
 		t.Errorf("a bad CHECK_DENY_OWN: got %v", err)
 	}
 }
+
+func TestConfigDatabaseLimits(t *testing.T) {
+	c, err := load(env(map[string]string{"DATABASE_URL": "postgres://x"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.DBIdleTxTimeout != time.Minute || c.DBStatementTimeout != 30*time.Second {
+		t.Fatalf("defaults: idle %v, statement %v", c.DBIdleTxTimeout, c.DBStatementTimeout)
+	}
+	c, err = load(env(map[string]string{"DATABASE_URL": "postgres://x", "DB_STATEMENT_TIMEOUT": "0", "DB_IDLE_TX_TIMEOUT": "0s"}))
+	if err != nil || c.DBStatementTimeout != 0 || c.DBIdleTxTimeout != 0 {
+		t.Fatalf("0 should turn the limits off: %v %v %v", err, c.DBStatementTimeout, c.DBIdleTxTimeout)
+	}
+	for _, bad := range []string{"-5s", "30"} {
+		for _, key := range []string{"DB_STATEMENT_TIMEOUT", "DB_IDLE_TX_TIMEOUT"} {
+			if _, err := load(env(map[string]string{"DATABASE_URL": "postgres://x", key: bad})); err == nil || !strings.Contains(err.Error(), key) {
+				t.Errorf("%s=%q: got %v", key, bad, err)
+			}
+		}
+	}
+}

@@ -40,6 +40,10 @@ type Config struct {
 	DatabaseURL     string
 	DBMaxConns      int32
 	DBConnectTimout time.Duration
+	// DBIdleTxTimeout and DBStatementTimeout (DB_IDLE_TX_TIMEOUT, DB_STATEMENT_TIMEOUT) bound HawkEye's own database connections; 0 turns one off
+	// (database.Limits, docs/plan-database-timeouts.md).
+	DBIdleTxTimeout    time.Duration
+	DBStatementTimeout time.Duration
 
 	SessionSecret string
 	// SecretsKey (base64, 32 bytes) encrypts stored monitor credentials. Required in production; development derives a key from SESSION_SECRET.
@@ -342,6 +346,20 @@ func load(get func(string) string) (Config, error) {
 		return d
 	}
 
+	// limit is a duration that may also be 0, which turns the limit off.
+	limit := func(key string, def time.Duration) time.Duration {
+		v := strings.TrimSpace(get(key))
+		if v == "" {
+			return def
+		}
+		d, err := time.ParseDuration(v)
+		if err != nil || d < 0 {
+			errs = append(errs, fmt.Errorf("%s: must be a duration such as 30s, or 0 to turn the limit off", key))
+			return def
+		}
+		return d
+	}
+
 	byteSize := func(key, def string) int64 {
 		n, err := bytes.Parse(str(key, def))
 		if err != nil || n <= 0 {
@@ -363,18 +381,20 @@ func load(get func(string) string) (Config, error) {
 	}
 
 	c := Config{
-		AppEnv:          str("APP_ENV", EnvDevelopment),
-		Port:            integer("APP_PORT", 8080),
-		AppBaseURL:      str("APP_BASE_URL", "http://localhost:3000"),
-		APIBaseURL:      str("API_BASE_URL", "http://localhost:8080"),
-		DatabaseURL:     str("DATABASE_URL", ""),
-		DBMaxConns:      integer32("DB_MAX_CONNS", 10),
-		DBConnectTimout: duration("DB_CONNECT_TIMEOUT", 10*time.Second),
-		SessionSecret:   str("SESSION_SECRET", ""),
-		SecretsKey:      str("SECRETS_ENCRYPTION_KEY", ""),
-		RequestTimeout:  duration("REQUEST_TIMEOUT", 30*time.Second),
-		BodyLimit:       byteSize("BODY_LIMIT", "1M"),
-		ShutdownTimeout: duration("SHUTDOWN_TIMEOUT", 15*time.Second),
+		AppEnv:             str("APP_ENV", EnvDevelopment),
+		Port:               integer("APP_PORT", 8080),
+		AppBaseURL:         str("APP_BASE_URL", "http://localhost:3000"),
+		APIBaseURL:         str("API_BASE_URL", "http://localhost:8080"),
+		DatabaseURL:        str("DATABASE_URL", ""),
+		DBMaxConns:         integer32("DB_MAX_CONNS", 10),
+		DBConnectTimout:    duration("DB_CONNECT_TIMEOUT", 10*time.Second),
+		DBIdleTxTimeout:    limit("DB_IDLE_TX_TIMEOUT", time.Minute),
+		DBStatementTimeout: limit("DB_STATEMENT_TIMEOUT", 30*time.Second),
+		SessionSecret:      str("SESSION_SECRET", ""),
+		SecretsKey:         str("SECRETS_ENCRYPTION_KEY", ""),
+		RequestTimeout:     duration("REQUEST_TIMEOUT", 30*time.Second),
+		BodyLimit:          byteSize("BODY_LIMIT", "1M"),
+		ShutdownTimeout:    duration("SHUTDOWN_TIMEOUT", 15*time.Second),
 
 		SessionTTL:          duration("SESSION_TTL", 14*24*time.Hour),
 		AuthRateLimitPerMin: integer("AUTH_RATE_LIMIT_PER_MIN", 10),

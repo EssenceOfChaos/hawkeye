@@ -76,7 +76,7 @@ func run() error {
 	defer stop()
 
 	// Connections: one per concurrent check, the scheduler, the sampler and some headroom.
-	pool, err := database.Connect(ctx, cfg.DatabaseURL, cfg.WorkerPoolConns(), cfg.DBConnectTimout)
+	pool, err := database.Connect(ctx, cfg.DatabaseURL, cfg.WorkerPoolConns(), cfg.DBConnectTimout, database.Limits{IdleInTransaction: cfg.DBIdleTxTimeout, Statement: cfg.DBStatementTimeout})
 	if err != nil {
 		return err
 	}
