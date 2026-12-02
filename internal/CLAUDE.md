@@ -1,0 +1,26 @@
+# Go packages (`internal/`)
+
+Read with the root `CLAUDE.md`.
+
+## Work queues and transactions
+
+- Work several processes share is claimed with `FOR UPDATE SKIP LOCKED` and a lease (`locked_until`), so a dead process's work becomes
+  claimable again. `internal/queue/queue.go` is the model: one statement claims, no savepoints.
+- Nothing slow runs inside a transaction: no HTTP calls, model calls or email. Claim in a transaction, commit, do the work, then record the
+  result (`internal/notifications/dispatcher.go`).
+- Deletes and updates that can touch many rows run in bounded batches (`LIMIT`), like `internal/retention`.
+
+## Tests
+
+- Integration tests use a real Postgres through `TEST_DATABASE_URL`: `testutil.NewDatabase` for a fresh migrated database, `testutil.NewPool`
+  for a pool on one.
+- Test with the real code path (the real scheduler, worker and queries), not a model of it.
+
+## Performance
+
+- Measure before raising a limit or selling a faster plan: load-test with `cmd/loadtest`, which drives the real scheduler, worker and queries.
+  Find the actual bottleneck before scaling the obvious one.
+- A new alert watches the symptom that actually happened (queue wait, `HawkEyeChecksDelayed`), and ask whether existing alerts would have
+  fired.
+- Prove an optimization gives the same answers with an equivalence test before switching readers to it (as the rollups did).
+- Production is small (1 CPU, 2 GB for everything); check load-test assumptions against it.

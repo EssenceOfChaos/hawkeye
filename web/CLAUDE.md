@@ -1,0 +1,28 @@
+# Web app and public site
+
+Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
+
+## Copy
+
+- Card paragraph text (landing steps, feature cards, audience blurbs) is one or two short sentences, about 10 to 20 words. Details belong in
+  the FAQ, the docs or the feature's own page. Draft the short version first and cut any sentence that only adds detail.
+
+## Motion on public pages
+
+- Every new public marketing page (product pages, comparison pages, hubs) gets the motion set from `src/motion.ts`: the rotating scrambled
+  hero line (`rotateScramble`, with an sr-only sentence beside it), parallax hero art (`parallax`), and `Reveal` (`src/components/Reveal.tsx`)
+  on sections, tables and cards. Comparison pages get it through `useHeroMotion(PHRASES)` in `src/pages/compare/compare.ts`.
+- Never leave the phrases empty, and check in a browser with motion on that it animates. The helpers already skip it under reduced motion.
+
+## Tests that keep copy in sync
+
+- `src/pages/PlanCardsInSync.test.tsx`: pricing cards match the plans and each other.
+- `src/seo.test.ts` and `src/prerender.test.ts`: every public route has its SEO entry, and the prerendered HTML has the right title, canonical
+  and robots tags.
+- `src/pages/LandingPage.test.tsx` and `src/pages/MonitoringLandingPage.test.tsx`: the landing pages' cards, icons and FAQ.
+- `src/pages/docs/DocsPages.test.tsx`: the docs index and articles.
+
+## A new public page
+
+It needs a route in `src/App.tsx`, an entry in `src/seo.ts`, and its path in the `@app` regex in `deploy/Caddyfile`. Without the Caddy path
+it works in development and returns 404 in production. A staff-only or unlisted page skips `seo.ts` and adds `noindex` instead.
