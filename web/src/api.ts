@@ -1090,3 +1090,27 @@ export async function fetchApiStatus(signal?: AbortSignal): Promise<'ok' | 'unav
     return 'unavailable'
   }
 }
+
+/** The staff page (GET /admin/overview; docs/plan-admin-and-ai-feedback.md). Never carries names, addresses or emails. */
+export interface AdminTally { helpful: number; not_helpful: number }
+export interface AdminMiss {
+  at: string
+  /** The first 8 characters of the organization's ID. */
+  org: string
+  category: string
+  confidence: string
+  likely_cause: string
+  evidence: string[]
+  next_step: string
+  model: string
+  reason: string
+  note: string
+  /** Exactly as sent to the model. */
+  facts: unknown
+}
+export interface WaitlistAnnouncement { announced_at: string; recipients: number; sent: number; failed: number; finished_at: string | null }
+export interface AdminOverview {
+  feedback: { last_30_days: AdminTally; all_time: AdminTally; by_category: Record<string, AdminTally>; by_confidence: Record<string, AdminTally>; misses: AdminMiss[] }
+  glance: { organizations: number; paying_by_plan: Record<string, number>; monitors: Record<string, { active: number; paused: number }>; incidents_last_7_days: number; analyses_last_30_days: number }
+  waitlist: { key: string; name: string; confirmed: number; pending: number; customers: number; announcement: WaitlistAnnouncement | null }[]
+}
