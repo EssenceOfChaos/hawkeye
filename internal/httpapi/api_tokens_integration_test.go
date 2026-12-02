@@ -512,7 +512,7 @@ func TestEveryRouteIsClassifiedForAPIKeys(t *testing.T) {
 	)
 
 	// Staff only (docs/plan-admin-and-ai-feedback.md): a key gets the 404 of an unknown path, like everyone who isn't staff.
-	staffRoutes := setOf("GET /api/v1/admin/overview")
+	staffRoutes := setOf("GET /api/v1/admin/overview", "GET /api/v1/admin/waitlist/:feature/announcement", "POST /api/v1/admin/waitlist/:feature/announcement")
 
 	e := newEnv(t, 100000)
 	owner, org := e.register(t, "owner@example.com")

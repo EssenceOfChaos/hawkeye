@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"hawkeye/internal/admin"
 	"hawkeye/internal/audit"
+	"hawkeye/internal/waitlist"
 )
 
 // The staff page (docs/plan-admin-and-ai-feedback.md). Staff means a signed-in session (never an API key or OAuth token), a verified email address
@@ -45,4 +47,52 @@ func (h *handlers) adminOverview(c *echo.Context) error {
 	}
 	h.recordAccount(c, audit.AdminViewed, nil)
 	return c.JSON(http.StatusOK, o)
+}
+
+// adminAnnouncementPreview shows what announcing a feature's launch would send, and to how many people.
+func (h *handlers) adminAnnouncementPreview(c *echo.Context) error {
+	feature, err := h.waitlistFeature(c)
+	if err != nil {
+		return err
+	}
+	p, err := h.waitlist.Preview(c.Request().Context(), feature)
+	if err != nil {
+		return mapError(err)
+	}
+	return c.JSON(http.StatusOK, map[string]any{"recipients": p.Recipients, "subject": p.Message.Subject, "text": p.Message.Text})
+}
+
+// adminAnnounce announces a feature's launch to its waitlist. The body repeats the number of people the preview showed, so a preview that went
+// stale (someone confirmed since) is refused instead of sending to people the staff member didn't count. The emails go out in the background.
+func (h *handlers) adminAnnounce(c *echo.Context) error {
+	feature, err := h.waitlistFeature(c)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Recipients int `json:"recipients"`
+	}
+	if err := bind(c, &in); err != nil {
+		return err
+	}
+	a, err := h.waitlist.Announce(c.Request().Context(), feature, currentUser(c).ID, in.Recipients)
+	switch {
+	case errors.Is(err, waitlist.ErrAlreadyAnnounced):
+		return &APIError{Status: http.StatusConflict, Code: "ALREADY_ANNOUNCED", Message: "This feature's launch was already announced."}
+	case errors.Is(err, waitlist.ErrRecipientsChanged):
+		return &APIError{Status: http.StatusConflict, Code: "RECIPIENTS_CHANGED", Message: "The number of people changed. Check the preview again."}
+	case err != nil:
+		return mapError(err)
+	}
+	h.recordAccount(c, audit.WaitlistAnnounced, map[string]any{"feature": feature, "recipients": a.Recipients})
+	return c.JSON(http.StatusAccepted, a)
+}
+
+// waitlistFeature is the :feature of a staff waitlist route: a 404 for anything that isn't a coming-soon feature, or when the waitlist is off.
+func (h *handlers) waitlistFeature(c *echo.Context) (string, error) {
+	f := c.Param("feature")
+	if _, ok := waitlist.Features[f]; !ok || h.waitlist == nil {
+		return "", echo.ErrNotFound
+	}
+	return f, nil
 }

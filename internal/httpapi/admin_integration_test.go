@@ -92,3 +92,56 @@ func TestAdminOverviewReturnsTheOverview(t *testing.T) {
 		t.Errorf("organizations: %v", n)
 	}
 }
+
+func TestAnnounceIsStaffOnly(t *testing.T) {
+	e := newEnvOpts(t, 1000, envOpts{admins: []string{"boss@example.com"}})
+	member, _ := e.register(t, "member@example.com")
+	e.markVerified(t, "member@example.com")
+	if r := member.call("GET", "/api/v1/admin/waitlist/browser_checks/announcement", nil); r.Status != 404 {
+		t.Fatalf("preview: %d", r.Status)
+	}
+	if r := member.call("POST", "/api/v1/admin/waitlist/browser_checks/announcement", map[string]any{"recipients": 0}); r.Status != 404 {
+		t.Fatalf("announce: %d", r.Status)
+	}
+}
+
+func TestAnnounceRecordsTheSecurityEventAndClosesSignUps(t *testing.T) {
+	e := newEnvOpts(t, 1000, envOpts{admins: []string{"boss@example.com"}})
+	boss := staff(t, e, "boss@example.com")
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO waitlist_entries (feature, email, confirmed_at) VALUES ('browser_checks', 'w@example.com', now())`); err != nil {
+		t.Fatal(err)
+	}
+	p := boss.call("GET", "/api/v1/admin/waitlist/browser_checks/announcement", nil)
+	if p.Status != 200 || p.Body["recipients"] != float64(1) || p.Body["subject"] == "" || p.Body["text"] == "" {
+		t.Fatalf("preview: %d %v", p.Status, p.Body)
+	}
+	if r := boss.call("POST", "/api/v1/admin/waitlist/browser_checks/announcement", map[string]any{"recipients": 2}); r.Status != 409 || errCode(r) != "RECIPIENTS_CHANGED" {
+		t.Fatalf("a stale preview: %d %v", r.Status, r.Body)
+	}
+	if r := boss.call("POST", "/api/v1/admin/waitlist/browser_checks/announcement", map[string]any{"recipients": 1}); r.Status != 202 || r.Body["recipients"] != float64(1) {
+		t.Fatalf("announce: %d %v", r.Status, r.Body)
+	}
+	if r := boss.call("POST", "/api/v1/admin/waitlist/browser_checks/announcement", map[string]any{"recipients": 1}); r.Status != 409 || errCode(r) != "ALREADY_ANNOUNCED" {
+		t.Fatalf("twice: %d %v", r.Status, r.Body)
+	}
+	if r := boss.call("POST", "/api/v1/admin/waitlist/no_such_feature/announcement", map[string]any{"recipients": 0}); r.Status != 404 {
+		t.Fatalf("unknown feature: %d %v", r.Status, r.Body)
+	}
+	var n int
+	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'account.waitlist_launch_announced'
+		AND details->>'feature' = 'browser_checks' AND (details->>'recipients')::int = 1`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("security log: %d %v", n, err)
+	}
+	if r := e.newClient(t).call("POST", "/api/v1/waitlist", map[string]any{"feature": "browser_checks", "email": "late@example.com"}); r.Status != 409 || errCode(r) != "FEATURE_LAUNCHED" {
+		t.Fatalf("a sign-up after launch: %d %v", r.Status, r.Body)
+	}
+}
+
+func TestStaffWritesLookLikeAnUnknownPathWithoutACSRFToken(t *testing.T) {
+	e := newEnvOpts(t, 1000, envOpts{admins: []string{"boss@example.com"}})
+	r := e.newClient(t).do("POST", "/api/v1/admin/waitlist/browser_checks/announcement", map[string]any{"recipients": 0}, false)
+	u := e.newClient(t).do("POST", "/api/v1/no-such-path", map[string]any{}, false)
+	if r.Status != u.Status || errCode(r) != errCode(u) {
+		t.Fatalf("staff write %d %v, unknown path %d %v", r.Status, r.Body, u.Status, u.Body)
+	}
+}

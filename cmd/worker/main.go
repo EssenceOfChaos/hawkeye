@@ -46,6 +46,7 @@ import (
 	"hawkeye/internal/scheduler"
 	"hawkeye/internal/statusbeat"
 	"hawkeye/internal/statuspagedomains"
+	"hawkeye/internal/waitlist"
 	"hawkeye/internal/weeklysummary"
 	"hawkeye/internal/worker"
 )
@@ -224,6 +225,9 @@ func run() error {
 		} else {
 			log.Info("weekly summary emails disabled on this worker (DISABLE_WEEKLY_SUMMARY)")
 		}
+		// Launch announcements to a feature's waitlist, queued from the staff page (docs/plan-admin-and-ai-feedback.md). One email a second.
+		announce := waitlist.NewAnnounceJob(pool, mailer, waitlist.AnnounceConfig{Pace: time.Second, AppBaseURL: cfg.AppBaseURL}, log)
+		spawn(func() { announce.Run(ctx) })
 		// Monthly PDF reports, emailed on the first day of the month to organizations that turned that on.
 		if cfg.RunMonthlyReports {
 			job := monthlyreport.NewJob(pool, mailer, branding.NewService(pool), monthlyreport.Config{Interval: cfg.MonthlyReportInterval,

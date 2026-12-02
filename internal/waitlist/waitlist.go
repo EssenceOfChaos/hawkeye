@@ -33,6 +33,13 @@ var Features = map[string]string{
 	"browser_checks":          "browser checks (a real browser clicking through your site)",
 }
 
+// Links are where each feature is found once it launches, as an in-app path: the announcement email links there. Keep in step with Features
+// (TestEveryFeatureHasALink).
+var Links = map[string]string{
+	"status_page_subscribers": "/status-pages",
+	"browser_checks":          "/monitors/new",
+}
+
 // Announcement is a feature's launch, announced to its waitlist from the staff page (docs/plan-admin-and-ai-feedback.md): each confirmed sign-up
 // gets one email, then its address is deleted. FinishedAt is set once none is left to send.
 type Announcement struct {
@@ -84,6 +91,9 @@ func (s *Service) JoinVerified(ctx context.Context, feature string, u auth.User)
 	if err := validFeature(feature); err != nil {
 		return "", err
 	}
+	if err := s.notLaunched(ctx, feature); err != nil {
+		return "", err
+	}
 	if !u.EmailVerified() {
 		return "", errors.New("address not verified")
 	}
@@ -105,6 +115,9 @@ func (s *Service) JoinVerified(ctx context.Context, feature string, u auth.User)
 // form never reveals who is on a list.
 func (s *Service) Join(ctx context.Context, feature, address string) (send bool, err error) {
 	if err := validFeature(feature); err != nil {
+		return false, err
+	}
+	if err := s.notLaunched(ctx, feature); err != nil {
 		return false, err
 	}
 	addr, err := auth.NormalizeEmail(address)

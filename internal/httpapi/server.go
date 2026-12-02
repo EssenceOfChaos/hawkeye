@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -233,6 +234,11 @@ func registerAPI(e *echo.Echo, o Options) {
 		CookieSameSite: http.SameSiteLaxMode,
 		CookieMaxAge:   86400,
 		ErrorHandler: func(c *echo.Context, _ error) error {
+			// The staff page's routes answer like an unknown path to anyone who isn't staff, including here, before the staff check runs: a
+			// different answer would tell a script or a stranger that they exist. Staff in the app always send the token.
+			if strings.HasPrefix(c.Path(), "/api/v1/admin/") {
+				return echo.ErrNotFound
+			}
 			if hasAuthorization(c) {
 				return errSessionRequired // an API key on a route not open to keys: say so, rather than asking a script for a CSRF token
 			}
@@ -415,6 +421,8 @@ func registerAPI(e *echo.Echo, o Options) {
 	// The staff page (docs/plan-admin-and-ai-feedback.md): a 404 to everyone but listed staff with two-factor on.
 	admin := v1.Group("/admin", h.requireStaff)
 	admin.GET("/overview", h.adminOverview)
+	admin.GET("/waitlist/:feature/announcement", h.adminAnnouncementPreview)
+	admin.POST("/waitlist/:feature/announcement", h.adminAnnounce)
 
 	scoped := v1.Group("", h.authenticate, h.resolveOrg)
 	api := tokenGroup{g: scoped, h: h}
