@@ -152,6 +152,12 @@ func (j *AnnounceJob) Run(ctx context.Context) {
 
 // RunOne sends at most one announcement email and reports whether there was one due.
 func (j *AnnounceJob) RunOne(ctx context.Context) (bool, error) {
+	// An announcement is finished once nothing of its feature is queued, however the last address went: sent, given up on, or removed meanwhile
+	// (the leave link, a deleted account). Checking here, not only after a send, also covers two workers finishing its last two addresses at once.
+	if _, err := j.pool.Exec(ctx, `UPDATE waitlist_announcements a SET finished_at = now() WHERE finished_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM waitlist_entries e WHERE e.feature = a.feature AND e.announce_after IS NOT NULL)`); err != nil {
+		return false, err
+	}
 	var id uuid.UUID
 	var feature, to string
 	var attempts int

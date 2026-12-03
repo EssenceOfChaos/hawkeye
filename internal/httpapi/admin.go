@@ -19,25 +19,30 @@ import (
 func (h *handlers) requireStaff(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		if len(h.admins) == 0 || hasAuthorization(c) {
-			return echo.ErrNotFound
+			return errUnknownPath
 		}
 		cookie, err := c.Cookie(sessionCookie)
 		if err != nil {
-			return echo.ErrNotFound
+			return errUnknownPath
 		}
 		ctx := c.Request().Context()
 		u, err := h.auth.Authenticate(ctx, cookie.Value)
-		if err != nil || !u.EmailVerified() || !slices.Contains(h.admins, strings.ToLower(u.Email)) || h.twoFactor == nil {
-			return echo.ErrNotFound
+		if err != nil || !u.EmailVerified() || !slices.Contains(h.admins, strings.ToLower(u.Email)) {
+			return errUnknownPath
 		}
-		on, err := h.twoFactor.Enabled(ctx, u.ID)
-		if err != nil || !on {
-			return echo.ErrNotFound
+		// Two-factor must be on, and this session must have been signed in since it was: a session signed in with only a password before then (an
+		// old laptop, a stolen cookie) keeps working elsewhere in the app, but not here.
+		ok, err := h.auth.SignedInWithTwoFactor(ctx, cookie.Value)
+		if err != nil || !ok {
+			return errUnknownPath
 		}
 		c.Set(userKey, u)
 		return next(c)
 	}
 }
+
+// errUnknownPath is what every unknown API path answers (the RouteNotFound handler), and so what the staff routes answer to everyone else.
+var errUnknownPath = &APIError{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "Not found."}
 
 // adminOverview is everything the staff page shows. Opening it is recorded in the staff member's own security log.
 func (h *handlers) adminOverview(c *echo.Context) error {
@@ -92,7 +97,7 @@ func (h *handlers) adminAnnounce(c *echo.Context) error {
 func (h *handlers) waitlistFeature(c *echo.Context) (string, error) {
 	f := c.Param("feature")
 	if _, ok := waitlist.Features[f]; !ok || h.waitlist == nil {
-		return "", echo.ErrNotFound
+		return "", errUnknownPath
 	}
 	return f, nil
 }

@@ -342,6 +342,18 @@ func (s *Service) createSession(ctx context.Context, userID uuid.UUID) (string, 
 }
 
 // Authenticate resolves a raw session token to its user.
+// SignedInWithTwoFactor reports whether the session's account has two-factor sign-in on and the session was signed in after it was turned on, so
+// the session itself went through the second factor (the staff page requires it).
+func (s *Service) SignedInWithTwoFactor(ctx context.Context, token string) (bool, error) {
+	var ok bool
+	err := s.pool.QueryRow(ctx, `SELECT u.totp_enabled_at IS NOT NULL AND s.created_at >= u.totp_enabled_at
+		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now()`, HashToken(token)).Scan(&ok)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return ok, err
+}
+
 func (s *Service) Authenticate(ctx context.Context, token string) (User, error) {
 	if token == "" {
 		return User{}, ErrUnauthenticated

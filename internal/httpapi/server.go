@@ -5,7 +5,6 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -218,7 +217,7 @@ func registerAPI(e *echo.Echo, o Options) {
 	h := &handlers{auth: o.Auth, orgs: o.Orgs, plans: o.Plans, monitors: o.Monitors, pool: o.Pool, db: o.PgPool, notifications: o.Notifications, maintenance: o.Maintenance, deploys: o.Deploys, domains: o.Domains, regions: o.Regions, statusPages: o.StatusPages, pageDomains: o.PageDomains, badges: o.Badges, heartbeats: o.Heartbeats, billing: o.Billing, adConversions: o.AdConversions, account: o.Account, contact: o.Contact, invitations: o.Invitations, lifecycle: o.Lifecycle, branding: o.Branding, sslcheck: o.SSLCheck, sitecheck: o.SiteCheck, discovery: o.Discovery, drafts: o.Drafts, aiAnalysis: o.AIAnalysis, log: o.Logger, secureCookies: o.SecureCookies,
 		apiTokens: o.APITokens, twoFactor: o.TwoFactor, admins: o.Admins, oauth: o.OAuth, waitlist: o.Waitlist, audit: o.Audit, workflowChecker: o.WorkflowChecker, box: o.SecretBox, social: o.SocialProviders, tokenRoutes: map[string]bool{}, appBaseURL: o.AppBaseURL}
 
-	v1 := e.Group("/api/v1", middleware.CSRFWithConfig(middleware.CSRFConfig{
+	csrf := middleware.CSRFWithConfig(middleware.CSRFConfig{
 		// A mail client's one-click unsubscribe is a bare POST with no cookies, so it cannot carry a CSRF token. Nothing is lost: the endpoint uses no
 		// session, and the unguessable token in the URL is the only thing that authorizes it (and all it can do is unsubscribe).
 		// API requests authenticate with a key in the Authorization header, which a browser never attaches on its own, so they need no CSRF token. They
@@ -234,17 +233,13 @@ func registerAPI(e *echo.Echo, o Options) {
 		CookieSameSite: http.SameSiteLaxMode,
 		CookieMaxAge:   86400,
 		ErrorHandler: func(c *echo.Context, _ error) error {
-			// The staff page's routes answer like an unknown path to anyone who isn't staff, including here, before the staff check runs: a
-			// different answer would tell a script or a stranger that they exist. Staff in the app always send the token.
-			if strings.HasPrefix(c.Path(), "/api/v1/admin/") {
-				return echo.ErrNotFound
-			}
 			if hasAuthorization(c) {
 				return errSessionRequired // an API key on a route not open to keys: say so, rather than asking a script for a CSRF token
 			}
 			return &APIError{Status: http.StatusForbidden, Code: "CSRF_INVALID", Message: "Missing or invalid CSRF token."}
 		},
-	}))
+	})
+	v1 := e.Group("/api/v1", csrf)
 
 	perMin := o.AuthRateLimitPerMin
 	if perMin < 1 {
@@ -418,11 +413,12 @@ func registerAPI(e *echo.Echo, o Options) {
 
 	// Tenant-scoped routes take a session or an API key. Routes registered through api are open to keys; routes registered on scoped directly are
 	// session-only (billing changes, alert recipients, API key management), as is every other group.
-	// The staff page (docs/plan-admin-and-ai-feedback.md): a 404 to everyone but listed staff with two-factor on.
-	admin := v1.Group("/admin", h.requireStaff)
-	admin.GET("/overview", h.adminOverview)
-	admin.GET("/waitlist/:feature/announcement", h.adminAnnouncementPreview)
-	admin.POST("/waitlist/:feature/announcement", h.adminAnnounce)
+	// The staff page (docs/plan-admin-and-ai-feedback.md): to everyone but listed staff with two-factor on, exactly what an unknown path answers.
+	// These routes are on e, not v1, with the staff check first and CSRF after it: under v1 the group's CSRF middleware ran first, set its cookie
+	// and Vary header, and answered its own errors, which told a stranger the routes exist. No group, so echo adds no catch-all either.
+	e.GET("/api/v1/admin/overview", h.adminOverview, h.requireStaff, csrf)
+	e.GET("/api/v1/admin/waitlist/:feature/announcement", h.adminAnnouncementPreview, h.requireStaff, csrf)
+	e.POST("/api/v1/admin/waitlist/:feature/announcement", h.adminAnnounce, h.requireStaff, csrf)
 
 	scoped := v1.Group("", h.authenticate, h.resolveOrg)
 	api := tokenGroup{g: scoped, h: h}
@@ -617,7 +613,5 @@ func registerAPI(e *echo.Echo, o Options) {
 
 	// Group middleware (authentication, CSRF) also guards each group's catch-all, which made unknown paths answer 401/403 to
 	// anonymous callers. Unknown API paths are simply 404 for everyone.
-	e.RouteNotFound("/api/v1/*", func(*echo.Context) error {
-		return &APIError{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "Not found."}
-	})
+	e.RouteNotFound("/api/v1/*", func(*echo.Context) error { return errUnknownPath })
 }

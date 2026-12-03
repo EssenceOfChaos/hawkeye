@@ -9,7 +9,7 @@ func staff(t *testing.T, e *env, addr string) *client {
 	t.Helper()
 	c, _ := e.register(t, addr)
 	e.markVerified(t, addr)
-	if _, err := e.pool.Exec(t.Context(), `UPDATE users SET totp_secret = 'sealed', totp_enabled_at = now() WHERE email = $1`, addr); err != nil {
+	if _, err := e.pool.Exec(t.Context(), `UPDATE users SET totp_secret = 'sealed', totp_enabled_at = now() - interval '1 day' WHERE email = $1`, addr); err != nil {
 		t.Fatal(err)
 	}
 	return c
@@ -47,7 +47,7 @@ func TestAdminIs404ForEveryoneElse(t *testing.T) {
 	stranger := staff(t, e, "stranger@example.com")
 	is404("signed in but not listed", stranger)
 	u, _ := e.register(t, "unverified@example.com")
-	if _, err := e.pool.Exec(t.Context(), `UPDATE users SET totp_secret = 'sealed', totp_enabled_at = now() WHERE email = 'unverified@example.com'`); err != nil {
+	if _, err := e.pool.Exec(t.Context(), `UPDATE users SET totp_secret = 'sealed', totp_enabled_at = now() - interval '1 day' WHERE email = 'unverified@example.com'`); err != nil {
 		t.Fatal(err)
 	}
 	is404("listed but email not verified", u)
@@ -143,5 +143,45 @@ func TestStaffWritesLookLikeAnUnknownPathWithoutACSRFToken(t *testing.T) {
 	u := e.newClient(t).do("POST", "/api/v1/no-such-path", map[string]any{}, false)
 	if r.Status != u.Status || errCode(r) != errCode(u) {
 		t.Fatalf("staff write %d %v, unknown path %d %v", r.Status, r.Body, u.Status, u.Body)
+	}
+}
+
+// raw sends a request without CSRF and returns its status, body and the headers that could tell routes apart.
+func raw(t *testing.T, e *env, c *client, method, path string) (int, string, string, string) {
+	t.Helper()
+	status, h, body := c.raw(method, path, nil, nil)
+	return status, string(body), h.Get("Set-Cookie"), h.Get("Vary")
+}
+
+func TestStaffRoutesAnswerExactlyLikeAnUnknownPath(t *testing.T) {
+	e := newEnvOpts(t, 1000, envOpts{admins: []string{"boss@example.com"}})
+	member, _ := e.register(t, "member@example.com")
+	e.markVerified(t, "member@example.com")
+	for _, who := range []struct {
+		name string
+		c    *client
+	}{{"signed out", e.newClient(t)}, {"a member", member}} {
+		for _, method := range []string{"GET", "POST"} {
+			ws, wb, wc, wv := raw(t, e, who.c, method, "/api/v1/no-such-path")
+			for _, path := range []string{"/api/v1/admin/overview", "/api/v1/admin", "/api/v1/admin/waitlist/browser_checks/announcement", "/api/v1/admin/x/y"} {
+				gs, gb, gc, gv := raw(t, e, who.c, method, path)
+				if gs != ws || gb != wb || (gc == "") != (wc == "") || gv != wv {
+					t.Errorf("%s %s %s: %d %q cookie=%q vary=%q, unknown path: %d %q cookie=%q vary=%q", who.name, method, path, gs, gb, gc, gv, ws, wb, wc, wv)
+				}
+			}
+		}
+	}
+}
+
+func TestASessionFromBeforeTwoFactorDoesNotOpenAdmin(t *testing.T) {
+	e := newEnvOpts(t, 1000, envOpts{admins: []string{"boss@example.com"}})
+	boss, _ := e.register(t, "boss@example.com")
+	e.markVerified(t, "boss@example.com")
+	// The session above was signed in with a password only; two-factor is turned on afterwards (from another device, say).
+	if _, err := e.pool.Exec(t.Context(), `UPDATE users SET totp_secret = 'sealed', totp_enabled_at = now() + interval '1 second' WHERE email = 'boss@example.com'`); err != nil {
+		t.Fatal(err)
+	}
+	if r := boss.call("GET", "/api/v1/admin/overview", nil); r.Status != 404 {
+		t.Fatalf("a password-only session opened the staff page: %d", r.Status)
 	}
 }

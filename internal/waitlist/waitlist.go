@@ -97,7 +97,9 @@ func (s *Service) JoinVerified(ctx context.Context, feature string, u auth.User)
 	if !u.EmailVerified() {
 		return "", errors.New("address not verified")
 	}
-	tag, err := s.pool.Exec(ctx, `INSERT INTO waitlist_entries (feature, email, user_id, confirmed_at) VALUES ($1, $2, $3, now())
+	// Conditional as well as checked above: a sign-up committing while the launch is announced would otherwise be kept and never emailed.
+	tag, err := s.pool.Exec(ctx, `INSERT INTO waitlist_entries (feature, email, user_id, confirmed_at)
+		SELECT $1, $2, $3, now() WHERE NOT EXISTS (SELECT 1 FROM waitlist_announcements WHERE feature = $1)
 		ON CONFLICT (feature, email) DO UPDATE SET confirmed_at = COALESCE(waitlist_entries.confirmed_at, now()), user_id = EXCLUDED.user_id,
 			confirm_token_hash = NULL, confirm_expires_at = NULL
 		WHERE waitlist_entries.confirmed_at IS NULL`, feature, u.Email, u.ID)
@@ -134,7 +136,8 @@ func (s *Service) Join(ctx context.Context, feature, address string) (send bool,
 	}
 	raw := base64.RawURLEncoding.EncodeToString(b)
 	var removeToken uuid.UUID
-	err = s.pool.QueryRow(ctx, `INSERT INTO waitlist_entries (feature, email, confirm_token_hash, confirm_expires_at) VALUES ($1, $2, $3, now() + $4::interval)
+	err = s.pool.QueryRow(ctx, `INSERT INTO waitlist_entries (feature, email, confirm_token_hash, confirm_expires_at)
+		SELECT $1, $2, $3, now() + $4::interval WHERE NOT EXISTS (SELECT 1 FROM waitlist_announcements WHERE feature = $1)
 		ON CONFLICT (feature, email) DO UPDATE SET confirm_token_hash = EXCLUDED.confirm_token_hash, confirm_expires_at = EXCLUDED.confirm_expires_at
 		WHERE waitlist_entries.confirmed_at IS NULL
 		RETURNING remove_token`, feature, addr, hash(raw), confirmTTL).Scan(&removeToken)
@@ -152,7 +155,8 @@ func (s *Service) Join(ctx context.Context, feature, address string) (send bool,
 func (s *Service) Confirm(ctx context.Context, token string) (string, error) {
 	var feature string
 	err := s.pool.QueryRow(ctx, `UPDATE waitlist_entries SET confirmed_at = now(), confirm_token_hash = NULL, confirm_expires_at = NULL
-		WHERE confirm_token_hash = $1 AND confirm_expires_at > now() AND confirmed_at IS NULL RETURNING feature`, hash(token)).Scan(&feature)
+		WHERE confirm_token_hash = $1 AND confirm_expires_at > now() AND confirmed_at IS NULL
+			AND NOT EXISTS (SELECT 1 FROM waitlist_announcements a WHERE a.feature = waitlist_entries.feature) RETURNING feature`, hash(token)).Scan(&feature)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrInvalidToken
 	}

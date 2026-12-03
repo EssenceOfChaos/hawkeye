@@ -467,11 +467,13 @@ address is deleted and counted as failed. Unconfirmed sign-ups are deleted witho
 
 `/admin` shows feedback on AI analyses (helpful or not, by category and confidence, with the latest misses and the facts each was given), a few
 numbers about the service (organizations, paying ones by plan, monitors by kind, incidents this week, analyses this month), and the feature
-waitlist, with **Announce launch** (above). It is linked from nowhere and answers like a missing page to anyone else: the server returns the 404
-of an unknown path, and Caddy serves `/admin` with HTTP 404 (it isn't in the `@app` list), so only staff see it render.
+waitlist, with **Announce launch** (above). It is linked from nowhere and answers like a missing page to anyone else: the server returns exactly
+the 404 of an unknown path (same body, no CSRF cookie, because the staff check runs before CSRF), and Caddy serves `/admin` with HTTP 404 (it
+isn't in the `@app` list), so only staff see it render.
 
 **Granting access:** add the person's email address to `ADMINS` (comma separated) in the secret manager and run a settings-only deploy (Actions,
-Deploy, secrets only). The account needs a verified email address and two-factor sign-in turned on; without either, the page stays a 404. Each
+Deploy, secrets only). The account needs a verified email address and two-factor sign-in turned on, and the session must be one signed in since two-factor was turned
+on (sign out and back in after turning it on); without these, the page stays a 404. Each
 opening is recorded in that person's own security log (`account.staff_page_viewed`), and each announcement as
 `account.waitlist_launch_announced`.
 

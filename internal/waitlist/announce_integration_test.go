@@ -232,3 +232,64 @@ func TestEveryFeatureHasALink(t *testing.T) {
 		t.Errorf("Links has a feature that isn't in Features")
 	}
 }
+
+func TestAnAnnouncementFinishesWhenAQueuedAddressLeavesMeanwhile(t *testing.T) {
+	pool := testutil.NewPool(t)
+	mail := &email.Memory{}
+	svc := waitlist.NewService(pool, mail, quiet, "https://app.test")
+	signups(t, pool, 2, 0)
+	if _, err := svc.Announce(t.Context(), feature, uuid.Nil, 2); err != nil {
+		t.Fatal(err)
+	}
+	// One person uses the leave link from their confirmation email before their announcement is sent.
+	var token string
+	if err := pool.QueryRow(t.Context(), `SELECT remove_token::text FROM waitlist_entries WHERE feature = $1 LIMIT 1`, feature).Scan(&token); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Leave(t.Context(), token); err != nil {
+		t.Fatal(err)
+	}
+	drain(t, waitlist.NewAnnounceJob(pool, mail, cfg(), quiet))
+	if _, s, _, done := announcement(t, pool); s != 1 || !done {
+		t.Fatalf("sent %d finished %v", s, done)
+	}
+}
+
+func TestAnAnnouncementWhoseLastAddressWentAnotherWayStillFinishes(t *testing.T) {
+	pool := testutil.NewPool(t)
+	svc := waitlist.NewService(pool, &email.Memory{}, quiet, "https://app.test")
+	signups(t, pool, 1, 0)
+	if _, err := svc.Announce(t.Context(), feature, uuid.Nil, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `DELETE FROM waitlist_entries WHERE feature = $1`, feature); err != nil { // an account deleted meanwhile
+		t.Fatal(err)
+	}
+	drain(t, waitlist.NewAnnounceJob(pool, &email.Memory{}, cfg(), quiet))
+	if _, _, _, done := announcement(t, pool); !done {
+		t.Fatal("the announcement never finishes")
+	}
+}
+
+func TestAConfirmationAfterTheLaunchIsRefusedAndTheAddressNotKept(t *testing.T) {
+	pool := testutil.NewPool(t)
+	svc := waitlist.NewService(pool, &email.Memory{}, quiet, "https://app.test")
+	send, err := svc.Join(t.Context(), feature, "late@example.com")
+	if err != nil || !send {
+		t.Fatalf("join: %v %v", send, err)
+	}
+	var tokenHash []byte
+	if err := pool.QueryRow(t.Context(), `SELECT confirm_token_hash FROM waitlist_entries WHERE email = 'late@example.com'`).Scan(&tokenHash); err != nil {
+		t.Fatal(err)
+	}
+	// The announcement commits while this sign-up is still pending (a race the pre-check can't close): its confirmation link must not keep it.
+	if _, err := pool.Exec(t.Context(), `INSERT INTO waitlist_announcements (feature, finished_at) VALUES ($1, now())`, feature); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE waitlist_entries SET confirm_token_hash = $1 WHERE email = 'late@example.com'`, waitlist.HashForTest("t0k")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Confirm(t.Context(), "t0k"); err == nil {
+		t.Fatal("a sign-up was confirmed for a launched feature")
+	}
+}
