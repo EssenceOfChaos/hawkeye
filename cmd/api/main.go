@@ -178,6 +178,7 @@ func run() error {
 		AIAnalysis: cfg.AnthropicAPIKey != "" && cfg.RunAIAnalysis,
 		APITokens:  apiTokens,
 		TwoFactor:  twoFactorSvc,
+		Admins:     cfg.Admins,
 		OAuth:      oauthSvc,
 		Waitlist:   waitlist.NewService(pool, mailer, log, cfg.AppBaseURL),
 		Audit:      auditLog,

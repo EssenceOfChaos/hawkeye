@@ -635,6 +635,16 @@ export interface IncidentAnalysis {
   model: string | null
   requested_at: string
   finished_at: string | null
+  /** The caller's own vote on this run, or null (absent from older servers). */
+  my_vote?: AnalysisVote | null
+}
+
+/** One member's answer to "Was this helpful?" about one analysis run. reason and note are only for helpful: false, and optional. */
+export interface AnalysisVote {
+  helpful: boolean
+  reason?: 'wrong_cause' | 'too_vague' | 'nothing_new' | 'other' | null
+  note?: string | null
+  at: string
 }
 
 /** What a check saw of a response (no body). Headers come from a fixed allowlist, so cookies and credentials are never among them. */
@@ -1079,4 +1089,28 @@ export async function fetchApiStatus(signal?: AbortSignal): Promise<'ok' | 'unav
   } catch {
     return 'unavailable'
   }
+}
+
+/** The staff page (GET /admin/overview; docs/plan-admin-and-ai-feedback.md). Never carries names, addresses or emails. */
+export interface AdminTally { helpful: number; not_helpful: number }
+export interface AdminMiss {
+  at: string
+  /** The first 8 characters of the organization's ID. */
+  org: string
+  category: string
+  confidence: string
+  likely_cause: string
+  evidence: string[]
+  next_step: string
+  model: string
+  reason: string
+  note: string
+  /** Exactly as sent to the model. */
+  facts: unknown
+}
+export interface WaitlistAnnouncement { announced_at: string; recipients: number; sent: number; failed: number; finished_at: string | null }
+export interface AdminOverview {
+  feedback: { last_30_days: AdminTally; all_time: AdminTally; by_category: Record<string, AdminTally>; by_confidence: Record<string, AdminTally>; misses: AdminMiss[] }
+  glance: { organizations: number; paying_by_plan: Record<string, number>; monitors: Record<string, { active: number; paused: number }>; incidents_last_7_days: number; analyses_last_30_days: number }
+  waitlist: { key: string; name: string; confirmed: number; pending: number; customers: number; announcement: WaitlistAnnouncement | null }[]
 }

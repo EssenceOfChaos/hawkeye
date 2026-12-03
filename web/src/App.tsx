@@ -1,4 +1,4 @@
-import { Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
 import { trackPageView } from './analytics'
 import { AuthProvider } from './AuthProvider'
@@ -30,6 +30,9 @@ import { findPage, usePageMeta } from './usePageMeta'
 // The signed-in app, in one chunk (pages/signedIn.ts): the public site never loads it, and RequireAuth starts fetching it while the session is checked.
 const loadSignedIn = () => import('./pages/signedIn')
 const AccountPage = lazyNamed(loadSignedIn, 'AccountPage')
+// The staff page: its own chunk, so its code isn't in what every visitor downloads. Outside RequireAuth, so a signed-out visitor sees the
+// ordinary not-found page rather than a sign-in prompt that would show the page exists.
+const AdminPage = lazy(() => import('./pages/AdminPage'))
 const ApiKeysPage = lazyNamed(loadSignedIn, 'ApiKeysPage')
 const BillingPage = lazyNamed(loadSignedIn, 'BillingPage')
 const ConnectPage = lazyNamed(loadSignedIn, 'ConnectPage')
@@ -158,6 +161,7 @@ export function AppRoutes() {
       <Route path="/waitlist/confirm" element={<main className="auth"><WaitlistConfirmPage /></main>} />
       <Route path="/waitlist/leave" element={<main className="auth"><WaitlistLeavePage /></main>} />
       <Route path="/accept-invite" element={<main className="auth"><AcceptInvitePage /></main>} />
+      <Route path="/admin" element={<Lazy><AdminPage /></Lazy>} />
       <Route element={<RequireAuthStandalone />}>
         <Route path="/connect" element={<Lazy><ConnectPage /></Lazy>} />
       </Route>

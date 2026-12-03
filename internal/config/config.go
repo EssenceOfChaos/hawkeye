@@ -40,6 +40,8 @@ type Config struct {
 	DatabaseURL     string
 	DBMaxConns      int32
 	DBConnectTimout time.Duration
+	// Admins (ADMINS: comma-separated email addresses) may open the staff page, with a verified address and two-factor on. Lowercase; empty: nobody.
+	Admins []string
 	// DBIdleTxTimeout and DBStatementTimeout (DB_IDLE_TX_TIMEOUT, DB_STATEMENT_TIMEOUT) bound HawkEye's own database connections; 0 turns one off
 	// (database.Limits, docs/plan-database-timeouts.md).
 	DBIdleTxTimeout    time.Duration
@@ -487,6 +489,11 @@ func load(get func(string) string) (Config, error) {
 		SupportAddress:   str("CONTACT_TO_ADDRESS", "support@example.com"),
 	}
 
+	for _, a := range strings.Split(get("ADMINS"), ",") {
+		if a = strings.ToLower(strings.TrimSpace(a)); a != "" {
+			c.Admins = append(c.Admins, a)
+		}
+	}
 	c.CheckDeny = append(parseDeny("CHECK_DENY_OWN", get("CHECK_DENY_OWN"), &errs), parseDeny("CHECK_DENY_ADDRESSES", get("CHECK_DENY_ADDRESSES"), &errs)...)
 
 	if c.SecretsKey != "" {

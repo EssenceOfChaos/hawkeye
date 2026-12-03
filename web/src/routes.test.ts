@@ -8,7 +8,10 @@ import caddy from '../../deploy/Caddyfile?raw'
 const match = caddy.match(/@app path_regexp app (\S+)/)
 const knownPage = new RegExp(match![1].replace('(?i)', ''), 'i')
 
-const routes = [...app.matchAll(/<Route[^>]*\spath="([^"]+)"/g)].map((m) => m[1]).filter((p) => p !== '*')
+// The staff page is deliberately not in the Caddyfile: it is served with HTTP 404 like any unknown address, and only staff see it render
+// (docs/plan-admin-and-ai-feedback.md).
+const staffOnly = ['/admin']
+const routes = [...app.matchAll(/<Route[^>]*\spath="([^"]+)"/g)].map((m) => m[1]).filter((p) => p !== '*' && !staffOnly.includes(p))
 
 describe('page routes known to the web server', () => {
   it('finds the routes in App.tsx and the pattern in the Caddyfile', () => {
@@ -21,7 +24,7 @@ describe('page routes known to the web server', () => {
     expect(knownPage.test(path), `${path} is an app route but the Caddyfile @app pattern does not match it`).toBe(true)
   })
 
-  it.each(['/nope', '/dashboard/extra', '/monitors/a/b/c', '/status/a/b', '/login.php', '/.env', '/wp-admin', '/api'])('treats %s as unknown', (path) => {
+  it.each(['/nope', '/dashboard/extra', '/monitors/a/b/c', '/status/a/b', '/login.php', '/.env', '/wp-admin', '/api', '/admin'])('treats %s as unknown', (path) => {
     expect(knownPage.test(path)).toBe(false)
   })
 })

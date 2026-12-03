@@ -286,6 +286,17 @@ monitor keeps each location's last good response to compare with (`monitor_last_
 - **Links ask first.** The confirm and leave pages act only on a button press, so mail scanners that open links can't sign anyone up or off.
 - **Minimal data, limited use.** Feature, address, optional user id, timestamps. Used only to announce that feature; every email carries a removal link (`remove_token`, a random UUID); account deletion and export cover it; unconfirmed rows are deleted by the hourly clean-up.
 
+## Staff page (`/admin`)
+
+Staff means a signed-in session (never an API key or OAuth token), a verified email address listed in `ADMINS`, and two-factor sign-in turned on
+with this session signed in since then (`auth.SignedInWithTwoFactor`: a password-only session from before keeps working elsewhere, not here),
+checked again on every request (`requireStaff`). Anyone else, including a listed person without two-factor, gets exactly the 404 of an unknown
+path, byte for byte: the staff routes are registered outside the `/api/v1` group with the staff check before CSRF, so no CSRF cookie, `Vary`
+header or CSRF error gives them away, and Caddy serves `/admin` with HTTP 404, so neither the API nor the page tells a stranger it exists. The page shows feedback on AI analyses with the facts each analysis was given (which can include step names customers chose and text
+from monitored sites), service counts and waitlist counts. It never shows monitor names, monitor addresses, organization names (only the first 8
+characters of an ID) or waitlist email addresses. Its one action, announcing a feature's launch, needs the recipient count from the preview, can
+run once per feature, and is recorded in the staff member's security log.
+
 ## Security log
 
 `internal/audit`, table `audit_events` (migration `000037`). Two logs: an **organization's** (changes to monitors, status pages, maintenance windows,

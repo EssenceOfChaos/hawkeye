@@ -88,6 +88,7 @@ type Options struct {
 	AIAnalysis    bool                   // AI incident analysis can be turned on: an ANTHROPIC_API_KEY is set and AI_ANALYSIS_ENABLED isn't false
 	APITokens     *apitokens.Service     // API keys; nil makes key requests answer 503 (DISABLE_API_KEYS) and sessions work as before
 	TwoFactor     *twofactor.Service     // two-factor sign-in settings and organization requirements
+	Admins        []string               // ADMINS: staff email addresses (lowercase) for /admin; empty: nobody
 	OAuth         *oauth.Service         // OAuth for the MCP server (connecting Claude); nil turns it off
 	Waitlist      *waitlist.Service      // "Get notified" waitlists for coming-soon features; nil turns them off
 	Audit         *audit.Recorder        // the security log; nil records nothing and turns its pages off
@@ -214,9 +215,9 @@ func requestLogger(log *slog.Logger) echo.MiddlewareFunc {
 // unsafe methods. Webhooks (Phase 7) are mounted outside this group because they use signatures.
 func registerAPI(e *echo.Echo, o Options) {
 	h := &handlers{auth: o.Auth, orgs: o.Orgs, plans: o.Plans, monitors: o.Monitors, pool: o.Pool, db: o.PgPool, notifications: o.Notifications, maintenance: o.Maintenance, deploys: o.Deploys, domains: o.Domains, regions: o.Regions, statusPages: o.StatusPages, pageDomains: o.PageDomains, badges: o.Badges, heartbeats: o.Heartbeats, billing: o.Billing, adConversions: o.AdConversions, account: o.Account, contact: o.Contact, invitations: o.Invitations, lifecycle: o.Lifecycle, branding: o.Branding, sslcheck: o.SSLCheck, sitecheck: o.SiteCheck, discovery: o.Discovery, drafts: o.Drafts, aiAnalysis: o.AIAnalysis, log: o.Logger, secureCookies: o.SecureCookies,
-		apiTokens: o.APITokens, twoFactor: o.TwoFactor, oauth: o.OAuth, waitlist: o.Waitlist, audit: o.Audit, workflowChecker: o.WorkflowChecker, box: o.SecretBox, social: o.SocialProviders, tokenRoutes: map[string]bool{}, appBaseURL: o.AppBaseURL}
+		apiTokens: o.APITokens, twoFactor: o.TwoFactor, admins: o.Admins, oauth: o.OAuth, waitlist: o.Waitlist, audit: o.Audit, workflowChecker: o.WorkflowChecker, box: o.SecretBox, social: o.SocialProviders, tokenRoutes: map[string]bool{}, appBaseURL: o.AppBaseURL}
 
-	v1 := e.Group("/api/v1", middleware.CSRFWithConfig(middleware.CSRFConfig{
+	csrf := middleware.CSRFWithConfig(middleware.CSRFConfig{
 		// A mail client's one-click unsubscribe is a bare POST with no cookies, so it cannot carry a CSRF token. Nothing is lost: the endpoint uses no
 		// session, and the unguessable token in the URL is the only thing that authorizes it (and all it can do is unsubscribe).
 		// API requests authenticate with a key in the Authorization header, which a browser never attaches on its own, so they need no CSRF token. They
@@ -237,7 +238,8 @@ func registerAPI(e *echo.Echo, o Options) {
 			}
 			return &APIError{Status: http.StatusForbidden, Code: "CSRF_INVALID", Message: "Missing or invalid CSRF token."}
 		},
-	}))
+	})
+	v1 := e.Group("/api/v1", csrf)
 
 	perMin := o.AuthRateLimitPerMin
 	if perMin < 1 {
@@ -411,6 +413,13 @@ func registerAPI(e *echo.Echo, o Options) {
 
 	// Tenant-scoped routes take a session or an API key. Routes registered through api are open to keys; routes registered on scoped directly are
 	// session-only (billing changes, alert recipients, API key management), as is every other group.
+	// The staff page (docs/plan-admin-and-ai-feedback.md): to everyone but listed staff with two-factor on, exactly what an unknown path answers.
+	// These routes are on e, not v1, with the staff check first and CSRF after it: under v1 the group's CSRF middleware ran first, set its cookie
+	// and Vary header, and answered its own errors, which told a stranger the routes exist. No group, so echo adds no catch-all either.
+	e.GET("/api/v1/admin/overview", h.adminOverview, h.requireStaff, csrf)
+	e.GET("/api/v1/admin/waitlist/:feature/announcement", h.adminAnnouncementPreview, h.requireStaff, csrf)
+	e.POST("/api/v1/admin/waitlist/:feature/announcement", h.adminAnnounce, h.requireStaff, csrf)
+
 	scoped := v1.Group("", h.authenticate, h.resolveOrg)
 	api := tokenGroup{g: scoped, h: h}
 	api.GET("/usage", h.usage)
@@ -474,6 +483,7 @@ func registerAPI(e *echo.Echo, o Options) {
 	// new analysis is asked for in the app by any member, since it counts against the plan's monthly allowance.
 	api.GET("/incidents/:incidentID/analysis", h.incidentAnalysis)
 	scoped.POST("/incidents/:incidentID/analysis", h.requestIncidentAnalysis, limit("incident-analysis"))
+	scoped.PUT("/incidents/:incidentID/analysis/vote", h.voteOnAnalysis, limit("incident-analysis-vote"))
 	scoped.GET("/ai-analysis", h.aiAnalysisSetting)
 	scoped.PUT("/ai-analysis", h.setAIAnalysis, requireOwner)
 
@@ -603,7 +613,5 @@ func registerAPI(e *echo.Echo, o Options) {
 
 	// Group middleware (authentication, CSRF) also guards each group's catch-all, which made unknown paths answer 401/403 to
 	// anonymous callers. Unknown API paths are simply 404 for everyone.
-	e.RouteNotFound("/api/v1/*", func(*echo.Context) error {
-		return &APIError{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "Not found."}
-	})
+	e.RouteNotFound("/api/v1/*", func(*echo.Context) error { return errUnknownPath })
 }

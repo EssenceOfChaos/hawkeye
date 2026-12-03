@@ -50,6 +50,7 @@ import (
 )
 
 type handlers struct {
+	admins          []string // staff email addresses (ADMINS)
 	telegramBot     *notifications.TelegramBot
 	auth            *auth.Service
 	orgs            *organizations.Service

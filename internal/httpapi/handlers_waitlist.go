@@ -27,6 +27,9 @@ func (h *handlers) sessionUser(c *echo.Context) (auth.User, bool) {
 	return u, err == nil
 }
 
+// errFeatureLaunched answers a sign-up for a feature whose launch was announced: there is nothing left to wait for.
+var errFeatureLaunched = &APIError{Status: http.StatusConflict, Code: "FEATURE_LAUNCHED", Message: "This feature has launched."}
+
 func (h *handlers) joinWaitlist(c *echo.Context) error {
 	if h.waitlist == nil {
 		return errWaitlistOff
@@ -50,6 +53,9 @@ func (h *handlers) joinWaitlist(c *echo.Context) error {
 	// Signed in with a verified address, and not typing a different one: no confirmation needed.
 	if u, ok := h.sessionUser(c); ok && u.EmailVerified() && (in.Email == "" || strings.EqualFold(strings.TrimSpace(in.Email), u.Email)) {
 		st, err := h.waitlist.JoinVerified(ctx, in.Feature, u)
+		if errors.Is(err, waitlist.ErrLaunched) {
+			return errFeatureLaunched
+		}
 		if err != nil {
 			return mapError(err)
 		}
@@ -61,7 +67,9 @@ func (h *handlers) joinWaitlist(c *echo.Context) error {
 	}
 	// Over the address's hourly email budget: answer as if it went, without sending (no enumeration, no mail-bombing).
 	if h.emailBudget(c, "waitlist", addr) {
-		if _, err := h.waitlist.Join(ctx, in.Feature, addr); err != nil {
+		if _, err := h.waitlist.Join(ctx, in.Feature, addr); errors.Is(err, waitlist.ErrLaunched) {
+			return errFeatureLaunched
+		} else if err != nil {
 			return mapError(err)
 		}
 	}

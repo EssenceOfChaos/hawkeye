@@ -453,8 +453,9 @@ that has a failure snapshot, and stores it with the incident. Not for outages a 
 |---|---|---|
 | `GET /ai-analysis` | any member, session | `{available, included, enabled, limit, used, model}`: the server can run analyses, the plan includes some, the owner turned it on, and this calendar month's (UTC) allowance and usage |
 | `PUT /ai-analysis` | owner, session | `{enabled}` → as `GET`. Turning on needs a configured model (503 `AI_ANALYSIS_UNAVAILABLE`) and a plan with analyses (403 `PLAN_LIMIT_REACHED`, `limit_type: ai_analyses`). Recorded in the security log |
-| `GET /incidents/:id/analysis` | open to API keys | `{analysis: {status, category, likely_cause, evidence, next_step, confidence, model, requested_at, finished_at}}`; 404 when it has none |
+| `GET /incidents/:id/analysis` | open to API keys | `{analysis: {status, category, likely_cause, evidence, next_step, confidence, model, requested_at, finished_at, my_vote}}`; `my_vote` is the caller's `{helpful, reason, note, at}` on this run, or null. 404 when it has none |
 | `POST /incidents/:id/analysis` | any member, session | 202 `{analysis}` with `status: pending`: asks for one (the first, or a new one replacing the last), run in the background. 409 `AI_ANALYSIS_OFF`, `NO_SNAPSHOT`, `ANALYSIS_IN_PROGRESS`; 403 `PLAN_LIMIT_REACHED` when the month's analyses are used up; 503 `AI_ANALYSIS_UNAVAILABLE` |
+| `PUT /incidents/:id/analysis/vote` | any member, session | `{requested_at, helpful, reason, note}` → 204: whether this run helped. `reason` (`wrong_cause`, `too_vague`, `nothing_new`, `other`) and `note` (at most 280 characters) are optional and only for `helpful: false`. One vote per person per run; voting again replaces it. 409 `ANALYSIS_CHANGED` when `requested_at` isn't the current run (it was asked for again), `ANALYSIS_NOT_DONE` when it isn't finished. Read on the staff page |
 
 `status` is `pending` or `running` (poll until it isn't), `done` (the fields are set), `declined` (the model declined), `failed` (the model couldn't be
 reached after 3 attempts), `over_limit` (the month's allowance was used up when the run started) or `off` (turned off, or no longer in the plan, before

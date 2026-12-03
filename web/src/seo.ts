@@ -16,6 +16,8 @@ export interface PageMeta {
   description: string
   /** true: listed in the sitemap and open to search engines. false: the page asks not to be indexed. */
   index: boolean
+  /** The staff page: never prerendered, so the web server answers it with HTTP 404 like any unknown address (docs/plan-admin-and-ai-feedback.md). */
+  staffOnly?: boolean
   /** Link-preview image (1200x630, made by scripts/prepare_share_images.py): a path under /share. Defaults to DEFAULT_SHARE_IMAGE. */
   image?: string
   /** Structured data (schema.org) written into the prerendered page. Only state facts the page itself shows. */
@@ -549,6 +551,8 @@ export const PAGES: readonly PageMeta[] = [
   { path: '/notifications', title: 'Notifications | HawkEye', description: 'Your HawkEye alert channels.', index: false },
   { path: '/team', title: 'Team | HawkEye', description: 'The people on your HawkEye team.', index: false },
   { path: '/api-keys', title: 'API keys | HawkEye', description: 'Your HawkEye API keys.', index: false },
+  // The staff page: titled like the not-found page, because to anyone but staff it is one (docs/plan-admin-and-ai-feedback.md).
+  { path: '/admin', title: 'Page Not Found (404) | HawkEye', description: 'This page does not exist.', index: false, staffOnly: true },
   { path: '/security-log', title: 'Security log | HawkEye', description: 'Who changed what in your HawkEye organization.', index: false },
   { path: '/connect', title: 'Connect an app | HawkEye', description: 'Allow an app such as Claude to use your HawkEye account.', index: false },
   { path: '/domains', title: 'Domains | HawkEye', description: 'Your HawkEye domain expiry monitoring.', index: false },
@@ -563,7 +567,7 @@ export const PAGES: readonly PageMeta[] = [
 ]
 
 /** Pages with one fixed address: the ones that can be written out at build time. */
-export const STATIC_PAGES: readonly PageMeta[] = PAGES.filter((p) => !p.path.includes(':'))
+export const STATIC_PAGES: readonly PageMeta[] = PAGES.filter((p) => !p.path.includes(':') && !p.staffOnly)
 
 /** The full public address of a path, which is what a canonical link and the sitemap use. */
 export function canonicalUrl(path: string): string {

@@ -511,6 +511,9 @@ func TestEveryRouteIsClassifiedForAPIKeys(t *testing.T) {
 		"POST /api/v1/webhooks/stripe", "GET /api/v1/auth/social/providers", "POST /api/v1/auth/social/:provider/start", "GET /api/v1/auth/social/:provider/callback",
 	)
 
+	// Staff only (docs/plan-admin-and-ai-feedback.md): a key gets the 404 of an unknown path, like everyone who isn't staff.
+	staffRoutes := setOf("GET /api/v1/admin/overview", "GET /api/v1/admin/waitlist/:feature/announcement", "POST /api/v1/admin/waitlist/:feature/announcement")
+
 	e := newEnv(t, 100000)
 	owner, org := e.register(t, "owner@example.com")
 	e.markVerified(t, "owner@example.com")
@@ -535,6 +538,10 @@ func TestEveryRouteIsClassifiedForAPIKeys(t *testing.T) {
 				t.Errorf("%s should be open to API keys: %d %v", name, r.Status, r.Body)
 			}
 		case publicRoutes[name]:
+		case staffRoutes[name]:
+			if r := k.call(rt.Method, path, map[string]any{}); r.Status != 404 {
+				t.Errorf("%s is staff only, so a key must get 404: %d %v", name, r.Status, r.Body)
+			}
 		default:
 			if r := k.call(rt.Method, path, map[string]any{}); r.Status != 403 || errCode(r) != "SESSION_REQUIRED" {
 				t.Errorf("%s is not listed as open to API keys or public, so a key must get SESSION_REQUIRED: %d %v", name, r.Status, r.Body)

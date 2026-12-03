@@ -1,6 +1,6 @@
 import { type CSSProperties, useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { api, ApiError, type IncidentAnalysis } from '../api'
+import { api, ApiError, type AnalysisVote, type IncidentAnalysis } from '../api'
 import type { AIAnalysisState } from '../useAIAnalysis'
 import { Toggle } from './Toggle'
 
@@ -177,6 +177,7 @@ export function IncidentAnalysisPanel({ incidentID, hasAnalysis, setting, onRequ
             Confidence: {analysis.confidence}. Written by {setting?.model ?? 'AI'} from what HawkEye saw
             {analysis.finished_at && <> on <time dateTime={analysis.finished_at}>{new Date(analysis.finished_at).toLocaleString()}</time></>}.
           </p>
+          <AnalysisFeedback incidentID={incidentID} analysis={analysis} />
         </>
       )}
       {analysis && ENDED[analysis.status] && <p className="hint">{ENDED[analysis.status]}</p>}
@@ -184,5 +185,75 @@ export function IncidentAnalysisPanel({ incidentID, hasAnalysis, setting, onRequ
       {button}
       {error && <small className="error">{error}</small>}
     </section>
+  )
+}
+
+const REASONS: { value: NonNullable<AnalysisVote['reason']>; label: string }[] = [
+  { value: 'wrong_cause', label: 'Wrong cause' },
+  { value: 'too_vague', label: 'Too vague' },
+  { value: 'nothing_new', label: 'Didn’t tell me anything new' },
+  { value: 'other', label: 'Other' },
+]
+
+/**
+ * "Was this helpful?" under a finished analysis (docs/plan-admin-and-ai-feedback.md). Yes is sent at once; No asks for an optional reason and note.
+ * The vote names the run the member saw, so a vote never lands on an analysis they didn't read. HawkEye's staff read the answers to improve it.
+ */
+function AnalysisFeedback({ incidentID, analysis }: { incidentID: string; analysis: IncidentAnalysis }) {
+  const [voted, setVoted] = useState(Boolean(analysis.my_vote))
+  const [asking, setAsking] = useState(false) // No was pressed: the reason and note are shown
+  const [reason, setReason] = useState<string>('')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function send(body: { helpful: boolean; reason?: string; note?: string }) {
+    setBusy(true)
+    setError(null)
+    try {
+      await api('PUT', `/incidents/${incidentID}/analysis/vote`, { requested_at: analysis.requested_at, ...body })
+      setVoted(true)
+      setAsking(false)
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'That did not work. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (voted) {
+    return (
+      <p className="hint analysis-feedback">
+        Thanks, that helps us improve it.{' '}
+        <button type="button" className="linklike" onClick={() => { setVoted(false); setReason(''); setNote('') }}>Change</button>
+      </p>
+    )
+  }
+  return (
+    <div className="analysis-feedback">
+      <p>
+        Was this helpful?{' '}
+        <button type="button" onClick={() => void send({ helpful: true })} disabled={busy}>Yes</button>{' '}
+        <button type="button" onClick={() => setAsking(true)} disabled={busy} aria-expanded={asking}>No</button>
+      </p>
+      {asking && (
+        <form onSubmit={(e) => { e.preventDefault(); void send({ helpful: false, reason: reason || undefined, note }) }}>
+          <fieldset>
+            <legend>What was wrong? (optional)</legend>
+            {REASONS.map((r) => (
+              <label key={r.value} className="inline-label">
+                <input type="radio" name={`reason-${incidentID}`} value={r.value} checked={reason === r.value} onChange={() => setReason(r.value)} /> {r.label}
+              </label>
+            ))}
+          </fieldset>
+          <label>
+            Anything else? (optional)
+            <input type="text" maxLength={280} value={note} onChange={(e) => setNote(e.target.value)} />
+          </label>
+          <button type="submit" disabled={busy}>Send</button>
+        </form>
+      )}
+      {error && <small className="error">{error}</small>}
+    </div>
   )
 }

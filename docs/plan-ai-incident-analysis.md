@@ -183,6 +183,9 @@ ALTER TABLE organizations ADD COLUMN ai_analysis_enabled boolean NOT NULL DEFAUL
 
 ## Open questions
 
+- **Is it helping?** Members can now say whether an analysis helped, with an optional reason (`docs/plan-admin-and-ai-feedback.md`); staff read
+  the totals and the misses on the staff page. A grading set of failures with known causes, and checking each piece of evidence against the
+  facts, wait for that data.
 - **Body excerpt to the model.** It would make `application_error` and `content_changed` answers much better, such as reading a "database
   connection failed" page. It also sends response content to a third party. Keep it out of phase 1, and if added, make it a second opt-in
   inside the body-excerpt setting.

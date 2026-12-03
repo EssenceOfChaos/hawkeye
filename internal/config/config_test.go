@@ -523,3 +523,17 @@ func TestConfigDatabaseLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestConfigAdmins(t *testing.T) {
+	c, err := load(env(map[string]string{"DATABASE_URL": "postgres://x", "ADMINS": " A@x.com, ,b@y.com "}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(c.Admins, []string{"a@x.com", "b@y.com"}) {
+		t.Fatalf("Admins = %q", c.Admins)
+	}
+	c, err = load(env(map[string]string{"DATABASE_URL": "postgres://x"}))
+	if err != nil || len(c.Admins) != 0 {
+		t.Fatalf("unset: %q %v", c.Admins, err)
+	}
+}

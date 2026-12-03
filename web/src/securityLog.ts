@@ -86,6 +86,8 @@ export const sentences: Record<string, (e: LogEvent) => string> = {
   'account.two_factor_disabled': () => 'Turned off two-factor sign-in',
   'account.recovery_codes_regenerated': () => 'Made new recovery codes (the old ones stopped working)',
   'account.data_exported': () => 'Downloaded a copy of the account’s data',
+  'account.staff_page_viewed': () => 'Opened the staff page',
+  'account.waitlist_launch_announced': (e) => `Announced the launch of ${String(e.details.feature ?? 'a feature')} to ${String(e.details.recipients ?? 0)} people on its waitlist`,
 
   'organization.renamed': (e) => `Renamed the organization from ${quoted(String(e.details.from ?? ''))} to ${quoted(String(e.details.to ?? ''))}`,
   'organization.ownership_transferred': (e) => `Made ${plain(e)} the owner`,

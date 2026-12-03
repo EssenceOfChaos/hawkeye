@@ -94,3 +94,67 @@ func TestAIAnalysisCannotBeTurnedOnWithoutAModel(t *testing.T) {
 		t.Fatalf("turning it off always works: %d %v", r.Status, r.Body)
 	}
 }
+
+// doneAnalysis gives inc a finished analysis and returns its requested_at as the API sends it.
+func doneAnalysis(t *testing.T, e *env, client *client, inc string) string {
+	t.Helper()
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO incident_analyses (incident_id, organization_id, status, category, likely_cause, evidence, next_step,
+			confidence, model, facts, finished_at)
+		SELECT i.id, m.organization_id, 'done', 'dns', 'The name stopped resolving.', '["NXDOMAIN"]', 'Check the DNS host.', 'high', 'm', '{"monitor_kind":"website"}', now()
+		FROM incidents i JOIN monitors m ON m.id = i.monitor_id WHERE i.id = $1`, inc); err != nil {
+		t.Fatal(err)
+	}
+	r := client.call("GET", "/api/v1/incidents/"+inc+"/analysis", nil)
+	return r.Body["analysis"].(map[string]any)["requested_at"].(string)
+}
+
+func TestMembersVoteOnAnAnalysisAndSeeTheirVote(t *testing.T) {
+	e := newEnvOpts(t, 1000, envOpts{analysis: true})
+	owner, _ := e.register(t, "owner@example.com")
+	mon := owner.call("POST", "/api/v1/monitors", monitorBody("Shop")).Body["monitor"].(map[string]any)["id"].(string)
+	inc := e.openIncident(t, mon)
+	at := doneAnalysis(t, e, owner, inc)
+	if v := owner.call("GET", "/api/v1/incidents/"+inc+"/analysis", nil).Body["analysis"].(map[string]any)["my_vote"]; v != nil {
+		t.Fatalf("no vote yet: %v", v)
+	}
+	r := owner.call("PUT", "/api/v1/incidents/"+inc+"/analysis/vote", map[string]any{"requested_at": at, "helpful": false, "reason": "too_vague", "note": "hm"})
+	if r.Status != 204 {
+		t.Fatalf("vote: %d %v", r.Status, r.Body)
+	}
+	v := owner.call("GET", "/api/v1/incidents/"+inc+"/analysis", nil).Body["analysis"].(map[string]any)["my_vote"].(map[string]any)
+	if v["helpful"] != false || v["reason"] != "too_vague" || v["note"] != "hm" {
+		t.Fatalf("my_vote: %v", v)
+	}
+	if r := owner.call("PUT", "/api/v1/incidents/"+inc+"/analysis/vote", map[string]any{"requested_at": "2020-01-01T00:00:00Z", "helpful": true}); r.Status != 409 ||
+		errCode(r) != "ANALYSIS_CHANGED" {
+		t.Fatalf("an old run: %d %v", r.Status, r.Body)
+	}
+	if r := owner.call("PUT", "/api/v1/incidents/"+inc+"/analysis/vote", map[string]any{"requested_at": at, "helpful": false, "reason": "bad"}); r.Status != 400 {
+		t.Fatalf("a bad reason: %d %v", r.Status, r.Body)
+	}
+}
+
+func TestVotingOnAnotherOrganizationsIncidentIs404(t *testing.T) {
+	e := newEnvOpts(t, 1000, envOpts{analysis: true})
+	owner, _ := e.register(t, "owner@example.com")
+	mon := owner.call("POST", "/api/v1/monitors", monitorBody("Shop")).Body["monitor"].(map[string]any)["id"].(string)
+	inc := e.openIncident(t, mon)
+	at := doneAnalysis(t, e, owner, inc)
+	other, _ := e.register(t, "other@example.com")
+	if r := other.call("PUT", "/api/v1/incidents/"+inc+"/analysis/vote", map[string]any{"requested_at": at, "helpful": true}); r.Status != 404 {
+		t.Fatalf("%d %v", r.Status, r.Body)
+	}
+}
+
+func TestAPIKeysCannotVote(t *testing.T) {
+	e := newEnvOpts(t, 1000, envOpts{analysis: true})
+	owner, _ := e.register(t, "owner@example.com")
+	e.markVerified(t, "owner@example.com")
+	mon := owner.call("POST", "/api/v1/monitors", monitorBody("Shop")).Body["monitor"].(map[string]any)["id"].(string)
+	inc := e.openIncident(t, mon)
+	at := doneAnalysis(t, e, owner, inc)
+	_, token := newKey(t, owner, map[string]any{"name": "Script", "scope": "write"})
+	if r := e.keyClient(t, token).call("PUT", "/api/v1/incidents/"+inc+"/analysis/vote", map[string]any{"requested_at": at, "helpful": true}); r.Status != 403 {
+		t.Fatalf("%d %v", r.Status, r.Body)
+	}
+}
