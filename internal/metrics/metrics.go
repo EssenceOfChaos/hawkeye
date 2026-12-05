@@ -49,7 +49,8 @@ type Metrics struct {
 	RetentionErrors      prometheus.Counter
 	RetentionLastSuccess prometheus.Gauge
 	RetentionDuration    prometheus.Gauge
-	RollupLag            prometheus.Gauge // how far the hourly result totals are behind: now minus rollup_state.through
+	RollupLag            prometheus.Gauge     // how far the hourly result totals are behind: now minus rollup_state.through
+	Baselines            *prometheus.GaugeVec // response-time baselines by status=learning|ready|frozen (internal/baselines)
 
 	BillingEvents        *prometheus.CounterVec // result=received|duplicate|invalid_signature|processed|ignored|retry|failed
 	BillingRisk          *prometheus.CounterVec // type=charge.dispute.created|charge.refunded|radar.early_fraud_warning.created
@@ -60,7 +61,7 @@ type Metrics struct {
 
 	AdConversions *prometheus.CounterVec // result=sent|rejected|retry|failed|expired: events sent to OpenAI Ads' Conversions API (internal/adconversions)
 
-	WorkerErrors *prometheus.CounterVec // stage=claim|load|record|complete|sample|schedule|secrets|tcp|rollup
+	WorkerErrors *prometheus.CounterVec // stage=claim|load|record|complete|sample|schedule|secrets|tcp|rollup|baseline
 	LastPollUnix prometheus.Gauge
 }
 
@@ -119,6 +120,7 @@ func newOn(r *prometheus.Registry) *Metrics {
 		RetentionRuns:        prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_retention_runs_total", Help: "Retention passes by result."}, []string{"result"}),
 		RetentionErrors:      prometheus.NewCounter(prometheus.CounterOpts{Name: "hawkeye_retention_errors_total", Help: "Failed retention steps."}),
 		RollupLag:            prometheus.NewGauge(prometheus.GaugeOpts{Name: "hawkeye_rollup_lag_seconds", Help: "How far the hourly check result totals are behind (reads fall back to raw results meanwhile)."}),
+		Baselines:            prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "hawkeye_baselines", Help: "Monitors' response-time baselines, by status."}, []string{"status"}),
 		RetentionLastSuccess: prometheus.NewGauge(prometheus.GaugeOpts{Name: "hawkeye_retention_last_success_timestamp_seconds", Help: "Unix time of the last successful retention pass."}),
 		RetentionDuration:    prometheus.NewGauge(prometheus.GaugeOpts{Name: "hawkeye_retention_last_duration_seconds", Help: "Duration of the last successful retention pass."}),
 		BillingEvents:        prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_billing_webhook_events_total", Help: "Billing webhook events by result."}, []string{"result"}),
@@ -135,7 +137,7 @@ func newOn(r *prometheus.Registry) *Metrics {
 		LastPollUnix: prometheus.NewGauge(prometheus.GaugeOpts{Name: "hawkeye_worker_last_poll_timestamp_seconds", Help: "Unix time of the last queue poll."}),
 	}
 	for _, c := range []prometheus.Collector{m.ChecksTotal, m.CheckDuration, m.Rechecks, m.Scheduled, m.Skipped, m.Missed, m.Backpressure,
-		m.SchedulerLag, m.QueueDepth, m.OldestQueuedAge, m.JobsReclaimed, m.JobsDropped, m.WorkerErrors, m.LastPollUnix, m.CanaryUp, m.NotificationsTotal, m.NotificationGroups, m.NotificationsPending, m.NotificationsOldest, m.DomainLookups, m.StatusPageDomainChecks, m.AIAnalyses, m.AIAnalysisTokens, m.AIAnalysisModel, m.AIAnalysisLatency, m.LifecycleEmails, m.MonthlyReportEmails, m.RetentionDeleted, m.RetentionRuns, m.RetentionErrors, m.RetentionLastSuccess, m.RetentionDuration, m.RollupLag, m.BillingEvents, m.BillingRisk, m.BillingPending, m.BillingOldest, m.BillingFailed, m.BillingPriceMismatch, m.AdConversions} {
+		m.SchedulerLag, m.QueueDepth, m.OldestQueuedAge, m.JobsReclaimed, m.JobsDropped, m.WorkerErrors, m.LastPollUnix, m.CanaryUp, m.NotificationsTotal, m.NotificationGroups, m.NotificationsPending, m.NotificationsOldest, m.DomainLookups, m.StatusPageDomainChecks, m.AIAnalyses, m.AIAnalysisTokens, m.AIAnalysisModel, m.AIAnalysisLatency, m.LifecycleEmails, m.MonthlyReportEmails, m.RetentionDeleted, m.RetentionRuns, m.RetentionErrors, m.RetentionLastSuccess, m.RetentionDuration, m.RollupLag, m.Baselines, m.BillingEvents, m.BillingRisk, m.BillingPending, m.BillingOldest, m.BillingFailed, m.BillingPriceMismatch, m.AdConversions} {
 		f(c)
 	}
 	for _, status := range []string{"done", "declined", "failed", "retry", "over_limit", "off"} { // exported from the start, for HawkEyeAIAnalysisFailing

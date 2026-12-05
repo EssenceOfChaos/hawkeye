@@ -19,6 +19,7 @@ import (
 	"hawkeye/internal/adconversions"
 	"hawkeye/internal/apitokens"
 	"hawkeye/internal/audit"
+	"hawkeye/internal/baselines"
 	"hawkeye/internal/billing"
 	"hawkeye/internal/branding"
 	"hawkeye/internal/canary"
@@ -147,6 +148,9 @@ func run() error {
 		// Hourly totals of check results for uptime, status pages, charts and reports. Runs beside the scheduler; instances take turns.
 		job := rollups.NewJob(pool, rollups.JobConfig{}, m, log).WithReporter(reporter)
 		spawn(func() { job.Run(ctx) })
+		// What each monitor's response times usually are, learned from those totals, for "slower than usual" alerts.
+		learn := baselines.NewJob(pool, baselines.JobConfig{}, m, log).WithReporter(reporter)
+		spawn(func() { learn.Run(ctx) })
 	}
 	if cfg.RunRetention {
 		job := retention.New(pool, retention.Config{Interval: cfg.RetentionInterval, Batch: cfg.RetentionBatch, Pause: 50 * time.Millisecond}, m, log).WithReporter(reporter)

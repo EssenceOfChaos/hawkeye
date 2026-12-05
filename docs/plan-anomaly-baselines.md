@@ -1,7 +1,7 @@
 # Plan: "slower than usual" alerts (response-time baselines)
 
-Status: **step 1 built** (the histograms, migration `000062`) on branch `feat/slower-than-usual` (2026-12-04), not yet released. Steps 2 to 6
-are not started. About 4 build weeks in all. It builds on slow-response alerts (migration `000021`), hourly rollups
+Status: **steps 1 and 2 built** (the histograms and the baselines, migrations `000062` and `000063`) on branch `feat/slower-than-usual`
+(2026-12-04), not yet released. Steps 3 to 6 are not started. About 4 build weeks in all. It builds on slow-response alerts (migration `000021`), hourly rollups
 (`internal/rollups`, migration `000047`) and the timing breakdown (`docs/plan-timing-breakdown.md`), and it adds the per-hour histogram that the
 roadmap's "percentiles" stretch item needs.
 
@@ -95,6 +95,13 @@ CREATE TABLE monitor_baselines (
 - **The job:** `baselines.Job`, built on `jobs.Loop` like the rollup job, runs every 6 hours after the rollups are complete
   (`rollups.Through`). It reads at most 14 × 24 rollup rows per monitor, so it costs little, and it skips monitors whose baseline was
   computed within the last 6 hours.
+- **As built (step 2):** the table also has `fingerprint` and `learn_from`. `window_from` and the three arrays are NULL while there is nothing to
+  learn from, and a `learning` baseline still stores values when it has some, so the monitor page can show them early. The job wakes every 10
+  minutes and computes up to 200 baselines per step: those never computed, those whose monitor's request changed, and those older than 6 hours that
+  aren't frozen. **Measured:** 1,000 monitors with 14 days of hourly totals took 5 steps of about 150 ms each, and a step with nothing due about
+  3 ms (on Postgres.app). Paused monitors are computed like any other: with no new totals, their window empties and they go back to `learning`.
+  `hawkeye_baselines{status}` counts baselines by status. Pure computation (`Learn`, `Limit`, `Ready`, `Hist.Quantile`) is separate from the job and
+  unit-tested.
 
 ### 3. Freezing while slow, and the "new normal"
 
@@ -103,7 +110,11 @@ improving. So:
 
 - While a slowdown that the baseline opened is open, the job doesn't recompute that monitor (`status = 'frozen'`).
 - If the slowdown is still open after **7 days**, HawkEye closes it with a different message, "Shop API has been slower for a week, so HawkEye
-  now treats 1.8 to 2.6 s as usual", then rebuilds the baseline from the last 3 days and starts learning again. That gives one clear message
+  now treats 1.8 to 2.6 s as usual", then rebuilds the baseline from the last 4 days and starts learning again.
+- **As built (step 2):** `baselines.Freeze`, `Unfreeze` and `Relearn` take a transaction, for step 4 to call when a slowdown opens, ends, or
+  becomes the new normal. `Unfreeze` keeps the values and makes the baseline due at once. `Relearn` sets `learn_from` to 4 days back, not 3, so the
+  rebuilt baseline meets the 3-day minimum at its next computation even with the hourly totals an hour or so behind. Until then (at most 10
+  minutes) it is `learning` and can't alert. That gives one clear message
   instead of a misleading "back to normal", or an alert that stays open forever.
 
 ### 4. Detection: reuse the slowdown machinery
@@ -165,11 +176,14 @@ Whether this alerts too often is the whole question, so it runs silently before 
   near the mixed p90 and may hold a slow streak more often. Shadow mode will show whether that matters. If it does, add `region` to the rollup key
   and baselines (larger: it changes every rollup reader). See *Decisions*.
 - **Monitor edited:** if a monitor's URL, method, body, type or locations change, its old baseline describes a different request. The job resets
-  it to `learning`. Changing the name, tags or alert settings doesn't.
+  it to `learning`. As built, it compares an md5 `fingerprint` of the kind, method, URL, body, headers, TCP port, locations and workflow steps
+  (secrets are left out: entering one again changes its ciphertext, not the request), and learns only from whole hours after the change
+  (`learn_from`). A frozen baseline is reset too. Changing the name, tags or alert settings doesn't.
 - **Interval changed:** no reset. Percentiles don't depend on how often the monitor is checked.
 - **Downgrade to Free:** the window shrinks to 7 days at the next run. Nothing is deleted early.
 - **Sub-minute checks:** histograms come from rollups, which keep the whole plan window even though raw results last 30 days, so nothing changes.
-- **Paused monitors:** the job skips them. After 14 days paused, the window has no data and the baseline goes back to `learning`.
+- **Paused monitors:** the job computes them like any other (it costs little). After 14 days paused, the window has no data and the baseline goes
+  back to `learning`.
 - **Workflows:** the profile uses the whole workflow's response time, as threshold alerts do. Baselines for each step are left for later.
 
 ## Plans

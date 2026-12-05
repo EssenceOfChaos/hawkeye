@@ -588,6 +588,20 @@ monitor and UTC hour, instead of every result (`internal/rollups`). A job beside
   added up again on the next step.
 - Errors: worker log "rollups failed", `hawkeye_worker_errors_total{stage="rollup"}`.
 
+### Response-time baselines
+
+What each website, API, TCP and multi-step monitor usually takes at each UTC hour of the day, for "slower than usual" alerts
+(`docs/plan-anomaly-baselines.md`). A job beside the rollup job (`internal/baselines`, on workers running the scheduler) learns them from the last
+14 days of hourly histograms (7 on Free) into `monitor_baselines`, every 6 hours per monitor, and at once when a monitor's request changes.
+
+- **Status:** `hawkeye_baselines{status="learning|ready|frozen"}`. A new monitor stays `learning` (no alerts) until it has 3 days and 500
+  successful checks. `frozen` means a "slower than usual" slowdown is open, so the job leaves it alone.
+- **One monitor:** `SELECT status, computed_at, learn_from, window_from, checks, p90_ms, limit_ms FROM monitor_baselines WHERE monitor_id = '…';`
+  (index 0 of each array is 00:00 to 01:00 UTC).
+- **Learn one again from scratch** (after fixing bad data): `DELETE FROM monitor_baselines WHERE monitor_id = '…';` The next step (at most 10
+  minutes) computes it from its window.
+- Errors: worker log "baselines failed", `hawkeye_worker_errors_total{stage="baseline"}`.
+
 ### History is missing
 
 Their plan's window applies (`plans.history_retention_days`): 7 / 90 / 365 days. After a downgrade older data is deleted on the next pass and cannot be restored (restore from a backup if absolutely necessary).
