@@ -529,13 +529,16 @@ export function MonitorFormPage() {
       {loaded && kind === 'heartbeat' && (
         <form onSubmit={onSubmit} onInvalidCapture={openInvalid}>
           <Field label="Name" required maxLength={100} value={name} placeholder="Nightly database backup" onChange={(e) => setName(e.target.value)} error={f.name} />
-          <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
-            onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
           <DurationField id="period" label="Expect a ping every" seconds={period} onChange={setPeriod} error={f.check_interval_seconds}
             hint={`How often the job runs: 1 day for a nightly job, 1 hour for an hourly one. Your plan allows ${minAllowed} minute(s) or more, up to 30 days.`} />
           <DurationField id="grace" label="Grace time" seconds={grace} onChange={setGrace} error={f.grace_seconds}
             hint="How late a ping may be before it counts as missed: allow for the job's usual run time and a little more (1 minute to 7 days)." />
-          <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f} flap={{ value: flap, onChange: setFlap }} />
+          <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
+            onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
+          <FormSection id="alerts" title="Alerts" {...section('alerts')}
+            summary={alertsSummary({ delay: alertDelay, quiet, flap })}>
+            <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f} flap={{ value: flap, onChange: setFlap }} />
+          </FormSection>
           <div className="row">
             <button type="submit" disabled={busy}>{editing ? 'Save changes' : 'Create and show the ping address'}</button>
             <Link to={editing ? `/monitors/${monitorID}` : '/monitors'}>Cancel</Link>
@@ -569,13 +572,16 @@ export function MonitorFormPage() {
             )}
             {f.tcp_port && <small className="error">{f.tcp_port}</small>}
           </div>
-          <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
-            onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
-          <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
-            recheck={{ value: recheck, onChange: setRecheck, writes: false, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
-          {regionPicker}
           <IntervalField min={minAllowed} value={intervalMin} onChange={setIntervalMin} fast={fast && canFast} onFast={canFast ? setFast : undefined}
             error={f.check_interval_seconds ?? f.timeout_seconds} hint={planHint(minAllowed, canFast)} />
+          {regionPicker}
+          <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
+            onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
+          <FormSection id="alerts" title="Alerts" {...section('alerts')}
+            summary={alertsSummary({ recheck, delay: alertDelay, quiet, flap })}>
+            <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
+              recheck={{ value: recheck, onChange: setRecheck, writes: false, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
+          </FormSection>
           <div className="row">
             <button type="submit" disabled={busy}>{editing ? 'Save changes' : 'Add monitor'}</button>
             <Link to={editing ? `/monitors/${monitorID}` : '/monitors'}>Cancel</Link>
@@ -587,8 +593,6 @@ export function MonitorFormPage() {
           <Field label="Name" required maxLength={100} value={name} placeholder="Mail records for example.com" onChange={(e) => setName(e.target.value)} error={f.name} />
           <Field label="Host name" required value={host} placeholder="example.com" onChange={(e) => setHost(e.target.value)} error={f.url}
             hint="A public host name, such as example.com or _dmarc.example.com. Addresses and names on private networks are not allowed." />
-          <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
-            onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
           <div className="field">
             <label htmlFor="record-type">Record type</label>
             <select id="record-type" value={recordType} aria-invalid={f.dns_record_type ? true : undefined}
@@ -602,32 +606,37 @@ export function MonitorFormPage() {
           </div>
           <Field label={DNS_EXPECTED[recordType].label} value={dnsExpected} maxLength={255} placeholder={DNS_EXPECTED[recordType].placeholder}
             onChange={(e) => setDnsExpected(e.target.value)} error={f.dns_expected} hint={DNS_EXPECTED[recordType].hint} />
-          <fieldset className="group">
-            <legend>Change alerts</legend>
-            <div className="field">
-              <Toggle checked={dnsChangeAlerts} onToggle={setDnsChangeAlerts}>Alert me when this record changes</Toggle>
-              <small className="hint">
-                HawkEye remembers the record’s answer and tells you when it changes, even if it still matches the value above. A changed name server
-                or mail server is how domains get hijacked and email goes astray.
-              </small>
-            </div>
-            {dnsChangeAlerts && (recordType === 'A' || recordType === 'AAAA') && (
-              <div className="field">
-                <Toggle checked={dnsChangeStrict} onToggle={setDnsChangeStrict}>Alert on any address change</Toggle>
-                <small className="hint">
-                  Off: addresses your CDN or load balancer rotates through are fine, and only an address not seen in the last 7 days alerts. Turn it on
-                  for a site with one fixed address.
-                </small>
-              </div>
-            )}
-            {(f.dns_change_alerts ?? f.dns_change_strict) && <small className="error">{f.dns_change_alerts ?? f.dns_change_strict}</small>}
-          </fieldset>
-          <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
-            recheck={{ value: recheck, onChange: setRecheck, writes: writeMethod, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
-          {regionPicker}
           <IntervalField min={minAllowed} value={intervalMin} onChange={setIntervalMin} fast={fast && canFast} onFast={canFast ? setFast : undefined}
             error={f.check_interval_seconds ?? f.timeout_seconds}
             hint={`${planHint(minAllowed, canFast)} A changed record shows up here once the old one expires from DNS caches.`} />
+          {regionPicker}
+          <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
+            onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
+          <FormSection id="alerts" title="Alerts" {...section('alerts')}
+            summary={alertsSummary({ dnsChange: { on: dnsChangeAlerts, strict: dnsChangeStrict && (recordType === 'A' || recordType === 'AAAA') }, recheck, delay: alertDelay, quiet, flap })}>
+            <fieldset className="group">
+              <legend>Change alerts</legend>
+              <div className="field">
+                <Toggle checked={dnsChangeAlerts} onToggle={setDnsChangeAlerts}>Alert me when this record changes</Toggle>
+                <small className="hint">
+                  HawkEye remembers the record’s answer and tells you when it changes, even if it still matches the value above. A changed name server
+                  or mail server is how domains get hijacked and email goes astray.
+                </small>
+              </div>
+              {dnsChangeAlerts && (recordType === 'A' || recordType === 'AAAA') && (
+                <div className="field">
+                  <Toggle checked={dnsChangeStrict} onToggle={setDnsChangeStrict}>Alert on any address change</Toggle>
+                  <small className="hint">
+                    Off: addresses your CDN or load balancer rotates through are fine, and only an address not seen in the last 7 days alerts. Turn it on
+                    for a site with one fixed address.
+                  </small>
+                </div>
+              )}
+              {(f.dns_change_alerts ?? f.dns_change_strict) && <small className="error">{f.dns_change_alerts ?? f.dns_change_strict}</small>}
+            </fieldset>
+            <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
+              recheck={{ value: recheck, onChange: setRecheck, writes: writeMethod, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
+          </FormSection>
           <div className="row">
             <button type="submit" disabled={busy}>{editing ? 'Save changes' : 'Add monitor'}</button>
             <Link to="/monitors">Cancel</Link>
@@ -637,8 +646,6 @@ export function MonitorFormPage() {
       {loaded && kind === 'workflow' && (
         <form onSubmit={onSubmit} onInvalidCapture={openInvalid}>
           <Field label="Name" required maxLength={100} value={name} placeholder="Checkout API" onChange={(e) => setName(e.target.value)} error={f.name} />
-          <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
-            onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
           <WorkflowEditor steps={steps} onSteps={setSteps} secrets={secrets} onSecrets={setSecrets} cookies={cookies} onCookies={setCookies}
             maxSteps={maxSteps} errors={f} />
           {writeMethod && (
@@ -647,13 +654,21 @@ export function MonitorFormPage() {
               call again and again, such as a test account. This needs a verified email address, and checks run at most every {WRITE_MIN_MINUTES} minutes.
             </Alert>
           )}
-          {failureBodyField}
-          <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
-            recheck={{ value: recheck, onChange: setRecheck, writes: writeMethod, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
-          {regionPicker}
           <IntervalField min={minIntervalMin} value={intervalMin} onChange={setIntervalMin} error={f.check_interval_seconds}
             hint={writeMethod ? `Checks that change data run at most every ${WRITE_MIN_MINUTES} minutes. Leave empty for the default (1 minute, or your plan's fastest).`
               : planHint(minAllowed, false)} />
+          {regionPicker}
+          <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
+            onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
+          <FormSection id="alerts" title="Alerts" {...section('alerts')}
+            summary={alertsSummary({ recheck, delay: alertDelay, quiet, flap })}>
+            <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
+              recheck={{ value: recheck, onChange: setRecheck, writes: writeMethod, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
+          </FormSection>
+          <FormSection id="advanced" title="Advanced" {...section('advanced')}
+            summary={advancedSummary({ captureBody })}>
+            {failureBodyField}
+          </FormSection>
           <div className="row">
             <button type="submit" disabled={busy}>{editing ? 'Save changes' : 'Add monitor'}</button>
             <Link to={editing ? `/monitors/${monitorID}` : '/monitors'}>Cancel</Link>

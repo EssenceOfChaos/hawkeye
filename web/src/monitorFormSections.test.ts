@@ -28,6 +28,8 @@ describe('monitor form sections', () => {
     expect(sectionsInUse(monitor({ quiet_hours: { start: '22:00', end: '07:00', timezone: 'UTC' } }))).toEqual(['alerts'])
     expect(sectionsInUse(monitor({ recheck: 'off' }))).toEqual(['alerts'])
     expect(sectionsInUse(monitor({ flap_suppression: false }))).toEqual(['alerts'])
+    expect(sectionsInUse(monitor({ type: 'heartbeat', recheck: 'off' } as Partial<Monitor>))).toEqual([]) // heartbeats are never re-checked
+    expect(sectionsInUse(monitor({ type: 'dns', dns: { record_type: 'A', expected: null, change_alerts: true, change_strict: true } } as Partial<Monitor>))).toEqual(['alerts'])
     expect(sectionsInUse(monitor({ capture_failure_body: true, slow_threshold_ms: 800 }))).toEqual(['alerts', 'advanced'])
   })
 })

@@ -19,6 +19,12 @@ describe('monitor form summaries', () => {
     expect(alertsSummary({ recheck: 'off', delay: 10, slowMs: 1200, quiet: { start: '22:00', end: '07:00', timezone: 'UTC' }, flap: false }))
       .toBe('Not re-checked before alerting, alerts after 10 minutes, slow above 1,200 ms, quiet 22:00–07:00, every outage alerted while flapping')
     expect(alertsSummary({ delay: 1, quiet: null, flap: true })).toBe('Alerts after 1 minute') // a heartbeat
+    expect(alertsSummary({ dnsChange: { on: true, strict: false }, recheck: 'auto', delay: 0, quiet: null, flap: true }))
+      .toBe('Change alerts on, re-checked before alerting, alerts at once')
+    expect(alertsSummary({ dnsChange: { on: true, strict: true }, recheck: 'auto', delay: 0, quiet: null, flap: true }))
+      .toBe('Change alerts on for any address, re-checked before alerting, alerts at once')
+    expect(alertsSummary({ dnsChange: { on: false, strict: false }, recheck: 'off', delay: 5, quiet: null, flap: true }))
+      .toBe('Change alerts off, not re-checked before alerting, alerts after 5 minutes')
   })
 
   it('summarize advanced settings', () => {

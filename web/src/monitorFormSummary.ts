@@ -34,9 +34,17 @@ export function checksSummary(c: { expected: string; pageChecks: number; jsonChe
  * The Alerts section: "Re-checked before alerting, alerts at once, no slow-response alert". recheck and slowMs are undefined for monitor types that
  * don't have them (heartbeats have no re-check; only websites have slow-response alerts).
  */
-export function alertsSummary(a: { recheck?: RecheckSetting; delay: number; slowMs?: number | null; quiet: QuietHours | null; flap: boolean }): string {
+export function alertsSummary(a: {
+  dnsChange?: { on: boolean; strict: boolean } // DNS monitors' change alerts
+  recheck?: RecheckSetting
+  delay: number
+  slowMs?: number | null
+  quiet: QuietHours | null
+  flap: boolean
+}): string {
   const parts: string[] = []
-  if (a.recheck !== undefined) parts.push(a.recheck === 'off' ? 'Not re-checked before alerting' : 'Re-checked before alerting')
+  if (a.dnsChange) parts.push(!a.dnsChange.on ? 'change alerts off' : a.dnsChange.strict ? 'change alerts on for any address' : 'change alerts on')
+  if (a.recheck !== undefined) parts.push(a.recheck === 'off' ? 'not re-checked before alerting' : 're-checked before alerting')
   parts.push(a.delay > 0 ? `alerts after ${count(a.delay, 'minute')}` : 'alerts at once')
   if (a.slowMs !== undefined) parts.push(a.slowMs != null ? `slow above ${a.slowMs.toLocaleString()} ms` : 'no slow-response alert')
   if (a.quiet) parts.push(`quiet ${a.quiet.start}–${a.quiet.end}`)

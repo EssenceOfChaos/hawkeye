@@ -126,6 +126,32 @@ describe('MonitorFormPage', () => {
     expect(screen.getByText('Request').closest('details')!.querySelector('summary')).toHaveTextContent('POST, bearer token')
   })
 
+  // Every type keeps its essentials visible and puts its other options in the sections that apply.
+  it.each([
+    ['heartbeat', 'Expect a ping every', ['AlertsAlerts at once']],
+    ['dns', 'Record type', ['AlertsChange alerts on, re-checked before alerting, alerts at once']],
+    ['tcp', 'Port', ['AlertsRe-checked before alerting, alerts at once']],
+    ['workflow', 'Check every (minutes)', ['AlertsRe-checked before alerting, alerts at once', 'AdvancedFailure details not kept']],
+  ])('puts a %s monitor’s other options in sections', async (type, essential, summaries) => {
+    document.cookie = 'csrf_token=t; path=/'
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.endsWith('/usage')) return json(200, { usage: { plan: { minimum_check_interval_seconds: 300, tcp_enabled: true, max_workflow_steps: 3 } } })
+      if (url.endsWith('/tcp-ports')) return json(200, { ports: [{ port: 5432, label: 'PostgreSQL', group: 'Databases' }] })
+      return json(200, {})
+    }))
+    render(
+      <MemoryRouter initialEntries={[`/monitors/new?type=${type}`]}>
+        <Routes><Route path="/monitors/new" element={<MonitorFormPage />} /></Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByLabelText(essential)).toBeInTheDocument()
+    const sections = [...document.querySelectorAll<HTMLDetailsElement>('details.form-section')]
+    expect(sections.map((d) => d.querySelector('summary')!.textContent)).toEqual(summaries)
+    expect(sections.every((d) => !d.open)).toBe(true)
+    expect(screen.getByText('Tags')).toBeInTheDocument() // tags stay visible on every type
+    if (type === 'dns') expect(sections[0].querySelector('.form-section-body')).toHaveTextContent('Alert me when this record changes')
+  })
+
   it('shows the chosen type’s sentence', async () => {
     setup(() => json(201, { monitor: {} }))
     await userEvent.click(await screen.findByRole('radio', { name: 'DNS record' }))

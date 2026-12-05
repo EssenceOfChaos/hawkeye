@@ -48,7 +48,9 @@ export function sectionsInUse(m: Monitor): SectionID[] {
   const auth = m.auth?.type ?? 'none'
   if ((m.method && m.method !== 'GET') || (m.headers?.length ?? 0) > 0 || (m.body ?? '') !== '' || auth !== 'none') out.push('request')
   if (m.expected_status_code != null || (m.assertions?.length ?? 0) > 0) out.push('checks')
-  if (m.slow_threshold_ms != null || (m.alert_delay_minutes ?? 0) > 0 || m.quiet_hours || (m.recheck ?? 'auto') !== 'auto' ||
+  // Heartbeats have no re-check (pings aren't checked), so their stored setting says nothing.
+  const recheck = m.type === 'heartbeat' ? 'auto' : (m.recheck ?? 'auto')
+  if (m.slow_threshold_ms != null || (m.alert_delay_minutes ?? 0) > 0 || m.quiet_hours || recheck !== 'auto' ||
     m.flap_suppression === false || m.dns?.change_alerts === false || Boolean(m.dns?.change_strict)) out.push('alerts')
   if (m.trace_context || m.capture_failure_body) out.push('advanced')
   return out
