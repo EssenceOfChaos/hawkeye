@@ -400,3 +400,170 @@ func TestAddingUpMayTakeLongerThanTheDefaultLimit(t *testing.T) {
 		t.Fatal("nothing was added up")
 	}
 }
+
+type rollupKey struct {
+	monitor     uuid.UUID
+	hour        time.Time
+	maintenance bool
+}
+
+// wantHists adds up every successful, non-re-check result with a response time into a histogram, in Go, for each rollup row it belongs to.
+func wantHists(t *testing.T, pool *pgxpool.Pool) map[rollupKey][]int32 {
+	t.Helper()
+	rows, err := pool.Query(t.Context(), `SELECT monitor_id, date_trunc('hour', checked_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC', in_maintenance, response_time_ms
+		FROM check_results WHERE success AND response_time_ms IS NOT NULL AND NOT recheck`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	out := map[rollupKey][]int32{}
+	for rows.Next() {
+		var k rollupKey
+		var ms int
+		if err := rows.Scan(&k.monitor, &k.hour, &k.maintenance, &ms); err != nil {
+			t.Fatal(err)
+		}
+		k.hour = k.hour.UTC()
+		if out[k] == nil {
+			out[k] = make([]int32, rollups.HistBuckets)
+		}
+		out[k][rollups.Bucket(ms)]++
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// gotHists is every rollup row's ms_hist (nil when NULL), with its ms_count.
+func gotHists(t *testing.T, pool *pgxpool.Pool) (map[rollupKey][]int32, map[rollupKey]int) {
+	t.Helper()
+	rows, err := pool.Query(t.Context(), `SELECT monitor_id, hour, in_maintenance, ms_hist, ms_count FROM check_rollups`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	hists, counts := map[rollupKey][]int32{}, map[rollupKey]int{}
+	for rows.Next() {
+		var k rollupKey
+		var h []int32
+		var n int
+		if err := rows.Scan(&k.monitor, &k.hour, &k.maintenance, &h, &n); err != nil {
+			t.Fatal(err)
+		}
+		k.hour = k.hour.UTC()
+		hists[k], counts[k] = h, n
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return hists, counts
+}
+
+// sameHist reports whether a stored histogram matches the one wanted (no results with a response time: all zeros).
+func sameHist(got, want []int32) bool {
+	if len(got) != rollups.HistBuckets {
+		return false
+	}
+	for i, n := range got {
+		if want != nil && n != want[i] || want == nil && n != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func TestHistogramsMatchTheResults(t *testing.T) {
+	f := setup(t)
+	// Response times exactly on every bucket edge and one below it, plus the extremes, in one hour: the database must bucket them as Go does.
+	hour := f.now.Add(-30 * time.Hour).Truncate(time.Hour)
+	values := []int{0, 1_000_000}
+	for _, e := range rollups.BucketEdges {
+		values = append(values, e-1, e)
+	}
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO check_results (monitor_id, checked_at, finished_at, success, http_status_code, response_time_ms)
+		SELECT $1, $2::timestamptz + make_interval(secs => i), $2::timestamptz + make_interval(secs => i), true, 200, ms
+		FROM unnest($3::integer[]) WITH ORDINALITY AS v (ms, i)`, f.monitors[0], hour.Add(5*time.Minute), values); err != nil {
+		t.Fatal(err)
+	}
+	catchUp(t, rollups.NewJob(f.pool, rollups.JobConfig{Now: func() time.Time { return f.now }}, metrics.New(), quiet))
+
+	want := wantHists(t, f.pool)
+	got, counts := gotHists(t, f.pool)
+	if len(got) < 1000 {
+		t.Fatalf("only %d rollup rows", len(got))
+	}
+	for k, h := range got {
+		if !sameHist(h, want[k]) {
+			t.Fatalf("%s %s (maintenance %v): ms_hist %v, want %v", k.monitor, k.hour, k.maintenance, h, want[k])
+		}
+		var sum int
+		for _, n := range h {
+			sum += int(n)
+		}
+		if sum != counts[k] {
+			t.Fatalf("%s %s: ms_hist adds up to %d, ms_count is %d", k.monitor, k.hour, sum, counts[k])
+		}
+	}
+	edges := got[rollupKey{f.monitors[0], hour, false}]
+	for i := range rollups.HistBuckets {
+		if edges[i] == 0 {
+			t.Fatalf("bucket %d is empty in the hour with every edge: %v", i, edges)
+		}
+	}
+}
+
+// Hours added up before ms_hist existed get one when they are recent enough for baselines, rebuilt from their results; their other totals don't
+// change, older hours stay without one, and an hour whose results are already gone keeps its totals.
+func TestHistogramsAreBackfilledForRecentHours(t *testing.T) {
+	f := setup(t)
+	cfg := rollups.JobConfig{Now: func() time.Time { return f.now }, BackfillBatch: 100}
+	catchUp(t, rollups.NewJob(f.pool, cfg, metrics.New(), quiet))
+	want := wantHists(t, f.pool)
+	before := f.answers(t)
+
+	// A 30-second monitor's results go after 30 days while its totals stay; here one recent hour's results are gone.
+	orphan := rollupKey{f.monitors[1], f.now.Add(-3 * 24 * time.Hour).Truncate(time.Hour), false}
+	if _, err := f.pool.Exec(t.Context(), `DELETE FROM check_results WHERE monitor_id = $1 AND checked_at >= $2 AND checked_at < $2::timestamptz + interval '1 hour'`,
+		orphan.monitor, orphan.hour); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(t.Context(), `UPDATE check_rollups SET ms_hist = NULL`); err != nil {
+		t.Fatal(err)
+	}
+
+	catchUp(t, rollups.NewJob(f.pool, cfg, metrics.New(), quiet))
+	got, _ := gotHists(t, f.pool)
+	cutoff := f.now.Add(-rollups.BackfillWindow).Truncate(time.Hour)
+	var filled, old int
+	for k, h := range got {
+		switch {
+		case k.monitor == orphan.monitor && k.hour.Equal(orphan.hour):
+			if h != nil {
+				t.Fatalf("the hour without results got ms_hist %v", h)
+			}
+		case k.hour.Before(cutoff):
+			if h != nil {
+				t.Fatalf("%s, older than the backfill window, got ms_hist", k.hour)
+			}
+			old++
+		default:
+			if !sameHist(h, want[k]) {
+				t.Fatalf("%s %s: backfilled ms_hist %v, want %v", k.monitor, k.hour, h, want[k])
+			}
+			filled++
+		}
+	}
+	var kept int
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM check_rollups WHERE monitor_id = $1 AND hour = $2`, orphan.monitor, orphan.hour).Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	if kept == 0 {
+		t.Fatal("the totals of the hour without results were deleted")
+	}
+	if filled < 500 || old < 500 {
+		t.Fatalf("%d hours backfilled and %d left alone: the fixture should have plenty of both", filled, old)
+	}
+	// Only the orphaned hour's raw results changed, and readers use its totals, so every answer is the same.
+	compare(t, before, f.answers(t))
+}

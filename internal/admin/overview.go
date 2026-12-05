@@ -25,6 +25,7 @@ type DB interface {
 type Overview struct {
 	Feedback Feedback          `json:"feedback"`
 	Glance   Glance            `json:"glance"`
+	Shadow   Shadow            `json:"shadow"`
 	Waitlist []WaitlistFeature `json:"waitlist"`
 }
 
@@ -90,11 +91,15 @@ type WaitlistFeature struct {
 // votes and the waitlist: never check_results, the largest table.
 func Load(ctx context.Context, db DB) (Overview, error) {
 	o := Overview{Feedback: Feedback{ByCategory: map[string]Tally{}, ByConfidence: map[string]Tally{}, Misses: []Miss{}},
-		Glance: Glance{PayingByPlan: map[string]int{}, Monitors: map[string]MonitorCount{}}}
+		Glance: Glance{PayingByPlan: map[string]int{}, Monitors: map[string]MonitorCount{}},
+		Shadow: Shadow{Baselines: map[string]int{}, Top: []ShadowMonitor{}}}
 	if err := loadFeedback(ctx, db, &o.Feedback); err != nil {
 		return o, err
 	}
 	if err := loadGlance(ctx, db, &o.Glance); err != nil {
+		return o, err
+	}
+	if err := loadShadow(ctx, db, &o.Shadow); err != nil {
 		return o, err
 	}
 	w, err := loadWaitlist(ctx, db)

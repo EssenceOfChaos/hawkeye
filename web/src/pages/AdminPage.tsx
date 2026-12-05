@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, ApiError, type AdminOverview, type AdminTally } from '../api'
+import { api, ApiError, type AdminOverview, type AdminShadow, type AdminTally } from '../api'
 import { NotFoundPage } from './NotFoundPage'
 
 /**
@@ -9,10 +9,12 @@ import { NotFoundPage } from './NotFoundPage'
 export default function AdminPage() {
   const [data, setData] = useState<AdminOverview | null | 'missing'>(null)
   const [error, setError] = useState<string | null>(null)
+  const [loadedAt, setLoadedAt] = useState<Date | null>(null)
 
   const load = useCallback(async () => {
     try {
       setData(await api<AdminOverview>('GET', '/admin/overview'))
+      setLoadedAt(new Date())
     } catch (e) {
       if (e instanceof ApiError && (e.status === 404 || e.status === 401)) setData('missing')
       else setError(e instanceof ApiError ? e.message : 'Could not load the staff page.')
@@ -42,67 +44,130 @@ export default function AdminPage() {
   return (
     <main className="container admin-page">
       <meta name="robots" content="noindex" />
-      <h1>Staff</h1>
-      <Feedback data={data.feedback} />
+      <header className="admin-head">
+        <div>
+          <h1>Staff</h1>
+          <p className="hint">Only listed staff with two-factor sign-in can open this page. Customers appear by the start of their organization’s ID, never by name or address.</p>
+        </div>
+        <div className="admin-reload">
+          {loadedAt && <span className="hint">Loaded at {loadedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}
+          <button type="button" onClick={() => void load()}>Reload</button>
+        </div>
+      </header>
+      <nav className="admin-nav" aria-label="Staff page sections">
+        <a href="#glance">At a glance</a>
+        <a href="#shadow">Slower than usual</a>
+        <a href="#feedback">AI feedback</a>
+        <a href="#waitlist">Waitlist</a>
+      </nav>
       <Glance data={data.glance} />
+      <Shadow data={data.shadow} />
+      <Feedback data={data.feedback} />
       <Waitlist data={data.waitlist} onChange={load} />
     </main>
   )
 }
 
+const percent = (share: number) => `${Math.round(share * 1000) / 10}%`
 const share = (t: AdminTally) => (t.helpful + t.not_helpful === 0 ? '–' : `${Math.round((t.helpful / (t.helpful + t.not_helpful)) * 100)}%`)
+
+/** A thin bar split in two, for a share at a glance. Decorative: the numbers beside it say the same. */
+function Split({ a, b, className }: { a: number; b: number; className: string }) {
+  const total = a + b
+  return (
+    <span className={`admin-split ${className}`} aria-hidden="true">
+      {total > 0 && <span style={{ width: `${(a / total) * 100}%` }} />}
+    </span>
+  )
+}
 
 function TallyRows({ rows }: { rows: [string, AdminTally][] }) {
   return (
     <>
       {rows.map(([name, t]) => (
-        <tr key={name}><th scope="row">{name}</th><td>{t.helpful}</td><td>{t.not_helpful}</td><td>{share(t)}</td></tr>
+        <tr key={name}>
+          <th scope="row">{name.replaceAll('_', ' ')}</th>
+          <td className="num">{t.helpful}</td>
+          <td className="num">{t.not_helpful}</td>
+          <td className="num">{share(t)}</td>
+          <td className="admin-bar-cell"><Split a={t.helpful} b={t.not_helpful} className="admin-split-votes" /></td>
+        </tr>
       ))}
     </>
   )
 }
 
-function Feedback({ data }: { data: AdminOverview['feedback'] }) {
-  const head = <thead><tr><th scope="col" /><th scope="col">Helpful</th><th scope="col">Not helpful</th><th scope="col">Helpful share</th></tr></thead>
+function TallyTable({ caption, rows }: { caption: string; rows: [string, AdminTally][] }) {
   return (
-    <section>
+    <div className="table-wrap">
+      <table className="admin-table">
+        <caption>{caption}</caption>
+        <thead><tr><th scope="col" /><th scope="col" className="num">Helpful</th><th scope="col" className="num">Not helpful</th><th scope="col" className="num">Helpful share</th><th scope="col"><span className="sr-only">Split</span></th></tr></thead>
+        <tbody>{rows.length ? <TallyRows rows={rows} /> : <tr><td colSpan={5} className="hint">No votes yet.</td></tr>}</tbody>
+      </table>
+    </div>
+  )
+}
+
+function Feedback({ data }: { data: AdminOverview['feedback'] }) {
+  return (
+    <section id="feedback" className="admin-section">
       <h2>AI analysis feedback</h2>
-      <div className="table-wrap"><table>{head}<tbody><TallyRows rows={[['Last 30 days', data.last_30_days], ['All time', data.all_time]]} /></tbody></table></div>
-      <h3>By category</h3>
-      <div className="table-wrap"><table>{head}<tbody><TallyRows rows={Object.entries(data.by_category)} /></tbody></table></div>
-      <h3>By confidence</h3>
-      <div className="table-wrap"><table>{head}<tbody><TallyRows rows={Object.entries(data.by_confidence)} /></tbody></table></div>
+      <TallyTable caption="All votes" rows={[['Last 30 days', data.last_30_days], ['All time', data.all_time]]} />
+      <div className="admin-columns">
+        <TallyTable caption="By category" rows={Object.entries(data.by_category)} />
+        <TallyTable caption="By confidence" rows={Object.entries(data.by_confidence)} />
+      </div>
       <h3>Latest “not helpful”</h3>
       {data.misses.length === 0 && <p className="hint">None yet.</p>}
-      {data.misses.map((m, i) => (
-        <article key={i} className="card admin-miss">
-          <p><time dateTime={m.at}>{new Date(m.at).toLocaleString()}</time> · <code>{m.org}</code> · {m.category} · {m.confidence} confidence · {m.model}</p>
-          <p><strong>{m.likely_cause}</strong></p>
-          {m.evidence.length > 0 && <ul>{m.evidence.map((e, j) => <li key={j}>{e}</li>)}</ul>}
-          <p>Next step: {m.next_step}</p>
-          <p>Reason: {m.reason || 'none given'}{m.note && <> · “{m.note}”</>}</p>
-          <details><summary>Facts it was given</summary><pre>{JSON.stringify(m.facts, null, 2)}</pre></details>
-        </article>
-      ))}
+      <div className="admin-misses">
+        {data.misses.map((m, i) => (
+          <article key={i} className="admin-miss">
+            <p className="admin-miss-meta">
+              <time dateTime={m.at}>{new Date(m.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</time>
+              <code>{m.org}</code>
+              <span className="admin-pill">{m.category.replaceAll('_', ' ')}</span>
+              <span className="admin-pill">{m.confidence} confidence</span>
+              <span className="hint">{m.model}</span>
+            </p>
+            <p className="admin-miss-cause">{m.likely_cause}</p>
+            {m.evidence.length > 0 && <ul>{m.evidence.map((e, j) => <li key={j}>{e}</li>)}</ul>}
+            <p>Next step: {m.next_step}</p>
+            <p className="admin-miss-verdict">Reason: {m.reason ? m.reason.replaceAll('_', ' ') : 'none given'}{m.note && <> (“{m.note}”)</>}</p>
+            <details><summary>Facts it was given</summary><pre>{JSON.stringify(m.facts, null, 2)}</pre></details>
+          </article>
+        ))}
+      </div>
     </section>
   )
 }
 
 function Glance({ data }: { data: AdminOverview['glance'] }) {
+  const paying = Object.entries(data.paying_by_plan)
+  const kinds = Object.entries(data.monitors).sort(([, a], [, b]) => b.active + b.paused - (a.active + a.paused))
   return (
-    <section>
+    <section id="glance" className="admin-section">
       <h2>At a glance</h2>
-      <dl className="admin-glance">
-        <dt>Organizations</dt><dd>{data.organizations}</dd>
-        <dt>Paying</dt><dd>{Object.entries(data.paying_by_plan).map(([plan, n]) => `${plan} ${n}`).join(', ') || 'none'}</dd>
-        <dt>Incidents, last 7 days</dt><dd>{data.incidents_last_7_days}</dd>
-        <dt>AI analyses, last 30 days</dt><dd>{data.analyses_last_30_days}</dd>
+      <dl className="admin-stats">
+        <div><dt>Organizations</dt><dd>{data.organizations}</dd></div>
+        <div>
+          <dt>Paying</dt>
+          <dd>{paying.reduce((n, [, c]) => n + c, 0)}</dd>
+          <dd className="admin-stat-detail">{paying.map(([plan, n]) => `${n} ${plan}`).join(', ') || 'none yet'}</dd>
+        </div>
+        <div><dt>Incidents, last 7 days</dt><dd>{data.incidents_last_7_days}</dd></div>
+        <div><dt>AI analyses, last 30 days</dt><dd>{data.analyses_last_30_days}</dd></div>
       </dl>
       <div className="table-wrap">
-        <table>
-          <thead><tr><th scope="col">Monitor kind</th><th scope="col">Checking</th><th scope="col">Paused</th></tr></thead>
+        <table className="admin-table">
+          <thead><tr><th scope="col">Monitor kind</th><th scope="col" className="num">Checking</th><th scope="col" className="num">Paused</th><th scope="col"><span className="sr-only">Split</span></th></tr></thead>
           <tbody>
-            {Object.entries(data.monitors).map(([kind, c]) => <tr key={kind}><th scope="row">{kind}</th><td>{c.active}</td><td>{c.paused}</td></tr>)}
+            {kinds.map(([kind, c]) => (
+              <tr key={kind}>
+                <th scope="row">{kind}</th><td className="num">{c.active}</td><td className="num">{c.paused}</td>
+                <td className="admin-bar-cell"><Split a={c.active} b={c.paused} className="admin-split-monitors" /></td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -110,17 +175,75 @@ function Glance({ data }: { data: AdminOverview['glance'] }) {
   )
 }
 
+/** The share of monitors that must be under 2 shadow slowdowns a month before "slower than usual" alerts are released (admin.ReleaseBar). */
+const releaseBar = 0.95
+
+function Shadow({ data }: { data: AdminShadow }) {
+  const baselines = Object.entries(data.baselines).map(([status, n]) => `${status} ${n}`).join(', ') || 'none'
+  if (!data.since) {
+    return (
+      <section id="shadow" className="admin-section">
+        <h2>Slower than usual (shadow mode)</h2>
+        <p className="hint">Shadow mode hasn’t started. Baselines: {baselines}.</p>
+      </section>
+    )
+  }
+  const under = data.under_two_a_month
+  const state = under === null ? 'early' : under >= releaseBar ? 'met' : 'below'
+  const verdict = { early: 'Too early to tell (less than a day).', met: 'Meets the release bar.', below: 'Below the release bar: tune before release.' }[state]
+  const facts: [string, number][] = [
+    ['Would have alerted', data.opened], ['Still open', data.open], ['Lasted 30 minutes or more', data.lasted_half_hour],
+    ['Overlapped an outage', data.with_outage], ['New normal after a week', data.new_normal],
+  ]
+  return (
+    <section id="shadow" className="admin-section admin-shadow" data-state={state}>
+      <h2>Slower than usual (shadow mode)</h2>
+      <div className="admin-gauge">
+        <p className="admin-gauge-value">{under === null ? '–' : percent(under)}</p>
+        <div className="admin-gauge-body">
+          <p>
+            {under === null ? '–' : percent(under)} of {data.monitors} monitors would get fewer than 2 alerts a month
+            (the bar is {releaseBar * 100}%). <strong>{verdict}</strong>
+          </p>
+          <div className="admin-track" role="img"
+            aria-label={under === null ? 'Not enough data yet' : `${percent(under)} of monitors are under 2 alerts a month, against a bar of ${releaseBar * 100}%`}>
+            {under !== null && <span className="admin-fill" style={{ width: `${under * 100}%` }} />}
+            <span className="admin-mark" style={{ left: `${releaseBar * 100}%` }}><span className="admin-mark-label">{releaseBar * 100}% bar</span></span>
+          </div>
+          <p className="hint">
+            Over {data.days.toFixed(1)} days, since {new Date(data.since).toLocaleDateString()}. Baselines: {baselines}.
+          </p>
+        </div>
+      </div>
+      <dl className="admin-facts">
+        {facts.map(([label, n]) => <div key={label}><dt>{label}</dt><dd>{n}</dd></div>)}
+      </dl>
+      {data.top.length > 0 && (
+        <div className="table-wrap">
+          <table className="admin-table">
+            <caption>Most shadow slowdowns</caption>
+            <thead><tr><th scope="col">Organization</th><th scope="col">Monitor kind</th><th scope="col" className="num">Would have alerted</th></tr></thead>
+            <tbody>
+              {data.top.map((m, i) => <tr key={i}><th scope="row"><code>{m.org}</code></th><td>{m.kind}</td><td className="num">{m.count}</td></tr>)}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
+
 function Waitlist({ data, onChange }: { data: AdminOverview['waitlist']; onChange: () => Promise<void> }) {
   return (
-    <section>
+    <section id="waitlist" className="admin-section">
       <h2>Feature waitlist</h2>
       <div className="table-wrap">
-        <table>
-          <thead><tr><th scope="col">Feature</th><th scope="col">Confirmed</th><th scope="col">Pending</th><th scope="col">Customers</th><th scope="col">Launch</th></tr></thead>
+        <table className="admin-table admin-waitlist">
+          <thead><tr><th scope="col">Feature</th><th scope="col" className="num">Confirmed</th><th scope="col" className="num">Pending</th><th scope="col" className="num">Customers</th><th scope="col">Launch</th></tr></thead>
           <tbody>
             {data.map((w) => (
               <tr key={w.key}>
-                <th scope="row">{w.name}</th><td>{w.confirmed}</td><td>{w.pending}</td><td>{w.customers}</td>
+                <th scope="row">{w.name}</th><td className="num">{w.confirmed}</td><td className="num">{w.pending}</td><td className="num">{w.customers}</td>
                 <td><Announce feature={w.key} announcement={w.announcement} onChange={onChange} /></td>
               </tr>
             ))}

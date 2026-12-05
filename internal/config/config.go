@@ -124,16 +124,19 @@ type Config struct {
 	WorkerConcurrency int
 	// WorkerChecksOnly makes a worker run checks and nothing else: no scheduler, alert delivery, billing or scheduled emails. It is for regional
 	// hosts, which then need only the database and the secrets key, and it switches off the production rules for settings such a host never uses.
-	WorkerChecksOnly  bool
-	RunScheduler      bool
-	SchedulerInterval time.Duration
-	SchedulerBatch    int
-	QueueMaxDepth     int
-	JobLease          time.Duration
-	JobMaxAttempts    int
-	PollInterval      time.Duration
-	FailureThreshold  int
-	RecoveryThreshold int
+	WorkerChecksOnly bool
+	RunScheduler     bool
+	// RunShadowSlowdowns replays new results against response-time baselines on workers running the scheduler, recording the "slower than usual"
+	// slowdowns that would have opened, without alerting (internal/slowshadow). DISABLE_SHADOW_SLOWDOWNS=true turns it off.
+	RunShadowSlowdowns bool
+	SchedulerInterval  time.Duration
+	SchedulerBatch     int
+	QueueMaxDepth      int
+	JobLease           time.Duration
+	JobMaxAttempts     int
+	PollInterval       time.Duration
+	FailureThreshold   int
+	RecoveryThreshold  int
 	// RecheckDelay is how long after a healthy monitor's first failure the same location checks it again, instead of waiting a whole interval to
 	// confirm the failure (docs/plan-immediate-recheck.md). 0 turns immediate re-checks off.
 	RecheckDelay      time.Duration
@@ -420,6 +423,7 @@ func load(get func(string) string) (Config, error) {
 		WorkerConcurrency:    integer("WORKER_CONCURRENCY", 30),
 		WorkerChecksOnly:     boolean("WORKER_CHECKS_ONLY"),
 		RunScheduler:         !boolean("DISABLE_SCHEDULER"),
+		RunShadowSlowdowns:   !boolean("DISABLE_SHADOW_SLOWDOWNS"),
 		SchedulerInterval:    duration("SCHEDULER_INTERVAL", time.Second),
 		SchedulerBatch:       integer("SCHEDULER_BATCH", 200),
 		QueueMaxDepth:        integer("QUEUE_MAX_DEPTH", 1000),

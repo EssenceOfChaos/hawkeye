@@ -3,6 +3,7 @@ package rollups
 import (
 	"context"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -24,8 +25,14 @@ type JobConfig struct {
 	// never holds the database for long (default 6 hours).
 	Chunk time.Duration
 	Pause time.Duration // between chunks while catching up (default 200 ms)
-	Now   func() time.Time
+	// BackfillBatch is the most monitor-hours one step gives a response-time histogram after the migration that added them (default 500).
+	BackfillBatch int
+	Now           func() time.Time
 }
+
+// BackfillWindow is how far back hours added up before check_rollups.ms_hist existed get one: as far as response-time baselines look
+// (docs/plan-anomaly-baselines.md). Older hours keep ms_hist NULL.
+const BackfillWindow = 14 * 24 * time.Hour
 
 func (c JobConfig) withDefaults() JobConfig {
 	if c.Interval <= 0 {
@@ -39,6 +46,9 @@ func (c JobConfig) withDefaults() JobConfig {
 	}
 	if c.Pause <= 0 {
 		c.Pause = 200 * time.Millisecond
+	}
+	if c.BackfillBatch <= 0 {
+		c.BackfillBatch = 500
 	}
 	if c.Now == nil {
 		c.Now = time.Now
@@ -54,6 +64,9 @@ type Job struct {
 	m    *metrics.Metrics
 	log  *slog.Logger
 	rep  errtrack.Reporter
+	// backfilled is set once a step finds no recent hour left without a histogram. Hours added up since the migration always have one, so it
+	// stays true; a restart looks once more.
+	backfilled atomic.Bool
 }
 
 func NewJob(pool *pgxpool.Pool, cfg JobConfig, m *metrics.Metrics, log *slog.Logger) *Job {
@@ -79,15 +92,15 @@ func (j *Job) Run(ctx context.Context) {
 
 // insertTotals adds up check_results into check_rollups for the rows the WHERE clause (on alias r) selects. The hours must have been deleted first.
 // Immediate re-checks are left out: uptime and response times count one result per interval.
-const insertTotals = `INSERT INTO check_rollups (monitor_id, hour, in_maintenance, checks, successes, ms_sum, ms_count, ms_max,
-		dns_ms_sum, connect_ms_sum, tls_ms_sum, wait_ms_sum, phase_count)
+var insertTotals = `INSERT INTO check_rollups (monitor_id, hour, in_maintenance, checks, successes, ms_sum, ms_count, ms_max,
+		dns_ms_sum, connect_ms_sum, tls_ms_sum, wait_ms_sum, phase_count, ms_hist)
 	SELECT r.monitor_id, date_trunc('hour', r.checked_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC', r.in_maintenance, count(*), count(*) FILTER (WHERE r.success),
 		COALESCE(sum(r.response_time_ms) FILTER (WHERE r.success), 0), count(r.response_time_ms) FILTER (WHERE r.success),
 		max(r.response_time_ms) FILTER (WHERE r.success),
 		COALESCE(sum(r.dns_ms) FILTER (WHERE r.success), 0), COALESCE(sum(r.connect_ms) FILTER (WHERE r.success), 0),
 		COALESCE(sum(r.tls_ms) FILTER (WHERE r.success), 0), COALESCE(sum(r.wait_ms) FILTER (WHERE r.success), 0),
-		count(*) FILTER (WHERE r.success AND r.wait_ms IS NOT NULL)
-	FROM check_results r WHERE NOT r.recheck AND `
+		count(*) FILTER (WHERE r.success AND r.wait_ms IS NOT NULL), ` + histSQL + `
+	FROM ` + histSourceSQL + ` r WHERE NOT r.recheck AND `
 
 // Step does one transaction's work and reports whether more is waiting:
 //
@@ -95,11 +108,13 @@ const insertTotals = `INSERT INTO check_rollups (monitor_id, hour, in_maintenanc
 //     their monitor's hour added up again.
 //  2. The next closed hours, up to Chunk, are added up, starting with the hour before through again, which catches results recorded up to an
 //     hour after Settle without the lookup in step 1.
+//  3. Once caught up, up to BackfillBatch monitor-hours within BackfillWindow that were added up before ms_hist existed are added up again.
 //
 // Hours are replaced whole (delete, then insert from raw results), so repeating a step changes nothing.
 func (j *Job) Step(ctx context.Context) (more bool, err error) {
 	target := j.cfg.Now().UTC().Add(-j.cfg.Settle).Truncate(time.Hour)
 	var through time.Time
+	var backfilling bool // a full batch of histograms was backfilled: there may be more
 	err = pgx.BeginFunc(ctx, j.pool, func(tx pgx.Tx) error {
 		// One step adds up Chunk hours of every monitor's results, and catching up after downtime takes the largest chunks: the cost grows with
 		// the whole fleet, so 5 minutes rather than the 30 s default (docs/plan-database-timeouts.md).
@@ -162,12 +177,23 @@ func (j *Job) Step(ctx context.Context) (more bool, err error) {
 			more = to.Before(target)
 		}
 		through = to
-		_, err := tx.Exec(ctx, `UPDATE rollup_state SET through = $1, seen_id = $2`, to, maxID)
+		if _, err := tx.Exec(ctx, `UPDATE rollup_state SET through = $1, seen_id = $2`, to, maxID); err != nil {
+			return err
+		}
+		if more || j.backfilled.Load() {
+			return nil
+		}
+		var err error
+		backfilling, err = j.backfill(ctx, tx)
 		return err
 	})
 	if err != nil {
 		return false, err
 	}
+	if !more && !backfilling {
+		j.backfilled.Store(true)
+	}
+	more = more || backfilling
 	j.m.RollupLag.Set(max(0, j.cfg.Now().Sub(through).Seconds()))
 	return more, nil
 }
@@ -191,14 +217,46 @@ func redoLate(ctx context.Context, tx pgx.Tx, seen, maxID int64, done time.Time)
 		monitors, hours = append(monitors, m), append(hours, h)
 	}
 	rows.Close()
-	if err := rows.Err(); err != nil || len(monitors) == 0 {
+	if err := rows.Err(); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM check_rollups c USING unnest($1::uuid[], $2::timestamptz[]) AS late (monitor_id, hour)
-		WHERE c.monitor_id = late.monitor_id AND c.hour = late.hour`, monitors, hours); err != nil {
+	return rebuild(ctx, tx, monitors, hours)
+}
+
+// backfill adds up again the most recent monitor-hours, up to BackfillBatch, within BackfillWindow that have no ms_hist, and reports whether it
+// found a full batch. Hours whose results are gone (a monitor checked more often than once a minute keeps its totals longer) are left as they
+// are: rebuilding them would lose their totals. Newest first, so each batch reads results from a few hours only.
+func (j *Job) backfill(ctx context.Context, tx pgx.Tx) (full bool, err error) {
+	rows, err := tx.Query(ctx, `SELECT DISTINCT c.monitor_id, c.hour FROM check_rollups c
+		WHERE c.ms_hist IS NULL AND c.hour >= $1
+			AND EXISTS (SELECT 1 FROM check_results r WHERE r.monitor_id = c.monitor_id AND r.checked_at >= c.hour AND r.checked_at < c.hour + interval '1 hour')
+		ORDER BY c.hour DESC LIMIT $2`, j.cfg.Now().UTC().Add(-BackfillWindow).Truncate(time.Hour), j.cfg.BackfillBatch)
+	if err != nil {
+		return false, err
+	}
+	var monitors []uuid.UUID
+	var hours []time.Time
+	var m uuid.UUID
+	var h time.Time
+	if _, err := pgx.ForEachRow(rows, []any{&m, &h}, func() error {
+		monitors, hours = append(monitors, m), append(hours, h)
+		return nil
+	}); err != nil {
+		return false, err
+	}
+	return len(monitors) == j.cfg.BackfillBatch, rebuild(ctx, tx, monitors, hours)
+}
+
+// rebuild replaces each given monitor's hour of totals with a fresh one added up from its results.
+func rebuild(ctx context.Context, tx pgx.Tx, monitors []uuid.UUID, hours []time.Time) error {
+	if len(monitors) == 0 {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM check_rollups c USING unnest($1::uuid[], $2::timestamptz[]) AS x (monitor_id, hour)
+		WHERE c.monitor_id = x.monitor_id AND c.hour = x.hour`, monitors, hours); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, insertTotals+`(r.monitor_id, date_trunc('hour', r.checked_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') IN
+	_, err := tx.Exec(ctx, insertTotals+`(r.monitor_id, date_trunc('hour', r.checked_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') IN
 			(SELECT * FROM unnest($1::uuid[], $2::timestamptz[]))
 		AND r.checked_at >= (SELECT min(h) FROM unnest($2::timestamptz[]) h) AND r.checked_at < (SELECT max(h) FROM unnest($2::timestamptz[]) h) + interval '1 hour'
 		GROUP BY 1, 2, 3`, monitors, hours)

@@ -15,7 +15,13 @@ const json = (status: number, body: unknown) =>
 
 const tally = (helpful: number, not_helpful: number) => ({ helpful, not_helpful })
 
-const overview = (announcement: object | null = null) => ({
+const shadow = {
+  since: '2026-11-20T10:00:00Z', days: 14.5, baselines: { ready: 280, learning: 20 }, monitors: 280, opened: 31, open: 2,
+  lasted_half_hour: 9, with_outage: 4, new_normal: 1, under_two_a_month: 0.964, top: [{ org: 'beef0001', kind: 'http', count: 7 }],
+}
+
+const overview = (announcement: object | null = null, shadowData: object = shadow) => ({
+  shadow: shadowData,
   feedback: {
     last_30_days: tally(12, 3), all_time: tally(40, 9),
     by_category: { dns: tally(10, 1), cdn_or_proxy: tally(2, 2) }, by_confidence: { high: tally(9, 0), low: tally(3, 3) },
@@ -28,7 +34,7 @@ const overview = (announcement: object | null = null) => ({
   waitlist: [{ key: 'browser_checks', name: 'browser checks (a real browser clicking through your site)', confirmed: 3, pending: 1, customers: 2, announcement }],
 })
 
-function renderPage(o: { status?: number; announcement?: object | null; after?: object } = {}) {
+function renderPage(o: { status?: number; announcement?: object | null; after?: object; shadow?: object } = {}) {
   const calls: { method: string; url: string; body?: unknown }[] = []
   let announced = false
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
@@ -36,7 +42,7 @@ function renderPage(o: { status?: number; announcement?: object | null; after?: 
     calls.push({ method, url, body: init?.body ? JSON.parse(init.body as string) : undefined })
     if (url.endsWith('/admin/overview')) {
       if (o.status && o.status !== 200) return json(o.status, { error: { code: 'NOT_FOUND', message: 'Not found.' } })
-      return json(200, overview(announced ? (o.after ?? null) : (o.announcement ?? null)))
+      return json(200, overview(announced ? (o.after ?? null) : (o.announcement ?? null), o.shadow))
     }
     if (url.endsWith('/announcement') && method === 'GET') return json(200, { recipients: 3, subject: 'Browser checks is now in HawkEye', text: 'It’s ready.' })
     if (url.endsWith('/announcement') && method === 'POST') {
@@ -73,6 +79,42 @@ describe('the staff page', () => {
     expect(screen.getByRole('row', { name: /tcp 4 1/i })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Feature waitlist' })).toBeInTheDocument()
     expect(screen.getByRole('row', { name: /browser checks.* 3 1 2/i })).toBeInTheDocument()
+  })
+
+  it('shows shadow mode against the release bar', async () => {
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'Slower than usual (shadow mode)' })).toBeInTheDocument()
+    expect(screen.getByText(/96.4% of 280 monitors would get fewer than 2 alerts a month/)).toBeInTheDocument()
+    expect(screen.getByText('Meets the release bar.')).toBeInTheDocument()
+    expect(screen.getByText(/Baselines: ready 280, learning 20\./)).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: '96.4% of monitors are under 2 alerts a month, against a bar of 95%' })).toBeInTheDocument()
+    expect(screen.getByRole('row', { name: /beef0001 http 7/ })).toBeInTheDocument()
+  })
+
+  it('links to each section and reloads on request', async () => {
+    const calls = renderPage()
+    const nav = await screen.findByRole('navigation', { name: 'Staff page sections' })
+    for (const id of ['glance', 'shadow', 'feedback', 'waitlist']) {
+      const link = nav.querySelector(`a[href="#${id}"]`)
+      expect(link, id).not.toBeNull()
+      expect(document.getElementById(id), id).not.toBeNull()
+    }
+    expect(screen.getByText(/^Loaded at /)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Reload' }))
+    await waitFor(() => expect(calls.filter((c) => c.url.endsWith('/admin/overview'))).toHaveLength(2))
+  })
+
+  it('says when shadow mode is below the bar, too early, or not started', async () => {
+    renderPage({ shadow: { ...shadow, under_two_a_month: 0.9 } })
+    expect(await screen.findByText(/Below the release bar/)).toBeInTheDocument()
+    vi.unstubAllGlobals()
+    document.body.innerHTML = ''
+    renderPage({ shadow: { ...shadow, days: 0.3, under_two_a_month: null, top: [] } })
+    expect(await screen.findByText(/Too early to tell/)).toBeInTheDocument()
+    vi.unstubAllGlobals()
+    document.body.innerHTML = ''
+    renderPage({ shadow: { ...shadow, since: null, under_two_a_month: null, baselines: {}, top: [] } })
+    expect(await screen.findByText(/Shadow mode hasn’t started. Baselines: none./)).toBeInTheDocument()
   })
 
   it('previews the announcement and sends only after the second confirmation', async () => {

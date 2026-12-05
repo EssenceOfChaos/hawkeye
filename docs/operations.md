@@ -576,12 +576,47 @@ monitor and UTC hour, instead of every result (`internal/rollups`). A job beside
 
 - **First deploy:** the job builds totals for all existing history from the oldest result, 6 hours per transaction with short pauses, so
   `hawkeye_rollup_lag_seconds` starts high and falls. Pages get faster as it goes.
+- **Response-time histograms (`ms_hist`, migration `000062`):** each hour's totals include a 40-bucket histogram of its response times, for
+  "slower than usual" alerts (`docs/plan-anomaly-baselines.md`). Hours added up before the migration have none. After the first deploy with it,
+  the job rebuilds the last 14 days of those, 500 monitor-hours per step, once it is caught up. Check that it finished:
+  `SELECT count(*) FROM check_rollups WHERE ms_hist IS NULL AND hour >= now() - interval '14 days';` stays near 0 (hours whose results are
+  already gone keep NULL).
 - **Rebuild everything** (after restoring results from a backup, or if totals are ever in doubt): `UPDATE rollup_state SET through = NULL, seen_id = NULL;`
   The job starts over from the oldest result and replaces each hour that still has results; readers read raw results until it is done. Hours
   whose results are gone (monitors checked more often than once a minute keep results for 30 days, totals for the plan's history) keep their totals.
 - **Late results** (a heartbeat's missed deadlines recorded when the worker comes back) are found by id (`rollup_state.seen_id`) and their hour is
   added up again on the next step.
 - Errors: worker log "rollups failed", `hawkeye_worker_errors_total{stage="rollup"}`.
+
+### Response-time baselines
+
+What each website, API, TCP and multi-step monitor usually takes at each UTC hour of the day, for "slower than usual" alerts
+(`docs/plan-anomaly-baselines.md`). A job beside the rollup job (`internal/baselines`, on workers running the scheduler) learns them from the last
+14 days of hourly histograms (7 on Free) into `monitor_baselines`, every 6 hours per monitor, and at once when a monitor's request changes.
+
+- **Status:** `hawkeye_baselines{status="learning|ready|frozen"}`. A new monitor stays `learning` (no alerts) until it has 3 days and 500
+  successful checks. `frozen` means a "slower than usual" slowdown is open, so the job leaves it alone.
+- **One monitor:** `SELECT status, computed_at, learn_from, window_from, checks, p90_ms, limit_ms FROM monitor_baselines WHERE monitor_id = '…';`
+  (index 0 of each array is 00:00 to 01:00 UTC).
+- **Learn one again from scratch** (after fixing bad data): `DELETE FROM monitor_baselines WHERE monitor_id = '…';` The next step (at most 10
+  minutes) computes it from its window.
+- Errors: worker log "baselines failed", `hawkeye_worker_errors_total{stage="baseline"}`.
+
+### Slowdown shadow mode
+
+Before "slower than usual" alerts are released, `internal/slowshadow` replays each new check result against its monitor's baseline exactly as the
+alerts will, and records the slowdowns that would have opened in `slowdown_shadows`. **Nobody is alerted.** It does freeze, unfreeze and relearn
+baselines as the alerts will. The staff page (`/admin`, "Slower than usual (shadow mode)") compares the result with the release bar: 95% of monitors
+would get fewer than 2 alerts a month.
+
+- **Started:** `SELECT started_at, last_id FROM slowdown_shadow_state;` It starts at the newest result when first deployed and never replays
+  history. Each step reads up to 20,000 result ids (about 35 ms at 1,000 monitors).
+- **Events:** `hawkeye_usual_slowdowns_shadow_total{event="opened|recovered|new_normal|stopped"}`.
+- **Turn it off:** `DISABLE_SHADOW_SLOWDOWNS=true` on the workers running the scheduler. Turning it on again later carries on from where it
+  stopped, so it catches up on the results in between.
+- **Start over** (after tuning the limit): `TRUNCATE slowdown_shadows, slowdown_shadow_speed; UPDATE slowdown_shadow_state SET last_id = NULL,
+  started_at = NULL; UPDATE monitor_baselines SET status = 'ready', computed_at = 'epoch' WHERE status = 'frozen';`
+- Ended shadow slowdowns are deleted after 30 days. Errors: worker log "slowdown shadow failed", `hawkeye_worker_errors_total{stage="shadow"}`.
 
 ### History is missing
 
