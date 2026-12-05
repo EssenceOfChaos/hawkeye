@@ -466,6 +466,7 @@ func registerAPI(e *echo.Echo, o Options) {
 	api.GET("/incidents", h.listIncidents)
 	api.GET("/incidents/:incidentID/updates", h.listIncidentUpdates)
 	api.GET("/incidents/:incidentID/snapshot", h.incidentSnapshot)
+	api.GET("/incidents/:incidentID/related", h.incidentRelated)
 	// The body excerpt is for people in the app: session only, never API keys or connected apps (assistants), like AI drafts.
 	scoped.GET("/incidents/:incidentID/snapshot/body", h.incidentSnapshotBody)
 	api.POST("/incidents/:incidentID/updates", h.postIncidentUpdate, requireOwner, limit("incident-update"))

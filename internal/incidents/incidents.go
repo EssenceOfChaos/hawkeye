@@ -215,4 +215,7 @@ type Incident struct {
 	// StoppedReason is "plan" when HawkEye closed the incident because it stopped checking the monitor (the plan no longer includes TCP
 	// monitors), null otherwise. For the team only: status pages never show it.
 	StoppedReason *string `json:"stopped_reason"`
+	// RelatedCount is how many of the organization's other outages share a cause with it and started within 30 minutes of it
+	// (GET /incidents/:id/related).
+	RelatedCount int `json:"related_count"`
 }

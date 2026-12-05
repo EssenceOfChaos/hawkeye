@@ -120,3 +120,47 @@ func TestMCPGetIncidentHasTheSnapshotButNotTheBody(t *testing.T) {
 		t.Fatalf("%s", r.Text)
 	}
 }
+
+// Related outages are the organization's, for people and API keys alike, and get_incident includes them.
+func TestRelatedOutagesInTheAPIAndMCP(t *testing.T) {
+	e := newEnv(t, 1000)
+	owner, _ := e.register(t, "owner@example.com")
+	e.markVerified(t, "owner@example.com")
+	var incs []string
+	for _, name := range []string{"Shop", "Blog"} {
+		mon := owner.call("POST", "/api/v1/monitors", monitorBody(name)).Body["monitor"].(map[string]any)["id"].(string)
+		inc := e.openIncident(t, mon)
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO incident_cause_keys (incident_id, organization_id, started_at, key)
+			SELECT i.id, m.organization_id, i.started_at, 'ip:203.0.113.7' FROM incidents i JOIN monitors m ON m.id = i.monitor_id WHERE i.id = $1`, inc); err != nil {
+			t.Fatal(err)
+		}
+		incs = append(incs, inc)
+	}
+	r := owner.call("GET", "/api/v1/incidents/"+incs[0]+"/related", nil)
+	groups, _ := r.Body["related"].([]any)
+	if r.Status != 200 || len(groups) != 1 {
+		t.Fatalf("%d %v", r.Status, r.Body)
+	}
+	g := groups[0].(map[string]any)
+	list := g["incidents"].([]any)
+	if g["shared"] != "On the same server (203.0.113.7)" || g["kind"] != "server" || len(list) != 1 || list[0].(map[string]any)["monitor_name"] != "Blog" {
+		t.Fatalf("%v", g)
+	}
+	if l := owner.call("GET", "/api/v1/incidents", nil).Body["incidents"].([]any); l[0].(map[string]any)["related_count"] != float64(1) {
+		t.Fatalf("list %v", l)
+	}
+
+	// Someone else's incident is not found, as for its snapshot.
+	other, _ := e.register(t, "other@example.com")
+	if r := other.call("GET", "/api/v1/incidents/"+incs[0]+"/related", nil); r.Status != 404 {
+		t.Fatalf("another organization: %d %v", r.Status, r.Body)
+	}
+
+	_, token := newKey(t, owner, map[string]any{"name": "Claude", "scope": "read"})
+	detail := mustOK(t, callTool(t, e.mcpSession(t, token), "get_incident", map[string]any{"incident_id": incs[0]}), "incident")
+	rel, _ := detail["related_outages"].([]any)
+	if len(rel) != 1 || rel[0].(map[string]any)["shared"] != "On the same server (203.0.113.7)" ||
+		rel[0].(map[string]any)["incidents"].([]any)[0].(map[string]any)["monitor_name"] != "Blog" {
+		t.Fatalf("get_incident: %v", detail)
+	}
+}

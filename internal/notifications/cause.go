@@ -224,3 +224,35 @@ func groupCause(a Alert) *SharedCause {
 	}
 	return nil
 }
+
+// CauseRank orders cause keys by strength, as grouped messages do: lower is stronger, -1 for a key of no known kind.
+func CauseRank(key string) int { return slices.Index(causeStrength, causeKind(key)) }
+
+// CauseKind is a cause key's kind: server, network, domain, provider_answer, provider or failure ("" when unknown).
+func CauseKind(key string) string { return causeKind(key) }
+
+// DescribeShared says what outages sharing a cause key have in common, as a heading for a list of them: "On the same server (203.0.113.7)".
+func DescribeShared(key string) string {
+	s := SharedCause{Key: key, Kind: causeKind(key)}
+	switch s.Kind {
+	case causeServer:
+		return "On the same server (" + s.value() + ")"
+	case causeNetwork:
+		return "On the same network (" + s.value() + ")"
+	case causeDomain:
+		return "On " + s.value()
+	case causeProviderAnswer:
+		name, answer := s.provider()
+		if answer == "no-answer" {
+			return name + " didn't answer for these either"
+		}
+		return name + " answered " + answer + " for these too"
+	case causeProvider:
+		name, _ := s.provider()
+		return "Also served by " + name
+	case causeFailure:
+		return map[string]string{"dns": "Also failing their DNS lookups", "connect": "Also refusing or dropping connections",
+			"tls": "Also failing the TLS handshake", "timeout": "Also timing out"}[s.value()]
+	}
+	return key
+}

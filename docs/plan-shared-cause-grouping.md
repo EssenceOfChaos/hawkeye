@@ -1,7 +1,8 @@
 # Plan: grouping outages by shared cause
 
-Status: **steps 1 to 3 built** (cause keys, migration `000065`; grouped messages that name the shared cause; the first alert's "also offline"
-line) on branch `feat/shared-cause` (2026-12-05), not yet released. Steps 4 to 6 are not started. About 2½ build weeks in all. It builds on alert grouping (`docs/plan-alert-grouping.md`, migration `000057`)
+Status: **steps 1 to 4 built** (cause keys, migration `000065`; grouped messages that name the shared cause; the first alert's "also offline"
+line; related outages in the API, MCP and the incidents page) on branch `feat/shared-cause` (2026-12-05), not yet released. Steps 5 and 6 are not
+started. About 2½ build weeks in all. It builds on alert grouping (`docs/plan-alert-grouping.md`, migration `000057`)
 and failure snapshots (`docs/plan-failure-snapshots.md`, migration `000058`).
 
 When several of an organization's monitors go down together, HawkEye already sends one message instead of one each. Today that message guesses:
@@ -166,6 +167,21 @@ When the key covers some but not all ("18 of 20"), the headline says so, and the
   don't. The dispatcher looks it up once per outage alert with keys, in the transaction that claims it.
 - **Wording by kind:** "Also offline on the same server (203.0.113.7): Blog and Shop.", "Also offline on example.com: …", "Cloudflare is also
   answering 502 for …", "Fastly is also not answering for …", "Also offline and served by Vercel: …", "Also failing their DNS lookups: …".
+
+**As built (step 4):**
+
+- **Its own endpoint, `GET /incidents/:id/related`,** not a field on `GET /incidents/{id}`: there is no single-incident endpoint, and an incident's
+  details already come from their own (`/updates`, `/snapshot`, `/analysis`). Open to API keys, like the snapshot. Documented in `docs/api.md`,
+  *Related outages*.
+- **Open or resolved**, started within 30 minutes either side (`incidents.RelatedWindow`), so the page still explains an outage after it ends. The
+  incident list's `related_count` and `Related` come from the same SQL (`relatedFrom`), so a row's "3 related" always matches what opens below it.
+- **Grouped by what they share:** each outage appears once, under the strongest key it shares, with `notifications.DescribeShared` as the heading.
+  Strongest group first, at most 50 outages (`incidents.MaxRelated`).
+- **The incidents page** shows "N related" in the cause column, and a *Related outages* section at the top of the opened row. It only looks them
+  up when the count is above zero.
+- **MCP:** `get_incident` returns `related_outages`, and `list_incidents` each incident's `related_count`.
+- **Not done yet:** the rest of the "Every feature also updates" sweep (README, `llms.txt`, public docs, landing page) waits for step 6, once
+  the feature is complete.
 
 ### 4. What doesn't change
 

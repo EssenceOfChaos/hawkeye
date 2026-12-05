@@ -621,6 +621,18 @@ export interface Incident {
   has_analysis?: boolean
   /** 'plan': closed because the plan no longer includes TCP monitors (shown in the app only, never on status pages). */
   stopped_reason?: 'plan' | null
+  /** How many of the organization's other outages share a cause with it and started within 30 minutes (GET /incidents/:id/related). */
+  related_count?: number
+}
+
+/** Related outages that share one cause key with an incident (GET /incidents/:id/related), strongest first. */
+export interface RelatedOutageGroup {
+  /** Such as "ip:203.0.113.7". */
+  key: string
+  kind: 'server' | 'network' | 'domain' | 'provider_answer' | 'provider' | 'failure'
+  /** What they have in common, for people: "On the same server (203.0.113.7)". */
+  shared: string
+  incidents: { id: string; monitor_id: string; monitor_name: string; started_at: string; resolved_at: string | null; status: 'open' | 'resolved' }[]
 }
 
 /** An incident's AI analysis: the likely cause, written by a model from the failure snapshot. It may be wrong. */
