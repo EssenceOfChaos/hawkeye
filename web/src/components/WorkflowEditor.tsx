@@ -142,14 +142,16 @@ export function WorkflowEditor({ steps, onSteps, secrets, onSecrets, cookies, on
 
       <fieldset className="group">
         <legend>Cookies</legend>
-        <Toggle checked={cookies} onToggle={onCookies}>Send cookies from earlier steps</Toggle>
-        <p className="hint">For sites that sign in with a session cookie. Cookies last for one run and are never stored.</p>
+        <div className="field">
+          <Toggle checked={cookies} onToggle={onCookies}>Send cookies from earlier steps</Toggle>
+          <small className="hint">For sites that sign in with a session cookie. Cookies last for one run and are never stored.</small>
+        </div>
       </fieldset>
 
       <fieldset className="group" aria-labelledby="test-h">
         <legend id="test-h">Try it</legend>
         <p className="hint">
-          Runs the steps once, as they are on screen, without saving. Open a step’s response to add a check or save a value by clicking a field. Secrets
+          Runs the steps once, as they are on screen, without saving. In a step’s JSON response, click a field to add a check or save its value. Secrets
           and saved values show as [hidden], and nothing about the responses is kept.
         </p>
         {missingForTest.length > 0 && (

@@ -1,6 +1,6 @@
 import { Alert } from '../components/Alert'
-import { useEffect, useState, type SubmitEvent } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useEffect, useState, type SubmitEvent, type SyntheticEvent } from 'react'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   api,
   ApiError,
@@ -39,6 +39,9 @@ import { Toggle } from '../components/Toggle'
 import { CurlImport } from '../components/CurlImport'
 import { WorkflowEditor } from '../components/WorkflowEditor'
 import { TestRequest, type SentTest } from '../components/TestRequest'
+import { FormSection } from '../components/FormSection'
+import { advancedSummary, alertsSummary, checksSummary, requestSummary } from '../monitorFormSummary'
+import { requestIsSet, SECTION_IDS, sectionsForErrors, sectionsInUse, type SectionID } from '../monitorFormSections'
 import { isNumberOperator, JSON_OPERATORS, needsValue } from '../jsonRules'
 import { suggestName, type CurlRequest } from '../curl'
 import { draftsFrom, newStep, secretsInput, stepsInput, usesWriteMethod, type SecretDraft, type StepDraft } from '../workflowDrafts'
@@ -82,6 +85,12 @@ export function MonitorFormPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const requested = params.get('type')
+  // Which collapsed sections are open (docs/plan-monitor-form-redesign.md). Closed for a new monitor.
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({})
+  const section = (id: string) => ({ open: Boolean(openSections[id]), onOpenChange: (open: boolean) => setOpenSections((o) => ({ ...o, [id]: open })) })
+  // Sections open by themselves when something inside needs to be seen; the form never closes one.
+  const openSectionsFor = (ids: SectionID[]) => { if (ids.length) setOpenSections((o) => ({ ...o, ...Object.fromEntries(ids.map((id) => [id, true])) })) }
+  const { hash } = useLocation()
   const [kind, setKind] = useState<MonitorType>(requested === 'heartbeat' || requested === 'dns' || requested === 'workflow' || requested === 'tcp' ? requested : 'http')
   const [period, setPeriod] = useState(86400) // heartbeats: expected time between pings, in seconds
   const [grace, setGrace] = useState(3600)
@@ -213,6 +222,9 @@ export function MonitorFormPage() {
         setTagIDs((m.tags ?? []).map((t) => t.id))
         setAlertDelay(m.alert_delay_minutes ?? 0)
         setQuiet(m.quiet_hours ?? null)
+        // Editing: the sections where this monitor isn't on the defaults open, so nothing it uses is hidden.
+        // Merged, not replaced: a section already opened (by #checks in the address) stays open if the monitor loads again.
+        openSectionsFor(sectionsInUse(m))
         setLoaded(true)
       })
       .catch((e: ApiError) => setError(e))
@@ -397,6 +409,21 @@ export function MonitorFormPage() {
     }
   }
 
+  // A field error inside a closed section opens it (after saving, or after a test request).
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- opening sections follows the error the server just returned
+    if (error?.fields) openSectionsFor(sectionsForErrors(error.fields))
+  }, [error]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A link such as /monitors/:id/edit#checks opens that section and scrolls to it, once the form is shown.
+  useEffect(() => {
+    const id = hash.replace('#', '') as SectionID
+    if (!loaded || !SECTION_IDS.includes(id)) return
+    // oxlint-disable-next-line react/set-state-in-effect -- the section to open comes from the address, once the form has loaded
+    openSectionsFor([id])
+    requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView?.({ block: 'start' }))
+  }, [hash, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // A pasted cURL command replaces the request (address, method, headers, body and credentials); the name is filled in only when empty.
   function importCurl(r: CurlRequest) {
     setUrl(r.url)
@@ -408,6 +435,17 @@ export function MonitorFormPage() {
     setAuthHeaderName(r.auth.headerName ?? '')
     setAuthSecret(r.auth.secret ?? '')
     if (name.trim() === '') setName(suggestName(r))
+    if (requestIsSet({ method: r.method, headers: r.headers, body: r.body, auth: r.auth })) openSectionsFor(['request'])
+  }
+
+  // A browser can't show a field inside a closed section, so when it blocks the submit because such a field is invalid, the section opens and the
+  // browser's message is shown again, now that the field is visible.
+  function openInvalid(e: SyntheticEvent<HTMLFormElement>) {
+    const field = e.target as HTMLElement
+    const details = field.closest<HTMLDetailsElement>('details.form-section')
+    if (!details || details.open) return
+    details.open = true // FormSection's onToggle records it in openSections
+    requestAnimationFrame(() => (field as HTMLInputElement).reportValidity?.())
   }
 
   const setHeader = (i: number, patch: Partial<RequestHeader>) =>
@@ -420,13 +458,15 @@ export function MonitorFormPage() {
   const failureBodyField = (
     <fieldset className="group">
       <legend>Failure details</legend>
-      <Toggle checked={captureBody} onToggle={setCaptureBody}>Keep the start of failed responses</Toggle>
-      <small className="hint">
-        Every outage already records the status, a short list of headers, the timings and what changed since the last good check. With this on,
-        HawkEye also keeps the first 4 KB of the failed response, encrypted, so you can read the error page on the incident. Passwords, tokens and
-        header values this monitor sends are hidden in it. It is never put in alerts, and it is deleted 30 days after the incident ends.
-      </small>
-      {f.capture_failure_body && <small className="error">{f.capture_failure_body}</small>}
+      <div className="field">
+        <Toggle checked={captureBody} onToggle={setCaptureBody}>Keep the start of failed responses</Toggle>
+        <small className="hint">
+          Every outage already records the status, a short list of headers, the timings and what changed since the last good check. With this on,
+          HawkEye also keeps the first 4 KB of the failed response, encrypted, so you can read the error page on the incident. Passwords, tokens and
+          header values this monitor sends are hidden in it. It is never put in alerts, and it is deleted 30 days after the incident ends.
+        </small>
+        {f.capture_failure_body && <small className="error">{f.capture_failure_body}</small>}
+      </div>
     </fieldset>
   )
 
@@ -440,6 +480,8 @@ export function MonitorFormPage() {
   const rowErrors = (list: Origin['list'], n: number) => Object.fromEntries(Array.from({ length: n }, (_, row) => [row, errorAt(list, row)]))
   const generic = error && !Object.keys(f).length
   const secretLabel = authType === 'basic' ? 'Password' : authType === 'bearer' ? 'Token' : 'Header value'
+  // Nothing chosen means the first location, which is shown ticked: it counts against the plan's limit like a chosen one.
+  const ticked = chosen.length === 0 ? 1 : chosen.length
   const regionPicker = allRegions.length > 1 && (
     <fieldset className="group location-picker">
       <legend>Check from</legend>
@@ -447,7 +489,7 @@ export function MonitorFormPage() {
         const on = chosen.includes(r.code) || (chosen.length === 0 && i === 0)
         return (
           <label key={r.code}>
-            <input type="checkbox" checked={on} disabled={!on && chosen.length >= maxRegions}
+            <input type="checkbox" checked={on} disabled={!on && ticked >= maxRegions}
               onChange={(e) => {
                 // Leaving everything unticked would mean "primary", so the list always starts from what is shown.
                 const current = chosen.length === 0 ? [allRegions[0].code] : chosen
@@ -471,48 +513,33 @@ export function MonitorFormPage() {
       {!editing && (
         <fieldset className="field monitor-kind">
           <legend>What do you want to monitor?</legend>
-          <label>
-            <input type="radio" name="kind" checked={kind === 'http'} onChange={() => setKind('http')} /> A website or API
-            <small className="hint"> HawkEye checks it on a schedule.</small>
-          </label>
-          <label>
-            <input type="radio" name="kind" checked={kind === 'heartbeat'} onChange={() => setKind('heartbeat')} /> A cron job or scheduled task (heartbeat)
-            <small className="hint"> Your job pings HawkEye each time it runs; you are alerted when a ping is late or reports a failure.</small>
-          </label>
-          <label>
-            <input type="radio" name="kind" checked={kind === 'dns'} onChange={() => setKind('dns')} /> A DNS record
-            <small className="hint"> HawkEye looks it up on a schedule; you are alerted when it disappears or stops matching the value you expect.</small>
-          </label>
-          <label>
-            <input type="radio" name="kind" checked={kind === 'tcp'} onChange={() => setKind('tcp')} /> A TCP port
-            <small className="hint"> A mail server, database, SSH or game server: HawkEye checks that the port accepts connections.</small>
-          </label>
-          <label>
-            <input type="radio" name="kind" checked={kind === 'workflow'} onChange={() => setKind('workflow')} /> A multi-step API check
-            <small className="hint"> Several requests in a row, such as sign in, then fetch the account: checks that what your customers do still works.</small>
-          </label>
+          <div className="segmented">
+            {KINDS.map((k) => (
+              <label key={k.value} className={kind === k.value ? 'on' : undefined}>
+                <input type="radio" name="kind" checked={kind === k.value} onChange={() => setKind(k.value)} /> {k.label}
+              </label>
+            ))}
+          </div>
+          <small className="hint">{KINDS.find((k) => k.value === kind)?.hint}</small>
         </fieldset>
-      )}
-      {!editing && kind === 'http' && (
-        <p>
-          Give your monitor a recognizable name and enter the website or API URL you want HawkEye to check. Have an OpenAPI or Swagger file, or a Postman collection?{' '}
-          <Link to="/monitors/import">Import it</Link> to add a check for each endpoint at once.
-        </p>
       )}
       {!loaded && !error && <p role="status"><span className="d-loading d-loading-spinner d-loading-sm" aria-hidden="true" /> Loading…</p>}
       {generic && (
         <Alert>{error.code === 'PLAN_LIMIT_REACHED' ? limitMessage(error) : error.message}</Alert>
       )}
       {loaded && kind === 'heartbeat' && (
-        <form onSubmit={onSubmit}>
+        <form onSubmit={onSubmit} onInvalidCapture={openInvalid}>
           <Field label="Name" required maxLength={100} value={name} placeholder="Nightly database backup" onChange={(e) => setName(e.target.value)} error={f.name} />
-          <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
-            onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
           <DurationField id="period" label="Expect a ping every" seconds={period} onChange={setPeriod} error={f.check_interval_seconds}
             hint={`How often the job runs: 1 day for a nightly job, 1 hour for an hourly one. Your plan allows ${minAllowed} minute(s) or more, up to 30 days.`} />
           <DurationField id="grace" label="Grace time" seconds={grace} onChange={setGrace} error={f.grace_seconds}
             hint="How late a ping may be before it counts as missed: allow for the job's usual run time and a little more (1 minute to 7 days)." />
-          <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f} flap={{ value: flap, onChange: setFlap }} />
+          <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
+            onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
+          <FormSection id="alerts" title="Alerts" {...section('alerts')}
+            summary={alertsSummary({ delay: alertDelay, quiet, flap })}>
+            <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f} flap={{ value: flap, onChange: setFlap }} />
+          </FormSection>
           <div className="row">
             <button type="submit" disabled={busy}>{editing ? 'Save changes' : 'Create and show the ping address'}</button>
             <Link to={editing ? `/monitors/${monitorID}` : '/monitors'}>Cancel</Link>
@@ -525,7 +552,7 @@ export function MonitorFormPage() {
         </p>
       )}
       {loaded && kind === 'tcp' && (editing || tcpEnabled) && (
-        <form onSubmit={onSubmit}>
+        <form onSubmit={onSubmit} onInvalidCapture={openInvalid}>
           <Field label="Name" required maxLength={100} value={name} placeholder="Production database" onChange={(e) => setName(e.target.value)} error={f.name} />
           <Field label="Host" required value={host} placeholder="db.example.com" onChange={(e) => setHost(e.target.value)} error={f.url}
             onPaste={(e) => { if (splitTcpHost(e.clipboardData.getData('text'))) e.preventDefault() }} onBlur={(e) => splitTcpHost(e.target.value)}
@@ -546,13 +573,16 @@ export function MonitorFormPage() {
             )}
             {f.tcp_port && <small className="error">{f.tcp_port}</small>}
           </div>
-          <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
-            onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
-          <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
-            recheck={{ value: recheck, onChange: setRecheck, writes: false, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
-          {regionPicker}
           <IntervalField min={minAllowed} value={intervalMin} onChange={setIntervalMin} fast={fast && canFast} onFast={canFast ? setFast : undefined}
             error={f.check_interval_seconds ?? f.timeout_seconds} hint={planHint(minAllowed, canFast)} />
+          {regionPicker}
+          <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
+            onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
+          <FormSection id="alerts" title="Alerts" {...section('alerts')}
+            summary={alertsSummary({ recheck, delay: alertDelay, quiet, flap })}>
+            <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
+              recheck={{ value: recheck, onChange: setRecheck, writes: false, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
+          </FormSection>
           <div className="row">
             <button type="submit" disabled={busy}>{editing ? 'Save changes' : 'Add monitor'}</button>
             <Link to={editing ? `/monitors/${monitorID}` : '/monitors'}>Cancel</Link>
@@ -560,12 +590,10 @@ export function MonitorFormPage() {
         </form>
       )}
       {loaded && kind === 'dns' && (
-        <form onSubmit={onSubmit}>
+        <form onSubmit={onSubmit} onInvalidCapture={openInvalid}>
           <Field label="Name" required maxLength={100} value={name} placeholder="Mail records for example.com" onChange={(e) => setName(e.target.value)} error={f.name} />
           <Field label="Host name" required value={host} placeholder="example.com" onChange={(e) => setHost(e.target.value)} error={f.url}
             hint="A public host name, such as example.com or _dmarc.example.com. Addresses and names on private networks are not allowed." />
-          <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
-            onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
           <div className="field">
             <label htmlFor="record-type">Record type</label>
             <select id="record-type" value={recordType} aria-invalid={f.dns_record_type ? true : undefined}
@@ -579,32 +607,37 @@ export function MonitorFormPage() {
           </div>
           <Field label={DNS_EXPECTED[recordType].label} value={dnsExpected} maxLength={255} placeholder={DNS_EXPECTED[recordType].placeholder}
             onChange={(e) => setDnsExpected(e.target.value)} error={f.dns_expected} hint={DNS_EXPECTED[recordType].hint} />
-          <fieldset className="group">
-            <legend>Change alerts</legend>
-            <div className="field">
-              <Toggle checked={dnsChangeAlerts} onToggle={setDnsChangeAlerts}>Alert me when this record changes</Toggle>
-              <small className="hint">
-                HawkEye remembers the record’s answer and tells you when it changes, even if it still matches the value above. A changed name server
-                or mail server is how domains get hijacked and email goes astray.
-              </small>
-            </div>
-            {dnsChangeAlerts && (recordType === 'A' || recordType === 'AAAA') && (
-              <div className="field">
-                <Toggle checked={dnsChangeStrict} onToggle={setDnsChangeStrict}>Alert on any address change</Toggle>
-                <small className="hint">
-                  Off: addresses your CDN or load balancer rotates through are fine, and only an address not seen in the last 7 days alerts. Turn it on
-                  for a site with one fixed address.
-                </small>
-              </div>
-            )}
-            {(f.dns_change_alerts ?? f.dns_change_strict) && <small className="error">{f.dns_change_alerts ?? f.dns_change_strict}</small>}
-          </fieldset>
-          <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
-            recheck={{ value: recheck, onChange: setRecheck, writes: writeMethod, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
-          {regionPicker}
           <IntervalField min={minAllowed} value={intervalMin} onChange={setIntervalMin} fast={fast && canFast} onFast={canFast ? setFast : undefined}
             error={f.check_interval_seconds ?? f.timeout_seconds}
             hint={`${planHint(minAllowed, canFast)} A changed record shows up here once the old one expires from DNS caches.`} />
+          {regionPicker}
+          <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
+            onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
+          <FormSection id="alerts" title="Alerts" {...section('alerts')}
+            summary={alertsSummary({ dnsChange: { on: dnsChangeAlerts, strict: dnsChangeStrict && (recordType === 'A' || recordType === 'AAAA') }, recheck, delay: alertDelay, quiet, flap })}>
+            <fieldset className="group">
+              <legend>Change alerts</legend>
+              <div className="field">
+                <Toggle checked={dnsChangeAlerts} onToggle={setDnsChangeAlerts}>Alert me when this record changes</Toggle>
+                <small className="hint">
+                  HawkEye remembers the record’s answer and tells you when it changes, even if it still matches the value above. A changed name server
+                  or mail server is how domains get hijacked and email goes astray.
+                </small>
+              </div>
+              {dnsChangeAlerts && (recordType === 'A' || recordType === 'AAAA') && (
+                <div className="field">
+                  <Toggle checked={dnsChangeStrict} onToggle={setDnsChangeStrict}>Alert on any address change</Toggle>
+                  <small className="hint">
+                    Off: addresses your CDN or load balancer rotates through are fine, and only an address not seen in the last 7 days alerts. Turn it on
+                    for a site with one fixed address.
+                  </small>
+                </div>
+              )}
+              {(f.dns_change_alerts ?? f.dns_change_strict) && <small className="error">{f.dns_change_alerts ?? f.dns_change_strict}</small>}
+            </fieldset>
+            <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
+              recheck={{ value: recheck, onChange: setRecheck, writes: writeMethod, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
+          </FormSection>
           <div className="row">
             <button type="submit" disabled={busy}>{editing ? 'Save changes' : 'Add monitor'}</button>
             <Link to="/monitors">Cancel</Link>
@@ -612,10 +645,8 @@ export function MonitorFormPage() {
         </form>
       )}
       {loaded && kind === 'workflow' && (
-        <form onSubmit={onSubmit}>
+        <form onSubmit={onSubmit} onInvalidCapture={openInvalid}>
           <Field label="Name" required maxLength={100} value={name} placeholder="Checkout API" onChange={(e) => setName(e.target.value)} error={f.name} />
-          <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
-            onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
           <WorkflowEditor steps={steps} onSteps={setSteps} secrets={secrets} onSecrets={setSecrets} cookies={cookies} onCookies={setCookies}
             maxSteps={maxSteps} errors={f} />
           {writeMethod && (
@@ -624,13 +655,21 @@ export function MonitorFormPage() {
               call again and again, such as a test account. This needs a verified email address, and checks run at most every {WRITE_MIN_MINUTES} minutes.
             </Alert>
           )}
-          {failureBodyField}
-          <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
-            recheck={{ value: recheck, onChange: setRecheck, writes: writeMethod, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
-          {regionPicker}
           <IntervalField min={minIntervalMin} value={intervalMin} onChange={setIntervalMin} error={f.check_interval_seconds}
             hint={writeMethod ? `Checks that change data run at most every ${WRITE_MIN_MINUTES} minutes. Leave empty for the default (1 minute, or your plan's fastest).`
               : planHint(minAllowed, false)} />
+          {regionPicker}
+          <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
+            onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
+          <FormSection id="alerts" title="Alerts" {...section('alerts')}
+            summary={alertsSummary({ recheck, delay: alertDelay, quiet, flap })}>
+            <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
+              recheck={{ value: recheck, onChange: setRecheck, writes: writeMethod, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
+          </FormSection>
+          <FormSection id="advanced" title="Advanced" {...section('advanced')}
+            summary={advancedSummary({ captureBody })}>
+            {failureBodyField}
+          </FormSection>
           <div className="row">
             <button type="submit" disabled={busy}>{editing ? 'Save changes' : 'Add monitor'}</button>
             <Link to={editing ? `/monitors/${monitorID}` : '/monitors'}>Cancel</Link>
@@ -638,32 +677,43 @@ export function MonitorFormPage() {
         </form>
       )}
       {loaded && kind === 'http' && (
-        <form onSubmit={onSubmit}>
+        <form onSubmit={onSubmit} onInvalidCapture={openInvalid}>
           <CurlImport onImport={importCurl} onRestore={(h) => setHeaders((hs) => [...hs, h])} />
+          {!editing && (
+            <p className="hint">
+              Have an OpenAPI or Swagger file, or a Postman collection? <Link to="/monitors/import">Import it</Link> to add a check for each endpoint at once.
+            </p>
+          )}
           <Field label="Name" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} error={f.name} />
           <Field label="URL" type="url" required value={url} onChange={(e) => setUrl(e.target.value)} error={f.url}
             hint="A public http(s) address. Private and internal addresses are not allowed." />
+          <IntervalField min={minIntervalMin} value={intervalMin} onChange={setIntervalMin} fast={fast && canFast} onFast={canFast ? setFast : undefined}
+            error={f.check_interval_seconds ?? f.timeout_seconds}
+            hint={writeMethod
+              ? `${method} monitors run at most every ${WRITE_MIN_MINUTES} minutes. Leave empty for the default.`
+              : planHint(minAllowed, canFast)} />
+          {regionPicker}
+
           <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
             onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
-          <div className="field">
-            <label htmlFor="method">Request method</label>
-            <select id="method" value={method} onChange={(e) => setMethod(e.target.value as HttpMethod)}
-              aria-invalid={f.method ? true : undefined}>
-              {HTTP_METHODS.map((m) => (
-                <option key={m} value={m}>{m}</option>
-              ))}
-            </select>
-            {f.method && <small className="error">{f.method}</small>}
-            {writeMethod && (
-              <Alert tone="info" role="note">
-                <strong>This request is repeated on every check.</strong> Use {method} only on an endpoint you are authorized to monitor and that is safe to call
-                again and again. It needs a verified email address, and checks run at most every {WRITE_MIN_MINUTES} minutes.
-              </Alert>
-            )}
-          </div>
-
-          <fieldset className="group">
-            <legend>Request</legend>
+          <FormSection id="request" title="Request" {...section('request')}
+            summary={requestSummary({ method, headers: headers.length, body: bodyAllowed && body.trim() !== '', auth: authType })}>
+            <div className="field">
+              <label htmlFor="method">Request method</label>
+              <select id="method" value={method} onChange={(e) => setMethod(e.target.value as HttpMethod)}
+                aria-invalid={f.method ? true : undefined}>
+                {HTTP_METHODS.map((m) => (
+                  <option key={m} value={m}>{m}</option>
+                ))}
+              </select>
+              {f.method && <small className="error">{f.method}</small>}
+              {writeMethod && (
+                <Alert tone="info" role="note">
+                  <strong>This request is repeated on every check.</strong> Use {method} only on an endpoint you are authorized to monitor and that is safe to call
+                  again and again. It needs a verified email address, and checks run at most every {WRITE_MIN_MINUTES} minutes.
+                </Alert>
+              )}
+            </div>
             <div className="field">
               <span id="headers-label">Headers</span>
               {headers.map((h, i) => (
@@ -723,114 +773,118 @@ export function MonitorFormPage() {
                 placeholder={keepsSecret ? '••••••••' : undefined}
                 hint={keepsSecret ? 'Saved and hidden. Leave empty to keep it, or enter a new one to replace it.' : 'Stored encrypted and never shown again.'} />
             )}
-          </fieldset>
+          </FormSection>
 
-          <KeywordChecks contains={contains} notContains={notContains} onContains={setContains} onNotContains={setNotContains}
-            disabled={!assertionsAllowed} full={totalChecks >= MAX_CHECKS}
-            errors={{ contains: rowErrors('contains', contains.length), notContains: rowErrors('notContains', notContains.length) }} />
+          <FormSection id="checks" title="What counts as up" {...section('checks')}
+            summary={checksSummary({ expected, pageChecks: contains.length + notContains.length, jsonChecks: assertions.length })}>
+            <KeywordChecks contains={contains} notContains={notContains} onContains={setContains} onNotContains={setNotContains}
+              disabled={!assertionsAllowed} full={totalChecks >= MAX_CHECKS}
+              errors={{ contains: rowErrors('contains', contains.length), notContains: rowErrors('notContains', notContains.length) }} />
 
-          <fieldset className="group">
-            <legend>Response checks</legend>
-            <Field label="Expected status code (optional)" type="number" min={100} max={599} value={expected}
-              onChange={(e) => setExpected(e.target.value)} error={f.expected_status_code}
-              hint="Leave empty to treat any response below 400 as online." />
-            <div className="field">
-              <span>JSON checks (for APIs)</span>
-              {!assertionsAllowed && <small className="hint">HEAD responses have no body. Use GET to check the content.</small>}
-              {assertionsAllowed &&
-                assertions.map((a, i) => (
-                  <div key={i}>
-                    <div className="kv-row">
-                      <input aria-label={`JSON check ${i + 1} path`} placeholder="data.status" value={a.path ?? ''}
-                        aria-invalid={errorAt('json', i) ? true : undefined}
-                        onChange={(e) => setAssertion(i, { path: e.target.value })} />
-                      <select aria-label={`JSON check ${i + 1} operator`} value={a.operator ?? 'equals'}
-                        onChange={(e) => setAssertion(i, { operator: e.target.value as JsonOperator })}>
-                        {JSON_OPERATORS.map((o) => (
-                          <option key={o.value} value={o.value}>{o.label}</option>
-                        ))}
-                      </select>
-                      <button type="button" className="linklike" aria-label={`Remove JSON check ${i + 1}`}
-                        onClick={() => setAssertions((as) => as.filter((_, j) => j !== i))}>Remove</button>
-                    </div>
-                    {needsValue(a) && (
+            <fieldset className="group">
+              <legend>Response checks</legend>
+              <Field label="Expected status code (optional)" type="number" min={100} max={599} value={expected}
+                onChange={(e) => setExpected(e.target.value)} error={f.expected_status_code}
+                hint="Leave empty to treat any response below 400 as online." />
+              <div className="field">
+                <span>JSON checks (for APIs)</span>
+                {!assertionsAllowed && <small className="hint">HEAD responses have no body. Use GET to check the content.</small>}
+                {assertionsAllowed &&
+                  assertions.map((a, i) => (
+                    <div key={i}>
                       <div className="kv-row">
-                        <input aria-label={`JSON check ${i + 1} value`} placeholder={isNumberOperator(a.operator) ? '500' : 'ok'}
-                          inputMode={isNumberOperator(a.operator) ? 'decimal' : undefined} value={a.value ?? ''} aria-invalid={errorAt('json', i) ? true : undefined}
-                          onChange={(e) => setAssertion(i, { value: e.target.value })} />
+                        <input aria-label={`JSON check ${i + 1} path`} placeholder="data.status" value={a.path ?? ''}
+                          aria-invalid={errorAt('json', i) ? true : undefined}
+                          onChange={(e) => setAssertion(i, { path: e.target.value })} />
+                        <select aria-label={`JSON check ${i + 1} operator`} value={a.operator ?? 'equals'}
+                          onChange={(e) => setAssertion(i, { operator: e.target.value as JsonOperator })}>
+                          {JSON_OPERATORS.map((o) => (
+                            <option key={o.value} value={o.value}>{o.label}</option>
+                          ))}
+                        </select>
+                        <button type="button" className="linklike" aria-label={`Remove JSON check ${i + 1}`}
+                          onClick={() => setAssertions((as) => as.filter((_, j) => j !== i))}>Remove</button>
                       </div>
-                    )}
-                    <RowError id={`a${i}-err`}>{errorAt('json', i)}</RowError>
+                      {needsValue(a) && (
+                        <div className="kv-row">
+                          <input aria-label={`JSON check ${i + 1} value`} placeholder={isNumberOperator(a.operator) ? '500' : 'ok'}
+                            inputMode={isNumberOperator(a.operator) ? 'decimal' : undefined} value={a.value ?? ''} aria-invalid={errorAt('json', i) ? true : undefined}
+                            onChange={(e) => setAssertion(i, { value: e.target.value })} />
+                        </div>
+                      )}
+                      <RowError id={`a${i}-err`}>{errorAt('json', i)}</RowError>
+                    </div>
+                  ))}
+                <RowError id="assertions-err">{f.assertions}</RowError>
+                {assertionsAllowed && (
+                  <div>
+                    <button type="button" className="linklike" disabled={totalChecks >= MAX_CHECKS}
+                      onClick={() => setAssertions((as) => [...as, { type: 'json_path', path: '', operator: 'equals', value: '' }])}>
+                      Add JSON check
+                    </button>
                   </div>
-                ))}
-              <RowError id="assertions-err">{f.assertions}</RowError>
-              {assertionsAllowed && (
-                <div>
-                  <button type="button" className="linklike" disabled={totalChecks >= MAX_CHECKS}
-                    onClick={() => setAssertions((as) => [...as, { type: 'json_path', path: '', operator: 'equals', value: '' }])}>
-                    Add JSON check
-                  </button>
-                </div>
+                )}
+                <small className="hint">
+                  For an API that answers in JSON: check a value at a path such as data.items[0].status, or compare a number, such as queue_size is at
+                  most 500. Send a test request below to pick fields from the response. Every check (text and JSON) must pass for the monitor to count as
+                  online; up to {MAX_CHECKS} in total.
+                </small>
+              </div>
+            </fieldset>
+
+            <TestRequest run={runTest} full={totalChecks >= MAX_CHECKS}
+              onAddRule={(a) => setAssertions((as) => [...as, a])} />
+          </FormSection>
+
+          <FormSection id="alerts" title="Alerts" {...section('alerts')}
+            summary={alertsSummary({ recheck, delay: alertDelay, slowMs: slowOn ? Number(slowMs) || null : null, quiet, flap })}>
+            <fieldset className="group">
+              <legend>Slow-response alert</legend>
+              <div className="field">
+                <Toggle checked={slowOn} onToggle={setSlowOn}>Alert me when this site responds slowly</Toggle>
+              </div>
+              {slowOn ? (
+                <>
+                  <Field label="Slower than (milliseconds)" type="number" required min={100} max={59999} step={100} value={slowMs}
+                    onChange={(e) => setSlowMs(e.target.value)} error={f.slow_threshold_ms}
+                    hint={`${avgMs != null ? `Over the last 24 hours it averaged ${avgMs.toLocaleString()} ms. ` : 'Most websites answer well within 1,000 ms. '}A threshold of two to three times the usual time avoids alerts for normal ups and downs.`} />
+                  <div className="field">
+                    <label htmlFor="slow-checks">For this many checks in a row</label>
+                    <select id="slow-checks" value={slowChecks} onChange={(e) => setSlowChecks(e.target.value)} aria-invalid={f.slow_checks ? true : undefined}>
+                      {[2, 3, 4, 5, 6, 8, 10].map((n) => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                    {f.slow_checks && <small className="error">{f.slow_checks}</small>}
+                    <small className="hint">
+                      One slow response never alerts. You get one alert when slowness is confirmed and one when responses are back to normal for as many checks.
+                      A slow site still counts as online.
+                    </small>
+                  </div>
+                </>
+              ) : (
+                f.slow_threshold_ms && <small className="error">{f.slow_threshold_ms}</small>
               )}
-              <small className="hint">
-                For an API that answers in JSON: check a value at a path such as data.items[0].status, or compare a number, such as queue_size is at
-                most 500. Send a test request below to pick fields from the response. Every check (text and JSON) must pass for the monitor to count as
-                online; up to {MAX_CHECKS} in total.
-              </small>
-            </div>
-          </fieldset>
+            </fieldset>
+            <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
+              recheck={{ value: recheck, onChange: setRecheck, writes: writeMethod, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
+          </FormSection>
 
-          <TestRequest run={runTest} full={totalChecks >= MAX_CHECKS}
-            onAddRule={(a) => setAssertions((as) => [...as, a])} />
+          <FormSection id="advanced" title="Advanced" {...section('advanced')}
+            summary={advancedSummary({ trace: traceOn, captureBody })}>
+            <fieldset className="group">
+              <legend>Tracing</legend>
+              <div className="field">
+                <Toggle checked={traceOn} onToggle={setTraceOn}>Send a trace context header with each check</Toggle>
+                <small className="hint">
+                  For sites that use distributed tracing (OpenTelemetry, Datadog, Honeycomb, Grafana and others). Each check sends a W3C{' '}
+                  <code>traceparent</code> header with a new trace ID, so the request appears in your tracing tool, and the check history shows the ID to look up
+                  when a check fails. Leave it off if you don’t use tracing.
+                </small>
+                {f.trace_context && <small className="error">{f.trace_context}</small>}
+              </div>
+            </fieldset>
+            {failureBodyField}
+          </FormSection>
 
-          <fieldset className="group">
-            <legend>Slow-response alert</legend>
-            <Toggle checked={slowOn} onToggle={setSlowOn}>Alert me when this site responds slowly</Toggle>
-            {slowOn ? (
-              <>
-                <Field label="Slower than (milliseconds)" type="number" required min={100} max={59999} step={100} value={slowMs}
-                  onChange={(e) => setSlowMs(e.target.value)} error={f.slow_threshold_ms}
-                  hint={`${avgMs != null ? `Over the last 24 hours it averaged ${avgMs.toLocaleString()} ms. ` : 'Most websites answer well within 1,000 ms. '}A threshold of two to three times the usual time avoids alerts for normal ups and downs.`} />
-                <div className="field">
-                  <label htmlFor="slow-checks">For this many checks in a row</label>
-                  <select id="slow-checks" value={slowChecks} onChange={(e) => setSlowChecks(e.target.value)} aria-invalid={f.slow_checks ? true : undefined}>
-                    {[2, 3, 4, 5, 6, 8, 10].map((n) => <option key={n} value={n}>{n}</option>)}
-                  </select>
-                  {f.slow_checks && <small className="error">{f.slow_checks}</small>}
-                  <small className="hint">
-                    One slow response never alerts. You get one alert when slowness is confirmed and one when responses are back to normal for as many checks.
-                    A slow site still counts as online.
-                  </small>
-                </div>
-              </>
-            ) : (
-              f.slow_threshold_ms && <small className="error">{f.slow_threshold_ms}</small>
-            )}
-          </fieldset>
-
-          <fieldset className="group">
-            <legend>Tracing</legend>
-            <Toggle checked={traceOn} onToggle={setTraceOn}>Send a trace context header with each check</Toggle>
-            <small className="hint">
-              For sites that use distributed tracing (OpenTelemetry, Datadog, Honeycomb, Grafana and others). Each check sends a W3C{' '}
-              <code>traceparent</code> header with a new trace ID, so the request appears in your tracing tool, and the check history shows the ID to look up
-              when a check fails. Leave it off if you don’t use tracing.
-            </small>
-            {f.trace_context && <small className="error">{f.trace_context}</small>}
-          </fieldset>
-
-          {failureBodyField}
-
-          <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
-            recheck={{ value: recheck, onChange: setRecheck, writes: writeMethod, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
-
-          {regionPicker}
-
-          <IntervalField min={minIntervalMin} value={intervalMin} onChange={setIntervalMin} fast={fast && canFast} onFast={canFast ? setFast : undefined}
-            error={f.check_interval_seconds ?? f.timeout_seconds}
-            hint={writeMethod
-              ? `${method} monitors run at most every ${WRITE_MIN_MINUTES} minutes. Leave empty for the default.`
-              : planHint(minAllowed, canFast)} />
           <div className="row">
             <button type="submit" disabled={busy}>{editing ? 'Save changes' : 'Add monitor'}</button>
             <Link to="/monitors">Cancel</Link>
@@ -842,6 +896,15 @@ export function MonitorFormPage() {
 }
 
 const FAST_SECONDS = 30
+
+/** The kinds of monitor, as the type choice shows them: a short name, and a sentence for the one chosen. */
+const KINDS: { value: MonitorType; label: string; hint: string }[] = [
+  { value: 'http', label: 'Website or API', hint: 'HawkEye requests the address on a schedule and alerts you when it fails.' },
+  { value: 'heartbeat', label: 'Cron job', hint: 'Your job or scheduled task pings HawkEye each time it runs; you are alerted when a ping is late or reports a failure.' },
+  { value: 'dns', label: 'DNS record', hint: 'HawkEye looks it up on a schedule; you are alerted when it disappears or stops matching the value you expect.' },
+  { value: 'tcp', label: 'TCP port', hint: 'A mail server, database, SSH or game server: HawkEye checks that the port accepts connections.' },
+  { value: 'workflow', label: 'Multi-step API', hint: 'Several requests in a row, such as sign in, then fetch the account: checks that what your customers do still works.' },
+]
 
 function planHint(minMinutes: number, canFast: boolean): string {
   if (canFast) return 'Leave empty for the default, every minute.'

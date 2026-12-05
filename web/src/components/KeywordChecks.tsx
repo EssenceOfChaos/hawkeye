@@ -62,12 +62,6 @@ export function KeywordChecks({ contains, notContains, onContains, onNotContains
         <p className="hint">HEAD requests have no page content. Choose GET to check the text on the page.</p>
       ) : (
         <>
-          <PhraseList id="kw-contains" title="The page must contain" values={contains} onChange={onContains} disabled={disabled} full={full}
-            errors={errors.contains} placeholder="Add to cart"
-            hint="Text that only appears when the page works: your company name in the footer, “Add to cart” on a product page, or the words on your sign-in button." />
-          <PhraseList id="kw-not-contains" title="The page must not contain" values={notContains} onChange={onNotContains} disabled={disabled} full={full}
-            errors={errors.notContains} placeholder="Error establishing a database connection"
-            hint="Text that means something is wrong. If it appears, the check fails and you are alerted as for an outage." />
           <div className="field">
             <span id="kw-presets">Common problems to watch for</span>
             <ul className="presets" aria-labelledby="kw-presets">
@@ -85,6 +79,12 @@ export function KeywordChecks({ contains, notContains, onContains, onNotContains
               })}
             </ul>
           </div>
+          <PhraseList id="kw-contains" title="The page must contain" values={contains} onChange={onContains} disabled={disabled} full={full}
+            errors={errors.contains} placeholder="Add to cart"
+            hint="Text that only appears when the page works: your company name in the footer, “Add to cart” on a product page, or the words on your sign-in button." />
+          <PhraseList id="kw-not-contains" title="The page must not contain" values={notContains} onChange={onNotContains} disabled={disabled} full={full}
+            errors={errors.notContains} placeholder="Error establishing a database connection"
+            hint="Text that means something is wrong. If it appears, the check fails and you are alerted as for an outage." />
         </>
       )}
     </fieldset>

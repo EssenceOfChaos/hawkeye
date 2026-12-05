@@ -110,7 +110,9 @@ button.linklike.danger { color: var(--down); }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .row { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
 textarea { font: inherit; font-family: 'JetBrains Mono Variable', ui-monospace, monospace; font-size: .9rem; padding: .5rem .8rem; border-radius: .45rem; border: 1px solid #3d516a; background: #08172b; color: inherit; resize: vertical; }
-fieldset.group { border: 1px solid var(--line); border-radius: .5rem; padding: .75rem 1rem 0; margin: 0 0 1rem; min-width: 0; /* a fieldset is otherwise as wide as its content */ }
+fieldset.group { border: 1px solid var(--line); border-radius: .5rem; padding: .75rem 1rem .9rem; margin: 0 0 1rem; min-width: 0; /* a fieldset is otherwise as wide as its content */ }
+/* The fieldset's own padding is the space below its last element, whatever that is (a field, a toggle, a hint), so nothing sits on the border. */
+fieldset.group > :last-child { margin-bottom: 0; }
 fieldset.group legend { font-weight: 600; padding: 0 .35rem; }
 /* "Set up from your domain": one row per suggested monitor, its reason under it, long addresses wrapping instead of widening the page. */
 .suggestions { display: grid; gap: .85rem; padding-bottom: .9rem; }
@@ -706,7 +708,39 @@ h1, h2 { letter-spacing: -.02em; line-height: 1.2; }
 .status-logo.preview { display: block; margin: .25rem 0 .5rem; }
 .badge-preview { display: block; max-width: 100%; height: auto; }
 /* Heartbeat (cron job) monitors: the type choice on the form, and job output in the ping log. */
-.monitor-kind label { display: block; margin: .25rem 0; }
+/* The monitor type choice: radio buttons drawn as one row of choices; the chosen type's sentence is the hint below. No box around it. */
+fieldset.monitor-kind { border: 0; padding: 0; margin: 0 0 1.25rem; }
+fieldset.monitor-kind legend { padding: 0; }
+.monitor-kind .segmented { display: flex; flex-wrap: wrap; gap: .4rem; margin: .35rem 0 .1rem; }
+.monitor-kind .segmented label { position: relative; padding: .4rem .85rem; border: 1px solid var(--line); border-radius: 999px; cursor: pointer;
+  font-size: .92rem; color: var(--muted); }
+.monitor-kind .segmented label:hover { border-color: var(--gold-lo); color: var(--text); }
+.monitor-kind .segmented label.on { background: var(--gold); border-color: var(--gold); color: var(--ink-on-gold); font-weight: 600; }
+.monitor-kind .segmented input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.monitor-kind .segmented label:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* The monitor page's one-line nudge toward a page check. */
+.page-check-hint { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem; margin: .5rem 0 1rem;
+  padding: .6rem .9rem; border: 1px solid var(--line); border-left: 3px solid var(--gold); border-radius: .5rem; font-size: .92rem; }
+
+/* A collapsed part of a long form (FormSection): the name, then a one-line summary of what is set inside. */
+.form-section { border: 1px solid var(--line); border-radius: .6rem; margin: 0 0 .75rem; background: #07142666; }
+.form-section > summary { display: grid; grid-template-columns: 1rem 1fr; column-gap: .4rem; row-gap: .1rem; padding: .75rem 1rem; cursor: pointer;
+  list-style: none; border-radius: .6rem; }
+.form-section > summary::-webkit-details-marker { display: none; }
+.form-section > summary::before { content: "▸"; grid-row: 1; color: var(--gold); transition: transform .15s; justify-self: center; }
+.form-section[open] > summary::before { transform: rotate(90deg); }
+.form-section > summary:hover .form-section-title { color: var(--gold-hi); }
+.form-section > summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.form-section-title { font-weight: 600; }
+.form-section-summary { grid-column: 2; color: var(--muted); font-size: .88rem; }
+.form-section[open] > summary { border-bottom: 1px solid var(--line); border-radius: .6rem .6rem 0 0; }
+.form-section-body { padding: 1rem 1rem .25rem; }
+/* Inside a section the groups are headings, not boxes: the section is already the box. */
+.form-section-body fieldset.group { border: 0; border-radius: 0; padding: 0; margin: 0 0 1.5rem; }
+.form-section-body fieldset.group > legend { padding: 0; margin-bottom: .5rem; font-size: 1rem; }
+.form-section-body > :last-child { margin-bottom: .75rem; }
+@media (prefers-reduced-motion: reduce) { .form-section > summary::before { transition: none; } }
 .ping-body { margin: 0; max-width: 28rem; max-height: 6rem; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: smaller; font-family: var(--font-mono); }
 /* One-click keyword presets on the monitor form. */
 .presets { list-style: none; padding: 0; margin: .25rem 0; display: grid; gap: .35rem; }

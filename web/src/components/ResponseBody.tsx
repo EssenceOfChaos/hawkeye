@@ -18,7 +18,7 @@ export function ResponseBody({ response, picked, onPick, actions, hint, label = 
   onPick: (r: JsonRow | null) => void
   /** What a clicked field offers. */
   actions: (row: JsonRow) => ReactNode
-  /** Shown above a JSON response, such as "Click a field to check it." */
+  /** Shown above a JSON response, such as "Click a field to add a check for it." */
   hint: string
   /** Names the field list and text for screen readers ("Response", "Step 2 response"). */
   label?: string

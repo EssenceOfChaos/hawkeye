@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -37,6 +37,128 @@ async function fill(name: string) {
 }
 
 describe('MonitorFormPage', () => {
+  it('shows the essentials and four collapsed sections that say what is set', async () => {
+    setup(() => json(201, { monitor: {} }))
+    await screen.findByLabelText('Name')
+    expect(screen.getByLabelText('URL')).toBeInTheDocument()
+    expect(screen.getByLabelText('Check every (minutes)')).toBeInTheDocument()
+    expect(screen.getByText('HawkEye requests the address on a schedule and alerts you when it fails.')).toBeInTheDocument()
+    const sections = [...document.querySelectorAll<HTMLDetailsElement>('details.form-section')]
+    expect(sections.map((d) => d.querySelector('summary')!.textContent)).toEqual([
+      'RequestGET, no authentication',
+      'What counts as upAny response below 400 · Also check the page shows the right content',
+      'AlertsRe-checked before alerting, alerts at once, no slow-response alert',
+      'AdvancedTracing off · Failure details not kept',
+    ])
+    expect(sections.every((d) => !d.open)).toBe(true)
+
+    // Opening one shows what is inside, and a change shows in its summary.
+    await userEvent.click(screen.getByText('Request'))
+    expect(sections[0].open).toBe(true)
+    await userEvent.selectOptions(screen.getByLabelText('Authentication'), 'bearer')
+    expect(sections[0].querySelector('summary')).toHaveTextContent('GET, bearer token')
+
+    // The common problems come first in What counts as up: one click each, before the lists that need typing.
+    const checks = sections[1].querySelector('.form-section-body')!.textContent!
+    expect(checks.indexOf('Common problems to watch for')).toBeLessThan(checks.indexOf('The page must contain'))
+  })
+
+  // Sections open by themselves when something inside needs to be seen: a setting a saved monitor uses, an error, or a pasted command.
+  const isOpen = (id: string) => (document.getElementById(id) as HTMLDetailsElement).open
+
+  function renderEdit(monitor: object, at = '/monitors/m1/edit') {
+    document.cookie = 'csrf_token=t; path=/'
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.endsWith('/usage')) return json(200, { usage: { plan: { minimum_check_interval_seconds: 300 } } })
+      if (url.includes('/uptime')) return json(200, { uptime: { avg_response_ms: null } })
+      return json(200, { monitor: { id: 'm1', name: 'Shop', url: 'https://shop.example.com', method: 'GET', expected_status_code: null,
+        check_interval_seconds: 300, effective_check_interval_seconds: 300, timeout_seconds: 10, enabled: true, current_status: 'up', last_checked_at: null,
+        headers: [], body: null, auth: { type: 'none', secret_set: false }, assertions: [], slow_threshold_ms: null, ...monitor } })
+    }))
+    render(
+      <MemoryRouter initialEntries={[at]}>
+        <Routes><Route path="/monitors/:monitorID/edit" element={<MonitorFormPage />} /></Routes>
+      </MemoryRouter>,
+    )
+  }
+
+  it('opens the sections a monitor being edited uses, and only those', async () => {
+    renderEdit({ auth: { type: 'bearer', secret_set: true }, quiet_hours: { start: '22:00', end: '07:00', timezone: 'UTC' } })
+    await screen.findByRole('button', { name: 'Save changes' })
+    expect([isOpen('request'), isOpen('checks'), isOpen('alerts'), isOpen('advanced')]).toEqual([true, false, true, false])
+  })
+
+  it('opens a section named in the address', async () => {
+    renderEdit({}, '/monitors/m1/edit#checks')
+    await screen.findByRole('button', { name: 'Save changes' })
+    await waitFor(() => expect(isOpen('checks')).toBe(true))
+    expect(isOpen('request')).toBe(false)
+  })
+
+  it('opens the section of a field the server rejected', async () => {
+    setup(() => json(400, { error: { code: 'VALIDATION_ERROR', message: 'bad', details: { fields: { 'auth.secret': 'is required' } } } }))
+    await fill('Home')
+    expect(isOpen('request')).toBe(false)
+    await userEvent.click(screen.getByRole('button', { name: 'Add monitor' }))
+    await waitFor(() => expect(isOpen('request')).toBe(true))
+    expect(isOpen('alerts')).toBe(false)
+  })
+
+  it('opens a closed section when the browser finds a field inside it invalid', async () => {
+    setup(() => json(201, { monitor: {} }))
+    await fill('Home')
+    await userEvent.click(screen.getByText('Alerts'))
+    await userEvent.click(screen.getByLabelText('Alert me when this site responds slowly'))
+    await userEvent.click(screen.getByText('Alerts')) // closed again, with the threshold inside
+    expect(isOpen('alerts')).toBe(false)
+    fireEvent.invalid(screen.getByLabelText('Slower than (milliseconds)'))
+    await waitFor(() => expect(isOpen('alerts')).toBe(true))
+  })
+
+  it('opens Request when a pasted cURL command sets it', async () => {
+    setup(() => json(201, { monitor: {} }))
+    await screen.findByLabelText('Name')
+    await userEvent.click(screen.getByRole('button', { name: 'Paste a cURL command' }))
+    await userEvent.click(screen.getByLabelText('cURL command'))
+    await userEvent.paste("curl -X POST https://api.example.com/v1/ping -H 'Authorization: Bearer abc123'")
+    await userEvent.click(screen.getByRole('button', { name: 'Fill in the form' }))
+    await waitFor(() => expect(isOpen('request')).toBe(true))
+    expect(screen.getByText('Request').closest('details')!.querySelector('summary')).toHaveTextContent('POST, bearer token')
+  })
+
+  // Every type keeps its essentials visible and puts its other options in the sections that apply.
+  it.each([
+    ['heartbeat', 'Expect a ping every', ['AlertsAlerts at once']],
+    ['dns', 'Record type', ['AlertsChange alerts on, re-checked before alerting, alerts at once']],
+    ['tcp', 'Port', ['AlertsRe-checked before alerting, alerts at once']],
+    ['workflow', 'Check every (minutes)', ['AlertsRe-checked before alerting, alerts at once', 'AdvancedFailure details not kept']],
+  ])('puts a %s monitor’s other options in sections', async (type, essential, summaries) => {
+    document.cookie = 'csrf_token=t; path=/'
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.endsWith('/usage')) return json(200, { usage: { plan: { minimum_check_interval_seconds: 300, tcp_enabled: true, max_workflow_steps: 3 } } })
+      if (url.endsWith('/tcp-ports')) return json(200, { ports: [{ port: 5432, label: 'PostgreSQL', group: 'Databases' }] })
+      return json(200, {})
+    }))
+    render(
+      <MemoryRouter initialEntries={[`/monitors/new?type=${type}`]}>
+        <Routes><Route path="/monitors/new" element={<MonitorFormPage />} /></Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByLabelText(essential)).toBeInTheDocument()
+    const sections = [...document.querySelectorAll<HTMLDetailsElement>('details.form-section')]
+    expect(sections.map((d) => d.querySelector('summary')!.textContent)).toEqual(summaries)
+    expect(sections.every((d) => !d.open)).toBe(true)
+    expect(screen.getByText('Tags')).toBeInTheDocument() // tags stay visible on every type
+    if (type === 'dns') expect(sections[0].querySelector('.form-section-body')).toHaveTextContent('Alert me when this record changes')
+  })
+
+  it('shows the chosen type’s sentence', async () => {
+    setup(() => json(201, { monitor: {} }))
+    await userEvent.click(await screen.findByRole('radio', { name: 'DNS record' }))
+    expect(screen.getByText(/HawkEye looks it up on a schedule/)).toBeInTheDocument()
+    expect(screen.queryByText(/HawkEye requests the address on a schedule/)).not.toBeInTheDocument()
+  })
+
   it('shows server-side field errors next to the field', async () => {
     setup(() => json(400, { error: { code: 'VALIDATION_ERROR', message: 'bad', details: { fields: { url: 'must be a publicly reachable address' } } } }))
     await fill('Home')
@@ -120,7 +242,7 @@ describe('MonitorFormPage', () => {
 
   it('does not offer the re-check for heartbeats', async () => {
     setup(() => json(201, { monitor: {} }))
-    await userEvent.click(screen.getByLabelText(/A cron job or scheduled task/))
+    await userEvent.click(screen.getByRole('radio', { name: 'Cron job' }))
     expect(await screen.findByLabelText('Name')).toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: 'Re-check right away before alerting' })).not.toBeInTheDocument()
   })
@@ -314,6 +436,18 @@ describe('MonitorFormPage editing', () => {
     expect(sent.regions).toEqual(['us', 'eu'])
   })
 
+  // The default location is ticked without being chosen, so on a one-location plan (Free) every other box is disabled from the start.
+  it('lets a one-location plan keep only its default location', async () => {
+    setup(
+      () => json(201, { monitor: {} }),
+      () => json(200, { regions: [{ code: 'us', name: 'New York' }, { code: 'eu', name: 'Amsterdam' }], primary: 'us', max_regions: 1 }),
+    )
+    await fill('Home')
+    expect(await screen.findByLabelText('New York')).toBeChecked()
+    expect(screen.getByLabelText('Amsterdam')).toBeDisabled()
+    expect(screen.getByText(/available on paid plans/)).toBeInTheDocument()
+  })
+
   it('hides the locations picker on a single-location installation', async () => {
     setup(() => json(201, { monitor: {} }), () => json(200, { regions: [{ code: 'primary', name: 'Primary' }], primary: 'primary', max_regions: 1 }))
     await fill('Home')
@@ -340,7 +474,7 @@ describe('MonitorFormPage: heartbeat (cron job) monitors', () => {
         </Routes>
       </MemoryRouter>,
     )
-    expect(screen.getByRole('radio', { name: /cron job/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Cron job' })).toBeChecked()
     expect(screen.queryByLabelText('URL')).not.toBeInTheDocument()
     await userEvent.type(screen.getByLabelText('Name'), 'Nightly backup')
     await userEvent.clear(screen.getByLabelText('Expect a ping every'))
@@ -362,7 +496,7 @@ describe('MonitorFormPage: heartbeat (cron job) monitors', () => {
   it('switches between a website and a cron job', async () => {
     setup(() => json(201, { monitor: {} }))
     expect(screen.getByLabelText('URL')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('radio', { name: /cron job/ }))
+    await userEvent.click(screen.getByRole('radio', { name: 'Cron job' }))
     expect(screen.queryByLabelText('URL')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Monitor a cron job or scheduled task' })).toBeInTheDocument()
   })
