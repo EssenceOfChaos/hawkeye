@@ -261,3 +261,26 @@ func TestAGroupThatFailsIsRetriedTogether(t *testing.T) {
 		t.Fatalf("calls=%d sent=%+v", mail.callCount(), mail.sent)
 	}
 }
+
+// Outages on one server are sent as one message that names the server, read from their incidents' cause keys.
+func TestAGroupedMessageNamesTheServerTheMonitorsShare(t *testing.T) {
+	e := newEnv(t, 5)
+	s := e.setting(t, "agency@example.com")
+	for _, n := range []string{"Alpha", "Bravo", "Charlie"} {
+		inc := e.site(t, n)
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO incident_cause_keys (incident_id, organization_id, started_at, key)
+			SELECT id, $2, started_at, unnest(ARRAY['domain:example.com', 'ip:203.0.113.7', 'net:203.0.113.0/24']) FROM incidents WHERE id = $1`,
+			inc, e.org); err != nil {
+			t.Fatal(err)
+		}
+		e.queue(t, inc, s, "outage")
+	}
+	mail := &scriptedSender{}
+	drain(t, dispatcher(e, mail, notifications.DispatcherConfig{}))
+	if len(mail.sent) != 1 || mail.sent[0].Subject != "HawkEye alert: 3 monitors may be offline, all on the server at 203.0.113.7" {
+		t.Fatalf("want one message naming the server, got %+v", mail.sent)
+	}
+	if !strings.Contains(mail.sent[0].Text, "check that server first") {
+		t.Fatalf("%s", mail.sent[0].Text)
+	}
+}

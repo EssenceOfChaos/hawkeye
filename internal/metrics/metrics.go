@@ -29,7 +29,7 @@ type Metrics struct {
 	JobsDropped     prometheus.Counter // jobs discarded after exhausting attempts
 
 	NotificationsTotal   *prometheus.CounterVec // event=outage|recovery, result=sent|retry|failed|skipped
-	NotificationGroups   *prometheus.CounterVec // event: messages that combined several alerts to one destination (grouping)
+	NotificationGroups   *prometheus.CounterVec // event, cause: messages that combined several alerts to one destination (grouping), and the kind of shared cause they named (none when none)
 	NotificationsPending prometheus.Gauge
 	NotificationsOldest  prometheus.Gauge
 
@@ -98,7 +98,7 @@ func newOn(r *prometheus.Registry) *Metrics {
 		JobsReclaimed:   prometheus.NewCounter(prometheus.CounterOpts{Name: "hawkeye_jobs_reclaimed_total", Help: "Jobs claimed again after a lease expired or a retry."}),
 		JobsDropped:     prometheus.NewCounter(prometheus.CounterOpts{Name: "hawkeye_jobs_dropped_total", Help: "Jobs dropped after exhausting their attempts."}),
 		NotificationGroups: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_notification_groups_total",
-			Help: "Alert messages that combined several alerts of one kind to one destination."}, []string{"event"}),
+			Help: "Alert messages that combined several alerts of one kind to one destination, by the kind of shared cause they named."}, []string{"event", "cause"}),
 		NotificationsTotal: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_notification_deliveries_total",
 			Help: "Alert delivery attempts by event and result."}, []string{"event", "result"}),
 		NotificationsPending: prometheus.NewGauge(prometheus.GaugeOpts{Name: "hawkeye_notification_pending", Help: "Alert deliveries waiting to be sent."}),

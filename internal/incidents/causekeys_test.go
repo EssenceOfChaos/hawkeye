@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"hawkeye/internal/checks"
+	"hawkeye/internal/notifications"
 )
 
 func facts(status int, addr string, headers ...string) *checks.ResponseFacts {
@@ -82,6 +83,15 @@ func TestCauseKeysFitTheColumn(t *testing.T) {
 	for _, k := range CauseKeys(CauseInput{Kind: "http", URL: long, Facts: facts(503, "203.0.113.7", "Server", "cloudflare")}) {
 		if len(k) < 3 || len(k) > 300 {
 			t.Fatalf("key %q does not fit the column", k)
+		}
+	}
+}
+
+// Alerts name each provider for people (notifications.ProviderName): every provider a cause key can name needs one.
+func TestEveryProviderHasAName(t *testing.T) {
+	for _, p := range providers {
+		if notifications.ProviderName(p.key) == p.key {
+			t.Errorf("provider %q has no name in notifications.providerNames", p.key)
 		}
 	}
 }

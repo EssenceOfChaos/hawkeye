@@ -1,7 +1,7 @@
 # Plan: grouping outages by shared cause
 
-Status: **step 1 built** (cause keys, migration `000065`) on branch `feat/shared-cause` (2026-12-05), not yet released. Steps 2 to 6 are not
-started. About 2½ build weeks in all. It builds on alert grouping (`docs/plan-alert-grouping.md`, migration `000057`)
+Status: **steps 1 and 2 built** (cause keys, migration `000065`, and grouped messages that name the shared cause) on branch `feat/shared-cause`
+(2026-12-05), not yet released. Steps 3 to 6 are not started. About 2½ build weeks in all. It builds on alert grouping (`docs/plan-alert-grouping.md`, migration `000057`)
 and failure snapshots (`docs/plan-failure-snapshots.md`, migration `000058`).
 
 When several of an organization's monitors go down together, HawkEye already sends one message instead of one each. Today that message guesses:
@@ -120,6 +120,25 @@ diagnosis. "Probably" is used only where the evidence supports it:
 | How it failed | all failing their DNS lookups | Often one DNS provider. |
 
 When the key covers some but not all ("18 of 20"), the headline says so, and the message lists the others separately.
+
+**As built (step 2):**
+
+- **In `notifications`, not `incidents`** (`internal/notifications/cause.go`): `incidents` imports `notifications`, so the shared cause and its
+  wording live where messages are rendered. `notifications.ProviderName` has each provider's name for people, and a test in `incidents` checks
+  that every provider in its table has one.
+- **One verb for providers:** "all served by Cloudflare" for CDNs and hosts alike. "Behind" fits a CDN but not Heroku or GitHub Pages, and
+  telling them apart would need another table column for one word. The server sentence is "They are all served from that address, so check that
+  server first." The drafted "stopped answering" would be wrong for a server that answered 503.
+- **A provider's error answer:** only a 5xx says "is up but isn't getting an answer from the servers behind it". Any other code (GitHub Pages
+  answering 404) is just stated.
+- **Partly shared:** the monitors that share the cause are listed first, and each one that doesn't is marked ("on another server", "not served
+  by Cloudflare", "Cloudflare answered differently", "failed differently") in both email and chat.
+- **The guess is gone:** a grouped outage message with no shared cause no longer says monitors "often share a server, a hosting provider or a DNS
+  provider".
+- **Which messages:** grouped outages, recoveries and flapping name the cause in their title. Only outages add the sentence (email: before the
+  list; chat: the first line). "Stopped flapping" messages don't name one.
+- **Where the keys come from:** the dispatcher's load query reads each alert's keys from its incident, or for a flapping alert from the
+  episode's latest outage. `hawkeye_notification_groups_total` now has `event` and `cause` labels.
 
 ### 3. Where it shows
 

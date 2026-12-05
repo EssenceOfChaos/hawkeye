@@ -188,7 +188,11 @@ func (d *Dispatcher) ProcessOne(ctx context.Context) (bool, error) {
 	case sendErr == nil:
 		d.finish(ctx, batch, StatusSent, "")
 		if len(batch) > 1 {
-			d.m.NotificationGroups.WithLabelValues(c.alert.Event).Inc()
+			alerts := make([]Alert, len(batch))
+			for i, b := range batch {
+				alerts[i] = b.alert
+			}
+			d.m.NotificationGroups.WithLabelValues(c.alert.Event, GroupCause(Group(alerts))).Inc()
 		}
 	case errors.Is(sendErr, email.ErrPermanent) || errors.Is(sendErr, errPermanent) || attempts >= d.cfg.MaxAttempts:
 		d.log.Warn("alert delivery failed permanently", "delivery_id", c.id, "alerts", len(batch), "attempts", attempts)
@@ -282,7 +286,10 @@ func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]c
 			COALESCE(dc.record_type, ''), COALESCE(dc.before, '{}'), COALESCE(dc.after, '{}'), COALESCE(dc.status, ''), COALESCE(au.email, ''),
 			COALESCE(fe.id::text, ''), fe.started_at, COALESCE(fe.outages, 0), COALESCE(fe.status, ''),
 			sn.facts, COALESCE(sn.step_name, ''), sn.changes, sn.locations,
-			an.category, an.likely_cause, an.next_step, an.confidence
+			an.category, an.likely_cause, an.next_step, an.confidence,
+			-- What the outage might share with others (incident_cause_keys), for grouped messages: the episode's latest outage's for flapping.
+			COALESCE((SELECT array_agg(k.key ORDER BY k.key) FROM incident_cause_keys k WHERE k.incident_id = COALESCE(i.id, fl.id)
+				AND p.event_type IN ('outage', 'recovery', 'flapping', 'flapping_ended')), '{}')
 		FROM unnest($1::uuid[]) WITH ORDINALITY AS c(id, n)
 		JOIN notification_deliveries p ON p.id = c.id
 		JOIN notification_settings s ON s.id = p.notification_setting_id
@@ -295,8 +302,8 @@ func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]c
 		LEFT JOIN dns_changes dc ON dc.id = p.dns_change_id
 		LEFT JOIN users au ON au.id = dc.accepted_by
 		LEFT JOIN flap_episodes fe ON fe.id = COALESCE(p.flap_episode_id, i.flap_episode_id)
-		LEFT JOIN LATERAL (SELECT li.summary FROM incidents li WHERE p.flap_episode_id IS NOT NULL AND li.flap_episode_id = p.flap_episode_id
-			ORDER BY li.started_at DESC LIMIT 1) fl ON true -- the cause of the episode's latest outage, for the "flapping" alert
+		LEFT JOIN LATERAL (SELECT li.id, li.summary FROM incidents li WHERE p.flap_episode_id IS NOT NULL AND li.flap_episode_id = p.flap_episode_id
+			ORDER BY li.started_at DESC LIMIT 1) fl ON true -- the episode's latest outage, for the "flapping" alert's cause
 		LEFT JOIN monitors m ON m.id = COALESCE(i.monitor_id, p.monitor_id, sd.monitor_id, dc.monitor_id, fe.monitor_id)
 		LEFT JOIN domains dm ON dm.id = p.domain_id
 		WHERE COALESCE(m.id, dm.id) IS NOT NULL
@@ -319,7 +326,7 @@ func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]c
 			&c.alert.SlowThresholdMs, &c.alert.SlowPeakMs, &c.alert.SlowCause,
 			&c.alert.DNSRecordType, &c.alert.DNSBefore, &c.alert.DNSAfter, &c.alert.DNSStatus, &c.alert.DNSAcceptedBy,
 			&c.alert.FlapEpisodeID, &c.alert.FlappingSince, &c.alert.FlapOutages, &c.alert.FlapStatus,
-			&facts, &step, &changes, &locations, &anCategory, &anCause, &anNext, &anConfidence); err != nil {
+			&facts, &step, &changes, &locations, &anCategory, &anCause, &anNext, &anConfidence, &c.alert.CauseKeys); err != nil {
 			return nil, err
 		}
 		if facts != nil {

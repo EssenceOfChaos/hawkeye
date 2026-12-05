@@ -115,7 +115,8 @@ Constant defaults are metadata-only changes, so no table is rewritten.
 
 ## Metrics and operations
 
-`hawkeye_notification_groups_total{event}` counts messages that combined several alerts. A jump means many monitors failed together: a shared host,
+`hawkeye_notification_groups_total{event}` counts messages that combined several alerts (since 2026-12-05 also by `cause`, see
+`docs/plan-shared-cause-grouping.md`). A jump means many monitors failed together: a shared host,
 or our own network (check the canary). `ALERT_GROUP_WINDOW` and the queries for "why didn't this outage alert?" are in `docs/operations.md`.
 
 ## Decisions (2026-11-24, defaults to confirm)

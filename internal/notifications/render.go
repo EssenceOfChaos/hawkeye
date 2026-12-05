@@ -65,6 +65,10 @@ type Alert struct {
 	// Recovery alerts: the AI analysis of the outage's likely cause, when the organization turned analysis on and one was written.
 	Analysis *AlertAnalysis
 
+	// Outage, recovery and flapping alerts: the incident's cause keys (incident_cause_keys; for flapping, the episode's latest outage's), so a
+	// grouped message can say what its monitors share (cause.go).
+	CauseKeys []string
+
 	// Group holds the alerts combined into this message (see Group): two or more of one event, to one destination. Empty for a single alert.
 	Group []Alert
 }
