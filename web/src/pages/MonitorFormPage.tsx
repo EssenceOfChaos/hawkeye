@@ -420,13 +420,15 @@ export function MonitorFormPage() {
   const failureBodyField = (
     <fieldset className="group">
       <legend>Failure details</legend>
-      <Toggle checked={captureBody} onToggle={setCaptureBody}>Keep the start of failed responses</Toggle>
-      <small className="hint">
-        Every outage already records the status, a short list of headers, the timings and what changed since the last good check. With this on,
-        HawkEye also keeps the first 4 KB of the failed response, encrypted, so you can read the error page on the incident. Passwords, tokens and
-        header values this monitor sends are hidden in it. It is never put in alerts, and it is deleted 30 days after the incident ends.
-      </small>
-      {f.capture_failure_body && <small className="error">{f.capture_failure_body}</small>}
+      <div className="field">
+        <Toggle checked={captureBody} onToggle={setCaptureBody}>Keep the start of failed responses</Toggle>
+        <small className="hint">
+          Every outage already records the status, a short list of headers, the timings and what changed since the last good check. With this on,
+          HawkEye also keeps the first 4 KB of the failed response, encrypted, so you can read the error page on the incident. Passwords, tokens and
+          header values this monitor sends are hidden in it. It is never put in alerts, and it is deleted 30 days after the incident ends.
+        </small>
+        {f.capture_failure_body && <small className="error">{f.capture_failure_body}</small>}
+      </div>
     </fieldset>
   )
 
@@ -440,6 +442,8 @@ export function MonitorFormPage() {
   const rowErrors = (list: Origin['list'], n: number) => Object.fromEntries(Array.from({ length: n }, (_, row) => [row, errorAt(list, row)]))
   const generic = error && !Object.keys(f).length
   const secretLabel = authType === 'basic' ? 'Password' : authType === 'bearer' ? 'Token' : 'Header value'
+  // Nothing chosen means the first location, which is shown ticked: it counts against the plan's limit like a chosen one.
+  const ticked = chosen.length === 0 ? 1 : chosen.length
   const regionPicker = allRegions.length > 1 && (
     <fieldset className="group location-picker">
       <legend>Check from</legend>
@@ -447,7 +451,7 @@ export function MonitorFormPage() {
         const on = chosen.includes(r.code) || (chosen.length === 0 && i === 0)
         return (
           <label key={r.code}>
-            <input type="checkbox" checked={on} disabled={!on && chosen.length >= maxRegions}
+            <input type="checkbox" checked={on} disabled={!on && ticked >= maxRegions}
               onChange={(e) => {
                 // Leaving everything unticked would mean "primary", so the list always starts from what is shown.
                 const current = chosen.length === 0 ? [allRegions[0].code] : chosen
@@ -785,7 +789,9 @@ export function MonitorFormPage() {
 
           <fieldset className="group">
             <legend>Slow-response alert</legend>
-            <Toggle checked={slowOn} onToggle={setSlowOn}>Alert me when this site responds slowly</Toggle>
+            <div className="field">
+              <Toggle checked={slowOn} onToggle={setSlowOn}>Alert me when this site responds slowly</Toggle>
+            </div>
             {slowOn ? (
               <>
                 <Field label="Slower than (milliseconds)" type="number" required min={100} max={59999} step={100} value={slowMs}
@@ -810,13 +816,15 @@ export function MonitorFormPage() {
 
           <fieldset className="group">
             <legend>Tracing</legend>
-            <Toggle checked={traceOn} onToggle={setTraceOn}>Send a trace context header with each check</Toggle>
-            <small className="hint">
-              For sites that use distributed tracing (OpenTelemetry, Datadog, Honeycomb, Grafana and others). Each check sends a W3C{' '}
-              <code>traceparent</code> header with a new trace ID, so the request appears in your tracing tool, and the check history shows the ID to look up
-              when a check fails. Leave it off if you don’t use tracing.
-            </small>
-            {f.trace_context && <small className="error">{f.trace_context}</small>}
+            <div className="field">
+              <Toggle checked={traceOn} onToggle={setTraceOn}>Send a trace context header with each check</Toggle>
+              <small className="hint">
+                For sites that use distributed tracing (OpenTelemetry, Datadog, Honeycomb, Grafana and others). Each check sends a W3C{' '}
+                <code>traceparent</code> header with a new trace ID, so the request appears in your tracing tool, and the check history shows the ID to look up
+                when a check fails. Leave it off if you don’t use tracing.
+              </small>
+              {f.trace_context && <small className="error">{f.trace_context}</small>}
+            </div>
           </fieldset>
 
           {failureBodyField}

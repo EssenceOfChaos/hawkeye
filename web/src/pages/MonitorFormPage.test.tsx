@@ -314,6 +314,18 @@ describe('MonitorFormPage editing', () => {
     expect(sent.regions).toEqual(['us', 'eu'])
   })
 
+  // The default location is ticked without being chosen, so on a one-location plan (Free) every other box is disabled from the start.
+  it('lets a one-location plan keep only its default location', async () => {
+    setup(
+      () => json(201, { monitor: {} }),
+      () => json(200, { regions: [{ code: 'us', name: 'New York' }, { code: 'eu', name: 'Amsterdam' }], primary: 'us', max_regions: 1 }),
+    )
+    await fill('Home')
+    expect(await screen.findByLabelText('New York')).toBeChecked()
+    expect(screen.getByLabelText('Amsterdam')).toBeDisabled()
+    expect(screen.getByText(/available on paid plans/)).toBeInTheDocument()
+  })
+
   it('hides the locations picker on a single-location installation', async () => {
     setup(() => json(201, { monitor: {} }), () => json(200, { regions: [{ code: 'primary', name: 'Primary' }], primary: 'primary', max_regions: 1 }))
     await fill('Home')

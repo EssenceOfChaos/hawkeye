@@ -55,7 +55,7 @@ export function TestRequest({ run, onAddRule, full }: {
     <fieldset className="group test-request">
       <legend>Test request</legend>
       <small className="hint">
-        Send the request once to see the response, then click a field to check it. Nothing is saved, and the response isn’t stored.
+        Sends the request once and shows the response, without saving anything. If the response is JSON, you can click a field to add a check for it.
       </small>
       <div>
         <button type="button" onClick={() => void send()} disabled={busy}>{busy ? 'Sending…' : 'Send test request'}</button>
@@ -100,7 +100,7 @@ function Outcome({ sent, picked, onPick, onAdd, full }: {
         </ul>
       )}
       {response && (
-        <ResponseBody response={response} picked={picked} onPick={onPick} hint="Click a field to check it."
+        <ResponseBody response={response} picked={picked} onPick={onPick} hint="Click a field to add a check for it."
           actions={(row) => (
             <>
               {rulesFor(row).map((a, j) => (

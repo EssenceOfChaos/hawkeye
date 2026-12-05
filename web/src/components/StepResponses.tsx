@@ -51,7 +51,7 @@ export function StepResponses({ responses, names, stepKeys, rules, steps, onStep
                 ))}
               </ul>
             )}
-            <ResponseBody response={resp} label={label} hint="Click a field to check it or save its value for later steps."
+            <ResponseBody response={resp} label={label} hint="Click a field to add a check for it, or to save its value for later steps."
               picked={picked?.step === i ? picked.row : null} onPick={(row) => setPicked(row ? { step: i, row } : null)}
               actions={(row) => {
                 if (!step) return <small className="hint">This step was removed after the test.</small>
