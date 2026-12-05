@@ -52,11 +52,13 @@ var snapshotHeaders = []struct {
 	{name: "Location"},
 	{name: "Ratelimit-", prefix: true, volatile: true},
 	{name: "Retry-After", volatile: true},
+	{name: "Rndr-Id", volatile: true}, // a Render request ID: names the host for shared-cause grouping
 	{name: "Server"},
 	{name: "Via", volatile: true}, // names the edge server (CloudFront puts a per-edge ID in it)
 	{name: "Www-Authenticate"},
 	{name: "X-Amz-Cf-Pop", volatile: true},
-	{name: "X-Cache", volatile: true}, // hit or miss
+	{name: "X-Cache", volatile: true},         // hit or miss
+	{name: "X-Nf-Request-Id", volatile: true}, // a Netlify request ID: names the host for shared-cause grouping
 	{name: "X-Powered-By"},
 	{name: "X-Ratelimit-", prefix: true, volatile: true},
 	{name: "X-Request-Id", volatile: true},

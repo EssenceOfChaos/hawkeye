@@ -139,6 +139,11 @@ monitors.next_check_at ──► scheduler.Tick ──► check_jobs ──► w
   against the last good response and the week's average timings, and, when `capture_failure_body` is on, the excerpt sealed with the incident ID
   as context (the worker's engine has the secrets box; the API's heartbeat store doesn't need it). The dispatcher joins the snapshot for outage
   deliveries only and never selects the excerpt. Editing a monitor's request or its locations deletes its `monitor_last_good` rows; retention clears excerpts 30 days after resolution.
+- **Cause keys (migration `000065`, `docs/plan-shared-cause-grouping.md`):** `incidents.Engine.Opened` also stores `incident_cause_keys`: short keys
+  for what the outage might share with the organization's other outages (`ip:`, `net:`, `domain:`, `provider:` and its answer, `fail:`), worked out by
+  the pure `incidents.CauseKeys` from the snapshot's facts, the location's last good response and the monitored address. Monitors behind a
+  recognized CDN or host get no `ip:` or `net:` keys, since providers share addresses among customers. Each row carries the organization and the
+  incident's start, indexed together, so looking up related outages never leaves the organization.
 - **AI incident analysis (migration `000059`, `docs/plan-ai-incident-analysis.md`):** `incidents.Engine.Opened` inserts a `pending`
   `incident_analyses` row in the incident's transaction when the organization turned analysis on and a snapshot was saved (after the flapping
   check, so suppressed outages aren't analyzed). The row is the job: `incidentanalysis.Job` (in `cmd/worker`, primary only) claims it with

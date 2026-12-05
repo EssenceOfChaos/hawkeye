@@ -1,6 +1,7 @@
 # Plan: grouping outages by shared cause
 
-Status: **planned** (2026-12-05), not started. About 2½ build weeks. It builds on alert grouping (`docs/plan-alert-grouping.md`, migration `000057`)
+Status: **step 1 built** (cause keys, migration `000065`) on branch `feat/shared-cause` (2026-12-05), not yet released. Steps 2 to 6 are not
+started. About 2½ build weeks in all. It builds on alert grouping (`docs/plan-alert-grouping.md`, migration `000057`)
 and failure snapshots (`docs/plan-failure-snapshots.md`, migration `000058`).
 
 When several of an organization's monitors go down together, HawkEye already sends one message instead of one each. Today that message guesses:
@@ -77,10 +78,23 @@ keys: a missed ping says nothing about a server. DNS monitors get only `domain:`
 | Heroku | `Via` containing `vegur` |
 | GitHub Pages | `Server: GitHub.com` |
 | Akamai | `Server: AkamaiGHost` |
+| Render | `Rndr-Id` |
 
-The first five are CDNs, so their monitors skip the server and network keys. Two small allowlist additions would recognize more hosts: Netlify's
-`X-Nf-Request-Id` and Render's `Rndr-Id`. Both are volatile request IDs with nothing secret in them, and both get checked by the existing allowlist
-test (`TestHeaderAllowlistHasNoSecrets`).
+Two small allowlist additions recognize more hosts: Netlify's `X-Nf-Request-Id` and Render's `Rndr-Id`. Both are volatile request IDs with nothing
+secret in them, and both are checked by the existing allowlist test (`TestHeaderAllowlistHasNoSecrets`).
+
+**As built (step 1):**
+
+- **Every recognized provider skips the server and network keys**, not only the five CDNs as first drafted. Heroku's router, GitHub Pages and Render
+  share their addresses among their customers too, so two of one organization's sites on one of those addresses share only the provider, which
+  the provider key already says.
+- `incidents.CauseKeys` is pure and sorted. `saveCauseKeys` runs in `Engine.Opened` right after the snapshot, in the same transaction, so a
+  flapping monitor's outages get keys too. It takes a workflow's address from its failing step (`monitor_steps.url`), and the last good response
+  from `monitor_last_good` for the confirming location, through `checks.LastGoodFor`.
+- An outage without a snapshot (a DNS monitor, or a check refused by the address rules) still gets its `domain:` and `fail:` keys.
+- The provider's answer key is `provider:<name>:<status>` when the failing response carries the provider's headers, and
+  `provider:<name>:no-answer` when no response came. A failing response from someone else, with the provider known only from the last good one,
+  gets just `provider:<name>`.
 
 ### 2. The shared cause of a set of outages
 
