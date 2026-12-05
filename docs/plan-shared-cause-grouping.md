@@ -4,7 +4,7 @@ Status: **built** on branch `feat/shared-cause` (2026-12-05), not yet released: 
 shared cause, the first alert's "also offline" line, related outages in the API, MCP and the incidents page, and related outages as evidence for
 AI incident analysis. Step 6 updated the README, `llms.txt`, the landing page FAQ, the public docs (*Fewer alerts at once*), `docs/api.md`,
 `docs/architecture.md`, `docs/security.md` and `docs/operations.md`. Not changed: pricing cards (on every plan, not something customers shop for),
-legal pages (nothing new is collected; the AI analysis question is in `docs/legal-placeholders.md` for counsel). About 2½ build weeks in all. It builds on alert grouping (`docs/plan-alert-grouping.md`, migration `000057`)
+legal pages (nothing new is collected, and the existing Privacy Policy covers the AI analysis change; see `docs/legal-placeholders.md`). About 2½ build weeks in all. It builds on alert grouping (`docs/plan-alert-grouping.md`, migration `000057`)
 and failure snapshots (`docs/plan-failure-snapshots.md`, migration `000058`).
 
 When several of an organization's monitors go down together, HawkEye already sends one message instead of one each. Today that message guesses:
@@ -196,8 +196,7 @@ When the key covers some but not all ("18 of 20"), the headline says so, and the
   the analysis should say so and cite it.
 - **What the job knows when it runs:** the analysis runs soon after the outage opens, so outages that start after it are not included.
 - **The facts are stored with the analysis** as before, so the staff page's "not helpful" entries show the related outages exactly as sent.
-- **For counsel:** the Privacy Policy's Anthropic entry may want a few words for this (`docs/legal-placeholders.md`). Raise it together with
-  "slower than usual" alerts.
+- **Privacy Policy:** decided 2026-12-05 that the existing policy already covers this, so nothing changes (`docs/legal-placeholders.md`).
 
 ### 4. What doesn't change
 
