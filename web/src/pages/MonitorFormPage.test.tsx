@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PageNotice } from '../components/PageNotice'
 import { MonitorFormPage } from './MonitorFormPage'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -655,5 +656,70 @@ describe('MonitorFormPage TCP monitors', () => {
     expect(await screen.findByText(/TCP port monitors are included in the Pro and Agency plans/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/billing')
     expect(screen.queryByLabelText('Port')).not.toBeInTheDocument()
+  })
+})
+
+describe('MonitorFormPage: after saving', () => {
+  const saved = { id: 'm1', name: 'Shop', url: 'https://shop.example.com', method: 'GET', expected_status_code: null, check_interval_seconds: 300,
+    effective_check_interval_seconds: 300, timeout_seconds: 10, enabled: true, current_status: 'up', last_checked_at: null, headers: [], body: null,
+    auth: { type: 'none', secret_set: false }, assertions: [], slow_threshold_ms: null }
+
+  function renderSave(at: string, write: (method: string) => Promise<Response>) {
+    document.cookie = 'csrf_token=t; path=/'
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith('/usage')) return json(200, { usage: { plan: { minimum_check_interval_seconds: 300 } } })
+      if (url.includes('/uptime')) return json(200, { uptime: { avg_response_ms: null } })
+      if (init?.method === 'PATCH' || init?.method === 'POST') return write(init.method)
+      if (url.endsWith('/monitors/m1')) return json(200, { monitor: saved })
+      return json(200, {})
+    }))
+    render(
+      <MemoryRouter initialEntries={[at]}>
+        <Routes>
+          <Route path="/monitors/new" element={<MonitorFormPage />} />
+          <Route path="/monitors/:monitorID/edit" element={<MonitorFormPage />} />
+          <Route path="/monitors" element={<><PageNotice /><h1>Monitor list</h1></>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+  }
+
+  it('says the monitor was updated', async () => {
+    renderSave('/monitors/m1/edit', () => json(200, { monitor: saved }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByRole('heading', { name: 'Monitor list' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Shop has been updated successfully.')
+  })
+
+  it('warns when the monitor saved but is paused', async () => {
+    renderSave('/monitors/m1/edit', () => json(200, { monitor: { ...saved, enabled: false } }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Shop has been updated, but it’s paused, so it isn’t being checked.')
+    expect(screen.getByRole('status')).toHaveClass('d-alert-warning')
+  })
+
+  it('says a new monitor was added', async () => {
+    renderSave('/monitors/new', () => json(201, { monitor: { ...saved, name: 'Home' } }))
+    await fill('Home')
+    await userEvent.click(screen.getByRole('button', { name: 'Add monitor' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Home has been added.')
+  })
+
+  it('shows a failed save above the save button and stays on the form', async () => {
+    renderSave('/monitors/m1/edit', () => json(400, { error: { code: 'VALIDATION_ERROR', message: 'bad', details: { fields: { url: 'must be public' } } } }))
+    const save = await screen.findByRole('button', { name: 'Save changes' })
+    await userEvent.click(save)
+    const alert = await screen.findByText('Your changes weren’t saved. Fix the highlighted fields above.')
+    expect(alert.closest('[role="alert"]')).toBeInTheDocument()
+    // Just above the button, where the person is looking.
+    expect(alert.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Monitor list' })).not.toBeInTheDocument()
+  })
+
+  it('shows a server problem above the save button too', async () => {
+    renderSave('/monitors/m1/edit', () => json(500, { error: { code: 'INTERNAL', message: 'Something went wrong on our side. Try again.' } }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong on our side. Try again.')
+    expect(screen.getAllByRole('alert')).toHaveLength(1) // not repeated at the top of the form
   })
 })

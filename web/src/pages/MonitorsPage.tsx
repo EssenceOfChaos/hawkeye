@@ -1,3 +1,4 @@
+import { PageNotice } from '../components/PageNotice'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, ApiError, MAX_TAG_NAME, type BulkAction, type Monitor, type MonitorStatus, type TagSummary, type Usage } from '../api'
@@ -297,6 +298,7 @@ export function MonitorsPage() {
 
   return (
     <>
+      <PageNotice />
       <div className="row">
         <PageIcon src={brand.icons.monitors} />
         <h1>Monitors</h1>
