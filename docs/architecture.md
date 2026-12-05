@@ -46,7 +46,7 @@ internal/incidentdraft AI-drafted incident updates with Claude, opt-in per organ
 internal/incidentanalysis AI incident analysis: the likely cause of an outage from its failure snapshot, written by Claude in the worker; opt-in, monthly allowance per plan
 internal/waitlist      "Get notified" sign-ups for coming-soon features
 internal/retention     batched per-plan data retention + credential housekeeping (runs inside cmd/worker)
-internal/rollups       hourly totals of check results (check_rollups) built by a job beside the scheduler, and rollups.Source, which readers use to combine them with raw results
+internal/rollups       hourly totals of check results (check_rollups, with a response-time histogram) built by a job beside the scheduler, and rollups.Source, which readers use to combine them with raw results
 internal/billing       Stripe: provider interface (+ SDK implementation and fake), checkout/portal/cancel/resync, signed webhook intake, event processing
 internal/email         Sender interface (console, in-memory and SMTP senders)
 internal/account       data export, account deletion, change password

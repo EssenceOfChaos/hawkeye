@@ -576,6 +576,11 @@ monitor and UTC hour, instead of every result (`internal/rollups`). A job beside
 
 - **First deploy:** the job builds totals for all existing history from the oldest result, 6 hours per transaction with short pauses, so
   `hawkeye_rollup_lag_seconds` starts high and falls. Pages get faster as it goes.
+- **Response-time histograms (`ms_hist`, migration `000062`):** each hour's totals include a 40-bucket histogram of its response times, for
+  "slower than usual" alerts (`docs/plan-anomaly-baselines.md`). Hours added up before the migration have none. After the first deploy with it,
+  the job rebuilds the last 14 days of those, 500 monitor-hours per step, once it is caught up. Check that it finished:
+  `SELECT count(*) FROM check_rollups WHERE ms_hist IS NULL AND hour >= now() - interval '14 days';` stays near 0 (hours whose results are
+  already gone keep NULL).
 - **Rebuild everything** (after restoring results from a backup, or if totals are ever in doubt): `UPDATE rollup_state SET through = NULL, seen_id = NULL;`
   The job starts over from the oldest result and replaces each hour that still has results; readers read raw results until it is done. Hours
   whose results are gone (monitors checked more often than once a minute keep results for 30 days, totals for the plan's history) keep their totals.

@@ -1,6 +1,7 @@
 # Plan: "slower than usual" alerts (response-time baselines)
 
-Status: **planned** (2026-12-04), not started. About 4 build weeks. It builds on slow-response alerts (migration `000021`), hourly rollups
+Status: **step 1 built** (the histograms, migration `000062`) on branch `feat/slower-than-usual` (2026-12-04), not yet released. Steps 2 to 6
+are not started. About 4 build weeks in all. It builds on slow-response alerts (migration `000021`), hourly rollups
 (`internal/rollups`, migration `000047`) and the timing breakdown (`docs/plan-timing-breakdown.md`), and it adds the per-hour histogram that the
 roadmap's "percentiles" stretch item needs.
 
@@ -38,18 +39,27 @@ has to pick a threshold. For example:
 ### 1. A response-time histogram on each hourly rollup
 
 ```sql
-ALTER TABLE check_rollups ADD COLUMN ms_hist integer[];  -- NULL for hours added up before this migration
+ALTER TABLE check_rollups ADD COLUMN ms_hist integer[]  -- NULL for hours added up before this migration
+    CHECK (ms_hist IS NULL OR (array_ndims(ms_hist) = 1 AND cardinality(ms_hist) = 40));
 ```
 
 The histogram has 40 buckets on a log scale, each 1.25 times wider than the last. Bucket 0 holds responses under 10 ms, and bucket 39 holds
-responses of 60 s and over. Buckets are filled from the same successful, non-re-check results as `ms_sum`. Percentiles read from it are within
+responses of 48,148 ms and over (no single request can take that long: the timeout is 30 s). Buckets are filled from the same successful, non-re-check results as `ms_sum`. Percentiles read from it are within
 about ±12%. That's precise enough for alerting and for a "usual range" band on a chart. An array of 40 integers is 160 bytes per rollup row, and
 there is one rollup row per monitor-hour, so it's tiny next to `check_results`.
 
-- `rollups.insertTotals` computes the histogram in SQL: `width_bucket` on `ln(response_time_ms)`, counted per bucket, then `array_agg` in bucket
-  order. A Go function, `rollups.Bucket(ms)`, uses the same edges, and a unit test checks that SQL and Go agree on every edge.
-- **Backfill:** a one-time step in the baseline job rebuilds `ms_hist` for the last 14 days of rollups from raw results, one monitor at a time.
-  The rollup job's existing redo of late results then keeps them correct. Older hours stay NULL, and readers skip them.
+- **As built:** the bucket edges are a fixed list of whole milliseconds, `rollups.BucketEdges` (10 ms × 1.25^i, rounded), because stored
+  histograms depend on them. `rollups.insertTotals` buckets each result once with PostgreSQL's `width_bucket(response_time_ms, edges)` in a
+  subquery that PostgreSQL folds into the outer query (the step still uses the `checked_at` index), then counts each bucket with
+  `count(*) FILTER`. `rollups.Bucket(ms)` does the same in Go. An integration test checks that the stored histogram of every hour matches one
+  added up in Go from the raw results, including values exactly on and just below every edge.
+- **Cost (measured):** adding up 6 hours of 200 monitors (72,000 results) took about 130 ms with the histogram and 26 to 42 ms without, on
+  Postgres.app. That's about 100 ms more for each hour of a fleet that size, which is negligible once an hour. A full rebuild of all history
+  (`UPDATE rollup_state SET through = NULL`) takes about three times as long as before.
+- **Backfill (as built, in the rollup job rather than the baseline job):** once caught up, each rollup step rebuilds up to 500 monitor-hours from
+  the last 14 days (`rollups.BackfillWindow`) that have no `ms_hist`, newest first so a batch reads only a few hours of results. Hours whose results
+  are already gone (a monitor checked more often than once a minute keeps its totals longer) are left alone. When a step finds none left, the job
+  stops looking until the process restarts. Older hours stay NULL, and readers skip them.
 - **Side benefit:** p50, p90 and p99 on the monitor page later need only a reader, and no new storage (the roadmap's "percentiles" stretch item).
   That work is out of scope here.
 
