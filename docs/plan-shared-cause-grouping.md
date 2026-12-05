@@ -1,8 +1,10 @@
 # Plan: grouping outages by shared cause
 
-Status: **steps 1 to 5 built** (cause keys, migration `000065`; grouped messages that name the shared cause; the first alert's "also offline"
-line; related outages in the API, MCP and the incidents page; related outages as evidence for AI incident analysis) on branch `feat/shared-cause`
-(2026-12-05), not yet released. Step 6 (docs) is not started. About 2½ build weeks in all. It builds on alert grouping (`docs/plan-alert-grouping.md`, migration `000057`)
+Status: **built** on branch `feat/shared-cause` (2026-12-05), not yet released: cause keys (migration `000065`), grouped messages that name the
+shared cause, the first alert's "also offline" line, related outages in the API, MCP and the incidents page, and related outages as evidence for
+AI incident analysis. Step 6 updated the README, `llms.txt`, the landing page FAQ, the public docs (*Fewer alerts at once*), `docs/api.md`,
+`docs/architecture.md`, `docs/security.md` and `docs/operations.md`. Not changed: pricing cards (on every plan, not something customers shop for),
+legal pages (nothing new is collected; the AI analysis question is in `docs/legal-placeholders.md` for counsel). About 2½ build weeks in all. It builds on alert grouping (`docs/plan-alert-grouping.md`, migration `000057`)
 and failure snapshots (`docs/plan-failure-snapshots.md`, migration `000058`).
 
 When several of an organization's monitors go down together, HawkEye already sends one message instead of one each. Today that message guesses:
