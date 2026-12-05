@@ -48,6 +48,7 @@ internal/waitlist      "Get notified" sign-ups for coming-soon features
 internal/retention     batched per-plan data retention + credential housekeeping (runs inside cmd/worker)
 internal/rollups       hourly totals of check results (check_rollups, with a response-time histogram) built by a job beside the scheduler, and rollups.Source, which readers use to combine them with raw results
 internal/baselines     what each monitor's response times usually are at each UTC hour (monitor_baselines), learned from the rollups' histograms by a job, for "slower than usual" alerts
+internal/slowshadow    shadow mode for those alerts until they are released: replays new results against the baselines and records the slowdowns that would have opened (slowdown_shadows), without alerting
 internal/billing       Stripe: provider interface (+ SDK implementation and fake), checkout/portal/cancel/resync, signed webhook intake, event processing
 internal/email         Sender interface (console, in-memory and SMTP senders)
 internal/account       data export, account deletion, change password

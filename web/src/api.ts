@@ -1109,7 +1109,25 @@ export interface AdminMiss {
   facts: unknown
 }
 export interface WaitlistAnnouncement { announced_at: string; recipients: number; sent: number; failed: number; finished_at: string | null }
+/** Shadow mode for "slower than usual" alerts (docs/plan-anomaly-baselines.md, step 3): over the last 30 days, or since it started. */
+export interface AdminShadow {
+  /** When shadow mode started; null before it has. */
+  since: string | null
+  days: number
+  baselines: Record<string, number>
+  /** Monitors with a ready or frozen baseline, which could alert. */
+  monitors: number
+  opened: number
+  open: number
+  lasted_half_hour: number
+  with_outage: number
+  new_normal: number
+  /** The share of `monitors` at a rate under 2 a month; null before a day of shadow mode. */
+  under_two_a_month: number | null
+  top: { org: string; kind: string; count: number }[]
+}
 export interface AdminOverview {
+  shadow: AdminShadow
   feedback: { last_30_days: AdminTally; all_time: AdminTally; by_category: Record<string, AdminTally>; by_confidence: Record<string, AdminTally>; misses: AdminMiss[] }
   glance: { organizations: number; paying_by_plan: Record<string, number>; monitors: Record<string, { active: number; paused: number }>; incidents_last_7_days: number; analyses_last_30_days: number }
   waitlist: { key: string; name: string; confirmed: number; pending: number; customers: number; announcement: WaitlistAnnouncement | null }[]

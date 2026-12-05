@@ -1,7 +1,7 @@
 # Plan: "slower than usual" alerts (response-time baselines)
 
-Status: **steps 1 and 2 built** (the histograms and the baselines, migrations `000062` and `000063`) on branch `feat/slower-than-usual`
-(2026-12-04), not yet released. Steps 3 to 6 are not started. About 4 build weeks in all. It builds on slow-response alerts (migration `000021`), hourly rollups
+Status: **steps 1 to 3 built** (the histograms, the baselines and shadow mode, migrations `000062` to `000064`) on branch
+`feat/slower-than-usual` (2026-12-04), not yet released. **Next: deploy and let shadow mode run** before steps 4 to 6. About 4 build weeks in all. It builds on slow-response alerts (migration `000021`), hourly rollups
 (`internal/rollups`, migration `000047`) and the timing breakdown (`docs/plan-timing-breakdown.md`), and it adds the per-hour histogram that the
 roadmap's "percentiles" stretch item needs.
 
@@ -165,6 +165,27 @@ Whether this alerts too often is the whole question, so it runs silently before 
 2. **Check:** the admin page shows how many shadow slowdowns each monitor would have had, and how many were real (a slow phase in the timing
    breakdown, or a later outage) compared with noise. **Bar for release: 95% of monitors would get fewer than 2 slowdown alerts a month.** If not,
    tune the multiplier, floor and `slow_checks` before launch, not after.
+
+**As built (step 3):**
+
+- **A job, not part of recording a check.** `internal/slowshadow` follows `check_results` by id (`slowdown_shadow_state.last_id`, starting at the
+  newest result when first deployed) and replays each successful, non-re-check result outside maintenance through the real `checks.ApplySpeed`,
+  with the baseline's limit for the result's UTC hour and `baselines.SlowChecks` (5). It keeps each location's streaks in `slowdown_shadow_speed`,
+  and applies the same majority of locations (`regions.Quorum`, over the plan's effective locations) as `recordSpeed`. Replaying keeps shadow
+  mode off the busiest code path and lets the whole package be deleted at the end. The cost is a small difference from step 4: the replay sees
+  results up to a minute later, and decides from results in id order. **Measured:** 20,000 results across 1,000 monitors in one step took
+  about 35 ms.
+- **It behaves as the alerts will:** opening a shadow slowdown freezes the baseline, recovering unfreezes it, and a week still slower closes it
+  as `new_normal` and calls `baselines.Relearn`. A shadow slowdown whose monitor is deleted, or whose baseline starts learning again (its request
+  changed), ends as `stopped`.
+- **Rows:** `slowdown_shadows` (when, the hour's limit, p50 and p90, the slowest response above the limit, how it ended), deleted 30 days after
+  ending. `hawkeye_usual_slowdowns_shadow_total{event}` counts opened, recovered, new_normal and stopped. `DISABLE_SHADOW_SLOWDOWNS=true` turns
+  it off.
+- **Staff page:** "Slower than usual (shadow mode)" shows the release bar: the share of monitors with a ready or frozen baseline whose shadow
+  slowdowns over the last 30 days (or since it started) come to under 2 a month. It also shows how many lasted 30 minutes or more, how many
+  overlapped an outage of the same monitor (started while open or within an hour after), how many became the new normal, and the 10 monitors
+  with the most, by organization prefix and kind only. A monitor whose baseline became ready partway through is counted over the whole period,
+  which flatters the bar slightly. The "slow phase in the timing breakdown" signal from the draft is left for step 4, where `SlowCause` runs anyway.
 3. **Release as opt-in**, including for existing monitors (no alerts change on their own).
 4. **Later decision:** make "slower than usual" the default for *new* monitors without a threshold, based on the shadow numbers and on
    customers turning it off.

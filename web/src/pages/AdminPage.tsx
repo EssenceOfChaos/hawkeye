@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, ApiError, type AdminOverview, type AdminTally } from '../api'
+import { api, ApiError, type AdminOverview, type AdminShadow, type AdminTally } from '../api'
 import { NotFoundPage } from './NotFoundPage'
 
 /**
@@ -45,6 +45,7 @@ export default function AdminPage() {
       <h1>Staff</h1>
       <Feedback data={data.feedback} />
       <Glance data={data.glance} />
+      <Shadow data={data.shadow} />
       <Waitlist data={data.waitlist} onChange={load} />
     </main>
   )
@@ -106,6 +107,51 @@ function Glance({ data }: { data: AdminOverview['glance'] }) {
           </tbody>
         </table>
       </div>
+    </section>
+  )
+}
+
+/** The share of monitors that must be under 2 shadow slowdowns a month before "slower than usual" alerts are released (admin.ReleaseBar). */
+const releaseBar = 0.95
+
+function Shadow({ data }: { data: AdminShadow }) {
+  const baselines = Object.entries(data.baselines).map(([status, n]) => `${status} ${n}`).join(', ') || 'none'
+  if (!data.since) {
+    return (
+      <section>
+        <h2>Slower than usual (shadow mode)</h2>
+        <p className="hint">Shadow mode hasn’t started. Baselines: {baselines}.</p>
+      </section>
+    )
+  }
+  const under = data.under_two_a_month
+  const verdict = under === null ? 'Too early to tell (less than a day).' : under >= releaseBar ? 'Meets the release bar.' : 'Below the release bar: tune before release.'
+  return (
+    <section>
+      <h2>Slower than usual (shadow mode)</h2>
+      <p>
+        {under === null ? '–' : `${Math.round(under * 1000) / 10}%`} of {data.monitors} monitors would get fewer than 2 alerts a month
+        (the bar is {releaseBar * 100}%). <strong>{verdict}</strong>
+      </p>
+      <dl className="admin-glance">
+        <dt>Covers</dt><dd>{data.days.toFixed(1)} days, since {new Date(data.since).toLocaleDateString()}</dd>
+        <dt>Baselines</dt><dd>{baselines}</dd>
+        <dt>Would have alerted</dt><dd>{data.opened}</dd>
+        <dt>Still open</dt><dd>{data.open}</dd>
+        <dt>Lasted 30 minutes or more</dt><dd>{data.lasted_half_hour}</dd>
+        <dt>Overlapped an outage</dt><dd>{data.with_outage}</dd>
+        <dt>New normal after a week</dt><dd>{data.new_normal}</dd>
+      </dl>
+      {data.top.length > 0 && (
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Organization</th><th scope="col">Monitor kind</th><th scope="col">Would have alerted</th></tr></thead>
+            <tbody>
+              {data.top.map((m, i) => <tr key={i}><th scope="row"><code>{m.org}</code></th><td>{m.kind}</td><td>{m.count}</td></tr>)}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   )
 }

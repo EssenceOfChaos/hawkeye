@@ -602,6 +602,22 @@ What each website, API, TCP and multi-step monitor usually takes at each UTC hou
   minutes) computes it from its window.
 - Errors: worker log "baselines failed", `hawkeye_worker_errors_total{stage="baseline"}`.
 
+### Slowdown shadow mode
+
+Before "slower than usual" alerts are released, `internal/slowshadow` replays each new check result against its monitor's baseline exactly as the
+alerts will, and records the slowdowns that would have opened in `slowdown_shadows`. **Nobody is alerted.** It does freeze, unfreeze and relearn
+baselines as the alerts will. The staff page (`/admin`, "Slower than usual (shadow mode)") compares the result with the release bar: 95% of monitors
+would get fewer than 2 alerts a month.
+
+- **Started:** `SELECT started_at, last_id FROM slowdown_shadow_state;` It starts at the newest result when first deployed and never replays
+  history. Each step reads up to 20,000 result ids (about 35 ms at 1,000 monitors).
+- **Events:** `hawkeye_usual_slowdowns_shadow_total{event="opened|recovered|new_normal|stopped"}`.
+- **Turn it off:** `DISABLE_SHADOW_SLOWDOWNS=true` on the workers running the scheduler. Turning it on again later carries on from where it
+  stopped, so it catches up on the results in between.
+- **Start over** (after tuning the limit): `TRUNCATE slowdown_shadows, slowdown_shadow_speed; UPDATE slowdown_shadow_state SET last_id = NULL,
+  started_at = NULL; UPDATE monitor_baselines SET status = 'ready', computed_at = 'epoch' WHERE status = 'frozen';`
+- Ended shadow slowdowns are deleted after 30 days. Errors: worker log "slowdown shadow failed", `hawkeye_worker_errors_total{stage="shadow"}`.
+
 ### History is missing
 
 Their plan's window applies (`plans.history_retention_days`): 7 / 90 / 365 days. After a downgrade older data is deleted on the next pass and cannot be restored (restore from a backup if absolutely necessary).

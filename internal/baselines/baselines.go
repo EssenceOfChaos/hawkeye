@@ -18,6 +18,9 @@ const (
 	// MinSpan and MinChecks are how much a baseline needs before it may alert: response times from at least 3 days ago, and 500 of them.
 	MinSpan   = 72 * time.Hour
 	MinChecks = 500
+	// SlowChecks is how many successful checks in a row above the limit confirm a "slower than usual" slowdown, and at or under it end one, by
+	// default: more than a fixed threshold's 3, because a learned limit is less certain than one the customer chose.
+	SlowChecks = 5
 	// MinHourChecks is how many checks an hour of the day needs (pooled with its neighbors) to get values of its own; with fewer it takes the whole
 	// window's values.
 	MinHourChecks = 50

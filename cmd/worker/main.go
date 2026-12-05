@@ -45,6 +45,7 @@ import (
 	"hawkeye/internal/rollups"
 	"hawkeye/internal/safehttp"
 	"hawkeye/internal/scheduler"
+	"hawkeye/internal/slowshadow"
 	"hawkeye/internal/statusbeat"
 	"hawkeye/internal/statuspagedomains"
 	"hawkeye/internal/waitlist"
@@ -151,6 +152,13 @@ func run() error {
 		// What each monitor's response times usually are, learned from those totals, for "slower than usual" alerts.
 		learn := baselines.NewJob(pool, baselines.JobConfig{}, m, log).WithReporter(reporter)
 		spawn(func() { learn.Run(ctx) })
+		// Shadow mode: the "slower than usual" slowdowns the baselines would open, recorded for the staff page, with no alerts.
+		if cfg.RunShadowSlowdowns {
+			shadow := slowshadow.New(pool, slowshadow.Config{Regions: cfg.Regions()}, m, log).WithReporter(reporter)
+			spawn(func() { shadow.Run(ctx) })
+		} else {
+			log.Info("slowdown shadow mode disabled on this worker (DISABLE_SHADOW_SLOWDOWNS)")
+		}
 	}
 	if cfg.RunRetention {
 		job := retention.New(pool, retention.Config{Interval: cfg.RetentionInterval, Batch: cfg.RetentionBatch, Pause: 50 * time.Millisecond}, m, log).WithReporter(reporter)
