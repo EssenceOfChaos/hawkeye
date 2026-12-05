@@ -223,7 +223,8 @@ export function MonitorFormPage() {
         setAlertDelay(m.alert_delay_minutes ?? 0)
         setQuiet(m.quiet_hours ?? null)
         // Editing: the sections where this monitor isn't on the defaults open, so nothing it uses is hidden.
-        setOpenSections(Object.fromEntries(sectionsInUse(m).map((id) => [id, true])))
+        // Merged, not replaced: a section already opened (by #checks in the address) stays open if the monitor loads again.
+        openSectionsFor(sectionsInUse(m))
         setLoaded(true)
       })
       .catch((e: ApiError) => setError(e))

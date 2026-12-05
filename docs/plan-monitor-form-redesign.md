@@ -1,6 +1,6 @@
 # Plan: a simpler monitor form
 
-Status: **planned** (2026-12-05), not started. About 1 build week. Web only: no API, database or default changes.
+Status: **built** on branch `feat/monitor-form-redesign` (2026-12-05), not yet released. Web only: no API, database or default changes.
 
 The form for a new website monitor shows 13 sections before **Add monitor**: the type, name and URL, tags, method, headers and authentication,
 page content (two lists and eight common-problem buttons), response checks, the test request, slow-response alerts, tracing, failure details, alert
@@ -132,6 +132,25 @@ today.
 | 4 | The monitor page hint, the docs sweep, tests and browser checks | 1–2 days |
 
 About **1 week**.
+
+## As built
+
+- **Summaries and section rules are pure modules** with their own tests: `web/src/monitorFormSummary.ts` (the one-line summaries) and
+  `web/src/monitorFormSections.ts` (which section a field error belongs to, and which sections a saved monitor uses). A cron job's stored re-check
+  setting is ignored, since cron jobs have none, so editing one never opens Alerts for it.
+- **Tags sit last among the essentials on every type,** after the interval and locations, so all five forms read in the same order.
+- **Groups inside an opened section are headings, not boxes:** the section is already the box (`.form-section-body fieldset.group`).
+- **Loading a monitor adds the sections it uses and never closes one.** In the browser, `/monitors/:id/edit#checks` first showed What counts as up
+  scrolled into view but closed, because loading the monitor replaced the open sections after the address had opened one. It now merges, like
+  every other trigger. A unit test couldn't reproduce the timing, so the Chromium check is the evidence for it.
+- **The monitor page hint** (`PageCheckHint`) shows on website and API monitors with no page or JSON checks, except HEAD requests, which have no page
+  to check. It is dismissed per monitor in `localStorage`, wrapped in try/catch like the app's other uses.
+- **The docs sweep:** the public docs now use the new type names (Cron job, TCP port, Multi-step API), point to the Alerts and Advanced sections
+  instead of "Alert timing" and "Failure details", and describe the four sections in *Getting started*. Older plans in `docs/` keep their wording
+  as records of what was built then.
+- **Browser checks:** every type, closed and open, at 900 and 390 px with no sideways scrolling; a blocked submit opening Alerts and focusing the
+  invalid field; and `#checks` opening its section. The monitor page itself was checked with sample data only up to the hint, because the page
+  needs more sample endpoints than were mocked. The hint's display and link are covered by `PageCheckHint.test.tsx`.
 
 ## Decisions (2026-12-05)
 

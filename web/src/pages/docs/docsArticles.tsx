@@ -33,7 +33,7 @@ export function GettingStarted() {
       <p>To add one yourself, choose <strong>Add monitor</strong> on the <strong>Monitors</strong> page, then pick what to watch:</p>
       <ul>
         <li>
-          <strong>A website or API.</strong> Enter its address. HawkEye requests it on a schedule (every 5 minutes on Free, every minute on Pro, as often as every 30 seconds on Agency)
+          <strong>Website or API.</strong> Enter its address. HawkEye requests it on a schedule (every 5 minutes on Free, every minute on Pro, as often as every 30 seconds on Agency)
           and opens an incident when the failure is confirmed: a failed check is checked again 15 seconds later, so a single blip never alerts anyone. You can also
           check for words on the page, check JSON values (see <a href="#json-checks">Checking what an API returns</a>), send headers or authentication, get warned about slow responses, and send a trace context header so each check shows up in your tracing tool. For an API, choose <strong>Paste a cURL command</strong>: paste one
           from your API docs, a terminal or your browser’s developer tools (Copy as cURL), and HawkEye fills in the address, method, headers, body and
@@ -45,14 +45,20 @@ export function GettingStarted() {
           add them; they’re tagged with the API’s name so you can filter, pause or remove them together.
         </li>
         <li>
-          <strong>A cron job or scheduled task.</strong> Your job pings HawkEye each time it runs, and HawkEye tells you when a ping is late or the job
+          <strong>Cron job.</strong> Your job or scheduled task pings HawkEye each time it runs, and HawkEye tells you when a ping is late or the job
           reports a failure. See <Link to="/docs/cron-job-monitoring">Heartbeat monitoring</Link>.
         </li>
         <li>
-          <strong>A DNS record.</strong> HawkEye looks up a record on a schedule and tells you when it disappears or stops matching the value you expect.
+          <strong>DNS record.</strong> HawkEye looks up a record on a schedule and tells you when it disappears or stops matching the value you expect.
           See <Link to="/docs/dns-monitoring">DNS monitoring</Link>.
         </li>
       </ul>
+      <p>
+        The form starts with what you need: the name, the address, how often to check and from where, and tags. Everything else keeps a sensible
+        default and is in four sections, each with a one-line summary of what is set: <strong>Request</strong> (method, headers, authentication),{' '}
+        <strong>What counts as up</strong> (page content, status code, JSON checks and a test request), <strong>Alerts</strong> (slow responses,
+        re-checks, alert delays, flapping and quiet hours) and <strong>Advanced</strong> (tracing and failure details).
+      </p>
       <p>Every monitor counts toward your plan’s monitor limit, whichever kind it is.</p>
       <h2 id="alerts">3. Decide who hears about it</h2>
       <p>
@@ -115,7 +121,7 @@ export function HeartbeatMonitoring() {
 
       <h2 id="create">Create a heartbeat monitor</h2>
       <ol>
-        <li>On the <strong>Monitors</strong> page choose <strong>Monitor a cron job</strong> (or <strong>Add monitor</strong>, then <em>A cron job or scheduled task</em>).</li>
+        <li>On the <strong>Monitors</strong> page choose <strong>Monitor a cron job</strong> (or <strong>Add monitor</strong>, then <strong>Cron job</strong>).</li>
         <li>Name it after the job, for example “Nightly database backup”.</li>
         <li>
           Set <strong>Expect a ping every</strong> to how often the job runs: 1 day for a nightly job, 1 hour for an hourly one. Periods can be as short
@@ -277,7 +283,7 @@ export function TcpMonitoring() {
 
       <h2 id="create">Create a TCP port monitor</h2>
       <ol>
-        <li>On the <strong>Monitors</strong> page choose <strong>Add monitor</strong>, then <strong>A TCP port</strong>.</li>
+        <li>On the <strong>Monitors</strong> page choose <strong>Add monitor</strong>, then <strong>TCP port</strong>.</li>
         <li>Enter a public host name or IPv4 address, such as <code>db.example.com</code>. Pasting <code>db.example.com:5432</code> fills in the port too.</li>
         <li>Choose the port.</li>
       </ol>
@@ -357,7 +363,7 @@ export function DnsMonitoring() {
       <p>
         HawkEye remembers each record’s answer and alerts you when it changes, without you typing in what it should be: a new mail server, a different
         address for your website, name servers that aren’t yours, an SPF or DMARC record that was edited. It’s on for every DNS monitor, and you can turn
-        it off under <strong>Change alerts</strong> on the monitor’s edit page.
+        it off under <strong>Change alerts</strong>, in the <strong>Alerts</strong> section of the monitor’s edit page.
       </p>
       <ul>
         <li>The first lookup sets what’s normal, silently. A change must show up in two checks in a row, and from most locations when a monitor is checked from several, before you’re alerted.</li>
@@ -530,8 +536,8 @@ export function Alerts() {
         never are. Webhooks receive them as a <code>snapshot</code> object.
       </p>
       <p>
-        <strong>The response itself</strong> is kept only if you turn on <strong>Keep the start of failed responses</strong> under Failure details
-        on the monitor’s edit page. HawkEye then keeps the first 4 KB of a failed response, encrypted, with the passwords, tokens and header values the
+        <strong>The response itself</strong> is kept only if you turn on <strong>Keep the start of failed responses</strong> in the
+        <strong>Advanced</strong> section of the monitor’s edit page. HawkEye then keeps the first 4 KB of a failed response, encrypted, with the passwords, tokens and header values the
         monitor sends hidden. It is shown only in the app, behind <strong>Show response</strong>: never in alerts, never to API keys or connected
         assistants. It is deleted 30 days after the incident ends.
       </p>
@@ -574,7 +580,7 @@ export function Alerts() {
           all use those. A monitor that sends POST, PUT, PATCH or DELETE isn’t re-checked, so nothing that may change data is sent twice. Turn it on
           for such a monitor if repeating the request is safe (a search, for example).
         </li>
-        <li>Turn it off, or on, with <strong>Re-check right away before alerting</strong> under Alert timing on the monitor’s edit page.</li>
+        <li>Turn it off, or on, with <strong>Re-check right away before alerting</strong> in the <strong>Alerts</strong> section of the monitor’s edit page.</li>
         <li>A monitor that is already down isn’t re-checked, and 30-second checks aren’t either: the next check comes just as soon.</li>
         <li>Re-checks appear in the check history, labeled <strong>Re-check</strong>, but don’t count in uptime or response times.</li>
       </ul>
@@ -598,13 +604,13 @@ export function Alerts() {
           outage alert, and a recovery alert when it is back.
         </li>
         <li>
-          It is on by default for every monitor. Turn it off with <strong>Hold back alerts while it’s flapping</strong> under Alert timing on the
-          monitor’s edit page; if the monitor is down at that moment, its outage is alerted straight away.
+          It is on by default for every monitor. Turn it off with <strong>Hold back alerts while it’s flapping</strong> in the <strong>Alerts</strong>
+          section of the monitor’s edit page; if the monitor is down at that moment, its outage is alerted straight away.
         </li>
       </ul>
 
       <h2 id="timing">Alert delay and quiet hours</h2>
-      <p>Each monitor has its own alert timing, set on its edit page or for many monitors at once from the Monitors list.</p>
+      <p>Each monitor has its own alert timing, set in the <strong>Alerts</strong> section of its edit page, or for many monitors at once from the Monitors list.</p>
       <ul>
         <li>
           <strong>Alert delay</strong>: announce an outage only once it has lasted a while (for example 15 minutes, counted from the first failure). If
@@ -636,7 +642,7 @@ export function ApiWorkflows() {
 
       <h2 id="create">Create one</h2>
       <ol>
-        <li>Choose <strong>Add monitor</strong>, then <strong>A multi-step API check</strong>.</li>
+        <li>Choose <strong>Add monitor</strong>, then <strong>Multi-step API</strong>.</li>
         <li>For each step, give it a name, a method and an address. <strong>More options</strong> has headers, a body, authentication and checks on the response. Or choose <strong>Paste a cURL command</strong> on the step to fill it in from a command; a token or key in it is saved as a secret.</li>
         <li>Add the passwords and keys the steps need under <strong>Secrets</strong>.</li>
         <li>Choose <strong>Run test</strong> to try it before saving, then <strong>Add monitor</strong>.</li>

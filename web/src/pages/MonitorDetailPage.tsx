@@ -1,3 +1,4 @@
+import { PageCheckHint } from '../components/PageCheckHint'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, type CheckResult, type Incident, type Monitor, type Plan, type RangeInfo, type RegionStatus, type SeriesPoint, type Uptime, type Usage } from '../api'
@@ -123,6 +124,7 @@ export function MonitorDetailPage() {
               {m.slow_threshold_ms != null && ` · slow-response alert over ${m.slow_threshold_ms.toLocaleString()} ms`}
             </p>
           )}
+          <PageCheckHint key={m.id} monitor={m} />
           {m.slow_since && m.current_status === 'up' && (
             <Alert tone="warning" role="status">
               Responding slowly since {formatDateTime(m.slow_since)}: responses have been over {m.slow_threshold_ms?.toLocaleString()} ms for{' '}
