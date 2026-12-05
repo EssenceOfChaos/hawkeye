@@ -40,6 +40,7 @@ import { CurlImport } from '../components/CurlImport'
 import { WorkflowEditor } from '../components/WorkflowEditor'
 import { TestRequest, type SentTest } from '../components/TestRequest'
 import { FormSection } from '../components/FormSection'
+import type { Notice, NoticeState } from '../components/PageNotice'
 import { advancedSummary, alertsSummary, checksSummary, requestSummary } from '../monitorFormSummary'
 import { requestIsSet, SECTION_IDS, sectionsForErrors, sectionsInUse, type SectionID } from '../monitorFormSections'
 import { isNumberOperator, JSON_OPERATORS, needsValue } from '../jsonRules'
@@ -87,6 +88,8 @@ export function MonitorFormPage() {
   const requested = params.get('type')
   // Which collapsed sections are open (docs/plan-monitor-form-redesign.md). Closed for a new monitor.
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({})
+  // The last save failed: its message is shown above the save button, where the person just clicked.
+  const [saveFailed, setSaveFailed] = useState(false)
   const section = (id: string) => ({ open: Boolean(openSections[id]), onOpenChange: (open: boolean) => setOpenSections((o) => ({ ...o, [id]: open })) })
   // Sections open by themselves when something inside needs to be seen; the form never closes one.
   const openSectionsFor = (ids: SectionID[]) => { if (ids.length) setOpenSections((o) => ({ ...o, ...Object.fromEntries(ids.map((id) => [id, true])) })) }
@@ -243,20 +246,37 @@ export function MonitorFormPage() {
   const assertionsAllowed = method !== 'HEAD'
   const keepsSecret = storedAuthType === authType
 
+  // A failed save: the error shows above the save button (field errors also beside their fields, with their sections opened).
+  function failed(err: unknown) {
+    setError(err instanceof ApiError ? err : new ApiError(0, 'NETWORK', 'Could not reach the server. Try again.'))
+    setSaveFailed(true)
+  }
+
+  // A successful save goes on to the next page with a notice for it: a warning when the monitor saved but isn't being checked.
+  function saved(path: string, m: Monitor | undefined, created: boolean) {
+    const n = m?.name ?? name
+    const done = created ? `${n} was added` : `${n} has been updated`
+    let notice: Notice = { tone: 'success', text: created ? `${n} has been added.` : `${n} has been updated successfully.` }
+    if (m?.workflow?.secrets.some((x) => !x.set)) notice = { tone: 'warning', text: `${done}, but it’s paused until its secrets are entered.` }
+    else if (m?.tcp?.paused_for_plan) notice = { tone: 'warning', text: `${done}, but TCP monitors need a paid plan, so it isn’t being checked.` }
+    else if (m && !m.enabled) notice = { tone: 'warning', text: `${done}, but it’s paused, so it isn’t being checked.` }
+    navigate(path, { state: { notice } satisfies NoticeState })
+  }
+
   async function onSubmitHeartbeat() {
     const payload: HeartbeatInput = { name, check_interval_seconds: period, grace_seconds: grace, tag_ids: tagIDs, alert_delay_minutes: alertDelay, quiet_hours: quiet,
       flap_suppression: flap }
     try {
       if (editing) {
-        await api('PATCH', `/monitors/${monitorID}`, payload)
-        navigate(`/monitors/${monitorID}`)
+        const r = await api<{ monitor: Monitor }>('PATCH', `/monitors/${monitorID}`, payload)
+        saved(`/monitors/${monitorID}`, r?.monitor, false)
       } else {
         // The new monitor's page shows its ping address, which the job needs next.
         const r = await api<{ monitor: Monitor }>('POST', '/monitors', { ...payload, type: 'heartbeat' })
-        navigate(`/monitors/${r.monitor.id}`)
+        saved(`/monitors/${r.monitor.id}`, r.monitor, true)
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err : new ApiError(0, 'NETWORK', 'Could not reach the server. Try again.'))
+      failed(err)
     } finally {
       setBusy(false)
     }
@@ -271,11 +291,11 @@ export function MonitorFormPage() {
     if (allRegions.length > 1) payload.regions = chosen
     if (intervalSeconds() !== undefined) payload.check_interval_seconds = intervalSeconds()
     try {
-      if (editing) await api('PATCH', `/monitors/${monitorID}`, payload)
-      else await api('POST', '/monitors', { ...payload, type: 'dns' })
-      navigate('/monitors')
+      const r = editing ? await api<{ monitor: Monitor }>('PATCH', `/monitors/${monitorID}`, payload)
+        : await api<{ monitor: Monitor }>('POST', '/monitors', { ...payload, type: 'dns' })
+      saved('/monitors', r?.monitor, !editing)
     } catch (err) {
-      setError(err instanceof ApiError ? err : new ApiError(0, 'NETWORK', 'Could not reach the server. Try again.'))
+      failed(err)
     } finally {
       setBusy(false)
     }
@@ -288,11 +308,11 @@ export function MonitorFormPage() {
     if (allRegions.length > 1) payload.regions = chosen
     if (intervalSeconds() !== undefined) payload.check_interval_seconds = intervalSeconds()
     try {
-      if (editing) await api('PATCH', `/monitors/${monitorID}`, payload)
-      else await api('POST', '/monitors', { ...payload, type: 'tcp' })
-      navigate('/monitors')
+      const r = editing ? await api<{ monitor: Monitor }>('PATCH', `/monitors/${monitorID}`, payload)
+        : await api<{ monitor: Monitor }>('POST', '/monitors', { ...payload, type: 'tcp' })
+      saved('/monitors', r?.monitor, !editing)
     } catch (err) {
-      setError(err instanceof ApiError ? err : new ApiError(0, 'NETWORK', 'Could not reach the server. Try again.'))
+      failed(err)
     } finally {
       setBusy(false)
     }
@@ -321,14 +341,14 @@ export function MonitorFormPage() {
     if (intervalSeconds() !== undefined) payload.check_interval_seconds = intervalSeconds()
     try {
       if (editing) {
-        await api('PATCH', `/monitors/${monitorID}`, payload)
-        navigate(`/monitors/${monitorID}`)
+        const r = await api<{ monitor: Monitor }>('PATCH', `/monitors/${monitorID}`, payload)
+        saved(`/monitors/${monitorID}`, r?.monitor, false)
       } else {
         const r = await api<{ monitor: Monitor }>('POST', '/monitors', { ...payload, type: 'workflow' })
-        navigate(`/monitors/${r.monitor.id}`)
+        saved(`/monitors/${r.monitor.id}`, r.monitor, true)
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err : new ApiError(0, 'NETWORK', 'Could not reach the server. Try again.'))
+      failed(err)
     } finally {
       setBusy(false)
     }
@@ -338,6 +358,7 @@ export function MonitorFormPage() {
     e.preventDefault()
     setBusy(true)
     setError(null)
+    setSaveFailed(false)
     if (kind === 'heartbeat') return onSubmitHeartbeat()
     if (kind === 'dns') return onSubmitDns()
     if (kind === 'tcp') return onSubmitTcp()
@@ -358,11 +379,11 @@ export function MonitorFormPage() {
     if (allRegions.length > 1) payload.regions = chosen
     if (intervalSeconds() !== undefined) payload.check_interval_seconds = intervalSeconds()
     try {
-      if (editing) await api('PATCH', `/monitors/${monitorID}`, payload)
-      else await api('POST', '/monitors', payload)
-      navigate('/monitors')
+      const r = editing ? await api<{ monitor: Monitor }>('PATCH', `/monitors/${monitorID}`, payload)
+        : await api<{ monitor: Monitor }>('POST', '/monitors', payload)
+      saved('/monitors', r?.monitor, !editing)
     } catch (err) {
-      setError(err instanceof ApiError ? err : new ApiError(0, 'NETWORK', 'Could not reach the server. Try again.'))
+      failed(err)
     } finally {
       setBusy(false)
     }
@@ -482,6 +503,13 @@ export function MonitorFormPage() {
   const secretLabel = authType === 'basic' ? 'Password' : authType === 'bearer' ? 'Token' : 'Header value'
   // Nothing chosen means the first location, which is shown ticked: it counts against the plan's limit like a chosen one.
   const ticked = chosen.length === 0 ? 1 : chosen.length
+  const saveError = saveFailed && error && (
+    <Alert>
+      {generic
+        ? error.code === 'PLAN_LIMIT_REACHED' ? limitMessage(error) : error.message
+        : `${editing ? 'Your changes weren’t saved.' : 'The monitor wasn’t added.'} Fix the highlighted fields above.`}
+    </Alert>
+  )
   const regionPicker = allRegions.length > 1 && (
     <fieldset className="group location-picker">
       <legend>Check from</legend>
@@ -524,7 +552,7 @@ export function MonitorFormPage() {
         </fieldset>
       )}
       {!loaded && !error && <p role="status"><span className="d-loading d-loading-spinner d-loading-sm" aria-hidden="true" /> Loading…</p>}
-      {generic && (
+      {generic && !saveFailed && (
         <Alert>{error.code === 'PLAN_LIMIT_REACHED' ? limitMessage(error) : error.message}</Alert>
       )}
       {loaded && kind === 'heartbeat' && (
@@ -540,6 +568,7 @@ export function MonitorFormPage() {
             summary={alertsSummary({ delay: alertDelay, quiet, flap })}>
             <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f} flap={{ value: flap, onChange: setFlap }} />
           </FormSection>
+          {saveError}
           <div className="row">
             <button type="submit" disabled={busy}>{editing ? 'Save changes' : 'Create and show the ping address'}</button>
             <Link to={editing ? `/monitors/${monitorID}` : '/monitors'}>Cancel</Link>
@@ -583,6 +612,7 @@ export function MonitorFormPage() {
             <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
               recheck={{ value: recheck, onChange: setRecheck, writes: false, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
           </FormSection>
+          {saveError}
           <div className="row">
             <button type="submit" disabled={busy}>{editing ? 'Save changes' : 'Add monitor'}</button>
             <Link to={editing ? `/monitors/${monitorID}` : '/monitors'}>Cancel</Link>
@@ -638,6 +668,7 @@ export function MonitorFormPage() {
             <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
               recheck={{ value: recheck, onChange: setRecheck, writes: writeMethod, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
           </FormSection>
+          {saveError}
           <div className="row">
             <button type="submit" disabled={busy}>{editing ? 'Save changes' : 'Add monitor'}</button>
             <Link to="/monitors">Cancel</Link>
@@ -670,6 +701,7 @@ export function MonitorFormPage() {
             summary={advancedSummary({ captureBody })}>
             {failureBodyField}
           </FormSection>
+          {saveError}
           <div className="row">
             <button type="submit" disabled={busy}>{editing ? 'Save changes' : 'Add monitor'}</button>
             <Link to={editing ? `/monitors/${monitorID}` : '/monitors'}>Cancel</Link>
@@ -885,6 +917,7 @@ export function MonitorFormPage() {
             {failureBodyField}
           </FormSection>
 
+          {saveError}
           <div className="row">
             <button type="submit" disabled={busy}>{editing ? 'Save changes' : 'Add monitor'}</button>
             <Link to="/monitors">Cancel</Link>

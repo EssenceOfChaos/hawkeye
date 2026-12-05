@@ -1,4 +1,5 @@
 import { PageCheckHint } from '../components/PageCheckHint'
+import { PageNotice } from '../components/PageNotice'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, type CheckResult, type Incident, type Monitor, type Plan, type RangeInfo, type RegionStatus, type SeriesPoint, type Uptime, type Usage } from '../api'
@@ -82,6 +83,7 @@ export function MonitorDetailPage() {
 
   return (
     <>
+      <PageNotice />
       {!m && !monitor.error && <p role="status"><span className="d-loading d-loading-spinner d-loading-sm" aria-hidden="true" /> Loading…</p>}
       {monitor.error && !m && <Alert>{monitor.error.message}</Alert>}
       {m && (
