@@ -34,7 +34,7 @@ only thing that can notice its own outage. Both probes answer GET and HEAD, so c
 
 | `hawkeye_notification_deliveries_total{event,result}` | `sent`, `retry`, `failed`, `skipped`. Alert on a sustained `failed` or `retry` rate: email provider trouble |
 | `hawkeye_notification_pending`, `hawkeye_notification_oldest_pending_seconds` | alerts waiting; the oldest due one should stay under a minute or two. Alerts held for grouping wait up to `ALERT_GROUP_WINDOW` but are not due, so they don't raise the oldest age |
-| `hawkeye_notification_groups_total{event}` | messages that combined several alerts to one destination; a jump means many monitors failed together (a shared host, or our own network: check the canary) |
+| `hawkeye_notification_groups_total{event,cause}` | messages that combined several alerts to one destination; a jump means many monitors failed together (a shared host, or our own network: check the canary). `cause` is the kind of shared cause the message named (`server`, `network`, `domain`, `provider_answer`, `provider`, `failure`), or `none` (`docs/plan-shared-cause-grouping.md`) |
 
 | `hawkeye_domain_lookups_total{result}` | domain expiry lookups: `known`, `unavailable` (the registry gives no date: normal for some TLDs), `error` (transient). Alert if `error` dominates for hours: a registry, IANA or the worker's network is failing |
 | `hawkeye_retention_last_success_timestamp_seconds` | alert if older than ~3 × `RETENTION_INTERVAL`: retention is not completing and the database will grow |

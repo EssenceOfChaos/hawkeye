@@ -261,3 +261,107 @@ func TestAGroupThatFailsIsRetriedTogether(t *testing.T) {
 		t.Fatalf("calls=%d sent=%+v", mail.callCount(), mail.sent)
 	}
 }
+
+// Outages on one server are sent as one message that names the server, read from their incidents' cause keys.
+func TestAGroupedMessageNamesTheServerTheMonitorsShare(t *testing.T) {
+	e := newEnv(t, 5)
+	s := e.setting(t, "agency@example.com")
+	for _, n := range []string{"Alpha", "Bravo", "Charlie"} {
+		inc := e.site(t, n)
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO incident_cause_keys (incident_id, organization_id, started_at, key)
+			SELECT id, $2, started_at, unnest(ARRAY['domain:example.com', 'ip:203.0.113.7', 'net:203.0.113.0/24']) FROM incidents WHERE id = $1`,
+			inc, e.org); err != nil {
+			t.Fatal(err)
+		}
+		e.queue(t, inc, s, "outage")
+	}
+	mail := &scriptedSender{}
+	drain(t, dispatcher(e, mail, notifications.DispatcherConfig{}))
+	if len(mail.sent) != 1 || mail.sent[0].Subject != "HawkEye alert: 3 monitors may be offline, all on the server at 203.0.113.7" {
+		t.Fatalf("want one message naming the server, got %+v", mail.sent)
+	}
+	if !strings.Contains(mail.sent[0].Text, "check that server first") {
+		t.Fatalf("%s", mail.sent[0].Text)
+	}
+}
+
+// keys gives an incident cause keys, as the incident engine does when it opens.
+func (e *env) keys(t *testing.T, inc uuid.UUID, keys ...string) {
+	t.Helper()
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO incident_cause_keys (incident_id, organization_id, started_at, key)
+		SELECT id, $2, started_at, unnest($3::text[]) FROM incidents WHERE id = $1`, inc, e.org, keys); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// tag puts a monitor's incident's monitor under a new tag, and returns the tag.
+func (e *env) tag(t *testing.T, inc uuid.UUID, name string) uuid.UUID {
+	t.Helper()
+	var tag uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO tags (organization_id, name) VALUES ($1, $2) RETURNING id`, e.org, name).Scan(&tag); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO monitor_tags (monitor_id, tag_id) SELECT monitor_id, $2 FROM incidents WHERE id = $1`, inc, tag); err != nil {
+		t.Fatal(err)
+	}
+	return tag
+}
+
+// A single outage alert names the other open outages on its server, and only those its destination is routed to: one client's channel never
+// learns another client's monitor names.
+func TestASingleOutageNamesOtherOutagesOnItsServerThatItsDestinationGets(t *testing.T) {
+	e := newEnv(t, 5)
+	server := []string{"domain:example.com", "ip:203.0.113.7", "net:203.0.113.0/24"}
+	alpha, bravo, charlie := e.site(t, "Alpha"), e.site(t, "Bravo"), e.site(t, "Charlie")
+	for _, inc := range []uuid.UUID{alpha, bravo, charlie} {
+		e.keys(t, inc, server...)
+	}
+	clientA := e.tag(t, alpha, "Client A")
+	e.tag(t, charlie, "Client B")
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO monitor_tags (monitor_id, tag_id) SELECT monitor_id, $2 FROM incidents WHERE id = $1`, bravo, clientA); err != nil {
+		t.Fatal(err)
+	}
+	// Client A's channel gets Alpha and Bravo only.
+	scoped := e.setting(t, "client-a@example.com")
+	if _, err := e.pool.Exec(t.Context(), `UPDATE notification_settings SET monitor_scope = 'tags' WHERE id = $1`, scoped); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO notification_setting_tags (setting_id, tag_id) VALUES ($1, $2)`, scoped, clientA); err != nil {
+		t.Fatal(err)
+	}
+	e.queue(t, alpha, scoped, "outage")
+	mail := &scriptedSender{}
+	drain(t, dispatcher(e, mail, notifications.DispatcherConfig{}))
+	if len(mail.sent) != 1 {
+		t.Fatalf("want one message, got %d", len(mail.sent))
+	}
+	if text := mail.sent[0].Text; !strings.Contains(text, "Also offline on the same server (203.0.113.7): Bravo.") || strings.Contains(text, "Charlie") {
+		t.Fatalf("client A's alert must name Bravo and never Charlie:\n%s", text)
+	}
+
+	// An address for every monitor hears about both.
+	agency := e.setting(t, "agency@example.com")
+	e.queue(t, alpha, agency, "outage")
+	mail.sent = nil
+	drain(t, dispatcher(e, mail, notifications.DispatcherConfig{}))
+	if len(mail.sent) != 1 || !strings.Contains(mail.sent[0].Text, "Also offline on the same server (203.0.113.7): Bravo and Charlie.") {
+		t.Fatalf("the agency's alert: %+v", mail.sent)
+	}
+}
+
+// Resolved outages are not "also offline".
+func TestOnlyOpenOutagesAreRelated(t *testing.T) {
+	e := newEnv(t, 5)
+	alpha, bravo := e.site(t, "Alpha"), e.site(t, "Bravo")
+	e.keys(t, alpha, "ip:203.0.113.7")
+	e.keys(t, bravo, "ip:203.0.113.7")
+	if _, err := e.pool.Exec(t.Context(), `UPDATE incidents SET status = 'resolved', resolved_at = now() WHERE id = $1`, bravo); err != nil {
+		t.Fatal(err)
+	}
+	e.queue(t, alpha, e.setting(t, "agency@example.com"), "outage")
+	mail := &scriptedSender{}
+	drain(t, dispatcher(e, mail, notifications.DispatcherConfig{}))
+	if len(mail.sent) != 1 || strings.Contains(mail.sent[0].Text, "Also offline") {
+		t.Fatalf("%+v", mail.sent)
+	}
+}

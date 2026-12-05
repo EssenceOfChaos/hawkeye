@@ -18,7 +18,7 @@ const incident = (o: object) => ({
 
 type Call = { method: string; url: string; body?: unknown }
 
-function renderPage(list: unknown[], o: { role?: 'owner' | 'member'; pages?: unknown[]; updates?: unknown[]; aiDrafts?: { available: boolean; included: boolean; enabled: boolean } } = {}) {
+function renderPage(list: unknown[], o: { role?: 'owner' | 'member'; pages?: unknown[]; updates?: unknown[]; aiDrafts?: { available: boolean; included: boolean; enabled: boolean }; related?: unknown[] } = {}) {
   const calls: Call[] = []
   let updates = o.updates ?? []
   document.cookie = 'csrf_token=t; path=/'
@@ -34,6 +34,7 @@ function renderPage(list: unknown[], o: { role?: 'owner' | 'member'; pages?: unk
       return json(200, method === 'PUT' ? { ...state, enabled: body.enabled } : state)
     }
     if (url.endsWith('/updates/draft')) return json(200, { message: `Draft for ${body.status}.` })
+    if (url.endsWith('/related')) return json(200, { related: o.related ?? [] })
     if (url.includes('/updates')) {
       if (method === 'POST') {
         const u = { id: `u${updates.length + 1}`, incident_id: 'i1', status: body.status, message: body.message, author_email: 'me@example.com', created_at: '2026-10-12T15:00:00Z' }
@@ -50,6 +51,29 @@ function renderPage(list: unknown[], o: { role?: 'owner' | 'member'; pages?: unk
 }
 
 describe('IncidentsPage', () => {
+  it('shows other outages that share a cause, grouped by what they share', async () => {
+    const related = [
+      { key: 'ip:203.0.113.7', kind: 'server', shared: 'On the same server (203.0.113.7)', incidents: [
+        { id: 'i2', monitor_id: 'm2', monitor_name: 'Blog', started_at: '2026-10-12T14:31:00Z', resolved_at: null, status: 'open' }] },
+      { key: 'fail:timeout', kind: 'failure', shared: 'Also timing out', incidents: [
+        { id: 'i3', monitor_id: 'm3', monitor_name: 'Docs', started_at: '2026-10-12T14:40:00Z', resolved_at: '2026-10-12T14:50:00Z', status: 'resolved' }] },
+    ]
+    const calls = renderPage([incident({ related_count: 2 })], { related })
+    await userEvent.click(await screen.findByRole('button', { name: '2 related' }))
+    const section = await screen.findByRole('region', { name: 'Related outages' })
+    expect(within(section).getByRole('heading', { name: 'On the same server (203.0.113.7)' })).toBeInTheDocument()
+    expect(within(section).getByRole('link', { name: 'Blog' })).toHaveAttribute('href', '/monitors/m2/edit')
+    expect(within(section).getByRole('heading', { name: 'Also timing out' })).toBeInTheDocument()
+    expect(calls.some((c) => c.url.endsWith('/incidents/i1/related'))).toBe(true)
+  })
+
+  it('looks up related outages only for incidents that have some', async () => {
+    const calls = renderPage([incident({ related_count: 0 })])
+    await userEvent.click(await screen.findByRole('button', { name: 'Add update' }))
+    expect(screen.queryByRole('button', { name: /related/ })).not.toBeInTheDocument()
+    expect(calls.some((c) => c.url.endsWith('/related'))).toBe(false)
+  })
+
   it('lists ongoing and resolved incidents with text status and duration', async () => {
     renderPage([incident({}), incident({ id: 'i2', status: 'resolved', resolved_at: '2026-10-12T15:00:00Z', duration_seconds: 1800, summary: null, cause_category: 'dns' })])
     const table = await screen.findByRole('table')

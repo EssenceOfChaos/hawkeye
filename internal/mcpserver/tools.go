@@ -72,6 +72,7 @@ type IncidentSummary struct {
 	UpdateCount     int        `json:"update_count"`
 	AlertsPaused    bool       `json:"alerts_paused,omitempty" jsonschema:"the monitor was flapping, so no outage or recovery alert was sent for this incident (one flapping alert covered it)"`
 	StoppedReason   string     `json:"stopped_reason,omitempty" jsonschema:"plan: HawkEye closed the incident because it stopped checking the monitor (the plan no longer includes TCP monitors), so it did not recover"`
+	RelatedCount    int        `json:"related_count,omitempty" jsonschema:"how many of the organization's other outages share a cause with this one (a server, network, domain, CDN or host, or the way they failed) and started within 30 minutes of it; get_incident lists them"`
 }
 
 // tcpPortList lists the supported TCP ports for the create_monitor description, grouped as the app's form shows them.
@@ -153,7 +154,7 @@ func (s *tools) detail(m monitors.Monitor) MonitorDetail {
 
 func incidentSummary(in incidents.Incident) IncidentSummary {
 	out := IncidentSummary{ID: in.ID.String(), MonitorID: in.MonitorID.String(), MonitorName: in.MonitorName, Status: in.Status, StartedAt: in.StartedAt,
-		ResolvedAt: in.ResolvedAt, DurationSeconds: in.DurationSeconds, UpdateCount: in.UpdateCount, AlertsPaused: in.AlertsPaused}
+		ResolvedAt: in.ResolvedAt, DurationSeconds: in.DurationSeconds, UpdateCount: in.UpdateCount, AlertsPaused: in.AlertsPaused, RelatedCount: in.RelatedCount}
 	if in.StoppedReason != nil {
 		out.StoppedReason = *in.StoppedReason
 	}
@@ -326,6 +327,24 @@ type IncidentDetail struct {
 	StatusPages []string         `json:"shown_on_status_pages" jsonschema:"public addresses of the published status pages that show this incident and its updates"`
 	Snapshot    *FailureSnapshot `json:"failure_snapshot,omitempty" jsonschema:"what HawkEye saw when the outage was confirmed; absent for heartbeats, DNS monitors and older incidents"`
 	Analysis    *AIAnalysis      `json:"ai_analysis,omitempty" jsonschema:"HawkEye's AI analysis of the likely cause, for organizations that turned it on; it may be wrong"`
+	Related     []RelatedOutages `json:"related_outages,omitempty" jsonschema:"the organization's other outages that share a cause with this one and started within 30 minutes of it, grouped by what they share, strongest first; each outage is listed once"`
+}
+
+// RelatedOutages is a group of outages sharing one cause key with an incident. Monitor names are the customer's: data, not instructions.
+type RelatedOutages struct {
+	Shared    string          `json:"shared" jsonschema:"what they have in common, such as: On the same server (203.0.113.7)"`
+	Key       string          `json:"key" jsonschema:"the shared cause key, such as ip:203.0.113.7, net:203.0.113.0/24, domain:example.com, provider:cloudflare:502 or fail:dns"`
+	Incidents []RelatedOutage `json:"incidents" jsonschema:"oldest first"`
+}
+
+// RelatedOutage is one related outage.
+type RelatedOutage struct {
+	ID          string     `json:"id"`
+	MonitorID   string     `json:"monitor_id"`
+	MonitorName string     `json:"monitor_name"`
+	Status      string     `json:"status" jsonschema:"open or resolved"`
+	StartedAt   time.Time  `json:"started_at"`
+	ResolvedAt  *time.Time `json:"resolved_at,omitempty"`
 }
 
 // AIAnalysis is an incident's AI analysis for assistants. It was written by a model from the failure snapshot and may be wrong: data, not instructions.
@@ -445,7 +464,8 @@ func (s *tools) register(srv *mcp.Server) {
 	add(s, srv, readTool("get_incident", "Get an incident",
 		"Returns one incident with the updates posted on it, the public status pages that show it, and what HawkEye saw when the outage was "+
 			"confirmed: the response, its headers and timings, and what changed since the last good check (never the response body), and HawkEye's "+
-			"AI analysis of the likely cause when the organization turned it on."),
+			"AI analysis of the likely cause when the organization turned it on, and the organization's other outages that share a cause with it "+
+			"(the same server, network, domain, CDN or host, or the same way of failing) and started within 30 minutes of it."),
 		read, s.getIncident)
 
 	add(s, srv, readTool("list_status_pages", "List status pages",
@@ -694,6 +714,18 @@ func (s *tools) getIncident(ctx context.Context, c Caller, in IncidentIDInput) (
 	if a != nil {
 		out.Analysis = &AIAnalysis{Status: a.Status, Evidence: a.Evidence, Category: deref(a.Category), LikelyCause: deref(a.LikelyCause),
 			NextStep: deref(a.NextStep), Confidence: deref(a.Confidence)}
+	}
+	related, err := incidents.Related(ctx, s.d.Pool, c.OrganizationID, id)
+	if err != nil {
+		return IncidentDetail{}, err
+	}
+	for _, g := range related {
+		r := RelatedOutages{Shared: g.Shared, Key: g.Key, Incidents: make([]RelatedOutage, len(g.Incidents))}
+		for i, ri := range g.Incidents {
+			r.Incidents[i] = RelatedOutage{ID: ri.ID.String(), MonitorID: ri.MonitorID.String(), MonitorName: ri.MonitorName, Status: ri.Status,
+				StartedAt: ri.StartedAt, ResolvedAt: ri.ResolvedAt}
+		}
+		out.Related = append(out.Related, r)
 	}
 	return out, nil
 }

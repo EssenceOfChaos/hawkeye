@@ -144,11 +144,13 @@ type claimed struct {
 	id        uuid.UUID
 	settingID uuid.UUID
 	attempts  int
-	alert     Alert
-	channel   string
-	secret    string // webhook signing secret, sealed
-	enabled   bool
-	verified  bool
+	// incidentID is the alert's incident, for an outage or recovery (nil otherwise).
+	incidentID *uuid.UUID
+	alert      Alert
+	channel    string
+	secret     string // webhook signing secret, sealed
+	enabled    bool
+	verified   bool
 	// hawkeyeBot: a Telegram chat reached through HawkEye's own bot; alert.To is then the chat ID in clear.
 	hawkeyeBot bool
 }
@@ -188,7 +190,11 @@ func (d *Dispatcher) ProcessOne(ctx context.Context) (bool, error) {
 	case sendErr == nil:
 		d.finish(ctx, batch, StatusSent, "")
 		if len(batch) > 1 {
-			d.m.NotificationGroups.WithLabelValues(c.alert.Event).Inc()
+			alerts := make([]Alert, len(batch))
+			for i, b := range batch {
+				alerts[i] = b.alert
+			}
+			d.m.NotificationGroups.WithLabelValues(c.alert.Event, GroupCause(Group(alerts))).Inc()
 		}
 	case errors.Is(sendErr, email.ErrPermanent) || errors.Is(sendErr, errPermanent) || attempts >= d.cfg.MaxAttempts:
 		d.log.Warn("alert delivery failed permanently", "delivery_id", c.id, "alerts", len(batch), "attempts", attempts)
@@ -272,7 +278,7 @@ func (d *Dispatcher) claim(ctx context.Context, tx pgx.Tx) (bool, []uuid.UUID, e
 
 // load reads what each claimed delivery's alert is built from, in the order claimed (the first is the one picked).
 func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]claimed, error) {
-	rows, err := tx.Query(ctx, `SELECT p.id, s.id, s.channel, s.hawkeye_bot, COALESCE(s.signing_secret, ''), p.attempt_count, p.event_type, s.destination,
+	rows, err := tx.Query(ctx, `SELECT p.id, s.id, s.channel, s.hawkeye_bot, COALESCE(s.signing_secret, ''), p.attempt_count, p.incident_id, p.event_type, s.destination,
 			s.enabled, s.verified_at IS NOT NULL,
 			COALESCE(i.started_at, sd.started_at, dc.detected_at, fe.started_at, now()), COALESCE(i.resolved_at, sd.resolved_at, dc.closed_at, fe.ended_at),
 			COALESCE(i.summary, fl.summary, ''), COALESCE(m.id::text, ''), COALESCE(m.name, ''), COALESCE(m.url, ''), COALESCE(m.kind, 'http'), COALESCE(m.tcp_port, 0),
@@ -282,7 +288,10 @@ func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]c
 			COALESCE(dc.record_type, ''), COALESCE(dc.before, '{}'), COALESCE(dc.after, '{}'), COALESCE(dc.status, ''), COALESCE(au.email, ''),
 			COALESCE(fe.id::text, ''), fe.started_at, COALESCE(fe.outages, 0), COALESCE(fe.status, ''),
 			sn.facts, COALESCE(sn.step_name, ''), sn.changes, sn.locations,
-			an.category, an.likely_cause, an.next_step, an.confidence
+			an.category, an.likely_cause, an.next_step, an.confidence,
+			-- What the outage might share with others (incident_cause_keys), for grouped messages: the episode's latest outage's for flapping.
+			COALESCE((SELECT array_agg(k.key ORDER BY k.key) FROM incident_cause_keys k WHERE k.incident_id = COALESCE(i.id, fl.id)
+				AND p.event_type IN ('outage', 'recovery', 'flapping', 'flapping_ended')), '{}')
 		FROM unnest($1::uuid[]) WITH ORDINALITY AS c(id, n)
 		JOIN notification_deliveries p ON p.id = c.id
 		JOIN notification_settings s ON s.id = p.notification_setting_id
@@ -295,8 +304,8 @@ func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]c
 		LEFT JOIN dns_changes dc ON dc.id = p.dns_change_id
 		LEFT JOIN users au ON au.id = dc.accepted_by
 		LEFT JOIN flap_episodes fe ON fe.id = COALESCE(p.flap_episode_id, i.flap_episode_id)
-		LEFT JOIN LATERAL (SELECT li.summary FROM incidents li WHERE p.flap_episode_id IS NOT NULL AND li.flap_episode_id = p.flap_episode_id
-			ORDER BY li.started_at DESC LIMIT 1) fl ON true -- the cause of the episode's latest outage, for the "flapping" alert
+		LEFT JOIN LATERAL (SELECT li.id, li.summary FROM incidents li WHERE p.flap_episode_id IS NOT NULL AND li.flap_episode_id = p.flap_episode_id
+			ORDER BY li.started_at DESC LIMIT 1) fl ON true -- the episode's latest outage, for the "flapping" alert's cause
 		LEFT JOIN monitors m ON m.id = COALESCE(i.monitor_id, p.monitor_id, sd.monitor_id, dc.monitor_id, fe.monitor_id)
 		LEFT JOIN domains dm ON dm.id = p.domain_id
 		WHERE COALESCE(m.id, dm.id) IS NOT NULL
@@ -313,13 +322,13 @@ func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]c
 		var changes []checks.Change
 		var locations []checks.LocationState
 		var anCategory, anCause, anNext, anConfidence *string
-		if err := rows.Scan(&c.id, &c.settingID, &c.channel, &c.hawkeyeBot, &c.secret, &c.attempts, &c.alert.Event, &c.alert.To, &c.enabled, &c.verified,
+		if err := rows.Scan(&c.id, &c.settingID, &c.channel, &c.hawkeyeBot, &c.secret, &c.attempts, &c.incidentID, &c.alert.Event, &c.alert.To, &c.enabled, &c.verified,
 			&c.alert.StartedAt, &c.alert.ResolvedAt, &c.alert.Cause, &c.alert.MonitorID, &c.alert.MonitorName, &c.alert.MonitorURL, &c.alert.MonitorType, &c.alert.Port,
 			&c.alert.SSLExpiresAt, &c.alert.SSLBucket, &c.alert.DomainName, &c.alert.DomainExpiresAt, &c.alert.DomainBucket,
 			&c.alert.SlowThresholdMs, &c.alert.SlowPeakMs, &c.alert.SlowCause,
 			&c.alert.DNSRecordType, &c.alert.DNSBefore, &c.alert.DNSAfter, &c.alert.DNSStatus, &c.alert.DNSAcceptedBy,
 			&c.alert.FlapEpisodeID, &c.alert.FlappingSince, &c.alert.FlapOutages, &c.alert.FlapStatus,
-			&facts, &step, &changes, &locations, &anCategory, &anCause, &anNext, &anConfidence); err != nil {
+			&facts, &step, &changes, &locations, &anCategory, &anCause, &anNext, &anConfidence, &c.alert.CauseKeys); err != nil {
 			return nil, err
 		}
 		if facts != nil {
@@ -339,7 +348,22 @@ func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]c
 		}
 		out = append(out, c)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	// Other open outages sharing a cause, for the "also offline" line. Looked up for every outage alert with keys; a grouped message ignores it.
+	for i := range out {
+		c := &out[i]
+		if c.alert.Event != EventOutage || c.incidentID == nil || len(c.alert.CauseKeys) == 0 {
+			continue
+		}
+		var err error
+		if c.alert.Related, err = loadRelated(ctx, tx, *c.incidentID, c.settingID); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // send delivers one alert, or several grouped into one message, over the destination's channel. For the other channels, alert.To holds the sealed

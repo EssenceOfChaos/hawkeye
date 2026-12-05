@@ -30,8 +30,20 @@ func monitorsCount(n int) string {
 	return strconv.Itoa(n) + " monitors"
 }
 
-// groupWording is a grouped message's title (without emoji) and opening paragraph, by event.
-func groupWording(event string, n int) (title, intro string) {
+// groupWording is a grouped message's title (without emoji) and opening paragraph: by event, and naming what the monitors share when they share
+// something (cause.go).
+func groupWording(a Alert) (title, intro string) {
+	title, intro = eventWording(a.Event, len(a.Group))
+	if s := groupCause(a); s != nil {
+		title += ", " + s.Phrase()
+		if a.Event == EventOutage {
+			intro = s.Sentence() + " " + intro
+		}
+	}
+	return title, intro
+}
+
+func eventWording(event string, n int) (title, intro string) {
 	switch event {
 	case EventRecovery:
 		return monitorsCount(n) + " are back online", "These monitors recovered within a few minutes of each other, so they are in one message."
@@ -42,7 +54,7 @@ func groupWording(event string, n int) (title, intro string) {
 		return monitorsCount(n) + " have stopped flapping", "Their outage and recovery alerts are back on."
 	}
 	return monitorsCount(n) + " may be offline", "HawkEye confirmed outages of these monitors within a few minutes of each other, so they are in one message " +
-		"instead of " + strconv.Itoa(n) + ". When several monitors fail together, they often share a server, a hosting provider or a DNS provider."
+		"instead of " + strconv.Itoa(n) + "."
 }
 
 // memberDetail is what a grouped message says about one of its alerts, after the monitor's name.
@@ -75,6 +87,18 @@ func memberDetail(a Alert) string {
 	return strings.Join(parts, " · ")
 }
 
+// groupDetail is memberDetail, saying when a listed monitor doesn't share the group's cause.
+func groupDetail(a Alert, cause *SharedCause) string {
+	d := memberDetail(a)
+	if cause == nil || cause.shares(a) {
+		return d
+	}
+	if d == "" {
+		return cause.elsewhere(a)
+	}
+	return cause.elsewhere(a) + " · " + d
+}
+
 func groupLink(a Alert) string {
 	if a.Event == EventFlapping || a.Event == EventFlappingEnded {
 		return a.AppBaseURL + "/monitors"
@@ -85,7 +109,8 @@ func groupLink(a Alert) string {
 // renderGroup is the email for a group of alerts.
 func renderGroup(a Alert) email.Message {
 	n := len(a.Group)
-	title, intro := groupWording(a.Event, n)
+	title, intro := groupWording(a)
+	cause := groupCause(a)
 	c := email.Content{
 		Heading: title, Preheader: title + ".", Paragraphs: []string{intro},
 		ButtonLabel: "Open HawkEye", ButtonURL: groupLink(a), AppBaseURL: a.AppBaseURL,
@@ -100,12 +125,12 @@ func renderGroup(a Alert) email.Message {
 	default:
 		c.Tone, c.Picture = email.ToneAlert, email.PictureMonitorDown
 	}
-	for i, m := range a.Group {
+	for i, m := range ordered(a.Group, cause) {
 		if i == groupListedEmail {
 			c.Paragraphs = append(c.Paragraphs, "And "+monitorsCount(n-groupListedEmail)+" more: open HawkEye to see them all.")
 			break
 		}
-		c.Facts = append(c.Facts, email.Fact{Label: clean(m.MonitorName), Value: memberDetail(m)})
+		c.Facts = append(c.Facts, email.Fact{Label: clean(m.MonitorName), Value: groupDetail(m, cause)})
 	}
 	if a.Event == EventOutage {
 		c.Paragraphs = append(c.Paragraphs, "HawkEye keeps checking them and will tell you when they recover.")
@@ -116,8 +141,12 @@ func renderGroup(a Alert) email.Message {
 // groupChat is a group of alerts for the chat channels: one line per monitor.
 func groupChat(a Alert) chatMessage {
 	n := len(a.Group)
-	title, _ := groupWording(a.Event, n)
+	title, _ := groupWording(a)
+	cause := groupCause(a)
 	m := chatMessage{Link: groupLink(a)}
+	if cause != nil && a.Event == EventOutage {
+		m.Lines = append(m.Lines, cause.Sentence())
+	}
 	switch a.Event {
 	case EventRecovery:
 		m.Title, m.Tone = "✅ "+title, toneGood
@@ -128,13 +157,13 @@ func groupChat(a Alert) chatMessage {
 	default:
 		m.Title, m.Tone = "🔴 "+title, toneBad
 	}
-	for i, x := range a.Group {
+	for i, x := range ordered(a.Group, cause) {
 		if i == groupListedChat {
 			m.Lines = append(m.Lines, "…and "+monitorsCount(n-groupListedChat)+" more")
 			break
 		}
 		line := "• " + clean(x.MonitorName)
-		if d := memberDetail(x); d != "" {
+		if d := groupDetail(x, cause); d != "" {
 			line += ": " + d
 		}
 		m.Lines = append(m.Lines, truncateRunes(line, 240))

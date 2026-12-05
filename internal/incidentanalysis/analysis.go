@@ -23,6 +23,7 @@ import (
 	"hawkeye/internal/checks"
 	"hawkeye/internal/incidents"
 	"hawkeye/internal/monitors"
+	"hawkeye/internal/notifications"
 )
 
 // Model writes the analyses: reading a page of structured facts and naming the likely cause is well within the smallest current model.
@@ -63,6 +64,72 @@ type Facts struct {
 	Locations      []Location      `json:"locations,omitempty"`
 	CheckedAt      time.Time       `json:"checked_at"`
 	Timings        *checks.Timings `json:"timings_ms,omitempty"`
+	// Related is the organization's other outages that share something with this one (RelatedFrom): counts and what is shared, never their
+	// addresses or names.
+	Related []RelatedOutages `json:"related_outages,omitempty"`
+}
+
+// RelatedOutages is one group of other monitors that failed near this one and share something with it, for the model.
+type RelatedOutages struct {
+	Shares        string `json:"shares"`                 // what they share, in words, with addresses hidden
+	OtherMonitors int    `json:"other_monitors"`         // how many other monitors
+	StillOffline  int    `json:"still_offline"`          // of those, still offline when the facts were gathered
+	WithinMinutes int    `json:"started_within_minutes"` // the furthest any of them started from this outage, rounded up
+}
+
+// RelatedFrom describes an incident's related outages (incidents.Related) for the model, started is the incident's start. What they share is said
+// in words: the server, network or domain is only named as shared, never given, and monitor names are left out. A CDN or host is named: it is a
+// public company, not the customer's address.
+func RelatedFrom(groups []incidents.RelatedGroup, started time.Time) []RelatedOutages {
+	var out []RelatedOutages
+	for _, g := range groups {
+		if len(g.Incidents) == 0 {
+			continue
+		}
+		r := RelatedOutages{Shares: sharesText(g.Key), OtherMonitors: len(g.Incidents)}
+		var furthest time.Duration
+		for _, i := range g.Incidents {
+			if i.Status == "open" {
+				r.StillOffline++
+			}
+			d := i.StartedAt.Sub(started)
+			furthest = max(furthest, d, -d)
+		}
+		r.WithinMinutes = max(1, int((furthest+time.Minute-1)/time.Minute))
+		if r.Shares != "" {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// sharesText says what a cause key shares, without the address, network or domain it names.
+func sharesText(key string) string {
+	kind, rest, _ := strings.Cut(key, ":")
+	switch kind {
+	case "ip":
+		return "the same server address (hidden)"
+	case "net":
+		return "neighboring server addresses on the same network (hidden)"
+	case "domain":
+		return "the same domain (hidden)"
+	case "provider":
+		prov, answer, _ := strings.Cut(rest, ":")
+		name := notifications.ProviderName(prov) + ", their CDN or host"
+		switch {
+		case answer == "no-answer":
+			return name + ", which didn't answer for any of them"
+		case answer != "":
+			return name + ", which answered " + answer + " for each of them"
+		}
+		return name
+	case "fail":
+		if f, ok := map[string]string{"dns": "failed DNS lookups", "connect": "refused or dropped connections", "tls": "failed TLS handshakes",
+			"timeout": "timeouts"}[rest]; ok {
+			return "the same kind of failure: " + f
+		}
+	}
+	return ""
 }
 
 // Step is the failing step of a multi-step API check.
@@ -167,6 +234,8 @@ type Usage struct {
 }
 
 const system = `You help the people who run a website or API understand why HawkEye, their uptime monitor, just confirmed an outage. You are given what HawkEye's check saw when the outage was confirmed: the response it got (or how far it got before failing), the timings of each phase, what changed since the last check that worked, and what each check location saw.
+
+When related_outages is present, other monitors of the same organization failed within minutes of this one and share something with it: a server, a network, a domain, a CDN or host, or the way they failed (addresses are hidden). Several monitors failing together on one server, network or provider point to that shared thing rather than to this site alone: say so, and cite it as evidence.
 
 Name the most likely cause, the facts that point to it, and the first thing to check. Your reader is a developer or site owner who will act on it in the next few minutes.
 

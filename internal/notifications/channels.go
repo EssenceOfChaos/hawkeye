@@ -465,6 +465,9 @@ func chatContent(a Alert, now time.Time) chatMessage {
 		if note := flapChatNote(a); note != "" {
 			m.Lines = append(m.Lines, note)
 		}
+		if l := relatedLine(a); l != "" {
+			m.Lines = append(m.Lines, truncateRunes(l, 240))
+		}
 	}
 	return m
 }

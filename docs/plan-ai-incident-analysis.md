@@ -10,6 +10,9 @@ When an outage of a website, API or multi-step monitor is confirmed, HawkEye ask
 > **Likely cause: the origin server behind Cloudflare.** Cloudflare answered 502 from every location, and the server took 2.4 s to answer
 > (usually 180 ms). Check the origin's health and logs; DNS and the certificate are unchanged.
 
+
+Since 2026-12-05 the facts also include **related outages**: how many of the organization's other monitors failed within 30 minutes and what they
+share, in address-free phrases (`docs/plan-shared-cause-grouping.md`, step 5).
 ## Why
 
 Checkly sells the same idea as "Rocky AI" root cause analysis (researched 2026-11-27 from their product page, docs and pricing page). It is

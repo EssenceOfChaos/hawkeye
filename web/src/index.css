@@ -664,7 +664,7 @@ h1, h2 { letter-spacing: -.02em; line-height: 1.2; }
 .incident-updates .d-alert { margin: 0; }
 /* What HawkEye saw (failure snapshots), above an incident's updates. Text from the monitored site wraps anywhere, so a long header never widens the page. */
 /* The expanded row is as wide as the table, which scrolls sideways on a phone: keep its content in view at the screen's width instead. */
-.incident-updates-row .incident-analysis, .incident-updates-row .failure-snapshot, .incident-updates-row .incident-updates { position: sticky; left: .75rem; max-width: min(46rem, calc(100vw - 3rem)); }
+.incident-updates-row .incident-analysis, .incident-updates-row .failure-snapshot, .incident-updates-row .related-outages, .incident-updates-row .incident-updates { position: sticky; left: .75rem; max-width: min(46rem, calc(100vw - 3rem)); }
 .analysis-usage { display: flex; align-items: center; gap: .85rem; margin-top: .75rem; }
 .analysis-usage p { margin: 0; }
 .analysis-usage .d-radial-progress { flex: none; font-size: .72rem; font-weight: 700; color: var(--gold); background: #ffffff0d; }
@@ -676,6 +676,11 @@ h1, h2 { letter-spacing: -.02em; line-height: 1.2; }
 .incident-analysis h3 .soon { margin: 0; }
 .incident-analysis .analysis-cause { font-size: 1.02rem; margin: 0 0 .4rem; }
 .incident-analysis p { margin: .35rem 0; }
+.related-outages { max-width: 46rem; padding: .25rem 0 .75rem; border-bottom: 1px solid var(--line); margin-bottom: .75rem; }
+.related-outages h3 { margin: 0 0 .25rem; font-size: 1.05rem; }
+.related-outages h4 { margin: .75rem 0 .25rem; font-size: .95rem; }
+.related-outages ul { margin: 0; padding-left: 1.2rem; }
+.related-outages li { margin: .2rem 0; }
 .failure-snapshot { max-width: 46rem; padding: .25rem 0 .75rem; border-bottom: 1px solid var(--line); margin-bottom: .75rem; }
 .failure-snapshot h3 { margin: 0 0 .25rem; font-size: 1.05rem; }
 .failure-snapshot h4 { margin: .75rem 0 .25rem; font-size: .95rem; }

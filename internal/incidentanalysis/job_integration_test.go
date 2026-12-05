@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -290,5 +291,35 @@ func TestAFinishedAnalysisKeepsTheFactsItSent(t *testing.T) {
 	want, _ := json.Marshal(e.ai.calls[0])
 	if gotJSON, _ := json.Marshal(got); string(gotJSON) != string(want) {
 		t.Fatalf("stored facts\n%s\nwant\n%s", gotJSON, want)
+	}
+}
+
+// The model hears that other monitors failed alongside this one and what they share, never their addresses or names.
+func TestTheAnalysisIsToldAboutRelatedOutages(t *testing.T) {
+	e := newEnv(t, "pro", true)
+	first := e.outage(t)
+	second := e.outage(t) // the same CDN, answering the same 503
+	e.runAll(t)
+	if len(e.ai.calls) != 2 {
+		t.Fatalf("calls %d", len(e.ai.calls))
+	}
+	var withRelated *incidentanalysis.Facts
+	for i := range e.ai.calls {
+		if len(e.ai.calls[i].Related) > 0 {
+			withRelated = &e.ai.calls[i]
+		}
+	}
+	if withRelated == nil {
+		t.Fatalf("neither analysis was told about the other outage: %+v", e.ai.calls)
+	}
+	r := withRelated.Related[0]
+	if r.Shares != "Cloudflare, their CDN or host, which answered 503 for each of them" || r.OtherMonitors != 1 || r.StillOffline != 1 {
+		t.Fatalf("related %+v", withRelated.Related)
+	}
+	raw, _ := json.Marshal(e.ai.calls)
+	for _, secret := range []string{"secret-shop", "198.51.100.9", "Shop", first.String(), second.String()} {
+		if strings.Contains(string(raw), secret) {
+			t.Errorf("the model was sent %q", secret)
+		}
 	}
 }

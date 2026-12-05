@@ -165,7 +165,7 @@ that are not browsers send none. It is stateless (no MCP sessions; `GET` and `DE
 | `get_account_overview` | read | – | `GET /usage`, `GET /dashboard/summary` |
 | `list_monitors`, `get_monitor` | read | – | `GET /monitors`, `GET /monitors/:id` (never headers, body or credentials) |
 | `get_uptime` | read | – | `GET /monitors/:id/uptime` (or every monitor), presets only |
-| `list_incidents`, `get_incident` | read | – | `GET /incidents`, `GET /incidents/:id/updates`, `GET /incidents/:id/snapshot` (never the body), `GET /incidents/:id/analysis` (as `ai_analysis`) |
+| `list_incidents`, `get_incident` | read | – | `GET /incidents`, `GET /incidents/:id/updates`, `GET /incidents/:id/snapshot` (never the body), `GET /incidents/:id/analysis` (as `ai_analysis`), `GET /incidents/:id/related` (as `related_outages`) |
 | `list_status_pages`, `list_maintenance_windows` | read | – | `GET /status-pages`, `GET /maintenance-windows` |
 | `suggest_monitors` | read, open world | – | `POST /monitors/suggestions`; returns `create_monitor` arguments, creates nothing |
 | `pause_monitors`, `resume_monitors` | write | write key, paid plan | `POST /monitors/bulk` (by IDs or by tag name) |
@@ -379,12 +379,25 @@ database index). Deleting a monitor closes its open incident silently.
 | `GET /incidents` | organization-wide, newest first. Query: `status` (`open`/`resolved`), `from`, `to` (RFC 3339, on `started_at`), `limit` (1–100, default 25), `offset` |
 | `GET /monitors/:id/incidents` | same filters for one monitor; 404 if it belongs to another organization |
 | `GET /incidents/:id/snapshot` | the incident's failure snapshot (below); 404 when it has none or belongs to another organization. Open to API keys |
+| `GET /incidents/:id/related` | the organization's other outages that share a cause with this one, grouped by what they share (below); 404 when it belongs to another organization. Open to API keys |
 | `GET /incidents/:id/snapshot/body` | the opt-in body excerpt, `{body: {text, truncated}}`, `Cache-Control: no-store`; 404 when none was kept or it was cleared. **Session only** (`SESSION_REQUIRED` for API keys and connected apps) |
 
-Incident: `{id, monitor_id, monitor_name, started_at, resolved_at, status, cause_category, summary, duration_seconds, update_count, flapping, alerts_paused, has_snapshot, has_analysis}`
+Incident: `{id, monitor_id, monitor_name, started_at, resolved_at, status, cause_category, summary, duration_seconds, update_count, flapping, alerts_paused, has_snapshot, has_analysis, related_count}`
 (`duration_seconds` is the elapsed time so far while open; `update_count` is how many updates have been posted on it; `flapping`: the monitor was
 flapping when it began; `alerts_paused`: so no outage or recovery alert was sent for it, see *Grouped alerts and flapping*; `has_snapshot`: see
-*Failure snapshots*; `has_analysis`: see *AI incident analysis*).
+*Failure snapshots*; `has_analysis`: see *AI incident analysis*; `related_count`: see *Related outages*).
+
+### Related outages
+
+When an outage is confirmed, HawkEye notes what it might share with the organization's other outages: its server address and network, its
+domain, the CDN or host its response headers name and how that provider answered, and how the check failed (`docs/plan-shared-cause-grouping.md`).
+`GET /incidents/:id/related` returns the outages that share one of those and started within 30 minutes of it, open or resolved:
+`{related: [{key, kind, shared, incidents: [{id, monitor_id, monitor_name, started_at, resolved_at, status}]}]}`. Groups come strongest first
+(`kind`: `provider_answer`, `server`, `domain`, `network`, `provider`, `failure`), each outage appears once (under the strongest thing it shares),
+oldest first, and there are at most 50 outages in all. `key` is the shared thing in a short form (`ip:203.0.113.7`, `net:203.0.113.0/24`,
+`domain:example.com`, `provider:cloudflare:502`, `provider:vercel`, `fail:dns`), and `shared` says it for people ("On the same server (203.0.113.7)").
+Monitors behind a recognized CDN or host never share a server: those providers' addresses are shared by their customers. Incidents from before
+2026-12-05 have none. `get_incident` in MCP returns the same as `related_outages`.
 
 ### Failure snapshots
 

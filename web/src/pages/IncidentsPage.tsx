@@ -12,6 +12,7 @@ import { AIAnalysisSetting, IncidentAnalysisPanel } from '../components/AIAnalys
 import { useAIAnalysis } from '../useAIAnalysis'
 import { IncidentUpdates } from '../components/IncidentUpdates'
 import { FailureSnapshot } from '../components/FailureSnapshot'
+import { RelatedOutages } from '../components/RelatedOutages'
 import { useAuth } from '../auth'
 
 /** When an incident started. The date and the time each stay on one line: a narrow column puts the time below the date, never "PM" on its own. */
@@ -145,6 +146,15 @@ export function IncidentsPage() {
                             </button>
                           </>
                         )}
+                        {(i.related_count ?? 0) > 0 && (
+                          <>
+                            {' '}
+                            <button type="button" className="linklike nowrap" aria-expanded={shown} aria-controls={`updates-${i.id}`}
+                              onClick={() => setOpen(shown ? null : i.id)}>
+                              {i.related_count} related
+                            </button>
+                          </>
+                        )}
                       </td>
                       <td>
                         <button type="button" className="linklike" aria-expanded={shown} aria-controls={`updates-${i.id}`}
@@ -159,6 +169,7 @@ export function IncidentsPage() {
                           {(i.has_analysis || i.has_snapshot) && (
                             <IncidentAnalysisPanel incidentID={i.id} hasAnalysis={Boolean(i.has_analysis)} setting={analysis} onRequested={reloadAnalysis} />
                           )}
+                          {(i.related_count ?? 0) > 0 && <RelatedOutages incidentID={i.id} />}
                           {i.has_snapshot && <FailureSnapshot incidentID={i.id} monitorID={i.monitor_id} />}
                           <IncidentUpdates incident={i} isOwner={isOwner} canDraft={Boolean(drafts?.available && drafts.included && drafts.enabled)}
                             onCountChange={(count) => setItems((all) => all?.map((x) => (x.id === i.id ? { ...x, update_count: count } : x)) ?? all)} />

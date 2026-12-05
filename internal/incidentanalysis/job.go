@@ -205,8 +205,10 @@ func (j *Job) facts(ctx context.Context, incidentID uuid.UUID) (Facts, bool, err
 	var category, summary *string
 	var expected *int
 	var assertions []checks.Assertion
-	err := j.pool.QueryRow(ctx, `SELECT m.kind, i.cause_category, i.summary, m.expected_status_code, COALESCE(m.assertions, '[]')
-		FROM incidents i JOIN monitors m ON m.id = i.monitor_id WHERE i.id = $1`, incidentID).Scan(&kind, &category, &summary, &expected, &assertions)
+	var orgID uuid.UUID
+	var started time.Time
+	err := j.pool.QueryRow(ctx, `SELECT m.kind, i.cause_category, i.summary, m.expected_status_code, COALESCE(m.assertions, '[]'), m.organization_id, i.started_at
+		FROM incidents i JOIN monitors m ON m.id = i.monitor_id WHERE i.id = $1`, incidentID).Scan(&kind, &category, &summary, &expected, &assertions, &orgID, &started)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Facts{}, false, nil
 	}
@@ -217,7 +219,14 @@ func (j *Job) facts(ctx context.Context, incidentID uuid.UUID) (Facts, bool, err
 	if err != nil || s == nil {
 		return Facts{}, false, err
 	}
-	return FactsFrom(kind, deref(category), deref(summary), expected, assertions, *s), true, nil
+	f := FactsFrom(kind, deref(category), deref(summary), expected, assertions, *s)
+	// The outages known so far that share something with it: the job runs soon after the incident opens, so later ones are not included.
+	related, err := incidents.Related(ctx, j.pool, orgID, incidentID)
+	if err != nil {
+		return Facts{}, false, err
+	}
+	f.Related = RelatedFrom(related, started)
+	return f, true, nil
 }
 
 func deref(s *string) string {

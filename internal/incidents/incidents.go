@@ -46,6 +46,10 @@ func (e Engine) Opened(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, o ch
 	if err := saveSnapshot(ctx, tx, e.Box, id, monitorID, o); err != nil {
 		return err
 	}
+	// What this outage might share with others of the organization's (causekeys.go), for grouped alerts and related outages.
+	if err := saveCauseKeys(ctx, tx, orgID, id, monitorID, startedAt, o); err != nil {
+		return err
+	}
 	timing, err := notifications.MonitorTiming(ctx, tx, monitorID)
 	if err != nil {
 		return err
@@ -211,4 +215,7 @@ type Incident struct {
 	// StoppedReason is "plan" when HawkEye closed the incident because it stopped checking the monitor (the plan no longer includes TCP
 	// monitors), null otherwise. For the team only: status pages never show it.
 	StoppedReason *string `json:"stopped_reason"`
+	// RelatedCount is how many of the organization's other outages share a cause with it and started within 30 minutes of it
+	// (GET /incidents/:id/related).
+	RelatedCount int `json:"related_count"`
 }

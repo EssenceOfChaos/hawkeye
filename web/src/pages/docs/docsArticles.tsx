@@ -587,6 +587,13 @@ export function Alerts() {
         still get one event per alert, as integrations expect. The owner can turn grouping off for the whole team on the Alerts page.
       </p>
       <p>
+        <strong>What they share.</strong> HawkEye notes what each outage might have in common with others: the server it reached, its network, its
+        domain, the CDN or host that answered and how, and how the check failed. A grouped message names it when most of the monitors share it, such
+        as “20 monitors may be offline, all on the server at 203.0.113.7”. A single alert lists other monitors already offline on the same server, and
+        on the Incidents page each outage shows the related outages that started within 30 minutes. Sites behind a CDN or host never count as sharing
+        a server, because those providers share their addresses among many customers.
+      </p>
+      <p>
         <strong>Flapping.</strong> A monitor that goes offline three times in an hour, coming back each time, is <em>flapping</em>. Instead of an
         outage and a recovery alert every few minutes, you get one “flapping” alert, and the monitor shows <strong>Flapping</strong>. While it lasts,
         its outages are still recorded on the Incidents page (marked “no alert”) and still count in uptime. Then:
