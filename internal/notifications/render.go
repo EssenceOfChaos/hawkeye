@@ -69,6 +69,10 @@ type Alert struct {
 	// grouped message can say what its monitors share (cause.go).
 	CauseKeys []string
 
+	// Single outage alerts: the organization's other open outages that share a cause key with this one, among the monitors this destination is
+	// routed to (related.go). nil when there are none.
+	Related *RelatedOutages
+
 	// Group holds the alerts combined into this message (see Group): two or more of one event, to one destination. Empty for a single alert.
 	Group []Alert
 }
@@ -211,7 +215,7 @@ func Render(a Alert) email.Message {
 			"HawkEye has detected repeated failures while checking " + name + ".",
 			"We recommend reviewing the website and its hosting environment. HawkEye will continue monitoring according to your configured check interval, and will email you once when the website recovers.",
 		}
-		c.Paragraphs = withFlapNote(c.Paragraphs, a, name)
+		c.Paragraphs = withRelated(withFlapNote(c.Paragraphs, a, name), a)
 		c.Facts = []email.Fact{{Label: "Website", Value: url}, {Label: "Detected at", Value: started}}
 		if a.Cause != "" {
 			c.Facts = append(c.Facts, email.Fact{Label: "Latest result", Value: clean(a.Cause)})
@@ -252,7 +256,7 @@ func renderDNS(a Alert, name, host string) email.Message {
 		"HawkEye has detected repeated failures while looking up " + name + ".",
 		"We recommend reviewing the record with your DNS provider and confirming the change was intended. HawkEye will keep looking it up on your configured schedule, and will email you once when it recovers.",
 	}
-	c.Paragraphs = withFlapNote(c.Paragraphs, a, name)
+	c.Paragraphs = withRelated(withFlapNote(c.Paragraphs, a, name), a)
 	c.Facts = []email.Fact{{Label: "Host name", Value: host}, {Label: "Detected at", Value: started}}
 	if a.Cause != "" {
 		c.Facts = append(c.Facts, email.Fact{Label: "Latest result", Value: clean(a.Cause)})
@@ -292,7 +296,7 @@ func renderTCP(a Alert, name, target string) email.Message {
 		problem + ".",
 		"We recommend checking that the service is running and that a firewall is not blocking the connection. HawkEye will keep trying on your configured schedule, and will email you once when it recovers.",
 	}
-	c.Paragraphs = withFlapNote(c.Paragraphs, a, name)
+	c.Paragraphs = withRelated(withFlapNote(c.Paragraphs, a, name), a)
 	c.Facts = []email.Fact{{Label: "Monitor", Value: name}, {Label: "Service", Value: target}, {Label: "Detected at", Value: started}}
 	if a.Cause != "" {
 		c.Facts = append(c.Facts, email.Fact{Label: "Latest result", Value: clean(a.Cause)})
@@ -333,7 +337,7 @@ func renderHeartbeat(a Alert, name string) email.Message {
 	} else {
 		c.Paragraphs = []string{"HawkEye expected a ping from the scheduled job " + name + " and none arrived in time, including the grace time. The job may not have run, may have failed before pinging, or may be unable to reach HawkEye."}
 	}
-	c.Paragraphs = withFlapNote(c.Paragraphs, a, name)
+	c.Paragraphs = withRelated(withFlapNote(c.Paragraphs, a, name), a)
 	c.Paragraphs = append(c.Paragraphs, "Check the job's logs and the ping log in HawkEye. You will get one more message when the job pings successfully again.")
 	c.Facts = []email.Fact{{Label: "Detected at", Value: started}}
 	if a.Cause != "" {

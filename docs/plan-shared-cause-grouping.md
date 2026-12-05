@@ -1,7 +1,7 @@
 # Plan: grouping outages by shared cause
 
-Status: **steps 1 and 2 built** (cause keys, migration `000065`, and grouped messages that name the shared cause) on branch `feat/shared-cause`
-(2026-12-05), not yet released. Steps 3 to 6 are not started. About 2½ build weeks in all. It builds on alert grouping (`docs/plan-alert-grouping.md`, migration `000057`)
+Status: **steps 1 to 3 built** (cause keys, migration `000065`; grouped messages that name the shared cause; the first alert's "also offline"
+line) on branch `feat/shared-cause` (2026-12-05), not yet released. Steps 4 to 6 are not started. About 2½ build weeks in all. It builds on alert grouping (`docs/plan-alert-grouping.md`, migration `000057`)
 and failure snapshots (`docs/plan-failure-snapshots.md`, migration `000058`).
 
 When several of an organization's monitors go down together, HawkEye already sends one message instead of one each. Today that message guesses:
@@ -153,6 +153,19 @@ When the key covers some but not all ("18 of 20"), the headline says so, and the
   That's step 5, and it can be cut without affecting the rest.
 - **Not changed:** status pages, and webhook and PagerDuty payloads (they stay one event per alert). Adding `related` to the webhook payload can come
   later if customers ask for it.
+
+**As built (step 3):**
+
+- **Routing decides who is named.** The line names only monitors the same destination would get alerts for: every monitor for a destination
+  scoped to all of them, the tagged ones for a destination scoped by tags, and every monitor for a team member's own address (which can see them
+  all in the app, and is where routing falls back to). An agency's client channel never learns the name of another client's monitor, even when
+  both are on one server (`TestASingleOutageNamesOtherOutagesOnItsServerThatItsDestinationGets`).
+- **Open outages only**, whose keys were stored within the last 7 days, and the strongest key any of them shares, in the same order as grouped
+  messages. It names up to 5 monitors, oldest outage first, and counts the rest ("A, B, C, D, E and 3 more").
+- **Every single outage alert has it:** websites and APIs, DNS and TCP monitors in email, and the chat channels. Recoveries and grouped messages
+  don't. The dispatcher looks it up once per outage alert with keys, in the transaction that claims it.
+- **Wording by kind:** "Also offline on the same server (203.0.113.7): Blog and Shop.", "Also offline on example.com: …", "Cloudflare is also
+  answering 502 for …", "Fastly is also not answering for …", "Also offline and served by Vercel: …", "Also failing their DNS lookups: …".
 
 ### 4. What doesn't change
 

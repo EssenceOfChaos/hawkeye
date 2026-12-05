@@ -144,11 +144,13 @@ type claimed struct {
 	id        uuid.UUID
 	settingID uuid.UUID
 	attempts  int
-	alert     Alert
-	channel   string
-	secret    string // webhook signing secret, sealed
-	enabled   bool
-	verified  bool
+	// incidentID is the alert's incident, for an outage or recovery (nil otherwise).
+	incidentID *uuid.UUID
+	alert      Alert
+	channel    string
+	secret     string // webhook signing secret, sealed
+	enabled    bool
+	verified   bool
 	// hawkeyeBot: a Telegram chat reached through HawkEye's own bot; alert.To is then the chat ID in clear.
 	hawkeyeBot bool
 }
@@ -276,7 +278,7 @@ func (d *Dispatcher) claim(ctx context.Context, tx pgx.Tx) (bool, []uuid.UUID, e
 
 // load reads what each claimed delivery's alert is built from, in the order claimed (the first is the one picked).
 func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]claimed, error) {
-	rows, err := tx.Query(ctx, `SELECT p.id, s.id, s.channel, s.hawkeye_bot, COALESCE(s.signing_secret, ''), p.attempt_count, p.event_type, s.destination,
+	rows, err := tx.Query(ctx, `SELECT p.id, s.id, s.channel, s.hawkeye_bot, COALESCE(s.signing_secret, ''), p.attempt_count, p.incident_id, p.event_type, s.destination,
 			s.enabled, s.verified_at IS NOT NULL,
 			COALESCE(i.started_at, sd.started_at, dc.detected_at, fe.started_at, now()), COALESCE(i.resolved_at, sd.resolved_at, dc.closed_at, fe.ended_at),
 			COALESCE(i.summary, fl.summary, ''), COALESCE(m.id::text, ''), COALESCE(m.name, ''), COALESCE(m.url, ''), COALESCE(m.kind, 'http'), COALESCE(m.tcp_port, 0),
@@ -320,7 +322,7 @@ func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]c
 		var changes []checks.Change
 		var locations []checks.LocationState
 		var anCategory, anCause, anNext, anConfidence *string
-		if err := rows.Scan(&c.id, &c.settingID, &c.channel, &c.hawkeyeBot, &c.secret, &c.attempts, &c.alert.Event, &c.alert.To, &c.enabled, &c.verified,
+		if err := rows.Scan(&c.id, &c.settingID, &c.channel, &c.hawkeyeBot, &c.secret, &c.attempts, &c.incidentID, &c.alert.Event, &c.alert.To, &c.enabled, &c.verified,
 			&c.alert.StartedAt, &c.alert.ResolvedAt, &c.alert.Cause, &c.alert.MonitorID, &c.alert.MonitorName, &c.alert.MonitorURL, &c.alert.MonitorType, &c.alert.Port,
 			&c.alert.SSLExpiresAt, &c.alert.SSLBucket, &c.alert.DomainName, &c.alert.DomainExpiresAt, &c.alert.DomainBucket,
 			&c.alert.SlowThresholdMs, &c.alert.SlowPeakMs, &c.alert.SlowCause,
@@ -346,7 +348,22 @@ func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]c
 		}
 		out = append(out, c)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	// Other open outages sharing a cause, for the "also offline" line. Looked up for every outage alert with keys; a grouped message ignores it.
+	for i := range out {
+		c := &out[i]
+		if c.alert.Event != EventOutage || c.incidentID == nil || len(c.alert.CauseKeys) == 0 {
+			continue
+		}
+		var err error
+		if c.alert.Related, err = loadRelated(ctx, tx, *c.incidentID, c.settingID); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // send delivers one alert, or several grouped into one message, over the destination's channel. For the other channels, alert.To holds the sealed
