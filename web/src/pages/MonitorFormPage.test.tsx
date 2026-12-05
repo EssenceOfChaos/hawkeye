@@ -37,6 +37,39 @@ async function fill(name: string) {
 }
 
 describe('MonitorFormPage', () => {
+  it('shows the essentials and four collapsed sections that say what is set', async () => {
+    setup(() => json(201, { monitor: {} }))
+    await screen.findByLabelText('Name')
+    expect(screen.getByLabelText('URL')).toBeInTheDocument()
+    expect(screen.getByLabelText('Check every (minutes)')).toBeInTheDocument()
+    expect(screen.getByText('HawkEye requests the address on a schedule and alerts you when it fails.')).toBeInTheDocument()
+    const sections = [...document.querySelectorAll<HTMLDetailsElement>('details.form-section')]
+    expect(sections.map((d) => d.querySelector('summary')!.textContent)).toEqual([
+      'RequestGET, no authentication',
+      'What counts as upAny response below 400 · Also check the page shows the right content',
+      'AlertsRe-checked before alerting, alerts at once, no slow-response alert',
+      'AdvancedTracing off · Failure details not kept',
+    ])
+    expect(sections.every((d) => !d.open)).toBe(true)
+
+    // Opening one shows what is inside, and a change shows in its summary.
+    await userEvent.click(screen.getByText('Request'))
+    expect(sections[0].open).toBe(true)
+    await userEvent.selectOptions(screen.getByLabelText('Authentication'), 'bearer')
+    expect(sections[0].querySelector('summary')).toHaveTextContent('GET, bearer token')
+
+    // The common problems come first in What counts as up: one click each, before the lists that need typing.
+    const checks = sections[1].querySelector('.form-section-body')!.textContent!
+    expect(checks.indexOf('Common problems to watch for')).toBeLessThan(checks.indexOf('The page must contain'))
+  })
+
+  it('shows the chosen type’s sentence', async () => {
+    setup(() => json(201, { monitor: {} }))
+    await userEvent.click(await screen.findByRole('radio', { name: 'DNS record' }))
+    expect(screen.getByText(/HawkEye looks it up on a schedule/)).toBeInTheDocument()
+    expect(screen.queryByText(/HawkEye requests the address on a schedule/)).not.toBeInTheDocument()
+  })
+
   it('shows server-side field errors next to the field', async () => {
     setup(() => json(400, { error: { code: 'VALIDATION_ERROR', message: 'bad', details: { fields: { url: 'must be a publicly reachable address' } } } }))
     await fill('Home')
@@ -120,7 +153,7 @@ describe('MonitorFormPage', () => {
 
   it('does not offer the re-check for heartbeats', async () => {
     setup(() => json(201, { monitor: {} }))
-    await userEvent.click(screen.getByLabelText(/A cron job or scheduled task/))
+    await userEvent.click(screen.getByRole('radio', { name: 'Cron job' }))
     expect(await screen.findByLabelText('Name')).toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: 'Re-check right away before alerting' })).not.toBeInTheDocument()
   })
@@ -352,7 +385,7 @@ describe('MonitorFormPage: heartbeat (cron job) monitors', () => {
         </Routes>
       </MemoryRouter>,
     )
-    expect(screen.getByRole('radio', { name: /cron job/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Cron job' })).toBeChecked()
     expect(screen.queryByLabelText('URL')).not.toBeInTheDocument()
     await userEvent.type(screen.getByLabelText('Name'), 'Nightly backup')
     await userEvent.clear(screen.getByLabelText('Expect a ping every'))
@@ -374,7 +407,7 @@ describe('MonitorFormPage: heartbeat (cron job) monitors', () => {
   it('switches between a website and a cron job', async () => {
     setup(() => json(201, { monitor: {} }))
     expect(screen.getByLabelText('URL')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('radio', { name: /cron job/ }))
+    await userEvent.click(screen.getByRole('radio', { name: 'Cron job' }))
     expect(screen.queryByLabelText('URL')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Monitor a cron job or scheduled task' })).toBeInTheDocument()
   })

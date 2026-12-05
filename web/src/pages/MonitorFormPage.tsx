@@ -39,6 +39,8 @@ import { Toggle } from '../components/Toggle'
 import { CurlImport } from '../components/CurlImport'
 import { WorkflowEditor } from '../components/WorkflowEditor'
 import { TestRequest, type SentTest } from '../components/TestRequest'
+import { FormSection } from '../components/FormSection'
+import { advancedSummary, alertsSummary, checksSummary, requestSummary } from '../monitorFormSummary'
 import { isNumberOperator, JSON_OPERATORS, needsValue } from '../jsonRules'
 import { suggestName, type CurlRequest } from '../curl'
 import { draftsFrom, newStep, secretsInput, stepsInput, usesWriteMethod, type SecretDraft, type StepDraft } from '../workflowDrafts'
@@ -82,6 +84,9 @@ export function MonitorFormPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const requested = params.get('type')
+  // Which collapsed sections are open (docs/plan-monitor-form-redesign.md). Closed for a new monitor.
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({})
+  const section = (id: string) => ({ open: Boolean(openSections[id]), onOpenChange: (open: boolean) => setOpenSections((o) => ({ ...o, [id]: open })) })
   const [kind, setKind] = useState<MonitorType>(requested === 'heartbeat' || requested === 'dns' || requested === 'workflow' || requested === 'tcp' ? requested : 'http')
   const [period, setPeriod] = useState(86400) // heartbeats: expected time between pings, in seconds
   const [grace, setGrace] = useState(3600)
@@ -475,33 +480,15 @@ export function MonitorFormPage() {
       {!editing && (
         <fieldset className="field monitor-kind">
           <legend>What do you want to monitor?</legend>
-          <label>
-            <input type="radio" name="kind" checked={kind === 'http'} onChange={() => setKind('http')} /> A website or API
-            <small className="hint"> HawkEye checks it on a schedule.</small>
-          </label>
-          <label>
-            <input type="radio" name="kind" checked={kind === 'heartbeat'} onChange={() => setKind('heartbeat')} /> A cron job or scheduled task (heartbeat)
-            <small className="hint"> Your job pings HawkEye each time it runs; you are alerted when a ping is late or reports a failure.</small>
-          </label>
-          <label>
-            <input type="radio" name="kind" checked={kind === 'dns'} onChange={() => setKind('dns')} /> A DNS record
-            <small className="hint"> HawkEye looks it up on a schedule; you are alerted when it disappears or stops matching the value you expect.</small>
-          </label>
-          <label>
-            <input type="radio" name="kind" checked={kind === 'tcp'} onChange={() => setKind('tcp')} /> A TCP port
-            <small className="hint"> A mail server, database, SSH or game server: HawkEye checks that the port accepts connections.</small>
-          </label>
-          <label>
-            <input type="radio" name="kind" checked={kind === 'workflow'} onChange={() => setKind('workflow')} /> A multi-step API check
-            <small className="hint"> Several requests in a row, such as sign in, then fetch the account: checks that what your customers do still works.</small>
-          </label>
+          <div className="segmented">
+            {KINDS.map((k) => (
+              <label key={k.value} className={kind === k.value ? 'on' : undefined}>
+                <input type="radio" name="kind" checked={kind === k.value} onChange={() => setKind(k.value)} /> {k.label}
+              </label>
+            ))}
+          </div>
+          <small className="hint">{KINDS.find((k) => k.value === kind)?.hint}</small>
         </fieldset>
-      )}
-      {!editing && kind === 'http' && (
-        <p>
-          Give your monitor a recognizable name and enter the website or API URL you want HawkEye to check. Have an OpenAPI or Swagger file, or a Postman collection?{' '}
-          <Link to="/monitors/import">Import it</Link> to add a check for each endpoint at once.
-        </p>
       )}
       {!loaded && !error && <p role="status"><span className="d-loading d-loading-spinner d-loading-sm" aria-hidden="true" /> Loading…</p>}
       {generic && (
@@ -644,30 +631,41 @@ export function MonitorFormPage() {
       {loaded && kind === 'http' && (
         <form onSubmit={onSubmit}>
           <CurlImport onImport={importCurl} onRestore={(h) => setHeaders((hs) => [...hs, h])} />
+          {!editing && (
+            <p className="hint">
+              Have an OpenAPI or Swagger file, or a Postman collection? <Link to="/monitors/import">Import it</Link> to add a check for each endpoint at once.
+            </p>
+          )}
           <Field label="Name" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} error={f.name} />
           <Field label="URL" type="url" required value={url} onChange={(e) => setUrl(e.target.value)} error={f.url}
             hint="A public http(s) address. Private and internal addresses are not allowed." />
+          <IntervalField min={minIntervalMin} value={intervalMin} onChange={setIntervalMin} fast={fast && canFast} onFast={canFast ? setFast : undefined}
+            error={f.check_interval_seconds ?? f.timeout_seconds}
+            hint={writeMethod
+              ? `${method} monitors run at most every ${WRITE_MIN_MINUTES} minutes. Leave empty for the default.`
+              : planHint(minAllowed, canFast)} />
+          {regionPicker}
+
           <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
             onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
-          <div className="field">
-            <label htmlFor="method">Request method</label>
-            <select id="method" value={method} onChange={(e) => setMethod(e.target.value as HttpMethod)}
-              aria-invalid={f.method ? true : undefined}>
-              {HTTP_METHODS.map((m) => (
-                <option key={m} value={m}>{m}</option>
-              ))}
-            </select>
-            {f.method && <small className="error">{f.method}</small>}
-            {writeMethod && (
-              <Alert tone="info" role="note">
-                <strong>This request is repeated on every check.</strong> Use {method} only on an endpoint you are authorized to monitor and that is safe to call
-                again and again. It needs a verified email address, and checks run at most every {WRITE_MIN_MINUTES} minutes.
-              </Alert>
-            )}
-          </div>
-
-          <fieldset className="group">
-            <legend>Request</legend>
+          <FormSection id="request" title="Request" {...section('request')}
+            summary={requestSummary({ method, headers: headers.length, body: bodyAllowed && body.trim() !== '', auth: authType })}>
+            <div className="field">
+              <label htmlFor="method">Request method</label>
+              <select id="method" value={method} onChange={(e) => setMethod(e.target.value as HttpMethod)}
+                aria-invalid={f.method ? true : undefined}>
+                {HTTP_METHODS.map((m) => (
+                  <option key={m} value={m}>{m}</option>
+                ))}
+              </select>
+              {f.method && <small className="error">{f.method}</small>}
+              {writeMethod && (
+                <Alert tone="info" role="note">
+                  <strong>This request is repeated on every check.</strong> Use {method} only on an endpoint you are authorized to monitor and that is safe to call
+                  again and again. It needs a verified email address, and checks run at most every {WRITE_MIN_MINUTES} minutes.
+                </Alert>
+              )}
+            </div>
             <div className="field">
               <span id="headers-label">Headers</span>
               {headers.map((h, i) => (
@@ -727,118 +725,118 @@ export function MonitorFormPage() {
                 placeholder={keepsSecret ? '••••••••' : undefined}
                 hint={keepsSecret ? 'Saved and hidden. Leave empty to keep it, or enter a new one to replace it.' : 'Stored encrypted and never shown again.'} />
             )}
-          </fieldset>
+          </FormSection>
 
-          <KeywordChecks contains={contains} notContains={notContains} onContains={setContains} onNotContains={setNotContains}
-            disabled={!assertionsAllowed} full={totalChecks >= MAX_CHECKS}
-            errors={{ contains: rowErrors('contains', contains.length), notContains: rowErrors('notContains', notContains.length) }} />
+          <FormSection id="checks" title="What counts as up" {...section('checks')}
+            summary={checksSummary({ expected, pageChecks: contains.length + notContains.length, jsonChecks: assertions.length })}>
+            <KeywordChecks contains={contains} notContains={notContains} onContains={setContains} onNotContains={setNotContains}
+              disabled={!assertionsAllowed} full={totalChecks >= MAX_CHECKS}
+              errors={{ contains: rowErrors('contains', contains.length), notContains: rowErrors('notContains', notContains.length) }} />
 
-          <fieldset className="group">
-            <legend>Response checks</legend>
-            <Field label="Expected status code (optional)" type="number" min={100} max={599} value={expected}
-              onChange={(e) => setExpected(e.target.value)} error={f.expected_status_code}
-              hint="Leave empty to treat any response below 400 as online." />
-            <div className="field">
-              <span>JSON checks (for APIs)</span>
-              {!assertionsAllowed && <small className="hint">HEAD responses have no body. Use GET to check the content.</small>}
-              {assertionsAllowed &&
-                assertions.map((a, i) => (
-                  <div key={i}>
-                    <div className="kv-row">
-                      <input aria-label={`JSON check ${i + 1} path`} placeholder="data.status" value={a.path ?? ''}
-                        aria-invalid={errorAt('json', i) ? true : undefined}
-                        onChange={(e) => setAssertion(i, { path: e.target.value })} />
-                      <select aria-label={`JSON check ${i + 1} operator`} value={a.operator ?? 'equals'}
-                        onChange={(e) => setAssertion(i, { operator: e.target.value as JsonOperator })}>
-                        {JSON_OPERATORS.map((o) => (
-                          <option key={o.value} value={o.value}>{o.label}</option>
-                        ))}
-                      </select>
-                      <button type="button" className="linklike" aria-label={`Remove JSON check ${i + 1}`}
-                        onClick={() => setAssertions((as) => as.filter((_, j) => j !== i))}>Remove</button>
-                    </div>
-                    {needsValue(a) && (
+            <fieldset className="group">
+              <legend>Response checks</legend>
+              <Field label="Expected status code (optional)" type="number" min={100} max={599} value={expected}
+                onChange={(e) => setExpected(e.target.value)} error={f.expected_status_code}
+                hint="Leave empty to treat any response below 400 as online." />
+              <div className="field">
+                <span>JSON checks (for APIs)</span>
+                {!assertionsAllowed && <small className="hint">HEAD responses have no body. Use GET to check the content.</small>}
+                {assertionsAllowed &&
+                  assertions.map((a, i) => (
+                    <div key={i}>
                       <div className="kv-row">
-                        <input aria-label={`JSON check ${i + 1} value`} placeholder={isNumberOperator(a.operator) ? '500' : 'ok'}
-                          inputMode={isNumberOperator(a.operator) ? 'decimal' : undefined} value={a.value ?? ''} aria-invalid={errorAt('json', i) ? true : undefined}
-                          onChange={(e) => setAssertion(i, { value: e.target.value })} />
+                        <input aria-label={`JSON check ${i + 1} path`} placeholder="data.status" value={a.path ?? ''}
+                          aria-invalid={errorAt('json', i) ? true : undefined}
+                          onChange={(e) => setAssertion(i, { path: e.target.value })} />
+                        <select aria-label={`JSON check ${i + 1} operator`} value={a.operator ?? 'equals'}
+                          onChange={(e) => setAssertion(i, { operator: e.target.value as JsonOperator })}>
+                          {JSON_OPERATORS.map((o) => (
+                            <option key={o.value} value={o.value}>{o.label}</option>
+                          ))}
+                        </select>
+                        <button type="button" className="linklike" aria-label={`Remove JSON check ${i + 1}`}
+                          onClick={() => setAssertions((as) => as.filter((_, j) => j !== i))}>Remove</button>
                       </div>
-                    )}
-                    <RowError id={`a${i}-err`}>{errorAt('json', i)}</RowError>
+                      {needsValue(a) && (
+                        <div className="kv-row">
+                          <input aria-label={`JSON check ${i + 1} value`} placeholder={isNumberOperator(a.operator) ? '500' : 'ok'}
+                            inputMode={isNumberOperator(a.operator) ? 'decimal' : undefined} value={a.value ?? ''} aria-invalid={errorAt('json', i) ? true : undefined}
+                            onChange={(e) => setAssertion(i, { value: e.target.value })} />
+                        </div>
+                      )}
+                      <RowError id={`a${i}-err`}>{errorAt('json', i)}</RowError>
+                    </div>
+                  ))}
+                <RowError id="assertions-err">{f.assertions}</RowError>
+                {assertionsAllowed && (
+                  <div>
+                    <button type="button" className="linklike" disabled={totalChecks >= MAX_CHECKS}
+                      onClick={() => setAssertions((as) => [...as, { type: 'json_path', path: '', operator: 'equals', value: '' }])}>
+                      Add JSON check
+                    </button>
                   </div>
-                ))}
-              <RowError id="assertions-err">{f.assertions}</RowError>
-              {assertionsAllowed && (
-                <div>
-                  <button type="button" className="linklike" disabled={totalChecks >= MAX_CHECKS}
-                    onClick={() => setAssertions((as) => [...as, { type: 'json_path', path: '', operator: 'equals', value: '' }])}>
-                    Add JSON check
-                  </button>
-                </div>
+                )}
+                <small className="hint">
+                  For an API that answers in JSON: check a value at a path such as data.items[0].status, or compare a number, such as queue_size is at
+                  most 500. Send a test request below to pick fields from the response. Every check (text and JSON) must pass for the monitor to count as
+                  online; up to {MAX_CHECKS} in total.
+                </small>
+              </div>
+            </fieldset>
+
+            <TestRequest run={runTest} full={totalChecks >= MAX_CHECKS}
+              onAddRule={(a) => setAssertions((as) => [...as, a])} />
+          </FormSection>
+
+          <FormSection id="alerts" title="Alerts" {...section('alerts')}
+            summary={alertsSummary({ recheck, delay: alertDelay, slowMs: slowOn ? Number(slowMs) || null : null, quiet, flap })}>
+            <fieldset className="group">
+              <legend>Slow-response alert</legend>
+              <div className="field">
+                <Toggle checked={slowOn} onToggle={setSlowOn}>Alert me when this site responds slowly</Toggle>
+              </div>
+              {slowOn ? (
+                <>
+                  <Field label="Slower than (milliseconds)" type="number" required min={100} max={59999} step={100} value={slowMs}
+                    onChange={(e) => setSlowMs(e.target.value)} error={f.slow_threshold_ms}
+                    hint={`${avgMs != null ? `Over the last 24 hours it averaged ${avgMs.toLocaleString()} ms. ` : 'Most websites answer well within 1,000 ms. '}A threshold of two to three times the usual time avoids alerts for normal ups and downs.`} />
+                  <div className="field">
+                    <label htmlFor="slow-checks">For this many checks in a row</label>
+                    <select id="slow-checks" value={slowChecks} onChange={(e) => setSlowChecks(e.target.value)} aria-invalid={f.slow_checks ? true : undefined}>
+                      {[2, 3, 4, 5, 6, 8, 10].map((n) => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                    {f.slow_checks && <small className="error">{f.slow_checks}</small>}
+                    <small className="hint">
+                      One slow response never alerts. You get one alert when slowness is confirmed and one when responses are back to normal for as many checks.
+                      A slow site still counts as online.
+                    </small>
+                  </div>
+                </>
+              ) : (
+                f.slow_threshold_ms && <small className="error">{f.slow_threshold_ms}</small>
               )}
-              <small className="hint">
-                For an API that answers in JSON: check a value at a path such as data.items[0].status, or compare a number, such as queue_size is at
-                most 500. Send a test request below to pick fields from the response. Every check (text and JSON) must pass for the monitor to count as
-                online; up to {MAX_CHECKS} in total.
-              </small>
-            </div>
-          </fieldset>
+            </fieldset>
+            <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
+              recheck={{ value: recheck, onChange: setRecheck, writes: writeMethod, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
+          </FormSection>
 
-          <TestRequest run={runTest} full={totalChecks >= MAX_CHECKS}
-            onAddRule={(a) => setAssertions((as) => [...as, a])} />
+          <FormSection id="advanced" title="Advanced" {...section('advanced')}
+            summary={advancedSummary({ trace: traceOn, captureBody })}>
+            <fieldset className="group">
+              <legend>Tracing</legend>
+              <div className="field">
+                <Toggle checked={traceOn} onToggle={setTraceOn}>Send a trace context header with each check</Toggle>
+                <small className="hint">
+                  For sites that use distributed tracing (OpenTelemetry, Datadog, Honeycomb, Grafana and others). Each check sends a W3C{' '}
+                  <code>traceparent</code> header with a new trace ID, so the request appears in your tracing tool, and the check history shows the ID to look up
+                  when a check fails. Leave it off if you don’t use tracing.
+                </small>
+                {f.trace_context && <small className="error">{f.trace_context}</small>}
+              </div>
+            </fieldset>
+            {failureBodyField}
+          </FormSection>
 
-          <fieldset className="group">
-            <legend>Slow-response alert</legend>
-            <div className="field">
-              <Toggle checked={slowOn} onToggle={setSlowOn}>Alert me when this site responds slowly</Toggle>
-            </div>
-            {slowOn ? (
-              <>
-                <Field label="Slower than (milliseconds)" type="number" required min={100} max={59999} step={100} value={slowMs}
-                  onChange={(e) => setSlowMs(e.target.value)} error={f.slow_threshold_ms}
-                  hint={`${avgMs != null ? `Over the last 24 hours it averaged ${avgMs.toLocaleString()} ms. ` : 'Most websites answer well within 1,000 ms. '}A threshold of two to three times the usual time avoids alerts for normal ups and downs.`} />
-                <div className="field">
-                  <label htmlFor="slow-checks">For this many checks in a row</label>
-                  <select id="slow-checks" value={slowChecks} onChange={(e) => setSlowChecks(e.target.value)} aria-invalid={f.slow_checks ? true : undefined}>
-                    {[2, 3, 4, 5, 6, 8, 10].map((n) => <option key={n} value={n}>{n}</option>)}
-                  </select>
-                  {f.slow_checks && <small className="error">{f.slow_checks}</small>}
-                  <small className="hint">
-                    One slow response never alerts. You get one alert when slowness is confirmed and one when responses are back to normal for as many checks.
-                    A slow site still counts as online.
-                  </small>
-                </div>
-              </>
-            ) : (
-              f.slow_threshold_ms && <small className="error">{f.slow_threshold_ms}</small>
-            )}
-          </fieldset>
-
-          <fieldset className="group">
-            <legend>Tracing</legend>
-            <div className="field">
-              <Toggle checked={traceOn} onToggle={setTraceOn}>Send a trace context header with each check</Toggle>
-              <small className="hint">
-                For sites that use distributed tracing (OpenTelemetry, Datadog, Honeycomb, Grafana and others). Each check sends a W3C{' '}
-                <code>traceparent</code> header with a new trace ID, so the request appears in your tracing tool, and the check history shows the ID to look up
-                when a check fails. Leave it off if you don’t use tracing.
-              </small>
-              {f.trace_context && <small className="error">{f.trace_context}</small>}
-            </div>
-          </fieldset>
-
-          {failureBodyField}
-
-          <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
-            recheck={{ value: recheck, onChange: setRecheck, writes: writeMethod, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
-
-          {regionPicker}
-
-          <IntervalField min={minIntervalMin} value={intervalMin} onChange={setIntervalMin} fast={fast && canFast} onFast={canFast ? setFast : undefined}
-            error={f.check_interval_seconds ?? f.timeout_seconds}
-            hint={writeMethod
-              ? `${method} monitors run at most every ${WRITE_MIN_MINUTES} minutes. Leave empty for the default.`
-              : planHint(minAllowed, canFast)} />
           <div className="row">
             <button type="submit" disabled={busy}>{editing ? 'Save changes' : 'Add monitor'}</button>
             <Link to="/monitors">Cancel</Link>
@@ -850,6 +848,15 @@ export function MonitorFormPage() {
 }
 
 const FAST_SECONDS = 30
+
+/** The kinds of monitor, as the type choice shows them: a short name, and a sentence for the one chosen. */
+const KINDS: { value: MonitorType; label: string; hint: string }[] = [
+  { value: 'http', label: 'Website or API', hint: 'HawkEye requests the address on a schedule and alerts you when it fails.' },
+  { value: 'heartbeat', label: 'Cron job', hint: 'Your job or scheduled task pings HawkEye each time it runs; you are alerted when a ping is late or reports a failure.' },
+  { value: 'dns', label: 'DNS record', hint: 'HawkEye looks it up on a schedule; you are alerted when it disappears or stops matching the value you expect.' },
+  { value: 'tcp', label: 'TCP port', hint: 'A mail server, database, SSH or game server: HawkEye checks that the port accepts connections.' },
+  { value: 'workflow', label: 'Multi-step API', hint: 'Several requests in a row, such as sign in, then fetch the account: checks that what your customers do still works.' },
+]
 
 function planHint(minMinutes: number, canFast: boolean): string {
   if (canFast) return 'Leave empty for the default, every minute.'
