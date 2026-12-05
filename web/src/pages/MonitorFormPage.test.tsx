@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -61,6 +61,69 @@ describe('MonitorFormPage', () => {
     // The common problems come first in What counts as up: one click each, before the lists that need typing.
     const checks = sections[1].querySelector('.form-section-body')!.textContent!
     expect(checks.indexOf('Common problems to watch for')).toBeLessThan(checks.indexOf('The page must contain'))
+  })
+
+  // Sections open by themselves when something inside needs to be seen: a setting a saved monitor uses, an error, or a pasted command.
+  const isOpen = (id: string) => (document.getElementById(id) as HTMLDetailsElement).open
+
+  function renderEdit(monitor: object, at = '/monitors/m1/edit') {
+    document.cookie = 'csrf_token=t; path=/'
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.endsWith('/usage')) return json(200, { usage: { plan: { minimum_check_interval_seconds: 300 } } })
+      if (url.includes('/uptime')) return json(200, { uptime: { avg_response_ms: null } })
+      return json(200, { monitor: { id: 'm1', name: 'Shop', url: 'https://shop.example.com', method: 'GET', expected_status_code: null,
+        check_interval_seconds: 300, effective_check_interval_seconds: 300, timeout_seconds: 10, enabled: true, current_status: 'up', last_checked_at: null,
+        headers: [], body: null, auth: { type: 'none', secret_set: false }, assertions: [], slow_threshold_ms: null, ...monitor } })
+    }))
+    render(
+      <MemoryRouter initialEntries={[at]}>
+        <Routes><Route path="/monitors/:monitorID/edit" element={<MonitorFormPage />} /></Routes>
+      </MemoryRouter>,
+    )
+  }
+
+  it('opens the sections a monitor being edited uses, and only those', async () => {
+    renderEdit({ auth: { type: 'bearer', secret_set: true }, quiet_hours: { start: '22:00', end: '07:00', timezone: 'UTC' } })
+    await screen.findByRole('button', { name: 'Save changes' })
+    expect([isOpen('request'), isOpen('checks'), isOpen('alerts'), isOpen('advanced')]).toEqual([true, false, true, false])
+  })
+
+  it('opens a section named in the address', async () => {
+    renderEdit({}, '/monitors/m1/edit#checks')
+    await screen.findByRole('button', { name: 'Save changes' })
+    await waitFor(() => expect(isOpen('checks')).toBe(true))
+    expect(isOpen('request')).toBe(false)
+  })
+
+  it('opens the section of a field the server rejected', async () => {
+    setup(() => json(400, { error: { code: 'VALIDATION_ERROR', message: 'bad', details: { fields: { 'auth.secret': 'is required' } } } }))
+    await fill('Home')
+    expect(isOpen('request')).toBe(false)
+    await userEvent.click(screen.getByRole('button', { name: 'Add monitor' }))
+    await waitFor(() => expect(isOpen('request')).toBe(true))
+    expect(isOpen('alerts')).toBe(false)
+  })
+
+  it('opens a closed section when the browser finds a field inside it invalid', async () => {
+    setup(() => json(201, { monitor: {} }))
+    await fill('Home')
+    await userEvent.click(screen.getByText('Alerts'))
+    await userEvent.click(screen.getByLabelText('Alert me when this site responds slowly'))
+    await userEvent.click(screen.getByText('Alerts')) // closed again, with the threshold inside
+    expect(isOpen('alerts')).toBe(false)
+    fireEvent.invalid(screen.getByLabelText('Slower than (milliseconds)'))
+    await waitFor(() => expect(isOpen('alerts')).toBe(true))
+  })
+
+  it('opens Request when a pasted cURL command sets it', async () => {
+    setup(() => json(201, { monitor: {} }))
+    await screen.findByLabelText('Name')
+    await userEvent.click(screen.getByRole('button', { name: 'Paste a cURL command' }))
+    await userEvent.click(screen.getByLabelText('cURL command'))
+    await userEvent.paste("curl -X POST https://api.example.com/v1/ping -H 'Authorization: Bearer abc123'")
+    await userEvent.click(screen.getByRole('button', { name: 'Fill in the form' }))
+    await waitFor(() => expect(isOpen('request')).toBe(true))
+    expect(screen.getByText('Request').closest('details')!.querySelector('summary')).toHaveTextContent('POST, bearer token')
   })
 
   it('shows the chosen type’s sentence', async () => {

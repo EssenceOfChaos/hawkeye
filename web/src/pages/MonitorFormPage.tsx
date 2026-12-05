@@ -1,6 +1,6 @@
 import { Alert } from '../components/Alert'
-import { useEffect, useState, type SubmitEvent } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useEffect, useState, type SubmitEvent, type SyntheticEvent } from 'react'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   api,
   ApiError,
@@ -41,6 +41,7 @@ import { WorkflowEditor } from '../components/WorkflowEditor'
 import { TestRequest, type SentTest } from '../components/TestRequest'
 import { FormSection } from '../components/FormSection'
 import { advancedSummary, alertsSummary, checksSummary, requestSummary } from '../monitorFormSummary'
+import { requestIsSet, SECTION_IDS, sectionsForErrors, sectionsInUse, type SectionID } from '../monitorFormSections'
 import { isNumberOperator, JSON_OPERATORS, needsValue } from '../jsonRules'
 import { suggestName, type CurlRequest } from '../curl'
 import { draftsFrom, newStep, secretsInput, stepsInput, usesWriteMethod, type SecretDraft, type StepDraft } from '../workflowDrafts'
@@ -87,6 +88,9 @@ export function MonitorFormPage() {
   // Which collapsed sections are open (docs/plan-monitor-form-redesign.md). Closed for a new monitor.
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({})
   const section = (id: string) => ({ open: Boolean(openSections[id]), onOpenChange: (open: boolean) => setOpenSections((o) => ({ ...o, [id]: open })) })
+  // Sections open by themselves when something inside needs to be seen; the form never closes one.
+  const openSectionsFor = (ids: SectionID[]) => { if (ids.length) setOpenSections((o) => ({ ...o, ...Object.fromEntries(ids.map((id) => [id, true])) })) }
+  const { hash } = useLocation()
   const [kind, setKind] = useState<MonitorType>(requested === 'heartbeat' || requested === 'dns' || requested === 'workflow' || requested === 'tcp' ? requested : 'http')
   const [period, setPeriod] = useState(86400) // heartbeats: expected time between pings, in seconds
   const [grace, setGrace] = useState(3600)
@@ -218,6 +222,8 @@ export function MonitorFormPage() {
         setTagIDs((m.tags ?? []).map((t) => t.id))
         setAlertDelay(m.alert_delay_minutes ?? 0)
         setQuiet(m.quiet_hours ?? null)
+        // Editing: the sections where this monitor isn't on the defaults open, so nothing it uses is hidden.
+        setOpenSections(Object.fromEntries(sectionsInUse(m).map((id) => [id, true])))
         setLoaded(true)
       })
       .catch((e: ApiError) => setError(e))
@@ -402,6 +408,21 @@ export function MonitorFormPage() {
     }
   }
 
+  // A field error inside a closed section opens it (after saving, or after a test request).
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- opening sections follows the error the server just returned
+    if (error?.fields) openSectionsFor(sectionsForErrors(error.fields))
+  }, [error]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A link such as /monitors/:id/edit#checks opens that section and scrolls to it, once the form is shown.
+  useEffect(() => {
+    const id = hash.replace('#', '') as SectionID
+    if (!loaded || !SECTION_IDS.includes(id)) return
+    // oxlint-disable-next-line react/set-state-in-effect -- the section to open comes from the address, once the form has loaded
+    openSectionsFor([id])
+    requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView?.({ block: 'start' }))
+  }, [hash, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // A pasted cURL command replaces the request (address, method, headers, body and credentials); the name is filled in only when empty.
   function importCurl(r: CurlRequest) {
     setUrl(r.url)
@@ -413,6 +434,17 @@ export function MonitorFormPage() {
     setAuthHeaderName(r.auth.headerName ?? '')
     setAuthSecret(r.auth.secret ?? '')
     if (name.trim() === '') setName(suggestName(r))
+    if (requestIsSet({ method: r.method, headers: r.headers, body: r.body, auth: r.auth })) openSectionsFor(['request'])
+  }
+
+  // A browser can't show a field inside a closed section, so when it blocks the submit because such a field is invalid, the section opens and the
+  // browser's message is shown again, now that the field is visible.
+  function openInvalid(e: SyntheticEvent<HTMLFormElement>) {
+    const field = e.target as HTMLElement
+    const details = field.closest<HTMLDetailsElement>('details.form-section')
+    if (!details || details.open) return
+    details.open = true // FormSection's onToggle records it in openSections
+    requestAnimationFrame(() => (field as HTMLInputElement).reportValidity?.())
   }
 
   const setHeader = (i: number, patch: Partial<RequestHeader>) =>
@@ -495,7 +527,7 @@ export function MonitorFormPage() {
         <Alert>{error.code === 'PLAN_LIMIT_REACHED' ? limitMessage(error) : error.message}</Alert>
       )}
       {loaded && kind === 'heartbeat' && (
-        <form onSubmit={onSubmit}>
+        <form onSubmit={onSubmit} onInvalidCapture={openInvalid}>
           <Field label="Name" required maxLength={100} value={name} placeholder="Nightly database backup" onChange={(e) => setName(e.target.value)} error={f.name} />
           <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
             onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
@@ -516,7 +548,7 @@ export function MonitorFormPage() {
         </p>
       )}
       {loaded && kind === 'tcp' && (editing || tcpEnabled) && (
-        <form onSubmit={onSubmit}>
+        <form onSubmit={onSubmit} onInvalidCapture={openInvalid}>
           <Field label="Name" required maxLength={100} value={name} placeholder="Production database" onChange={(e) => setName(e.target.value)} error={f.name} />
           <Field label="Host" required value={host} placeholder="db.example.com" onChange={(e) => setHost(e.target.value)} error={f.url}
             onPaste={(e) => { if (splitTcpHost(e.clipboardData.getData('text'))) e.preventDefault() }} onBlur={(e) => splitTcpHost(e.target.value)}
@@ -551,7 +583,7 @@ export function MonitorFormPage() {
         </form>
       )}
       {loaded && kind === 'dns' && (
-        <form onSubmit={onSubmit}>
+        <form onSubmit={onSubmit} onInvalidCapture={openInvalid}>
           <Field label="Name" required maxLength={100} value={name} placeholder="Mail records for example.com" onChange={(e) => setName(e.target.value)} error={f.name} />
           <Field label="Host name" required value={host} placeholder="example.com" onChange={(e) => setHost(e.target.value)} error={f.url}
             hint="A public host name, such as example.com or _dmarc.example.com. Addresses and names on private networks are not allowed." />
@@ -603,7 +635,7 @@ export function MonitorFormPage() {
         </form>
       )}
       {loaded && kind === 'workflow' && (
-        <form onSubmit={onSubmit}>
+        <form onSubmit={onSubmit} onInvalidCapture={openInvalid}>
           <Field label="Name" required maxLength={100} value={name} placeholder="Checkout API" onChange={(e) => setName(e.target.value)} error={f.name} />
           <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
             onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
@@ -629,7 +661,7 @@ export function MonitorFormPage() {
         </form>
       )}
       {loaded && kind === 'http' && (
-        <form onSubmit={onSubmit}>
+        <form onSubmit={onSubmit} onInvalidCapture={openInvalid}>
           <CurlImport onImport={importCurl} onRestore={(h) => setHeaders((hs) => [...hs, h])} />
           {!editing && (
             <p className="hint">
