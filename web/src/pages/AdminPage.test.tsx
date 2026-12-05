@@ -86,8 +86,22 @@ describe('the staff page', () => {
     expect(await screen.findByRole('heading', { name: 'Slower than usual (shadow mode)' })).toBeInTheDocument()
     expect(screen.getByText(/96.4% of 280 monitors would get fewer than 2 alerts a month/)).toBeInTheDocument()
     expect(screen.getByText('Meets the release bar.')).toBeInTheDocument()
-    expect(screen.getByText('ready 280, learning 20')).toBeInTheDocument()
+    expect(screen.getByText(/Baselines: ready 280, learning 20\./)).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: '96.4% of monitors are under 2 alerts a month, against a bar of 95%' })).toBeInTheDocument()
     expect(screen.getByRole('row', { name: /beef0001 http 7/ })).toBeInTheDocument()
+  })
+
+  it('links to each section and reloads on request', async () => {
+    const calls = renderPage()
+    const nav = await screen.findByRole('navigation', { name: 'Staff page sections' })
+    for (const id of ['glance', 'shadow', 'feedback', 'waitlist']) {
+      const link = nav.querySelector(`a[href="#${id}"]`)
+      expect(link, id).not.toBeNull()
+      expect(document.getElementById(id), id).not.toBeNull()
+    }
+    expect(screen.getByText(/^Loaded at /)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Reload' }))
+    await waitFor(() => expect(calls.filter((c) => c.url.endsWith('/admin/overview'))).toHaveLength(2))
   })
 
   it('says when shadow mode is below the bar, too early, or not started', async () => {
