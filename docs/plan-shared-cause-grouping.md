@@ -1,8 +1,8 @@
 # Plan: grouping outages by shared cause
 
-Status: **steps 1 to 4 built** (cause keys, migration `000065`; grouped messages that name the shared cause; the first alert's "also offline"
-line; related outages in the API, MCP and the incidents page) on branch `feat/shared-cause` (2026-12-05), not yet released. Steps 5 and 6 are not
-started. About 2½ build weeks in all. It builds on alert grouping (`docs/plan-alert-grouping.md`, migration `000057`)
+Status: **steps 1 to 5 built** (cause keys, migration `000065`; grouped messages that name the shared cause; the first alert's "also offline"
+line; related outages in the API, MCP and the incidents page; related outages as evidence for AI incident analysis) on branch `feat/shared-cause`
+(2026-12-05), not yet released. Step 6 (docs) is not started. About 2½ build weeks in all. It builds on alert grouping (`docs/plan-alert-grouping.md`, migration `000057`)
 and failure snapshots (`docs/plan-failure-snapshots.md`, migration `000058`).
 
 When several of an organization's monitors go down together, HawkEye already sends one message instead of one each. Today that message guesses:
@@ -182,6 +182,20 @@ When the key covers some but not all ("18 of 20"), the headline says so, and the
 - **MCP:** `get_incident` returns `related_outages`, and `list_incidents` each incident's `related_count`.
 - **Not done yet:** the rest of the "Every feature also updates" sweep (README, `llms.txt`, public docs, landing page) waits for step 6, once
   the feature is complete.
+
+**As built (step 5):**
+
+- **No addresses or names reach the model,** as for the rest of the analysis. `incidentanalysis.RelatedFrom` turns each related group into a fixed
+  phrase, a count, how many are still offline and how far apart they started: "the same server address (hidden)", "neighboring server addresses
+  on the same network (hidden)", "the same domain (hidden)", "Cloudflare, their CDN or host, which answered 502 for each of them", "the same kind
+  of failure: timeouts". Providers are named: they are public companies, not the customer's data. Tests check that addresses, domains and monitor
+  names never appear in what is sent.
+- **The system prompt** gains one paragraph: several monitors failing together on one server, network or provider point to that shared thing, and
+  the analysis should say so and cite it.
+- **What the job knows when it runs:** the analysis runs soon after the outage opens, so outages that start after it are not included.
+- **The facts are stored with the analysis** as before, so the staff page's "not helpful" entries show the related outages exactly as sent.
+- **For counsel:** the Privacy Policy's Anthropic entry may want a few words for this (`docs/legal-placeholders.md`). Raise it together with
+  "slower than usual" alerts.
 
 ### 4. What doesn't change
 

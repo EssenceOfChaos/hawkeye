@@ -350,7 +350,11 @@ month stops it at once); and at most 30 runs an hour per organization. Runs are 
 suppressed outages) or asked for in the app (session only, any member: API keys and MCP can read analyses but never spend them). What is sent is
 assembled in one place (`FactsFrom`) and excludes the monitor's name and address, the final URL and server address (a change of either is sent
 only as "moved"), Location header values, request headers and body, credentials, workflow secrets and saved values, assertion values (only their
-kinds) and the body excerpt. Header values, summaries and step names come from the monitored site or the customer, so they are sent as JSON inside a
+kinds) and the body excerpt. Since 2026-12-05 it also sends **related outages** (`RelatedFrom`): for each group of the organization's other
+monitors that failed within 30 minutes and share something with this one, what they share in fixed words ("the same server address (hidden)",
+"Cloudflare, their CDN or host, which answered 502 for each of them"), how many there are, how many are still offline, and how far apart they
+started. Never their names, addresses, domains or networks: the server, network and domain are only said to be shared. A CDN or host is named, as
+a public company (`TestRelatedOutagesAreDescribedWithoutAddressesOrNames`, `TestTheAnalysisIsToldAboutRelatedOutages`). Header values, summaries and step names come from the monitored site or the customer, so they are sent as JSON inside a
 `<failure>` block that the system prompt says is data; the answer is a structured output (fixed fields, a category from a fixed list), cleaned and
 length-capped, and only ever rendered as text. The worst a prompt injection can do is a wrong analysis, which is labeled "AI analysis · may be
 wrong" everywhere it appears. Prompts and answers are never logged (only the incident ID, status and token counts). Tests:
