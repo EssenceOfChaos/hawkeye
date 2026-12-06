@@ -2,7 +2,10 @@
 
 Status: **approved** (2026-12-05) with the suggested decisions. **Step 1 built** (2026-12-05) on branch `feat/heartbeat-schedules`:
 `internal/cronschedule`, migration `000066` (all of the plan's columns), deadlines from the schedule in pings, the sweeper, edits and resuming
-(now computed in Go), heartbeats exempt from the plan's minimum, the API fields and the preview endpoint. Steps 2 to 5 not started. About 2½ build weeks. It builds on heartbeat monitors (migration `000030`, `internal/heartbeats`,
+(now computed in Go), heartbeats exempt from the plan's minimum, the API fields and the preview endpoint. **Step 2 built:** the form (*Every so often* or *On a schedule*, presets, a time zone picker
+defaulting to the browser's, the next runs from the preview endpoint), the schedule and next expected run on the monitor page and list, and the
+copy the plan-minimum exemption changed (the pricing cards' "cron jobs every minute", the cron FAQ, the Cronitor free-plan line, `llms.txt`).
+Steps 3 to 5 not started. About 2½ build weeks. It builds on heartbeat monitors (migration `000030`, `internal/heartbeats`,
 `docs/api.md` *Heartbeat monitors*).
 
 ## Why

@@ -94,7 +94,7 @@ export const CRON_FAQ: readonly { q: string; a: string }[] = [
   },
   {
     q: 'Is cron job monitoring free?',
-    a: 'Yes. Heartbeat monitors are on every plan, including Free, and count toward your plan’s monitor limit like any other monitor. On Free a job can be expected as often as every 5 minutes, and on paid plans every minute.',
+    a: 'Yes. Heartbeat monitors are on every plan, including Free, and count toward your plan’s monitor limit like any other monitor. On every plan a job can run as often as every minute, every so often or on a cron schedule in its time zone.',
   },
   {
     q: 'Does HawkEye see my code when Claude sets up monitoring?',

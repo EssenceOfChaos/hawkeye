@@ -81,7 +81,7 @@ describe('pricing cards stay in sync', () => {
   it('show the limits on every card and only what each plan adds over the one before it, on all three pages', async () => {
     for (const [ui, signedIn] of [[<LandingPage key="landing" />, false], [<MonitoringLandingPage key="monitoring" />, false], [<BillingPage key="billing" />, true]] as const) {
       const cards = await cardsOn(ui, signedIn)
-      expect(cards.Free.slice(2)).toEqual(['5 monitors', 'Checks every 5 minutes', '7 days of history', 'Checks from 1 location', '25 AI root cause analyses a month'])
+      expect(cards.Free.slice(2)).toEqual(['5 monitors', 'Checks every 5 minutes, cron jobs every minute', '7 days of history', 'Checks from 1 location', '25 AI root cause analyses a month'])
       expect(cards.Pro.slice(2)).toEqual([
         '50 monitors', 'Checks every 1 minute', '90 days of history', 'Checks from up to 3 locations', '250 AI root cause analyses a month',
         'Maintenance windows and quiet deploys from CI', 'TCP port monitors', 'API and Claude can make changes, not just read', 'Monthly PDF uptime reports',

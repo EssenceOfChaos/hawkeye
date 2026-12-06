@@ -23,7 +23,7 @@ const PHRASES = ['costs the same for 5 monitors or 50.', 'includes branded statu
 
 const FREE_ROWS = [
   { feature: 'Monitors', hawkeye: `${free.max_monitors}, ${every(free.minimum_check_interval_seconds)}`, them: `${CRONITOR.hacker.monitors}, every ${CRONITOR.hacker.minutes} minutes` },
-  { feature: 'Cron job monitoring', hawkeye: 'Included', them: 'Included' },
+  { feature: 'Cron job monitoring', hawkeye: 'Included, jobs as often as every minute', them: 'Included' },
   { feature: 'Users', hawkeye: `${free.max_team_members}`, them: `${CRONITOR.hacker.users}` },
   { feature: 'Status pages', hawkeye: `${free.max_status_pages}`, them: `${CRONITOR.hacker.statusPages}, with ${CRONITOR.hacker.subscribers} subscribers` },
   { feature: 'PagerDuty alerts', hawkeye: 'Included', them: 'Paid plan' },
@@ -130,8 +130,8 @@ export function CompareCronitorPage() {
           <p className="eyebrow">The free plans</p>
           <h2 id="free-h">Five monitors free, and more in each.</h2>
           <p className="about-lede">
-            Both free plans have {free.max_monitors} monitors checked every 5 minutes, cron jobs included. HawkEye Free adds DNS, domain expiry, AI
-            incident analysis and PagerDuty alerts.
+            Both free plans have {free.max_monitors} monitors checked every 5 minutes, cron jobs included; HawkEye Free watches cron jobs that run
+            every minute too. It adds DNS, domain expiry, AI incident analysis and PagerDuty alerts.
           </p>
           <CompareTable caption="What HawkEye Free and Cronitor Hacker include" head={['HawkEye Free', 'Cronitor Hacker']} rows={FREE_ROWS} />
           <p className="about-note">

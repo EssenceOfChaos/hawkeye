@@ -73,7 +73,10 @@ export function PlanDetails({ plan, previous, interval = 'month' }: { plan: Plan
       )}
       <ul className="plan-limits">
         <li>{plan.max_monitors} monitors</li>
-        <li>Checks every {formatPeriod(plan.minimum_check_interval_seconds)}</li>
+        <li>
+          Checks every {formatPeriod(plan.minimum_check_interval_seconds)}
+          {plan.minimum_check_interval_seconds > 60 && ', cron jobs every minute'}
+        </li>
         <li>{plan.history_retention_days} days of history</li>
         <li>{regions(plan) > 1 ? `Checks from up to ${regions(plan)} locations` : 'Checks from 1 location'}</li>
         {(plan.max_ai_analyses ?? 0) > 0 && <li>{plan.max_ai_analyses!.toLocaleString('en-US')} AI root cause analyses a month</li>}

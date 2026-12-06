@@ -1280,3 +1280,11 @@ button.social-btn-x:hover:not(:disabled) { background: #161616; border-color: #5
 /* daisyUI expects Tailwind's reset, which this app doesn't load: without it the input keeps the browser's small control font and the digits miss
    their boxes. */
 .code-input > input { font: inherit; color: inherit; }
+
+/* Heartbeat timing on the monitor form (src/components/HeartbeatTiming.tsx): every so often or on a cron schedule, with presets and the next runs. */
+fieldset.heartbeat-timing { border: 0; padding: 0; margin: 0 0 1rem; min-width: 0; }
+fieldset.heartbeat-timing legend { padding: 0; margin-bottom: .35rem; }
+.schedule-presets { display: flex; flex-wrap: wrap; gap: .2rem .9rem; margin-top: .1rem; font-size: .88rem; }
+.schedule-preview { margin: -.25rem 0 1rem; }
+.schedule-preview ul { margin: .25rem 0 0; padding-left: 1.2rem; font-variant-numeric: tabular-nums; }
+.schedule-cell { font-size: .85em; white-space: nowrap; }

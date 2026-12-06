@@ -20,6 +20,7 @@ import { availableRanges, formatDateTime, formatDuration, formatMs, formatPeriod
 import { useApi } from '../hooks'
 import { IncidentStatus } from './IncidentsPage'
 import { DnsChanges } from '../components/DnsChanges'
+import { browserZone, formatInZone, zoneName } from '../heartbeatSchedule'
 
 const PAGE = 25
 
@@ -97,9 +98,13 @@ export function MonitorDetailPage() {
           </div>
           {hb ? (
             <p className="hint">
-              Cron job heartbeat · expected every {formatPeriod(m.effective_check_interval_seconds)} · grace {formatPeriod(hb.grace_seconds)} ·{' '}
-              {hb.last_ping_at ? `last ping ${formatDateTime(hb.last_ping_at)}` : 'no ping yet'}
-              {hb.due_by && m.enabled && ` · next ping due by ${formatDateTime(hb.due_by)}`}
+              Cron job heartbeat ·{' '}
+              {hb.schedule ? <>runs <code>{hb.schedule}</code> ({zoneName(hb.timezone)})</> : `expected every ${formatPeriod(m.effective_check_interval_seconds)}`}
+              {' '}· grace {formatPeriod(hb.grace_seconds)} · {hb.last_ping_at ? `last ping ${formatDateTime(hb.last_ping_at)}` : 'no ping yet'}
+              {hb.due_by && m.enabled && (hb.schedule && hb.next_expected_at
+                ? ` · next run expected ${formatInZone(hb.next_expected_at, hb.timezone)} (${zoneName(hb.timezone)})${
+                  browserZone() !== (hb.timezone ?? 'UTC') ? `, ${formatDateTime(hb.next_expected_at)} your time` : ''}; late after ${formatDateTime(hb.due_by)}`
+                : ` · next ping due by ${formatDateTime(hb.due_by)}`)}
             </p>
           ) : m.workflow ? (
             <p className="hint">
@@ -126,7 +131,7 @@ export function MonitorDetailPage() {
               {m.slow_threshold_ms != null && ` · slow-response alert over ${m.slow_threshold_ms.toLocaleString()} ms`}
             </p>
           )}
-          <PageCheckHint key={m.id} monitor={m} />
+          <PageCheckHint key={`hint-${m.id}`} monitor={m} />
           {m.slow_since && m.current_status === 'up' && (
             <Alert tone="warning" role="status">
               Responding slowly since {formatDateTime(m.slow_since)}: responses have been over {m.slow_threshold_ms?.toLocaleString()} ms for{' '}
@@ -169,7 +174,7 @@ export function MonitorDetailPage() {
 
           <ReportDownload monitorID={m.id} plan={usage.data?.usage.plan} />
 
-          <BadgeCard key={m.id} monitor={m} plan={usage.data?.usage.plan} isOwner={organization?.role === 'owner'} />
+          <BadgeCard key={`badge-${m.id}`} monitor={m} plan={usage.data?.usage.plan} isOwner={organization?.role === 'owner'} />
 
           <RangePicker value={range} options={options} onChange={changeRange} />
 
