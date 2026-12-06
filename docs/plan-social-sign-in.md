@@ -1,6 +1,6 @@
 # Plan: Sign in with Google, GitHub and X
 
-Status: **built** on branch `feat/social-sign-in` (2026-11-23), not yet released; needs the Google, GitHub and X clients set up (below). X was added on 2026-11-24 (migration `000056`). Not on Roadmap 2; about 1 build week, taken before #7 (reports sent straight to clients), which is
+Status: **shipped** (2026-11-23, PR #92; X in PR #94); each provider needs its client set up (below). X was added on 2026-11-24 (migration `000056`). Not on Roadmap 2; about 1 build week, taken before #7 (reports sent straight to clients), which is
 waiting on the consent-wording decision anyway.
 
 People will be able to create an account and sign in with **Google**, **GitHub** or **X** as well as with an email address and password. When they come

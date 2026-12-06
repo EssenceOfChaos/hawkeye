@@ -1,6 +1,6 @@
 # Database timeouts
 
-Status: approved design (2026-12-01). Small change.
+Status: **shipped** (2026-12-02, PR #121). Small change.
 
 ## Why
 

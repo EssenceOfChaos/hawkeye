@@ -1,6 +1,6 @@
 # Plan: TCP port monitors
 
-Design agreed 2026-11-30. Roadmap 2, item 12. Builds to the security policy in `docs/security.md` ("TCP port monitors (policy decided, not
+Status: **shipped** (2026-12-01, PR #118). Design agreed 2026-11-30. Roadmap 2, item 12. Builds to the security policy in `docs/security.md` ("TCP port monitors (policy decided, not
 built)"), confirmed 2026-11-05. This document widens that policy's starting port list, which was confirmed again on 2026-11-30.
 
 ## Why

@@ -1,7 +1,8 @@
 # Plan: checks under a minute (Agency)
 
-Status: **in progress** (2026-11-16). Load tested; `WORKER_CONCURRENCY` raised to 30 and a queue-wait alert added; hourly result rollups built; sub-minute monitors keep
-individual results for 30 days (decided 2026-11-16). Next: the interval change itself.
+Status: **shipped** (2026-11-17, commit `7d97f6a`, migration `000048`): Agency may check websites, APIs and DNS records every 30 seconds. All four
+steps under *Order of work* are done: load testing and `WORKER_CONCURRENCY` 30 with a queue-wait alert, hourly result rollups, 30 days of
+individual results for sub-minute monitors, and the interval change itself.
 
 Agency customers will be able to check a monitor every 30 seconds. **New monitors keep the 60-second default**; a shorter interval is a choice
 an Agency customer makes per monitor. Free and Pro are unchanged.

@@ -1,6 +1,6 @@
 # Plan: AI incident analysis
 
-Status: **phase 1 built** on branch `feat/ai-incident-analysis` (2026-11-27), not yet released. Where the build differs from the first draft of
+Status: **phase 1 shipped** (2026-11-27, PR #100). Phase 2 (the analysis in the outage alert) is now step 4 of `docs/plan-richer-ai-analysis.md`. Where the build differs from the first draft of
 this plan, the text below says what was built (see *Changes while building*). Builds on failure snapshots (`docs/plan-failure-snapshots.md`) and
 reuses the setup of AI-drafted incident updates (`internal/incidentdraft`, migration `000042`).
 

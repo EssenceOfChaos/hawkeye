@@ -1,6 +1,6 @@
 # Plan: rich failure snapshots
 
-Status: **built** on branch `feat/failure-snapshots` (2026-11-27), not yet released. Where the build differs from the first draft of this plan,
+Status: **shipped** (2026-11-27, PR #98). Where the build differs from the first draft of this plan,
 the text below says what was built (see *Changes while building*). Roadmap 2, feature #8 (Q2, about 3 build weeks). It builds on the timing breakdown (#3,
 PR #84), immediate re-checks (#2), more check locations (#1) and alert grouping (#10).
 

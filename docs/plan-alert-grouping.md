@@ -1,6 +1,6 @@
 # Plan: alert grouping and flap suppression
 
-Status: **built** on branch `feat/alert-grouping` (2026-11-24), not yet released. Roadmap 2, feature #10 (Q3, about 3 build weeks).
+Status: **shipped** (2026-11-24, PR #95). Roadmap 2, feature #10 (Q3, about 3 build weeks).
 
 Two ways HawkEye sends fewer alerts without hiding any problem:
 

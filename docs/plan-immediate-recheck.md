@@ -1,6 +1,6 @@
 # Plan: immediate re-check before alerting
 
-Status: **built** on branch `feat/immediate-recheck` (2026-11-21), not yet released. Roadmap 2, feature #2 (Q1, about 1 build week). Feature #1 (Amsterdam and Los Angeles) has shipped, so
+Status: **shipped** (2026-11-21, PR #83). Roadmap 2, feature #2 (Q1, about 1 build week). Feature #1 (Amsterdam and Los Angeles) has shipped, so
 multi-location monitors exist in production.
 
 When a healthy monitor fails a check, HawkEye checks it again about 15 seconds later instead of waiting for the next scheduled check. A second
