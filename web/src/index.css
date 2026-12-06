@@ -92,7 +92,7 @@ a { color: var(--accent); }
 @media (min-width: 40rem) { .empty-actions { flex-direction: row; align-items: stretch; min-height: 5.5rem; } .empty-actions > a { align-self: center; } .empty-actions .d-divider { width: auto; margin: 0 1.25rem; } }
 .field { display: flex; flex-direction: column; gap: .25rem; margin-bottom: 1rem; }
 /* .d-toggle is left out: this unlayered rule beats daisyUI's layered CSS, and its padding squeezes the toggle's thumb to nothing. :where() keeps the specificity below a plain `input`, so every override of this rule still wins. */
-:where(input:not(.d-toggle)), select, button, .button { font: inherit; padding: .5rem .8rem; border-radius: .45rem; border: 1px solid #3d516a; background: #08172b; color: inherit; }
+:where(input:not(.d-toggle, .d-otp > input)), select, button, .button { font: inherit; padding: .5rem .8rem; border-radius: .45rem; border: 1px solid #3d516a; background: #08172b; color: inherit; }
 .d-toggle { margin: 0; }
 button, .button { background: #12243c; }
 button:hover:not(:disabled), .button:hover { border-color: var(--gold-lo); }
@@ -863,8 +863,8 @@ main.auth .card { max-width: 26rem; margin: 0 auto; padding: 1.75rem 1.75rem 1.5
 main.auth .card .brandmark { margin-bottom: 1rem; }
 main.auth h1 { margin-bottom: 1.25rem; color: #f4f7fb; }
 main.auth label { color: #d8e4f2; font-size: .92rem; }
-main.auth input { background: #08172b; border-color: #3d516a; color: #f4f7fb; padding: .6rem .75rem; }
-main.auth input:focus-visible { outline: 3px solid #e8b95e80; outline-offset: 1px; border-color: var(--a-gold); }
+main.auth input:not(.d-otp > input) { background: #08172b; border-color: #3d516a; color: #f4f7fb; padding: .6rem .75rem; }
+main.auth input:not(.d-otp > input):focus-visible { outline: 3px solid #e8b95e80; outline-offset: 1px; border-color: var(--a-gold); }
 main.auth a { color: var(--a-gold); }
 main.auth a:hover { color: #f4d18d; }
 main.auth button[type='submit'] { width: 100%; padding: .7rem 1rem; font-weight: 700; color: #132139; border: 1px solid #f0ca7d; background: linear-gradient(135deg, #f1ce87, #d6a34e); }
@@ -1270,3 +1270,13 @@ button.social-btn-x:hover:not(:disabled) { background: #161616; border-color: #5
   .admin-gauge { grid-template-columns: 1fr; }
   .admin-table .admin-bar-cell { display: none; }
 }
+
+/* 6-digit authenticator codes (src/components/CodeInput.tsx, daisyUI's OTP). The real input sits over the boxes, so the app's focus ring would
+   circle the whole row: the focused box's own outline shows focus instead. Colors follow the app's fields, not daisyUI's light theme. */
+/* .field raises it above page label rules (main.auth label sets a small font size), which would shrink the boxes. */
+.field .code-input { --input-color: #3d516a; --color-base-100: #08172b; --color-base-content: var(--gold); color: var(--text); font-size: 1.75rem;
+  margin-top: .25rem; }
+.code-input > input:focus-visible { outline: none; }
+/* daisyUI expects Tailwind's reset, which this app doesn't load: without it the input keeps the browser's small control font and the digits miss
+   their boxes. */
+.code-input > input { font: inherit; color: inherit; }

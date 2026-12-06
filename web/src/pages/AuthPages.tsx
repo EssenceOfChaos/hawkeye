@@ -6,6 +6,7 @@ import { Alert } from '../components/Alert'
 import { useAuth } from '../auth'
 import { BrandMark } from '../components/Brand'
 import { Field } from '../components/Field'
+import { CodeInput } from '../components/CodeInput'
 import { Toggle } from '../components/Toggle'
 import { LastUsedBadge, SocialButtons } from '../components/SocialButtons'
 import { lastUsed, readSocialReturn, rememberSignIn, socialError } from '../socialSignIn'
@@ -127,8 +128,7 @@ export function LoginPage() {
             <Field label="Recovery code" autoComplete="off" autoCapitalize="off" spellCheck={false} required value={code}
               onChange={(e) => setCode(e.target.value)} placeholder="xxxx-xxxx-xxxx-xxxx" />
           ) : (
-            <Field label="Code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} required autoFocus value={code}
-              onChange={(e) => setCode(e.target.value)} placeholder="123456" />
+            <CodeInput label="Code" autoFocus value={code} onChange={setCode} />
           )}
           <FormError error={error} />
           <button type="submit" disabled={busy}>Continue</button>

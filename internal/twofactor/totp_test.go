@@ -61,8 +61,13 @@ func TestVerifyAcceptsNeighboringStepsOnceEach(t *testing.T) {
 }
 
 func TestOtpauthURI(t *testing.T) {
-	u := otpauthURI("HawkEye", "me@example.com", "ABCDEF")
-	if !strings.HasPrefix(u, "otpauth://totp/HawkEye:me@example.com?") || !strings.Contains(u, "secret=ABCDEF") || !strings.Contains(u, "issuer=HawkEye") {
+	u := otpauthURI("HawkEye", "me@example.com", "ABCDEF", logoURL("https://hawkeye.observer/"))
+	if !strings.HasPrefix(u, "otpauth://totp/HawkEye:me@example.com?") || !strings.Contains(u, "secret=ABCDEF") || !strings.Contains(u, "issuer=HawkEye") ||
+		!strings.Contains(u, "image=https%3A%2F%2Fhawkeye.observer%2Fapple-touch-icon.png") {
+		t.Fatal(u)
+	}
+	// No logo off HTTPS (local development): the app would be sent to a plain-HTTP address.
+	if u := otpauthURI("HawkEye", "me@example.com", "ABCDEF", logoURL("http://localhost:5173")); strings.Contains(u, "image=") {
 		t.Fatal(u)
 	}
 }

@@ -85,11 +85,28 @@ func verify(secret, code string, now time.Time, lastStep *int64) (int64, bool) {
 	return 0, false
 }
 
-// otpauthURI is what the QR code holds: authenticator apps read the issuer, the account label and the secret from it.
-func otpauthURI(issuer, account, secret string) string {
+// otpauthURI is what the QR code holds: authenticator apps read the issuer, the account label and the secret from it. image is the address of
+// the logo to show beside the code, or "" for none: not part of the original format, but apps such as FreeOTP, 2FAS, Ente Auth and Aegis read
+// it, and the rest ignore it (they pick an icon by the issuer's name, or show none).
+func otpauthURI(issuer, account, secret, image string) string {
 	label := url.PathEscape(issuer + ":" + account)
 	q := url.Values{"secret": {secret}, "issuer": {issuer}, "algorithm": {"SHA1"}, "digits": {fmt.Sprint(digits)}, "period": {fmt.Sprint(stepSeconds)}}
+	if image != "" {
+		q.Set("image", image)
+	}
 	return "otpauth://totp/" + label + "?" + q.Encode()
+}
+
+// logoPath is the app's logo as a square PNG on its own navy background, so it reads in light and dark authenticator apps (docs/branding.md).
+const logoPath = "/apple-touch-icon.png"
+
+// logoURL is the logo's address on this server, only over HTTPS: an app fetching it should never be sent to a plain-HTTP address.
+func logoURL(appBaseURL string) string {
+	base := strings.TrimRight(appBaseURL, "/")
+	if !strings.HasPrefix(base, "https://") {
+		return ""
+	}
+	return base + logoPath
 }
 
 // Code returns the code an authenticator app shows for secret at t. HawkEye only checks codes; this exists for tests and support tooling.

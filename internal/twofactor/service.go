@@ -111,7 +111,7 @@ func (s *Service) BeginSetup(ctx context.Context, userID uuid.UUID, account stri
 	if tag.RowsAffected() == 0 {
 		return Setup{}, ErrAlreadyEnabled
 	}
-	uri := otpauthURI(Issuer, account, secret)
+	uri := otpauthURI(Issuer, account, secret, logoURL(s.appBaseURL))
 	code, err := qr.Encode(uri, qr.M)
 	if err != nil {
 		return Setup{}, err
