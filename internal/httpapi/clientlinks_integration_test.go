@@ -54,6 +54,10 @@ func TestClientLinksOverHTTP(t *testing.T) {
 			t.Fatalf("GET %s shows the address: %d %s", path, got.Status, raw)
 		}
 	}
+	// The tags list says how many links use each tag, so deleting one can warn first.
+	if tg := owner.call("GET", "/api/v1/tags", nil).Body["tags"].([]any)[0].(map[string]any); tg["client_links"] != float64(1) {
+		t.Fatalf("tag: %v", tg)
+	}
 	if l := owner.call("GET", "/api/v1/client-links", nil); l.Body["limit"] != float64(50) {
 		t.Fatalf("Agency's limit: %v", l.Body)
 	}

@@ -454,6 +454,8 @@ export interface Tag {
 
 export interface TagSummary extends Tag {
   monitor_count: number
+  /** Client view-only links that show this tag; deleting the tag ends them. */
+  client_links?: number
 }
 
 /** The server's limits (monitors.MaxTagsPerMonitor, MaxTagNameChars, MaxBulkMonitors). */
@@ -560,6 +562,25 @@ export interface StatusPageDomain {
   verified_at: string | null
   failing_since: string | null
   created_at: string
+}
+
+/** A client view-only link as the agency sees it (GET /client-links). The address itself is only in the create and replace answers. */
+export interface ClientLink {
+  id: string
+  name: string
+  tag_id: string
+  tag_name: string
+  /** How many monitors carry the tag now. */
+  monitors: number
+  /** The first characters of the address's token, to tell links apart. */
+  token_hint: string
+  show_causes: boolean
+  show_reports: boolean
+  expires_at: string | null
+  created_by: string | null
+  created_at: string
+  replaced_at: string | null
+  last_viewed_at: string | null
 }
 
 /** A client view-only link's public page (GET /public/client?token=…): one client's monitors, with no addresses or error text. */

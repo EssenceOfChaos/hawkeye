@@ -1,10 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import type { Plan, TagSummary, Usage } from '../api'
 import { StatusBadge } from '../components/StatusBadge'
 import { TagList } from '../components/Tags'
-import { BulkBar, UsagePanel } from './MonitorsPage'
+import { BulkBar, TagManager, UsagePanel } from './MonitorsPage'
 
 const tags: TagSummary[] = [
   { id: 't1', name: 'Acme', color: '#1a73e8', monitor_count: 3 },
@@ -125,5 +126,14 @@ describe('StatusBadge', () => {
     expect(screen.getByText(/Offline/)).toBeInTheDocument()
     expect(screen.getByText(/Paused/)).toBeInTheDocument()
     expect(screen.getByText(/Online/)).toBeInTheDocument()
+  })
+})
+
+describe('TagManager', () => {
+  it('offers to share a tag with a client, and warns before deleting a tag a client link uses', async () => {
+    render(<MemoryRouter><TagManager tags={[{ id: 't1', name: 'Acme', color: null, monitor_count: 3, client_links: 1 }]} onChanged={() => undefined} /></MemoryRouter>)
+    expect(screen.getByRole('link', { name: 'Share Acme with a client' })).toHaveAttribute('href', '/status-pages?share=t1#client-links')
+    await userEvent.click(screen.getByRole('button', { name: 'Delete tag Acme' }))
+    expect(await screen.findByText(/1 client link uses this tag and will stop working/)).toBeInTheDocument()
   })
 })

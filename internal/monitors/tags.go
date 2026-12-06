@@ -42,6 +42,7 @@ type Tag struct {
 type TagSummary struct {
 	Tag
 	MonitorCount int `json:"monitor_count"`
+	ClientLinks  int `json:"client_links"` // client view-only links that show this tag; deleting the tag ends them
 }
 
 type TagInput struct {
@@ -84,12 +85,12 @@ func cleanColor(c *string) (*string, string) {
 
 func scanTagSummary(row pgx.Row) (TagSummary, error) {
 	var t TagSummary
-	err := row.Scan(&t.ID, &t.Name, &t.Color, &t.MonitorCount)
+	err := row.Scan(&t.ID, &t.Name, &t.Color, &t.MonitorCount, &t.ClientLinks)
 	return t, err
 }
 
 const tagCols = `id, name, color, (SELECT count(*) FROM monitor_tags mt JOIN monitors m ON m.id = mt.monitor_id
-	WHERE mt.tag_id = tags.id AND m.deleted_at IS NULL)`
+	WHERE mt.tag_id = tags.id AND m.deleted_at IS NULL), (SELECT count(*) FROM client_links cl WHERE cl.tag_id = tags.id)`
 
 // ListTags returns the organization's tags sorted by name.
 func (s *Service) ListTags(ctx context.Context, orgID uuid.UUID) ([]TagSummary, error) {

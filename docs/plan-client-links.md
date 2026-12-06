@@ -4,7 +4,9 @@ Status: **approved** (2026-12-06) with the suggested decisions. **Step 1 built**
 `000067`, `internal/clientlinks`, the management API, the plan limit (`plans.json` too) and the security log actions. **Step 2 built:** the public view
 (`clientlinks.View`, cached by token hash and cleared on any change), the public endpoints with their headers, report downloads and the logo.
 **Step 3 built:** the public page at `/client#<token>`
-(`web/src/pages/ClientLinkPage.tsx`), its route, `seo.ts` entry (noindex), `robots.txt` and the Caddy path. Steps 4 and 5 not started. Roadmap 2, feature #9 (Q3, about 3 build weeks). It builds on tags (migration `000027`), public
+(`web/src/pages/ClientLinkPage.tsx`), its route, `seo.ts` entry (noindex), `robots.txt` and the Caddy path. **Step 4 built:** the *Client links* section on the Status pages page
+(`web/src/components/ClientLinks.tsx`: the list, the form, the address shown once, *Make a new link* and *Revoke* behind confirmations), *Share
+with a client* in the tag manager, and the tag-deletion warning (tags now report `client_links`). Step 5 not started. Roadmap 2, feature #9 (Q3, about 3 build weeks). It builds on tags (migration `000027`), public
 status pages (`internal/statuspage`, their privacy rules), uptime and reports (`internal/reports`, `internal/reportpdf`) and incident updates
 (migration `000032`).
 

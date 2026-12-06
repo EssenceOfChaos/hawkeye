@@ -661,7 +661,7 @@ token is stored: the address (`url`) is returned once, when a link is made or re
 | `POST /client-links/:id/replace` | owner | `{client_link, url}`: a new address; the old one stops working at once |
 | `DELETE /client-links/:id` | owner | 204: revoked, the address stops working at once |
 
-A link is `{id, name, tag_id, tag_name, monitors, token_hint, show_causes, show_reports, expires_at, created_by, created_at, replaced_at,
+`GET /tags` gives each tag's `client_links` (how many links use it), so deleting a tag can warn first. A link is `{id, name, tag_id, tag_name, monitors, token_hint, show_causes, show_reports, expires_at, created_by, created_at, replaced_at,
 last_viewed_at}`: `monitors` is how many monitors carry the tag now, `token_hint` the address token's first 6 characters, `created_by` the
 creator's email while they have an account. Deleting the tag deletes its links. The security log records `client_link.created`, `.changed`,
 `.replaced` and `.revoked`.
