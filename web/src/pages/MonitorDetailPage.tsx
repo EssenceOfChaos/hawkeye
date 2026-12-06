@@ -16,7 +16,7 @@ import { FailureSnapshot } from '../components/FailureSnapshot'
 import { StatusBadge } from '../components/StatusBadge'
 import { AvgResponseTile, StatTile, UptimeHero } from '../components/Uptime'
 import { WorkflowRun } from '../components/WorkflowRun'
-import { availableRanges, formatDateTime, formatDuration, formatMs, formatPeriod, RANGE_LABELS, shortInterval, reportMonths, reportPdfPath, formatShortDateTime, timingsLine } from '../format'
+import { availableRanges, formatDateTime, formatDuration, formatMs, formatPeriod, formatRunTime, RANGE_LABELS, shortInterval, reportMonths, reportPdfPath, formatShortDateTime, timingsLine } from '../format'
 import { useApi } from '../hooks'
 import { IncidentStatus } from './IncidentsPage'
 import { DnsChanges } from '../components/DnsChanges'
@@ -75,6 +75,8 @@ export function MonitorDetailPage() {
   const m = changed?.id === monitorID ? changed : monitor.data?.monitor
   const hb = m?.heartbeat ?? null
   const dns = m?.dns ?? null
+  // A heartbeat whose job pings /start has run times: shown as their own column when any result in view has one.
+  const timed = Boolean(hb) && (results.data?.results ?? []).some((r) => r.response_time_ms != null)
   const options = availableRanges(usage.data?.usage.plan.history_retention_days ?? 7)
   const loading = uptime.loading || series.loading
   const changeRange = (r: string) => {
@@ -101,7 +103,8 @@ export function MonitorDetailPage() {
               Cron job heartbeat ·{' '}
               {hb.schedule ? <>runs <code>{hb.schedule}</code> ({zoneName(hb.timezone)})</> : `expected every ${formatPeriod(m.effective_check_interval_seconds)}`}
               {' '}· grace {formatPeriod(hb.grace_seconds)} · {hb.last_ping_at ? `last ping ${formatDateTime(hb.last_ping_at)}` : 'no ping yet'}
-              {hb.due_by && m.enabled && (hb.schedule && hb.next_expected_at
+              {hb.running_since && m.enabled && ` · running since ${formatDateTime(hb.running_since)}, must finish by ${formatDateTime(hb.due_by ?? hb.running_since)}`}
+              {hb.due_by && m.enabled && !hb.running_since && (hb.schedule && hb.next_expected_at
                 ? ` · next run expected ${formatInZone(hb.next_expected_at, hb.timezone)} (${zoneName(hb.timezone)})${
                   browserZone() !== (hb.timezone ?? 'UTC') ? `, ${formatDateTime(hb.next_expected_at)} your time` : ''}; late after ${formatDateTime(hb.due_by)}`
                 : ` · next ping due by ${formatDateTime(hb.due_by)}`)}
@@ -198,9 +201,9 @@ export function MonitorDetailPage() {
             )}
           </div>
 
-          {series.data && !hb && (
+          {series.data && (!hb || series.data.points.some((p) => p.avg_ms != null)) && (
             <ResponseChart
-              title={dns ? 'Average lookup time' : 'Average response time'}
+              title={hb ? 'Average run time' : dns ? 'Average lookup time' : 'Average response time'}
               points={series.data.points}
               bucketSeconds={series.data.bucket_seconds}
               range={series.data.range}
@@ -275,7 +278,7 @@ export function MonitorDetailPage() {
                 <table className="history-table">
                   <caption className="sr-only">Individual checks, newest first</caption>
                   <thead>
-                    <tr><th>When</th>{several && <th>Location</th>}<th>Result</th>{!hb && <>{!dns && <th className="num">HTTP</th>}<th className="num">{dns ? 'Lookup' : 'Response'}</th></>}<th>Details</th></tr>
+                    <tr><th>When</th>{several && <th>Location</th>}<th>Result</th>{!hb && <>{!dns && <th className="num">HTTP</th>}<th className="num">{dns ? 'Lookup' : 'Response'}</th></>}{timed && <th className="num">Run time</th>}<th>Details</th></tr>
                   </thead>
                   <tbody>
                     {results.data.results.map((r) => (
@@ -288,7 +291,7 @@ export function MonitorDetailPage() {
                         <td>
                           {r.success
                             ? <span className="badge up"><span aria-hidden="true">✔</span> {hb ? 'Ping' : 'Success'}</span>
-                            : <span className="badge down"><span aria-hidden="true">✖</span> {hb ? (r.error_category === 'missed_ping' ? 'Missed' : 'Failed') : 'Failed'}</span>}
+                            : <span className="badge down"><span aria-hidden="true">✖</span> {hb ? (r.error_category === 'missed_ping' ? 'Missed' : r.error_category === 'run_too_long' ? 'Too long' : 'Failed') : 'Failed'}</span>}
                           {r.recheck && <div className="hint" title="Checked again right after a failure. Not counted in uptime.">Re-check</div>}
                         </td>
                         {!hb && (
@@ -297,6 +300,7 @@ export function MonitorDetailPage() {
                             <td className="num">{formatMs(r.response_time_ms)}</td>
                           </>
                         )}
+                        {timed && <td className="num">{formatRunTime(r.response_time_ms)}</td>}
                         <td>
                           {r.error_summary ?? ''}
                           {r.timings && <div className="hint timings">{timingsLine(r.timings)}</div>}

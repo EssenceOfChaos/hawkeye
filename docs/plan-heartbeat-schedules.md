@@ -6,8 +6,10 @@ Status: **approved** (2026-12-05) with the suggested decisions. **Step 1 built**
 defaulting to the browser's, the next runs from the preview endpoint), the schedule and next expected run on the monitor page and list, and the
 copy the plan-minimum exemption changed (the pricing cards' "cron jobs every minute", the cron FAQ, the Cronitor free-plan line, `llms.txt`).
 **Step 3 built:** `/ping/<token>/start`, run times in results and the ping log (`heartbeat_pings.run_ms`, added to migration `000066`
-before release), `run_too_long` from the sweeper, the maximum run time in the API, and the alert wording in email and chat. Steps 4 and 5 not
-started. About 2½ build weeks. It builds on heartbeat monitors (migration `000030`, `internal/heartbeats`,
+before release), `run_too_long` from the sweeper, the maximum run time in the API, and the alert wording in email and chat. **Step 4 built:** the *Average run time* chart and a *Run time*
+column in the history for heartbeats that ping `/start`, starts and run times in the ping log, *running since … must finish by …* on the monitor
+page, the *Too long* result and incident label, the maximum run time in the form's *Advanced* section, and a *Measure run time* snippet. Step 5
+not started. About 2½ build weeks. It builds on heartbeat monitors (migration `000030`, `internal/heartbeats`,
 `docs/api.md` *Heartbeat monitors*).
 
 ## Why

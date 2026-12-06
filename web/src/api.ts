@@ -396,8 +396,12 @@ export interface HeartbeatInfo {
   schedule: string | null
   /** The schedule's IANA time zone; null is UTC. */
   timezone: string | null
-  /** The run the next ping is expected for (due_by without the grace time). Null until the first ping. */
+  /** The run the next ping is expected for (due_by without the grace time). Null until the first ping, and while a run is in progress. */
   next_expected_at: string | null
+  /** How long a run started with /start may take; null means the grace time. */
+  max_run_seconds: number | null
+  /** When the current run started (/start), or null when none is in progress (due_by is then when it must finish). */
+  running_since: string | null
 }
 
 /** What a cron schedule means, from POST /monitors/heartbeat-schedule/preview. */
@@ -412,7 +416,9 @@ export interface SchedulePreview {
 export interface HeartbeatPing {
   id: number
   received_at: string
-  kind: 'success' | 'fail'
+  kind: 'start' | 'success' | 'fail'
+  /** A finish after a start: how long the run took. */
+  run_ms: number | null
   exit_status: number | null
   method: string
   source_ip: string
@@ -922,6 +928,8 @@ export interface HeartbeatInput {
   schedule?: string | null
   /** The schedule's IANA time zone; null is UTC. */
   timezone?: string | null
+  /** How long a run started with /start may take; null (on edit) goes back to the grace time. */
+  max_run_seconds?: number | null
   grace_seconds: number
   tag_ids?: string[]
   alert_delay_minutes?: number

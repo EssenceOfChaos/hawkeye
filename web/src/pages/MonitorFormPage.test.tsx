@@ -129,7 +129,7 @@ describe('MonitorFormPage', () => {
 
   // Every type keeps its essentials visible and puts its other options in the sections that apply.
   it.each([
-    ['heartbeat', 'Expect a ping every', ['AlertsAlerts at once']],
+    ['heartbeat', 'Expect a ping every', ['AlertsAlerts at once', 'AdvancedA started run may take up to the grace time']],
     ['dns', 'Record type', ['AlertsChange alerts on, re-checked before alerting, alerts at once']],
     ['tcp', 'Port', ['AlertsRe-checked before alerting, alerts at once']],
     ['workflow', 'Check every (minutes)', ['AlertsRe-checked before alerting, alerts at once', 'AdvancedFailure details not kept']],
@@ -489,8 +489,8 @@ describe('MonitorFormPage: heartbeat (cron job) monitors', () => {
 
     const post = vi.mocked(globalThis.fetch).mock.calls.find(([, init]) => init?.method === 'POST')!
     expect(JSON.parse(post[1]!.body as string)).toEqual({
-      type: 'heartbeat', name: 'Nightly backup', check_interval_seconds: 21600, grace_seconds: 1800, tag_ids: [], alert_delay_minutes: 0, quiet_hours: null,
-      flap_suppression: true,
+      type: 'heartbeat', name: 'Nightly backup', check_interval_seconds: 21600, grace_seconds: 1800, max_run_seconds: null, tag_ids: [], alert_delay_minutes: 0,
+      quiet_hours: null, flap_suppression: true,
     })
   })
 
@@ -535,7 +535,7 @@ describe('MonitorFormPage: heartbeat (cron job) monitors', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Create and show the ping address' }))
     expect(await screen.findByRole('heading', { name: 'Monitor page' })).toBeInTheDocument()
     expect(sent('POST')).toEqual({
-      type: 'heartbeat', name: 'Weekday report', schedule: '0 9 * * 1-5', timezone: 'Europe/London', grace_seconds: 3600, tag_ids: [],
+      type: 'heartbeat', name: 'Weekday report', schedule: '0 9 * * 1-5', timezone: 'Europe/London', grace_seconds: 3600, max_run_seconds: null, tag_ids: [],
       alert_delay_minutes: 0, quiet_hours: null, flap_suppression: true,
     })
   })
@@ -560,6 +560,28 @@ describe('MonitorFormPage: heartbeat (cron job) monitors', () => {
     expect(await screen.findByRole('heading', { name: 'Monitor page' })).toBeInTheDocument()
     expect(sent('PATCH')).toMatchObject({ check_interval_seconds: 86400, schedule: null })
     expect(sent('PATCH')).not.toHaveProperty('timezone')
+  })
+
+  it('sets how long a started run may take, and clears it again', async () => {
+    document.cookie = 'csrf_token=t; path=/'
+    vi.stubGlobal('fetch', scheduleFetch({ id: 'hb1', type: 'heartbeat', name: 'Backup', enabled: true, check_interval_seconds: 86400, tags: [],
+      alert_delay_minutes: 0, quiet_hours: null, flap_suppression: true,
+      heartbeat: { ping_token: 't', grace_seconds: 600, last_ping_at: null, due_by: null, schedule: null, timezone: null, next_expected_at: null,
+        max_run_seconds: 5400, running_since: null } }))
+    render(
+      <MemoryRouter initialEntries={['/monitors/hb1/edit']}>
+        <Routes>
+          <Route path="/monitors/:monitorID/edit" element={<MonitorFormPage />} />
+          <Route path="/monitors/:monitorID" element={<h1>Monitor page</h1>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    // A saved limit opens Advanced and fills the field.
+    expect(await screen.findByLabelText('Alert if a run takes longer than')).toHaveValue(90)
+    expect(screen.getByText('Advanced').closest('details')!.open).toBe(true)
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByRole('heading', { name: 'Monitor page' })).toBeInTheDocument()
+    expect(sent('PATCH')).toMatchObject({ max_run_seconds: 5400 })
   })
 
   it('switches between a website and a cron job', async () => {
