@@ -94,7 +94,11 @@ export const CRON_FAQ: readonly { q: string; a: string }[] = [
   },
   {
     q: 'Is cron job monitoring free?',
-    a: 'Yes. Heartbeat monitors are on every plan, including Free, and count toward your plan’s monitor limit like any other monitor. On Free a job can be expected as often as every 5 minutes, and on paid plans every minute.',
+    a: 'Yes. Heartbeat monitors are on every plan, including Free, and count toward your plan’s monitor limit like any other monitor. On every plan a job can run as often as every minute, every so often or on a cron schedule in its time zone.',
+  },
+  {
+    q: 'Can HawkEye follow my cron schedule?',
+    a: 'Yes. Give a heartbeat the job’s cron expression, the same five fields as your crontab or Kubernetes CronJob, and the time zone its scheduler uses. HawkEye expects each run at its time, so a weekday job is never late on a Saturday, and it follows daylight saving. Ping /start as the job begins and HawkEye also times each run and alerts you when one doesn’t finish.',
   },
   {
     q: 'Does HawkEye see my code when Claude sets up monitoring?',
@@ -106,7 +110,7 @@ export const CRON_FAQ: readonly { q: string; a: string }[] = [
   },
   {
     q: 'What if HawkEye itself can’t be reached when my job pings?',
-    a: 'Your job is never blamed for it. After any interruption on HawkEye’s side, every heartbeat gets a full period and its grace time to ping again before a run can be called missed.',
+    a: 'Your job is never blamed for it. After any interruption on HawkEye’s side, every heartbeat gets until its next run, plus its grace time, to ping again before a run can be called missed.',
   },
 ]
 
@@ -269,7 +273,7 @@ export const CRONITOR_FAQ: readonly { q: string; a: string }[] = [
   },
   {
     q: 'Does HawkEye read cron schedules like Cronitor?',
-    a: 'No. A HawkEye heartbeat expects a ping every period, such as every hour, plus a grace time you choose. It doesn’t read cron expressions or time each run. Cronitor does both.',
+    a: 'Yes. A HawkEye heartbeat can follow the job’s cron expression in its time zone, daylight saving included, or expect a ping every period. A job that pings when it starts gets each run timed, and an alert when a run doesn’t finish in time. Cronitor does both too.',
   },
   {
     q: 'Is cron job monitoring on HawkEye’s free plan?',

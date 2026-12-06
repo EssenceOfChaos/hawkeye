@@ -67,11 +67,12 @@ func currentPrincipal(c *echo.Context) (apitokens.Principal, bool) {
 
 func tokenRouteKey(method, path string) string { return method + " " + path }
 
-// createRoutes are the writes a key may make whatever the plan: creating monitors, and the suggestions that come before it. Everything else that
+// createRoutes are the writes a key may make whatever the plan: creating monitors, and the suggestions and schedule preview that come before it. Everything else that
 // changes data needs a plan with API writes. MCP's create_monitor and create_workflow follow the same rule (mcpserver, access.create).
 var createRoutes = map[string]bool{
-	tokenRouteKey(http.MethodPost, "/api/v1/monitors"):             true,
-	tokenRouteKey(http.MethodPost, "/api/v1/monitors/suggestions"): true,
+	tokenRouteKey(http.MethodPost, "/api/v1/monitors"):                            true,
+	tokenRouteKey(http.MethodPost, "/api/v1/monitors/suggestions"):                true,
+	tokenRouteKey(http.MethodPost, "/api/v1/monitors/heartbeat-schedule/preview"): true,
 }
 
 // deployRoutes are the only routes a deploy key may use. They are writes, but they don't need the plan's API writes: starting a deploy checks the

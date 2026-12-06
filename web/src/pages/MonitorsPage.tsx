@@ -14,6 +14,7 @@ import { TagList } from '../components/Tags'
 import { BulkAlertTiming, type AlertTimingChange } from '../components/AlertTiming'
 import { useConfirm } from '../components/useConfirm'
 import { formatPeriod, shortInterval } from '../format'
+import { zoneName } from '../heartbeatSchedule'
 
 const PAGE_SIZE = 25
 
@@ -398,8 +399,9 @@ export function MonitorsPage() {
                   </td>
                   <td><StatusBadge monitor={m} /></td>
                   <td>{m.type === 'dns' || m.type === 'tcp' ? <span className="hint">—</span> : <CertBadge monitor={m} />}</td>
-                  <td title={m.type === 'heartbeat' ? `A ping is expected every ${formatPeriod(m.effective_check_interval_seconds)}` : `Checked every ${formatPeriod(m.effective_check_interval_seconds)}`}>
-                    {shortInterval(m.effective_check_interval_seconds)}
+                  <td title={m.heartbeat?.schedule ? `Runs on the schedule ${m.heartbeat.schedule} (${zoneName(m.heartbeat.timezone)})`
+                    : m.type === 'heartbeat' ? `A ping is expected every ${formatPeriod(m.effective_check_interval_seconds)}` : `Checked every ${formatPeriod(m.effective_check_interval_seconds)}`}>
+                    {m.heartbeat?.schedule ? <code className="schedule-cell">{m.heartbeat.schedule}</code> : shortInterval(m.effective_check_interval_seconds)}
                   </td>
                   <td>{m.type === 'heartbeat' && m.heartbeat
                     ? m.heartbeat.last_ping_at ? <Ago iso={m.heartbeat.last_ping_at} now={now} what="Last ping" /> : 'No ping yet'

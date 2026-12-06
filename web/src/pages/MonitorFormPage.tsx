@@ -35,6 +35,8 @@ import { KeywordChecks } from '../components/KeywordChecks'
 import { TagPicker } from '../components/Tags'
 import { AlertTiming } from '../components/AlertTiming'
 import { DurationField } from '../components/Heartbeat'
+import { HeartbeatTiming, type TimingMode } from '../components/HeartbeatTiming'
+import { browserZone } from '../heartbeatSchedule'
 import { Toggle } from '../components/Toggle'
 import { CurlImport } from '../components/CurlImport'
 import { WorkflowEditor } from '../components/WorkflowEditor'
@@ -46,6 +48,7 @@ import { requestIsSet, SECTION_IDS, sectionsForErrors, sectionsInUse, type Secti
 import { isNumberOperator, JSON_OPERATORS, needsValue } from '../jsonRules'
 import { suggestName, type CurlRequest } from '../curl'
 import { draftsFrom, newStep, secretsInput, stepsInput, usesWriteMethod, type SecretDraft, type StepDraft } from '../workflowDrafts'
+import { formatPeriod } from '../format'
 
 /** The server allows this many checks in total: text checks and JSON checks together. */
 const MAX_CHECKS = 10
@@ -97,6 +100,10 @@ export function MonitorFormPage() {
   const [kind, setKind] = useState<MonitorType>(requested === 'heartbeat' || requested === 'dns' || requested === 'workflow' || requested === 'tcp' ? requested : 'http')
   const [period, setPeriod] = useState(86400) // heartbeats: expected time between pings, in seconds
   const [grace, setGrace] = useState(3600)
+  const [timing, setTiming] = useState<TimingMode>('every') // heartbeats: every period, or on a cron schedule
+  const [schedule, setSchedule] = useState('')
+  const [timezone, setTimezone] = useState(browserZone)
+  const [maxRun, setMaxRun] = useState<number | null>(null) // heartbeats: how long a run started with /start may take; null: the grace time
   const [host, setHost] = useState('') // DNS monitors: the host name to look up
   const [recordType, setRecordType] = useState<DnsRecordType>('A')
   const [dnsExpected, setDnsExpected] = useState('')
@@ -178,6 +185,13 @@ export function MonitorFormPage() {
         if (m.heartbeat) {
           setPeriod(m.check_interval_seconds)
           setGrace(m.heartbeat.grace_seconds)
+          setMaxRun(m.heartbeat.max_run_seconds)
+          if (m.heartbeat.max_run_seconds != null) setOpenSections((o) => ({ ...o, advanced: true }))
+          if (m.heartbeat.schedule) {
+            setTiming('schedule')
+            setSchedule(m.heartbeat.schedule)
+            setTimezone(m.heartbeat.timezone ?? 'UTC')
+          }
         }
         if (m.workflow) {
           const d = draftsFrom(m.workflow)
@@ -264,8 +278,9 @@ export function MonitorFormPage() {
   }
 
   async function onSubmitHeartbeat() {
-    const payload: HeartbeatInput = { name, check_interval_seconds: period, grace_seconds: grace, tag_ids: tagIDs, alert_delay_minutes: alertDelay, quiet_hours: quiet,
-      flap_suppression: flap }
+    const payload: HeartbeatInput = { name, grace_seconds: grace, max_run_seconds: maxRun, tag_ids: tagIDs, alert_delay_minutes: alertDelay, quiet_hours: quiet, flap_suppression: flap,
+      // A schedule sets the interval itself; going back to a period clears it (and its time zone).
+      ...(timing === 'schedule' ? { schedule: schedule.trim(), timezone } : { check_interval_seconds: period, ...(editing ? { schedule: null } : {}) }) }
     try {
       if (editing) {
         const r = await api<{ monitor: Monitor }>('PATCH', `/monitors/${monitorID}`, payload)
@@ -558,8 +573,8 @@ export function MonitorFormPage() {
       {loaded && kind === 'heartbeat' && (
         <form onSubmit={onSubmit} onInvalidCapture={openInvalid}>
           <Field label="Name" required maxLength={100} value={name} placeholder="Nightly database backup" onChange={(e) => setName(e.target.value)} error={f.name} />
-          <DurationField id="period" label="Expect a ping every" seconds={period} onChange={setPeriod} error={f.check_interval_seconds}
-            hint={`How often the job runs: 1 day for a nightly job, 1 hour for an hourly one. Your plan allows ${minAllowed} minute(s) or more, up to 30 days.`} />
+          <HeartbeatTiming mode={timing} onMode={setTiming} period={period} onPeriod={setPeriod} schedule={schedule} onSchedule={setSchedule}
+            timezone={timezone} onTimezone={setTimezone} errors={f} />
           <DurationField id="grace" label="Grace time" seconds={grace} onChange={setGrace} error={f.grace_seconds}
             hint="How late a ping may be before it counts as missed: allow for the job's usual run time and a little more (1 minute to 7 days)." />
           <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
@@ -567,6 +582,15 @@ export function MonitorFormPage() {
           <FormSection id="alerts" title="Alerts" {...section('alerts')}
             summary={alertsSummary({ delay: alertDelay, quiet, flap })}>
             <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f} flap={{ value: flap, onChange: setFlap }} />
+          </FormSection>
+          <FormSection id="advanced" title="Advanced" {...section('advanced')}
+            summary={maxRun == null ? 'A started run may take up to the grace time' : `A started run may take up to ${formatPeriod(maxRun)}`}>
+            <Toggle checked={maxRun != null} onToggle={(on) => setMaxRun(on ? Math.max(grace, 3600) : null)}>Set how long a run may take</Toggle>
+            {maxRun != null && (
+              <DurationField id="max-run" label="Alert if a run takes longer than" seconds={maxRun} onChange={setMaxRun} error={f.max_run_seconds}
+                hint="Counted from the job’s /start ping, so it only applies to jobs that send one (1 minute to 7 days)." />
+            )}
+            {maxRun == null && <p className="hint">Jobs that ping <code>/start</code> when they begin must finish within the grace time unless you set a limit here.</p>}
           </FormSection>
           {saveError}
           <div className="row">

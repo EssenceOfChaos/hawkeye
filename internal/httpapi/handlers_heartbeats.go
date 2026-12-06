@@ -22,12 +22,14 @@ func (h *handlers) ping(c *echo.Context) error {
 	p := heartbeats.Ping{Method: c.Request().Method, SourceIP: c.RealIP(), UserAgent: c.Request().UserAgent()}
 	switch status := c.Param("status"); status {
 	case "":
+	case "start":
+		p.Start = true // the run began: HawkEye times it until the next ping
 	case "fail":
 		p.Fail = true
 	default:
 		n, err := strconv.Atoi(status)
 		if err != nil || n < 0 || n > 255 || strconv.Itoa(n) != status {
-			return c.String(http.StatusNotFound, "Not found: use /ping/<token>, /ping/<token>/fail or /ping/<token>/<exit status 0-255>\n")
+			return c.String(http.StatusNotFound, "Not found: use /ping/<token>, /ping/<token>/start, /ping/<token>/fail or /ping/<token>/<exit status 0-255>\n")
 		}
 		p.ExitStatus, p.Fail = &n, n != 0
 	}

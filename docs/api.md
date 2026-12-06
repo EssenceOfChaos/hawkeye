@@ -169,7 +169,7 @@ that are not browsers send none. It is stateless (no MCP sessions; `GET` and `DE
 | `list_status_pages`, `list_maintenance_windows` | read | – | `GET /status-pages`, `GET /maintenance-windows` |
 | `suggest_monitors` | read, open world | – | `POST /monitors/suggestions`; returns `create_monitor` arguments, creates nothing |
 | `pause_monitors`, `resume_monitors` | write | write key, paid plan | `POST /monitors/bulk` (by IDs or by tag name) |
-| `create_monitor` | write | write key (any plan) | `POST /monitors` (website with GET, heartbeat or DNS only) |
+| `create_monitor` | write | write key (any plan) | `POST /monitors` (website with GET, heartbeat or DNS only; a heartbeat takes `check_interval_minutes` or `schedule` and `timezone`, and `max_run_minutes`) |
 | `post_incident_update`, `delete_incident_update` | write, destructive | write key, paid plan, owner | `POST`/`DELETE /incidents/:id/updates` |
 | `schedule_maintenance` | write | write key, Pro or Agency, owner | `POST /maintenance-windows` (one-off) |
 | `delete_maintenance_window` | write, destructive | write key, paid plan, owner | `DELETE /maintenance-windows/:id` |
@@ -225,12 +225,12 @@ malformed ID gives 404) or, if absent, the organization the caller **owns** (the
 | `GET /usage` | `{usage: {plan, monitors_used, monitor_limit, over_limit, next_plan}}` |
 | `GET /monitors` | filters `status` (unknown/up/down), `enabled`, `q` (name/URL substring), `tag` (a tag id); pagination `limit` (1–100, default 25) and `offset`; returns `{monitors, total, limit, offset}`, newest first. `enabled=false` also returns TCP monitors paused by the plan (`tcp.paused_for_plan`), whose own `enabled` stays true |
 | `GET /tcp-ports` | the ports a TCP port monitor may check: `{ports: [{port, label, group, warning?}]}`, on every plan |
-| `POST /monitors` | `{name, url, method?, expected_status_code?, check_interval_seconds?, timeout_seconds?, headers?, body?, auth?, assertions?, slow_threshold_ms?, slow_checks?, tag_ids?}` → 201. For a heartbeat (cron job) monitor: `{type: "heartbeat", name, check_interval_seconds?, grace_seconds?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *Heartbeat monitors*. For a DNS monitor: `{type: "dns", name, url, dns_record_type?, dns_expected?, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *DNS monitors*. For a TCP port monitor: `{type: "tcp", name, url, tcp_port, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?, recheck?, flap_suppression?, slow_threshold_ms?, slow_checks?}`; see *TCP port monitors* |
+| `POST /monitors` | `{name, url, method?, expected_status_code?, check_interval_seconds?, timeout_seconds?, headers?, body?, auth?, assertions?, slow_threshold_ms?, slow_checks?, tag_ids?}` → 201. For a heartbeat (cron job) monitor: `{type: "heartbeat", name, check_interval_seconds?, schedule?, timezone?, grace_seconds?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *Heartbeat monitors*. For a DNS monitor: `{type: "dns", name, url, dns_record_type?, dns_expected?, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *DNS monitors*. For a TCP port monitor: `{type: "tcp", name, url, tcp_port, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?, recheck?, flap_suppression?, slow_threshold_ms?, slow_checks?}`; see *TCP port monitors* |
 | `GET/PATCH/DELETE /monitors/:id` | PATCH is partial; `expected_status_code: null`, `body: null` and `slow_threshold_ms: null` clear them, `headers`, `assertions` and `tag_ids` replace the whole list. DELETE is a soft delete (204) and frees a plan slot |
 | `POST /monitors/:id/pause`, `/resume` | toggles `enabled`; allowed even when over the plan limit |
 | `POST /monitors/suggestions` | `{domain}` → `{domain, suggestions: [{kind, reason, recommended, already_monitored, monitor: {type, name, url, dns_record_type?}}]}`. Creates nothing; see *Set up from a domain* |
 | `POST /monitors/bulk` | `{monitor_ids, action, check_interval_seconds?, tag_ids?}` → `{updated}`. See *Tags and bulk actions* |
-| `GET /monitors/:id/pings` | heartbeats only: the latest pings, newest first (`?limit=` 1–100, default 50) → `{pings: [{id, received_at, kind, exit_status, method, source_ip, user_agent, body, ignored}]}`; 404 for a website monitor |
+| `GET /monitors/:id/pings` | heartbeats only: the latest pings, newest first (`?limit=` 1–100, default 50) → `{pings: [{id, received_at, kind, exit_status, method, source_ip, user_agent, body, ignored, run_ms}]}` (`kind`: `start`, `success` or `fail`); 404 for a website monitor |
 | `POST /monitors/:id/ping-token` | heartbeats only: a new ping address → `{monitor}`; the old one stops working at once |
 | `GET /tags` | `{tags: [{id, name, color, monitor_count}]}`, sorted by name |
 | `POST /tags` | `{name, color?}` → 201 `{tag}` |
@@ -692,16 +692,40 @@ Alerts to these chats are sent by the worker with the token from configuration, 
 
 A heartbeat (`type: "heartbeat"`) monitors a cron job or scheduled task: HawkEye checks nothing, and the job requests its ping address each time it
 runs. Available on every plan; a heartbeat counts toward the monitor limit like any monitor. `check_interval_seconds` is the **period**, the expected
-time between pings (default 86400; from the plan's minimum interval, and never below 60, up to 2592000, 30 days), and `grace_seconds` how late a ping may be before it
-counts as missed (60–604800, default 3600). `url` is `""`, and the website-only fields (`url`, `regions`, `slow_threshold_ms`, `headers`, `body`,
+time between pings (default 86400; 60 to 2592000, 30 days, on every plan: heartbeats are exempt from the plan's minimum interval, since a ping costs
+one insert rather than a check), and `grace_seconds` how late a ping may be before it counts as missed (60–604800, default 3600).
+
+**Cron schedules** (`docs/plan-heartbeat-schedules.md`). Instead of a period, `schedule` is a cron expression as Kubernetes CronJobs read it: five
+fields (minute, hour, day of month, month, day of week) with names, ranges, lists and steps, or `@hourly`, `@daily`, `@weekly`, `@monthly`,
+`@yearly` (at most 100 characters; not `@every`, seconds or `CRON_TZ=`). `timezone` is an IANA name read with it (default UTC; only with a
+schedule). A ping is then due at the next scheduled run plus the grace time: a ping up to 30 seconds early counts for the run it is early for, and
+after a missed run the next deadline is the following scheduled run (a weekday job that misses Friday is next due Monday). When clocks go back, a
+job at a fixed hour is expected once and a job whose hour is `*` in both copies of the hour; when they go forward, a run in the skipped hour isn't
+expected that day. A schedule must run within 400 days and never more than once a minute. `check_interval_seconds` is ignored on input when
+`schedule` is set, and returned as the shortest gap between runs (at most 30 days). On update, `schedule: null` goes back to the period and drops
+the time zone. Invalid values are 400 `VALIDATION_ERROR` on `schedule` or `timezone`; a schedule on another monitor type is 400. `url` is `""`, and the website-only fields (`url`, `regions`, `slow_threshold_ms`, `headers`, `body`,
 `auth`, `assertions`, `expected_status_code`) must be left out (400 otherwise); `grace_seconds` on a website monitor is a 400 too. Heartbeats carry
-`heartbeat: {ping_token, grace_seconds, last_ping_at, due_by}` (null for website monitors).
+`heartbeat: {ping_token, grace_seconds, last_ping_at, due_by, schedule, timezone, next_expected_at, max_run_seconds, running_since}` (null for
+website monitors; `next_expected_at` is the run the next ping is expected for, `due_by` without the grace time, null until the first ping and while a
+run is in progress). Create and update take `max_run_seconds` (heartbeats only; null on update goes back to the grace time).
+
+`POST /monitors/heartbeat-schedule/preview` `{schedule, timezone}` → `{next_runs, shortest_gap_seconds, timezone}`: the next 5 runs (RFC 3339 in
+the schedule's time zone) and the shortest gap, checked exactly as saving does (400 `VALIDATION_ERROR` otherwise). Changes nothing; open to API
+keys like creating a monitor.
 
 | Method & path | Who | Notes |
 |---|---|---|
 | `GET`, `HEAD` or `POST /ping/<token>` | **no login** (outside `/api`, no CSRF) | The job ran successfully. Plain-text `200 OK` |
+| `… /ping/<token>/start` | no login | The job started a run: HawkEye times it until the next ping, and expects it to finish within `max_run_seconds` |
 | `… /ping/<token>/fail` | no login | The job failed |
 | `… /ping/<token>/<0–255>` | no login | The job's exit status: 0 is success, anything else a failure. Other suffixes are 404 |
+
+**Run times.** A start counts as checking in (`last_ping_at`), records no result and changes no status (a heartbeat that is down stays down until a
+run finishes), sets `running_since`, and makes `due_by` the start plus `max_run_seconds` (60–604800; null means the grace time). The next success,
+fail or exit-status ping ends the run: its result's `response_time_ms` is the run time (so charts, hourly totals and reports show run times), and the
+ping log's entry has `run_ms`. A start older than 7 days isn't measured. When `due_by` passes with the run unfinished, the sweeper records a failure
+(`error_category: "run_too_long"`, "Started at … and didn't finish within …"), which alerts as "started but didn't finish in time"; the start is
+cleared, so the late finish resolves the incident without a run time. An edit during a run keeps the run's deadline; resuming forgets the run.
 
 The first 1,000 characters of a `POST` body (for example the end of the job's output) are kept with the ping, with the time, method, source IP and
 user agent; the last 100 pings per monitor are kept (`GET /monitors/:id/pings`). An unknown, malformed, rotated or deleted token is a plain-text 404.

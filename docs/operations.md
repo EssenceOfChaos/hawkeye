@@ -21,7 +21,7 @@ Starts with Phase 4; extended in Phase 8.
 | `hawkeye_scheduler_missed_checks_total` | checks scheduled a full interval late (the engine was behind or down) |
 | `hawkeye_scheduler_skipped_total` | due but the previous check was still outstanding |
 | `hawkeye_scheduler_jobs_scheduled_total` | check jobs enqueued; its rate is the checks per second the installation asks for |
-| `hawkeye_checks_total{result,category}` | rate of checks; failures by category (`dns`, `connect`, `tls`, `timeout`, `redirect`, `blocked`, `http_status`, `assertion`, `workflow_config`, `other`; heartbeats record `missed_ping` and `job_failed` without a check) |
+| `hawkeye_checks_total{result,category}` | rate of checks; failures by category (`dns`, `connect`, `tls`, `timeout`, `redirect`, `blocked`, `http_status`, `assertion`, `workflow_config`, `other`; heartbeats record `missed_ping`, `job_failed` and `run_too_long` without a check) |
 | `hawkeye_check_duration_seconds` | histogram of check wall time |
 | `hawkeye_rechecks_total{result}` | immediate re-checks after a first failure: `failed` confirmed it, `passed` was a false alarm avoided. `passed` far above `failed` for one site usually means it is flapping |
 | `hawkeye_jobs_reclaimed_total` | jobs picked up after a worker died or a retry; a steady trickle after deploys is normal, a sustained rate is not |

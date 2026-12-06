@@ -39,6 +39,7 @@ const CAUSES: Record<string, string> = {
   other: 'Request failed',
   missed_ping: 'Missed ping',
   job_failed: 'Job reported a failure',
+  run_too_long: 'Run didn’t finish in time',
 }
 
 export function IncidentStatus({ status }: { status: Incident['status'] }) {

@@ -129,7 +129,7 @@ describe('MonitorFormPage', () => {
 
   // Every type keeps its essentials visible and puts its other options in the sections that apply.
   it.each([
-    ['heartbeat', 'Expect a ping every', ['AlertsAlerts at once']],
+    ['heartbeat', 'Expect a ping every', ['AlertsAlerts at once', 'AdvancedA started run may take up to the grace time']],
     ['dns', 'Record type', ['AlertsChange alerts on, re-checked before alerting, alerts at once']],
     ['tcp', 'Port', ['AlertsRe-checked before alerting, alerts at once']],
     ['workflow', 'Check every (minutes)', ['AlertsRe-checked before alerting, alerts at once', 'AdvancedFailure details not kept']],
@@ -489,9 +489,99 @@ describe('MonitorFormPage: heartbeat (cron job) monitors', () => {
 
     const post = vi.mocked(globalThis.fetch).mock.calls.find(([, init]) => init?.method === 'POST')!
     expect(JSON.parse(post[1]!.body as string)).toEqual({
-      type: 'heartbeat', name: 'Nightly backup', check_interval_seconds: 21600, grace_seconds: 1800, tag_ids: [], alert_delay_minutes: 0, quiet_hours: null,
-      flap_suppression: true,
+      type: 'heartbeat', name: 'Nightly backup', check_interval_seconds: 21600, grace_seconds: 1800, max_run_seconds: null, tag_ids: [], alert_delay_minutes: 0,
+      quiet_hours: null, flap_suppression: true,
     })
+  })
+
+  const scheduleFetch = (monitor?: object) => vi.fn((url: string, init?: RequestInit) => {
+    if (url.endsWith('/usage')) return json(200, { usage: { plan: { minimum_check_interval_seconds: 300 } } })
+    if (url.endsWith('/monitors/heartbeat-schedule/preview')) {
+      const { schedule, timezone } = JSON.parse(init!.body as string)
+      if (schedule === '0 9 * *') return json(400, { error: { code: 'VALIDATION_ERROR', message: 'One or more fields are invalid.',
+        details: { fields: { schedule: 'needs five fields: minute, hour, day of month, month and day of week' } } } })
+      return json(200, { next_runs: ['2027-01-11T09:00:00Z', '2027-01-12T09:00:00Z'], shortest_gap_seconds: 86400, timezone })
+    }
+    if (init?.method === 'POST' || init?.method === 'PATCH') return json(init.method === 'POST' ? 201 : 200, { monitor: { id: 'hb1' } })
+    if (monitor && url.endsWith('/monitors/hb1')) return json(200, { monitor })
+    return json(200, {})
+  })
+  // What was saved: the create or update call, not the schedule preview (also a POST).
+  const sent = (method: string) => JSON.parse(vi.mocked(globalThis.fetch).mock.calls
+    .find(([url, init]) => init?.method === method && !String(url).endsWith('/preview'))![1]!.body as string)
+
+  it('creates a heartbeat on a cron schedule in a time zone, showing the next runs from the server', async () => {
+    document.cookie = 'csrf_token=t; path=/'
+    vi.stubGlobal('fetch', scheduleFetch())
+    render(
+      <MemoryRouter initialEntries={['/monitors/new?type=heartbeat']}>
+        <Routes>
+          <Route path="/monitors/new" element={<MonitorFormPage />} />
+          <Route path="/monitors/:id" element={<h1>Monitor page</h1>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await userEvent.type(screen.getByLabelText('Name'), 'Weekday report')
+    await userEvent.click(screen.getByRole('radio', { name: 'On a schedule' }))
+    expect(screen.queryByLabelText('Expect a ping every')).not.toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Cron schedule'), '0 9 * *')
+    expect(await screen.findByText(/needs five fields/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Weekdays at 9:00' }))
+    expect(screen.getByLabelText('Cron schedule')).toHaveValue('0 9 * * 1-5')
+    await userEvent.selectOptions(screen.getByLabelText('Time zone'), 'Europe/London')
+    expect(await screen.findByText('Next runs (London time):')).toBeInTheDocument()
+    expect(screen.getByText('Mon, Jan 11, 9:00 AM')).toBeInTheDocument()
+    expect(screen.queryByText(/needs five fields/)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Create and show the ping address' }))
+    expect(await screen.findByRole('heading', { name: 'Monitor page' })).toBeInTheDocument()
+    expect(sent('POST')).toEqual({
+      type: 'heartbeat', name: 'Weekday report', schedule: '0 9 * * 1-5', timezone: 'Europe/London', grace_seconds: 3600, max_run_seconds: null, tag_ids: [],
+      alert_delay_minutes: 0, quiet_hours: null, flap_suppression: true,
+    })
+  })
+
+  it('loads a scheduled heartbeat, and going back to a period clears the schedule', async () => {
+    document.cookie = 'csrf_token=t; path=/'
+    vi.stubGlobal('fetch', scheduleFetch({ id: 'hb1', type: 'heartbeat', name: 'Report', enabled: true, check_interval_seconds: 86400, tags: [],
+      alert_delay_minutes: 0, quiet_hours: null, flap_suppression: true,
+      heartbeat: { ping_token: 't', grace_seconds: 600, last_ping_at: null, due_by: null, schedule: '0 9 * * 1-5', timezone: 'America/New_York', next_expected_at: null } }))
+    render(
+      <MemoryRouter initialEntries={['/monitors/hb1/edit']}>
+        <Routes>
+          <Route path="/monitors/:monitorID/edit" element={<MonitorFormPage />} />
+          <Route path="/monitors/:monitorID" element={<h1>Monitor page</h1>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByLabelText('Cron schedule')).toHaveValue('0 9 * * 1-5')
+    expect(screen.getByLabelText('Time zone')).toHaveValue('America/New_York')
+    await userEvent.click(screen.getByRole('radio', { name: 'Every so often' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByRole('heading', { name: 'Monitor page' })).toBeInTheDocument()
+    expect(sent('PATCH')).toMatchObject({ check_interval_seconds: 86400, schedule: null })
+    expect(sent('PATCH')).not.toHaveProperty('timezone')
+  })
+
+  it('sets how long a started run may take, and clears it again', async () => {
+    document.cookie = 'csrf_token=t; path=/'
+    vi.stubGlobal('fetch', scheduleFetch({ id: 'hb1', type: 'heartbeat', name: 'Backup', enabled: true, check_interval_seconds: 86400, tags: [],
+      alert_delay_minutes: 0, quiet_hours: null, flap_suppression: true,
+      heartbeat: { ping_token: 't', grace_seconds: 600, last_ping_at: null, due_by: null, schedule: null, timezone: null, next_expected_at: null,
+        max_run_seconds: 5400, running_since: null } }))
+    render(
+      <MemoryRouter initialEntries={['/monitors/hb1/edit']}>
+        <Routes>
+          <Route path="/monitors/:monitorID/edit" element={<MonitorFormPage />} />
+          <Route path="/monitors/:monitorID" element={<h1>Monitor page</h1>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    // A saved limit opens Advanced and fills the field.
+    expect(await screen.findByLabelText('Alert if a run takes longer than')).toHaveValue(90)
+    expect(screen.getByText('Advanced').closest('details')!.open).toBe(true)
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByRole('heading', { name: 'Monitor page' })).toBeInTheDocument()
+    expect(sent('PATCH')).toMatchObject({ max_run_seconds: 5400 })
   })
 
   it('switches between a website and a cron job', async () => {

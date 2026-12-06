@@ -13,7 +13,7 @@ import { CRON_FAQ } from '../seo'
 // with the Claude Code plugin (/docs/claude#setup). AI incident analysis doesn't cover heartbeat incidents, so this page doesn't offer it.
 
 // The hero's rotating line. Screen readers get all of them at once instead (the sr-only sentence beside it).
-const PHRASES = ['catches missed backups.', 'flags failed reports.', 'notices stalled queue workers.', 'spots jobs that run late.']
+const PHRASES = ['catches missed backups.', 'flags failed reports.', 'notices stalled queue workers.', 'spots jobs that run late.', 'times every run.']
 
 const PLUGIN = `/plugin marketplace add EssenceOfChaos/hawkeye
 /plugin install hawkeye@hawkeye`
@@ -25,16 +25,19 @@ const CATCHES = [
   { problem: 'The job never ran', caught: 'An alert when its deadline passes, checked from outside your servers' },
   { problem: 'The job failed', caught: 'An alert at once, with the exit status, when the job reports it' },
   { problem: 'The job ran late', caught: 'An alert once it is later than the grace time you allow' },
+  { problem: 'The job hung', caught: 'An alert when a run that pinged its start doesn’t finish in time' },
   { problem: 'The server or scheduler is down', caught: 'Nothing pings, so the deadline passes and you hear about it' },
   { problem: 'The job works again', caught: 'One recovery message with the next successful ping' },
 ]
 
 const FEATURES = [
+  { title: 'Your cron schedule', text: 'Paste the job’s cron expression and time zone. Weekends and daylight saving are handled for you.' },
+  { title: 'Run times', text: 'Ping when a job starts to see how long each run takes, and hear when one hangs.' },
   { title: 'Failures, not just silence', text: 'Report a failure or an exit status and HawkEye alerts at once, instead of waiting for the deadline.' },
   { title: 'The output, kept', text: 'Send the job’s output with the ping. The last 1,000 characters appear in the monitor’s ping log.' },
   { title: 'Alerts where you work', text: 'Email, Slack, Teams, Discord, Telegram, PagerDuty or webhook, with routing, delays and quiet hours.' },
   { title: 'Any scheduler', text: 'cron, systemd timers, Kubernetes, GitHub Actions or Windows Task Scheduler. One HTTP request is all it takes.' },
-  { title: 'Fair to your jobs', text: 'If HawkEye itself was unreachable, every job gets a full period to ping again before a run counts as missed.' },
+  { title: 'Fair to your jobs', text: 'If HawkEye itself was unreachable, every job gets until its next run to ping before it counts as missed.' },
   { title: 'Uptime for every job', text: 'Each job’s uptime appears on status pages, badges and reports, like any other monitor.' },
 ]
 

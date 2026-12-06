@@ -32,7 +32,7 @@ export const HAWKEYE: Column = {
   paid: `${pro.name}, ${dollars(pro.monthly_price_cents)} a month for ${count(pro.max_monitors)} monitors`,
   pricing: 'Flat price per plan',
   free: `${free.max_monitors} monitors, ${every(free.minimum_check_interval_seconds)}`,
-  cron: 'Every plan',
+  cron: 'Every plan, with cron schedules and run times',
   json: 'Every plan',
   multistep: 'Every plan',
   dns: 'Every plan, alerts on any change',

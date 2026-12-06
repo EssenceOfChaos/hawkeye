@@ -390,15 +390,35 @@ export interface HeartbeatInfo {
   /** Extra time allowed after the expected time before a ping counts as missed. */
   grace_seconds: number
   last_ping_at: string | null
-  /** When HawkEye will call the job missed: the last ping plus the period plus the grace time. Null until the first ping. */
+  /** When HawkEye will call the job missed: the next expected run plus the grace time. Null until the first ping. */
   due_by: string | null
+  /** A cron expression read in timezone, or null when a ping is expected every check_interval_seconds. */
+  schedule: string | null
+  /** The schedule's IANA time zone; null is UTC. */
+  timezone: string | null
+  /** The run the next ping is expected for (due_by without the grace time). Null until the first ping, and while a run is in progress. */
+  next_expected_at: string | null
+  /** How long a run started with /start may take; null means the grace time. */
+  max_run_seconds: number | null
+  /** When the current run started (/start), or null when none is in progress (due_by is then when it must finish). */
+  running_since: string | null
+}
+
+/** What a cron schedule means, from POST /monitors/heartbeat-schedule/preview. */
+export interface SchedulePreview {
+  /** The next 5 runs, RFC 3339 in the schedule's time zone. */
+  next_runs: string[]
+  shortest_gap_seconds: number
+  timezone: string
 }
 
 /** One request a job made to its ping address. */
 export interface HeartbeatPing {
   id: number
   received_at: string
-  kind: 'success' | 'fail'
+  kind: 'start' | 'success' | 'fail'
+  /** A finish after a start: how long the run took. */
+  run_ms: number | null
   exit_status: number | null
   method: string
   source_ip: string
@@ -899,11 +919,17 @@ export interface WorkflowInput {
   recheck?: RecheckSetting
 }
 
-/** Creates or edits a heartbeat monitor. check_interval_seconds is the expected time between pings. */
+/** Creates or edits a heartbeat monitor: a ping every check_interval_seconds, or on a cron schedule (which then sets the interval). */
 export interface HeartbeatInput {
   type?: 'heartbeat' // only when creating
   name: string
-  check_interval_seconds: number
+  check_interval_seconds?: number
+  /** A cron expression; null (on edit) goes back to the period. */
+  schedule?: string | null
+  /** The schedule's IANA time zone; null is UTC. */
+  timezone?: string | null
+  /** How long a run started with /start may take; null (on edit) goes back to the grace time. */
+  max_run_seconds?: number | null
   grace_seconds: number
   tag_ids?: string[]
   alert_delay_minutes?: number

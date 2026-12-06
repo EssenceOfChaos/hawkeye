@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -286,10 +287,10 @@ func TestHeartbeatSettings(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	// The plan's minimum interval is the shortest period (Free: five minutes).
-	var le *plans.LimitError
-	if _, err := e.monitors.Create(ctx, e.org, monitors.CreateInput{Type: "heartbeat", Name: "x", CheckIntervalSeconds: intPtr(120)}); !errors.As(err, &le) {
-		t.Fatalf("a period under the plan minimum: %v", err)
+	// Heartbeats are exempt from the plan's minimum interval: Free (five minutes for checks) watches a job that runs every minute.
+	if m, err := e.monitors.Create(ctx, e.org, monitors.CreateInput{Type: "heartbeat", Name: "x", CheckIntervalSeconds: intPtr(60)}); err != nil ||
+		m.CheckIntervalSeconds != 60 || m.EffectiveCheckIntervalSeconds != 60 {
+		t.Fatalf("a one-minute job on Free: %v %+v", err, m)
 	}
 	// Defaults: daily, with an hour's grace. A weekly job is fine.
 	m, err := e.monitors.Create(ctx, e.org, monitors.CreateInput{Type: "heartbeat", Name: "Daily"})
@@ -403,5 +404,223 @@ func TestPingDoesNotDeadlockWithAStatusPageSave(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the ping never finished")
+	}
+}
+
+// A heartbeat on a cron schedule is due at its next run plus the grace time: after a ping, after a miss, after an edit and after resuming.
+func TestScheduledHeartbeats(t *testing.T) {
+	e, exec := newEnv(t)
+	ctx := t.Context()
+	str := func(v string) *string { return &v }
+	for name, in := range map[string]monitors.CreateInput{
+		"a bad expression":     {Type: "heartbeat", Name: "x", Schedule: str("0 9 * *")},
+		"an unknown time zone": {Type: "heartbeat", Name: "x", Schedule: str("0 9 * * *"), Timezone: str("Mars/Olympus")},
+		"a zone, no schedule":  {Type: "heartbeat", Name: "x", Timezone: str("Europe/London")},
+		"never runs":           {Type: "heartbeat", Name: "x", Schedule: str("0 0 30 2 *")},
+		"on a website":         {Name: "x", URL: "https://example.com", Schedule: str("0 9 * * *")},
+	} {
+		var ve *validation.Error
+		if _, err := e.monitors.Create(ctx, e.org, in); !errors.As(err, &ve) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// Every minute is allowed on Free, and the interval keeps the shortest gap.
+	if m, err := e.monitors.Create(ctx, e.org, monitors.CreateInput{Type: "heartbeat", Name: "x", Schedule: str("* * * * *")}); err != nil || m.CheckIntervalSeconds != 60 {
+		t.Fatalf("every minute: %v %+v", err, m)
+	}
+
+	m, err := e.monitors.Create(ctx, e.org, monitors.CreateInput{Type: "heartbeat", Name: "Weekday report", Schedule: str(" 0  9 * * 1-5 "),
+		Timezone: str("America/New_York"), GraceSeconds: intPtr(1800), CheckIntervalSeconds: intPtr(600)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hb := m.Heartbeat
+	if *hb.Schedule != "0 9 * * 1-5" || *hb.Timezone != "America/New_York" || m.CheckIntervalSeconds != 86400 || hb.DueBy != nil {
+		t.Fatalf("created: %+v %+v", m, hb)
+	}
+	ny, _ := time.LoadLocation("America/New_York")
+	weekday9 := func(what string, at *time.Time) {
+		t.Helper()
+		if at == nil {
+			t.Fatalf("%s: no next run", what)
+		}
+		l := at.In(ny)
+		if l.Weekday() == time.Saturday || l.Weekday() == time.Sunday || l.Hour() != 9 || l.Minute() != 0 || !at.After(time.Now().Add(-time.Minute)) {
+			t.Fatalf("%s: next run %v", what, l)
+		}
+	}
+
+	e.ping(hb.PingToken, heartbeats.Ping{})
+	got := e.get(m.ID).Heartbeat
+	weekday9("after a ping", got.NextExpectedAt)
+	if got.DueBy.Sub(*got.NextExpectedAt) != 30*time.Minute {
+		t.Fatalf("due %v, next run %v", got.DueBy, got.NextExpectedAt)
+	}
+
+	// A miss: the next deadline is the following run (a weekday at 9:00), not a day after the miss.
+	exec(`UPDATE ping_intake SET gap_ended_at = now() - interval '1 day'`)
+	if err := heartbeats.MarkIntake(ctx, e.pool); err != nil {
+		t.Fatal(err)
+	}
+	exec(`UPDATE monitors SET last_ping_at = now() - interval '12 hours', ping_deadline = now() - interval '1 minute' WHERE id = $1`, m.ID)
+	if st := e.sweep(); st.Missed != 1 {
+		t.Fatalf("sweep %+v", st)
+	}
+	got = e.get(m.ID).Heartbeat
+	weekday9("after a miss", got.NextExpectedAt)
+
+	// Edits: another schedule, then back to a period, each counted from the last ping.
+	upd, err := e.monitors.Update(ctx, e.org, m.ID, monitors.UpdateInput{Schedule: monitors.Nullable[string]{Set: true, Value: str("@hourly")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := upd.Heartbeat.NextExpectedAt; n == nil || n.Minute() != 0 || n.Sub(*upd.Heartbeat.LastPingAt) > time.Hour || upd.CheckIntervalSeconds != 3600 ||
+		*upd.Heartbeat.Timezone != "America/New_York" {
+		t.Fatalf("hourly: %+v %+v", upd, upd.Heartbeat)
+	}
+	upd, err = e.monitors.Update(ctx, e.org, m.ID, monitors.UpdateInput{Schedule: monitors.Nullable[string]{Set: true}, CheckIntervalSeconds: intPtr(7200)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if upd.Heartbeat.Schedule != nil || upd.Heartbeat.Timezone != nil || upd.Heartbeat.DueBy.Sub(*upd.Heartbeat.LastPingAt) != 150*time.Minute {
+		t.Fatalf("back to a period: %+v", upd.Heartbeat)
+	}
+
+	// Resuming, single and in bulk: due at the next run after now. (Going back to a period dropped the time zone, so it is sent again.)
+	if _, err := e.monitors.Update(ctx, e.org, m.ID, monitors.UpdateInput{Schedule: monitors.Nullable[string]{Set: true, Value: str("0 9 * * 1-5")},
+		Timezone: monitors.Nullable[string]{Set: true, Value: str("America/New_York")}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, bulk := range []bool{false, true} {
+		if _, err := e.monitors.SetEnabled(ctx, e.org, m.ID, false); err != nil {
+			t.Fatal(err)
+		}
+		exec(`UPDATE monitors SET ping_deadline = now() - interval '3 days' WHERE id = $1`, m.ID)
+		if bulk {
+			if _, err := e.monitors.Bulk(ctx, e.org, monitors.BulkInput{MonitorIDs: []uuid.UUID{m.ID}, Action: monitors.BulkResume}); err != nil {
+				t.Fatal(err)
+			}
+		} else if _, err := e.monitors.SetEnabled(ctx, e.org, m.ID, true); err != nil {
+			t.Fatal(err)
+		}
+		got = e.get(m.ID).Heartbeat
+		weekday9("after resuming", got.NextExpectedAt)
+		if !got.NextExpectedAt.After(time.Now()) {
+			t.Fatalf("resumed (bulk %v): next run %v is not after now", bulk, got.NextExpectedAt)
+		}
+	}
+}
+
+// A job that pings /start gets run times, and an alert when a run starts and doesn't finish within its maximum run time.
+func TestRunTimes(t *testing.T) {
+	e, exec := newEnv(t)
+	ctx := t.Context()
+	m := e.heartbeat("Nightly backup") // hourly, 10 minutes' grace
+	token := m.Heartbeat.PingToken
+	exec(`UPDATE ping_intake SET gap_ended_at = now() - interval '1 day'`)
+	if err := heartbeats.MarkIntake(ctx, e.pool); err != nil {
+		t.Fatal(err)
+	}
+	lastResult := func() (cat *string, ms *int) {
+		t.Helper()
+		if err := e.pool.QueryRow(ctx, `SELECT error_category, response_time_ms FROM check_results WHERE monitor_id = $1 ORDER BY id DESC LIMIT 1`, m.ID).
+			Scan(&cat, &ms); err != nil {
+			t.Fatal(err)
+		}
+		return cat, ms
+	}
+
+	// A start counts as checking in, records no result, and gives the run the grace time (no maximum set) to finish.
+	if !e.ping(token, heartbeats.Ping{Start: true}) {
+		t.Fatal("start not counted")
+	}
+	hb := e.get(m.ID).Heartbeat
+	if hb.RunningSince == nil || hb.LastPingAt == nil || hb.DueBy.Sub(*hb.RunningSince) != 10*time.Minute || hb.NextExpectedAt != nil {
+		t.Fatalf("after a start: %+v", hb)
+	}
+	if n := count(t, e, `SELECT count(*) FROM check_results WHERE monitor_id = '`+m.ID.String()+`'`); n != 0 {
+		t.Fatalf("a start recorded %d results", n)
+	}
+
+	// The finish records the run time as the result's response time, and in the ping log.
+	exec(`UPDATE monitors SET run_started_at = now() - interval '90 seconds' WHERE id = $1`, m.ID)
+	e.ping(token, heartbeats.Ping{})
+	if cat, ms := lastResult(); cat != nil || ms == nil || *ms < 90000 || *ms > 95000 {
+		t.Fatalf("run time %v %v", cat, ms)
+	}
+	got := e.get(m.ID)
+	if got.CurrentStatus != checks.StatusUp || got.Heartbeat.RunningSince != nil || got.Heartbeat.NextExpectedAt == nil {
+		t.Fatalf("after the finish: %+v %+v", got, got.Heartbeat)
+	}
+	log, err := e.svc.Pings(ctx, e.org, m.ID, 2)
+	if err != nil || len(log) != 2 || log[0].Kind != "success" || log[0].RunMs == nil || log[1].Kind != "start" || log[1].RunMs != nil {
+		t.Fatalf("ping log %+v %v", log, err)
+	}
+	// A finish with no start, or after a start older than a week, has no run time.
+	e.ping(token, heartbeats.Ping{})
+	if _, ms := lastResult(); ms != nil {
+		t.Fatalf("a finish with no start was timed: %d", *ms)
+	}
+	e.ping(token, heartbeats.Ping{Start: true})
+	exec(`UPDATE monitors SET run_started_at = now() - interval '8 days' WHERE id = $1`, m.ID)
+	e.ping(token, heartbeats.Ping{})
+	if _, ms := lastResult(); ms != nil {
+		t.Fatalf("a stale start was timed: %d", *ms)
+	}
+
+	// A maximum run time replaces the grace time, and an edit during a run keeps the run's deadline.
+	if _, err := e.monitors.Update(ctx, e.org, m.ID, monitors.UpdateInput{MaxRunSeconds: monitors.Nullable[int]{Set: true, Value: intPtr(300)}}); err != nil {
+		t.Fatal(err)
+	}
+	e.ping(token, heartbeats.Ping{Start: true})
+	upd, err := e.monitors.Update(ctx, e.org, m.ID, monitors.UpdateInput{GraceSeconds: intPtr(1200)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hb := upd.Heartbeat; *hb.MaxRunSeconds != 300 || hb.DueBy.Sub(*hb.RunningSince) != 5*time.Minute {
+		t.Fatalf("an edit during a run: %+v", hb)
+	}
+
+	// Too long: a failed result and an incident; the start is cleared and the next run is due.
+	exec(`UPDATE monitors SET run_started_at = now() - interval '6 minutes', ping_deadline = now() - interval '1 minute' WHERE id = $1`, m.ID)
+	if st := e.sweep(); st.TooLong != 1 || st.Missed != 0 {
+		t.Fatalf("sweep %+v", st)
+	}
+	got = e.get(m.ID)
+	if cat, _ := lastResult(); cat == nil || *cat != heartbeats.CatRunTooLong || got.CurrentStatus != checks.StatusDown || got.Heartbeat.RunningSince != nil ||
+		!got.Heartbeat.DueBy.After(time.Now()) {
+		t.Fatalf("too long: %v %+v %+v", cat, got, got.Heartbeat)
+	}
+	var summary, incCat string
+	if err := e.pool.QueryRow(ctx, `SELECT summary, cause_category FROM incidents WHERE monitor_id = $1 AND status = 'open'`, m.ID).Scan(&summary, &incCat); err != nil {
+		t.Fatal(err)
+	}
+	if incCat != heartbeats.CatRunTooLong || !strings.Contains(summary, "didn't finish within 5 minutes") {
+		t.Fatalf("incident %q %q", incCat, summary)
+	}
+	// A start doesn't resolve it; the run's finish does.
+	e.ping(token, heartbeats.Ping{Start: true})
+	if e.get(m.ID).CurrentStatus != checks.StatusDown {
+		t.Fatal("a start resolved the incident")
+	}
+	e.ping(token, heartbeats.Ping{})
+	if e.get(m.ID).CurrentStatus != checks.StatusUp {
+		t.Fatal("the finish didn't resolve the incident")
+	}
+
+	// Paused: a start is logged and ignored. Resuming forgets a run left from before the pause.
+	e.ping(token, heartbeats.Ping{Start: true})
+	if _, err := e.monitors.SetEnabled(ctx, e.org, m.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if e.ping(token, heartbeats.Ping{Start: true}) {
+		t.Fatal("a start on a paused heartbeat counted")
+	}
+	res, err := e.monitors.SetEnabled(ctx, e.org, m.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Heartbeat.RunningSince != nil || res.Heartbeat.NextExpectedAt == nil {
+		t.Fatalf("resumed: %+v", res.Heartbeat)
 	}
 }

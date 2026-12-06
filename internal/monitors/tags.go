@@ -349,14 +349,17 @@ func (s *Service) Bulk(ctx context.Context, orgID uuid.UUID, in BulkInput) (int,
 					return err
 				}
 			}
-			// Resuming makes a monitor due immediately instead of waiting out a stale schedule, and gives a heartbeat a full period to ping.
-			var minInterval int
-			if minInterval, err = s.plans.GetMinimumCheckInterval(ctx, tx, orgID); err != nil {
+			// Resuming makes a monitor due immediately instead of waiting out a stale schedule, and gives a heartbeat until its next run to ping.
+			var resumed []uuid.UUID
+			if resumed, err = pausedHeartbeats(ctx, tx, orgID, ids); err != nil {
 				return err
 			}
-			_, err = tx.Exec(ctx, `UPDATE monitors SET enabled = true,
-				next_check_at = CASE WHEN NOT enabled AND kind <> 'heartbeat' THEN now() ELSE next_check_at END, `+resumeDeadline+`
-				WHERE id = ANY($1) AND organization_id = $2`, ids, orgID, true, minInterval)
+			if _, err = tx.Exec(ctx, `UPDATE monitors SET enabled = true,
+				next_check_at = CASE WHEN NOT enabled AND kind <> 'heartbeat' THEN now() ELSE next_check_at END
+				WHERE id = ANY($1) AND organization_id = $2`, ids, orgID); err != nil {
+				return err
+			}
+			err = restartHeartbeats(ctx, tx, resumed, true)
 		case BulkDelete:
 			if _, err = deleteTx(ctx, tx, orgID, ids); err != nil {
 				return err

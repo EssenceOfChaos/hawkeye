@@ -65,17 +65,23 @@ Show one plan, then stop and ask. For example:
 |---|---|---|---|
 | ✓ | example.com | website | home page; also warns before the SSL certificate and domain expire |
 | ✓ | example.com health | website | `/readyz` |
-| ✓ | Nightly database backup | heartbeat | daily (`0 3 * * *` in `deploy/crontab`), 1 hour grace |
-| ✓ | Weekly report email | heartbeat | every 7 days (GitHub Actions `weekly-report.yml`), 2 hours grace |
+| ✓ | Nightly database backup | heartbeat | `0 3 * * *` UTC (`deploy/crontab`), 1 hour grace, times each run |
+| ✓ | Weekly report email | heartbeat | `0 8 * * 1` America/New_York (GitHub Actions `weekly-report.yml`), 2 hours grace |
 
 Then list each file you will change and how (one line each), and the environment variables or secrets the person will have to set (step 6).
 
 Heartbeat settings:
 
-- `check_interval_minutes` is the expected time between runs. For a cron expression, use the time between consecutive runs; when runs are uneven
-  (weekdays only, the 1st of the month), use the **longest** gap, so a quiet weekend never alerts, and say that in the plan. The plan's minimum
-  interval applies: a job that runs more often than it pings fine, and HawkEye raises a shorter period to the minimum.
+- `schedule` is the job's cron expression exactly as found (five fields, or `@hourly`, `@daily`, `@weekly`, `@monthly`), and `timezone` the IANA
+  zone its scheduler uses: `CRON_TZ=` or `TZ=` in the crontab, a Kubernetes `CronJob`'s `timeZone`, the platform's documented zone (GitHub
+  Actions, Vercel and Cloud Scheduler default to UTC), or UTC when nothing says otherwise. HawkEye then expects each run at its time, weekends and
+  the 1st of the month included, and follows daylight saving. Drop a `CRON_TZ=` prefix from the expression itself.
+- A systemd timer becomes a cron expression when its `OnCalendar` can be written as one (`*-*-* 03:00:00` is `0 3 * * *`); otherwise, and for
+  in-app loops with no schedule (a `time.Ticker`, a BullMQ repeat every N ms), use `check_interval_minutes`, the time between runs, instead.
+  Heartbeats can run as often as every minute on every plan.
 - `grace_minutes` is how late a ping may be: a little more than the job's usual run time, at least a few minutes; 60 when unsure.
+- A job that can take more than a minute or so (backups, imports, reports) also pings `/start` as it begins (step 6). HawkEye then times each
+  run and alerts when one starts and doesn't finish; `max_run_minutes` sets how long a run may take (the grace time when left out).
 - Name each heartbeat after what the job does ("Nightly database backup"), not its file name.
 
 If the plan needs more monitors than there is room for, put the most important first (the home page, then jobs whose silent failure loses data:
@@ -86,7 +92,8 @@ backups, billing, data syncs), mark the rest as "needs a larger plan", and say s
 Only after the person approves, and only what they approved. For each:
 
 - suggestions: call `create_monitor` with its `create_with` arguments unchanged
-- heartbeats: `create_monitor` with `type: "heartbeat"`, `name`, `check_interval_minutes` and `grace_minutes`
+- heartbeats: `create_monitor` with `type: "heartbeat"`, `name`, `schedule` and `timezone` (or `check_interval_minutes`), `grace_minutes`, and
+  `max_run_minutes` when the job pings `/start`
 
 Keep each result: its `id`, and for heartbeats `heartbeat_ping_url`. If a call is refused, report the message and carry on with the rest; a plan
 limit refusal means stop creating.
@@ -100,6 +107,7 @@ How a job reports, by the ping address `P`:
 
 - success: request `P`
 - failure: request `P/fail`, or `P/<exit status>` (0 is success, anything else a failure)
+- start (longer jobs): request `P/start` just before the work, so HawkEye times the run
 
 The ping must never break or slow the job: a short timeout, a few retries, errors ignored, and it runs after the work, including when the work fails.
 If the variable is not set (development, a fork), skip the ping silently.
@@ -108,6 +116,12 @@ Shell (crontab, scripts, containers): report the command's exit status.
 
 ```sh
 0 3 * * * /usr/local/bin/backup.sh; s=$?; [ -n "$HAWKEYE_PING_NIGHTLY_BACKUP" ] && curl -fsS -m 10 --retry 3 -o /dev/null "$HAWKEYE_PING_NIGHTLY_BACKUP/$s"
+```
+
+A longer job pings `/start` first (the same guard, and the job runs whatever the ping does):
+
+```sh
+0 3 * * * P="$HAWKEYE_PING_NIGHTLY_BACKUP"; [ -n "$P" ] && curl -fsS -m 10 --retry 3 -o /dev/null "$P/start"; /usr/local/bin/backup.sh; s=$?; [ -n "$P" ] && curl -fsS -m 10 --retry 3 -o /dev/null "$P/$s"
 ```
 
 GitHub Actions: a last step that always runs, with the address in a repository secret.

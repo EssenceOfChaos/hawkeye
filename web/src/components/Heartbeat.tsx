@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, ApiError, pingURL, type HeartbeatPing, type Monitor } from '../api'
-import { DURATION_UNITS, durationUnitFor, formatDateTime, formatShortDateTime } from '../format'
+import { DURATION_UNITS, durationUnitFor, formatDateTime, formatRunTime, formatShortDateTime } from '../format'
 import { pingExamples } from '../pingExamples'
 import { Alert } from './Alert'
 import { CopyField } from './BadgeCard'
@@ -81,6 +81,8 @@ export function PingSetup({ monitor, onChanged }: { monitor: Monitor; onChanged:
         <summary>How pings work</summary>
         <ul>
           <li><code>{'/ping/<token>'}</code> means the job ran successfully. GET, HEAD and POST all work.</li>
+          <li><code>{'/ping/<token>/start'}</code> when the job begins makes HawkEye time each run and alert if one starts but doesn’t finish within
+            its maximum run time (the grace time unless you set one). It counts as checking in, so a long job isn’t called late.</li>
           <li><code>{'/ping/<token>/fail'}</code> reports a failure, and <code>{'/ping/<token>/<exit status>'}</code> reports the job’s exit status: 0 is success, anything else a failure. A failure alerts at once.</li>
           <li>Send the end of the job’s output as the body of a POST (up to 1,000 characters are kept) and it appears in the ping log below.</li>
           <li><code>--retry 5</code> makes curl try again if the network hiccups, so one lost request does not look like a missed run.</li>
@@ -124,9 +126,12 @@ export function PingLog({ monitorID, refresh }: { monitorID: string; refresh: nu
                 <tr key={p.id}>
                   <td className="nowrap"><time dateTime={p.received_at} title={formatDateTime(p.received_at)}>{formatShortDateTime(p.received_at)}</time></td>
                   <td>
-                    {p.kind === 'success'
-                      ? <span className="badge up"><span aria-hidden="true">✔</span> Success</span>
-                      : <span className="badge down"><span aria-hidden="true">✖</span> Failure{p.exit_status != null && ` (exit ${p.exit_status})`}</span>}
+                    {p.kind === 'start'
+                      ? <span className="badge"><span aria-hidden="true">▶</span> Started</span>
+                      : p.kind === 'success'
+                        ? <span className="badge up"><span aria-hidden="true">✔</span> Success</span>
+                        : <span className="badge down"><span aria-hidden="true">✖</span> Failure{p.exit_status != null && ` (exit ${p.exit_status})`}</span>}
+                    {p.run_ms != null && <div className="hint">Ran for {formatRunTime(p.run_ms)}</div>}
                     {p.ignored && <div className="hint">Paused: not counted</div>}
                   </td>
                   <td>

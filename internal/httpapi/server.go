@@ -426,6 +426,8 @@ func registerAPI(e *echo.Echo, o Options) {
 	api.GET("/monitors", h.listMonitors)
 	api.POST("/monitors", h.createMonitor)
 	api.POST("/monitors/bulk", h.bulkMonitors)
+	// What a heartbeat's cron schedule means, for the monitor form: the one parser is the server's (docs/plan-heartbeat-schedules.md).
+	api.POST("/monitors/heartbeat-schedule/preview", h.previewHeartbeatSchedule)
 	api.GET("/tcp-ports", h.listTCPPorts)
 	// Trying out a multi-step API check sends requests from our servers on demand: session only, a verified address, and per-IP and
 	// per-organization budgets.

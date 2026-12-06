@@ -47,11 +47,13 @@ describe('CompareCronitorPage', () => {
     expect(document.body.textContent).toContain('With 7 monitors or fewer for one person, Cronitor Business costs $19 or less.')
   })
 
-  it('gives Cronitor its due: cron schedules, run times, locations, SMS, browser checks and a lower price for a few monitors', () => {
+  it('gives Cronitor its due: locations, SMS, browser checks and a lower price for a few monitors', () => {
     renderPage()
-    for (const name of ['Cron schedules', 'Run times', 'More locations', 'SMS and on-call tools', 'Browser checks', 'Cheaper for a few monitors']) {
+    for (const name of ['More locations', 'SMS and on-call tools', 'Browser checks', 'Cheaper for a few monitors']) {
       expect(screen.getByRole('heading', { name })).toBeInTheDocument()
     }
+    // Both read cron schedules and time runs now, so neither is listed as Cronitor's.
+    for (const name of ['Cron schedules', 'Run times']) expect(screen.queryByRole('heading', { name })).not.toBeInTheDocument()
     expect(row('Cron job schedules')[0]).toHaveTextContent('Cron expressions, intervals or a time of day')
   })
 
