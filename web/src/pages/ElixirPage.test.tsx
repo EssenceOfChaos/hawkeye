@@ -35,7 +35,7 @@ describe('ElixirPage', () => {
 
   it('shows the install and config snippets with copy buttons, and links to the package', () => {
     renderPage()
-    expect(screen.getByText(/\{:hawk_eye, "~> 0\.1"\}/)).toBeInTheDocument()
+    expect(screen.getByText(/\{:hawk_eye, "~> 0\.2"\}/)).toBeInTheDocument()
     expect(screen.getByText(/MyApp\.Workers\.NightlyReport => System\.get_env/)).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Copy code' })).toHaveLength(3)
     expect(screen.getByRole('link', { name: 'View on GitHub' })).toHaveAttribute('href', HAWK_EYE_GITHUB)
@@ -47,6 +47,14 @@ describe('ElixirPage', () => {
     const rows = screen.getAllByRole('row').map((r) => r.textContent)
     expect(rows).toContain('Failed, and Oban will retry itNothing: a transient error wakes nobody')
     expect(rows).toContain('Never ran at allNothing, so HawkEye alerts when the deadline passes')
+  })
+
+  it('offers run times as an option, off by default, with the retry caveat', () => {
+    renderPage()
+    const rows = screen.getAllByRole('row').map((r) => r.textContent)
+    expect(rows).toContain('Started (with report_start: true)A start ping, so HawkEye times the run and alerts if it doesn’t finish')
+    expect(document.body.textContent).toMatch(/Run times are off by default.*covers the retries’ backoff/)
+    expect(screen.getAllByText(/end, start: true\)/).length).toBeGreaterThan(0)
   })
 
   it('keeps the error text in the ping log, never promising it in the alert', () => {
