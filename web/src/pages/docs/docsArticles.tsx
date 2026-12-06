@@ -225,7 +225,7 @@ urllib.request.urlopen("${PING}", timeout=10)`}</Code>
       <h3 id="elixir">Elixir and Oban</h3>
       <p>
         The open-source <a href="https://github.com/EssenceOfChaos/hawk_eye">hawk_eye</a> package reports Oban workers for you. It listens to Oban’s
-        telemetry events, so the workers themselves don’t change. Add <code>{'{:hawk_eye, "~> 0.1"}'}</code> to your dependencies, create a heartbeat
+        telemetry events, so the workers themselves don’t change. Add <code>{'{:hawk_eye, "~> 0.2"}'}</code> to your dependencies, create a heartbeat
         monitor for each scheduled worker, and map each worker to its monitor’s ping address:
       </p>
       <Code>{`# config/runtime.exs
@@ -245,8 +245,12 @@ end`}</Code>
           job arguments are never sent.
         </li>
       </ul>
-      <p>For Quantum jobs, GenServer timers or release tasks, wrap the work instead:</p>
-      <Code>{`HawkEye.track(System.get_env("HAWKEYE_CLEANUP"), fn -> MyApp.Cleanup.run() end)`}</Code>
+      <p>
+        To <a href="#run-times">time each run</a>, add <code>report_start: true</code> to the <code>oban</code> config: each attempt then reports when it
+        starts. A retried job starts again on each attempt, so give the monitor a maximum run time that covers the retries’ backoff.
+      </p>
+      <p>For Quantum jobs, GenServer timers or release tasks, wrap the work instead (<code>start: true</code> times each run):</p>
+      <Code>{`HawkEye.track(System.get_env("HAWKEYE_CLEANUP"), fn -> MyApp.Cleanup.run() end, start: true)`}</Code>
       <p>
         More on the <Link to="/elixir">Elixir page</Link> and in the <a href="https://hexdocs.pm/hawk_eye">package documentation</a>.
       </p>

@@ -15,11 +15,12 @@ export const HAWK_EYE_GITHUB = 'https://github.com/EssenceOfChaos/hawk_eye'
 export const HAWK_EYE_HEXDOCS = 'https://hexdocs.pm/hawk_eye'
 
 // The hero's rotating line. Screen readers get all of them at once instead (the sr-only sentence beside it).
-const PHRASES = ['reports failed Oban jobs.', 'ignores retries that recover.', 'notices workers that never run.', 'keeps the error message for you.']
+const PHRASES = ['reports failed Oban jobs.', 'ignores retries that recover.', 'notices workers that never run.', 'keeps the error message for you.',
+  'times every run.']
 
 const INSTALL = `def deps do
   [
-    {:hawk_eye, "~> 0.1"}
+    {:hawk_eye, "~> 0.2"}
   ]
 end`
 
@@ -36,9 +37,10 @@ end`
 
 const TRACK = `HawkEye.track(System.get_env("HAWKEYE_CLEANUP"), fn ->
   MyApp.Cleanup.run()
-end)`
+end, start: true)`
 
 const OUTCOMES = [
+  { outcome: 'Started (with report_start: true)', sent: 'A start ping, so HawkEye times the run and alerts if it doesn’t finish' },
   { outcome: 'Succeeded', sent: 'A success ping, with how long the job took' },
   { outcome: 'Failed, and Oban will retry it', sent: 'Nothing: a transient error wakes nobody' },
   { outcome: 'Failed on its last attempt', sent: 'A failure, with the error message' },
@@ -126,7 +128,8 @@ export function ElixirPage() {
             <li className="about-panel" data-reveal>
               <h3>Create a heartbeat monitor</h3>
               <p>
-                Add a heartbeat monitor in HawkEye for each scheduled worker. Set its period to how often the job runs, then copy its ping address.
+                Add a heartbeat monitor in HawkEye for each scheduled worker, on the worker’s cron schedule from your Oban Cron plugin and its time
+                zone. Then copy its ping address.
               </p>
             </li>
             <li className="about-panel" data-reveal>
@@ -155,6 +158,11 @@ export function ElixirPage() {
               </Reveal>
             </table>
           </div>
+          <p className="about-note">
+            Run times are off by default. Add <code>report_start: true</code> to the <code>oban</code> config and each attempt also reports when it starts:
+            HawkEye times every run and alerts when one starts but doesn’t finish in time. A retried job starts again on each attempt, so give the
+            monitor a maximum run time that covers the retries’ backoff.
+          </p>
         </section>
 
         <section className="section" aria-labelledby="why-h">
@@ -175,7 +183,7 @@ export function ElixirPage() {
           <h2 id="other-h">Wrap any scheduled job.</h2>
           <p className="about-lede">
             For Quantum jobs, GenServer timers or release tasks, <code>HawkEye.track/2</code> reports success when the function returns and a failure when it
-            raises.
+            raises. With <code>start: true</code> it reports the start first, so HawkEye times each run.
           </p>
           <CodeBlock>{TRACK}</CodeBlock>
           <p className="about-note">
