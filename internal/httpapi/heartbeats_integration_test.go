@@ -140,3 +140,55 @@ func TestPingRateLimit(t *testing.T) {
 		t.Fatal("40 pings in a burst were all accepted")
 	}
 }
+
+// A heartbeat on a cron schedule over the API, and the preview the form uses.
+func TestHeartbeatSchedulesOverHTTP(t *testing.T) {
+	e := newEnv(t, 1000)
+	c, _ := e.register(t, "cron-schedule@example.com")
+
+	p := c.call("POST", "/api/v1/monitors/heartbeat-schedule/preview", map[string]any{"schedule": "0 9 * * 1-5", "timezone": "America/New_York"})
+	runs, _ := p.Body["next_runs"].([]any)
+	if p.Status != 200 || len(runs) != 5 || p.Body["shortest_gap_seconds"].(float64) != 86400 || p.Body["timezone"] != "America/New_York" {
+		t.Fatalf("preview: %d %v", p.Status, p.Body)
+	}
+	if first := runs[0].(string); !strings.Contains(first, "T09:00:00-0") {
+		t.Fatalf("runs are given in the schedule's time zone: %v", runs)
+	}
+	for _, bad := range []map[string]any{{"schedule": "0 9 * *"}, {"schedule": "0 9 * * *", "timezone": "Mars/Olympus"}, {"schedule": "0 0 30 2 *"}} {
+		if r := c.call("POST", "/api/v1/monitors/heartbeat-schedule/preview", bad); r.Status != 400 || errCode(r) != "VALIDATION_ERROR" {
+			t.Errorf("preview %v: %d %v", bad, r.Status, r.Body)
+		}
+	}
+
+	r := c.call("POST", "/api/v1/monitors", map[string]any{"type": "heartbeat", "name": "Weekday report", "schedule": "0 9 * * 1-5",
+		"timezone": "America/New_York", "grace_seconds": 1800})
+	if r.Status != 201 {
+		t.Fatalf("create: %d %v", r.Status, r.Body)
+	}
+	m := r.Body["monitor"].(map[string]any)
+	hb := m["heartbeat"].(map[string]any)
+	if hb["schedule"] != "0 9 * * 1-5" || hb["timezone"] != "America/New_York" || m["check_interval_seconds"].(float64) != 86400 || hb["next_expected_at"] != nil {
+		t.Fatalf("created: %v", m)
+	}
+	id := m["id"].(string)
+	if code, _ := e.rawPing(t, "GET", "/ping/"+hb["ping_token"].(string), ""); code != 200 {
+		t.Fatalf("ping: %d", code)
+	}
+	got := c.call("GET", "/api/v1/monitors/"+id, nil).Body["monitor"].(map[string]any)["heartbeat"].(map[string]any)
+	if got["next_expected_at"] == nil || got["due_by"] == nil {
+		t.Fatalf("after a ping: %v", got)
+	}
+
+	// Back to a period: the schedule and its time zone go.
+	u := c.call("PATCH", "/api/v1/monitors/"+id, map[string]any{"schedule": nil, "check_interval_seconds": 3600})
+	if u.Status != 200 {
+		t.Fatalf("clear: %d %v", u.Status, u.Body)
+	}
+	uh := u.Body["monitor"].(map[string]any)["heartbeat"].(map[string]any)
+	if uh["schedule"] != nil || uh["timezone"] != nil || u.Body["monitor"].(map[string]any)["check_interval_seconds"].(float64) != 3600 {
+		t.Fatalf("cleared: %v", u.Body)
+	}
+	if r := c.call("POST", "/api/v1/monitors", map[string]any{"name": "Site", "url": "https://example.com", "schedule": "0 9 * * *"}); r.Status != 400 {
+		t.Fatalf("a website with a schedule: %d %v", r.Status, r.Body)
+	}
+}

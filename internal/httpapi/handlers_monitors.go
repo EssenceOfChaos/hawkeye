@@ -4,12 +4,14 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 
 	"hawkeye/internal/audit"
 	"hawkeye/internal/checks"
+	"hawkeye/internal/cronschedule"
 	"hawkeye/internal/monitors"
 	"hawkeye/internal/organizations"
 	"hawkeye/internal/plans"
@@ -294,3 +296,34 @@ func monitorTarget(m monitors.Monitor) target { return target{"monitor", m.ID.St
 
 func (h *handlers) pauseMonitor(c *echo.Context) error  { return h.setEnabled(c, false) }
 func (h *handlers) resumeMonitor(c *echo.Context) error { return h.setEnabled(c, true) }
+
+// previewHeartbeatSchedule checks a cron schedule and time zone the way saving a heartbeat does, and lists the next runs, so the form shows what an
+// expression means before it is saved.
+func (h *handlers) previewHeartbeatSchedule(c *echo.Context) error {
+	var in struct {
+		Schedule string `json:"schedule"`
+		Timezone string `json:"timezone"`
+	}
+	if err := bind(c, &in); err != nil {
+		return err
+	}
+	tz := strings.TrimSpace(in.Timezone)
+	loc, err := cronschedule.Location(tz)
+	if err != nil {
+		return mapError(validation.New("timezone", err.Error()))
+	}
+	sched, err := cronschedule.Parse(in.Schedule, tz)
+	if err != nil {
+		return mapError(validation.New("schedule", err.Error()))
+	}
+	now := time.Now()
+	gap, err := sched.Check(now)
+	if err != nil {
+		return mapError(validation.New("schedule", err.Error()))
+	}
+	runs := []string{}
+	for _, r := range sched.NextRuns(now, 5) {
+		runs = append(runs, r.In(loc).Format(time.RFC3339))
+	}
+	return c.JSON(http.StatusOK, map[string]any{"next_runs": runs, "shortest_gap_seconds": int(gap / time.Second), "timezone": loc.String()})
+}

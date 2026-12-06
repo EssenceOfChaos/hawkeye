@@ -3,7 +3,6 @@ package heartbeats
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"time"
 
@@ -13,9 +12,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hawkeye/internal/checks"
+	"hawkeye/internal/cronschedule"
 	"hawkeye/internal/errtrack"
 	"hawkeye/internal/jobs"
-	"hawkeye/internal/plans"
 )
 
 const (
@@ -96,6 +95,7 @@ type SweepStats struct {
 type overdue struct {
 	id, orgID     uuid.UUID
 	period, grace int
+	schedule, tz  *string
 	lastPing      *time.Time
 	deadline      time.Time
 }
@@ -116,7 +116,8 @@ func (w *Sweeper) Tick(ctx context.Context) (SweepStats, error) {
 			st.IntakeDown = true
 			return nil
 		}
-		rows, err := tx.Query(ctx, `SELECT id, organization_id, check_interval_seconds, heartbeat_grace_seconds, last_ping_at, ping_deadline FROM monitors
+		rows, err := tx.Query(ctx, `SELECT id, organization_id, check_interval_seconds, heartbeat_grace_seconds, heartbeat_schedule, heartbeat_timezone,
+				last_ping_at, ping_deadline FROM monitors
 			WHERE kind = 'heartbeat' AND enabled AND deleted_at IS NULL AND ping_deadline <= now()
 			ORDER BY ping_deadline FOR NO KEY UPDATE SKIP LOCKED LIMIT $1`, w.cfg.Batch)
 		if err != nil {
@@ -125,7 +126,7 @@ func (w *Sweeper) Tick(ctx context.Context) (SweepStats, error) {
 		var due []overdue
 		for rows.Next() {
 			var o overdue
-			if err := rows.Scan(&o.id, &o.orgID, &o.period, &o.grace, &o.lastPing, &o.deadline); err != nil {
+			if err := rows.Scan(&o.id, &o.orgID, &o.period, &o.grace, &o.schedule, &o.tz, &o.lastPing, &o.deadline); err != nil {
 				rows.Close()
 				return err
 			}
@@ -136,23 +137,17 @@ func (w *Sweeper) Tick(ctx context.Context) (SweepStats, error) {
 			return err
 		}
 
-		minInterval := map[uuid.UUID]int{}
 		for _, o := range due {
-			m, ok := minInterval[o.orgID]
-			if !ok {
-				p, err := plans.EffectivePlan(ctx, tx, o.orgID)
-				if err != nil {
-					return fmt.Errorf("plan for org %s: %w", o.orgID, err)
-				}
-				m = p.MinimumCheckIntervalSeconds
-				minInterval[o.orgID] = m
+			// Heartbeats are exempt from the plan's minimum interval (docs/plan-heartbeat-schedules.md).
+			expect, err := cronschedule.For(o.period, o.grace, o.schedule, o.tz)
+			if err != nil {
+				w.log.Warn("heartbeat schedule unreadable, using its period", "monitor_id", o.id, "error", err)
 			}
-			period := time.Duration(max(o.period, m)) * time.Second
-			grace := time.Duration(o.grace) * time.Second
 
-			// HawkEye could not receive pings for a while after the last one: the job may well have pinged during the gap.
+			// HawkEye could not receive pings for a while after the last one: the job may well have pinged during the gap, so its next run after the
+			// gap, plus the grace time, is the soonest it can be called missed.
 			if o.lastPing == nil || gapEnded.After(*o.lastPing) {
-				if later := gapEnded.Add(period + grace); later.After(now) {
+				if later := expect.Deadline(gapEnded); later.After(now) {
 					if _, err := tx.Exec(ctx, `UPDATE monitors SET ping_deadline = $2 WHERE id = $1`, o.id, later); err != nil {
 						return err
 					}
@@ -170,11 +165,11 @@ func (w *Sweeper) Tick(ctx context.Context) (SweepStats, error) {
 			if _, err := w.store.RecordTx(ctx, tx, o.id, r); err != nil {
 				return err
 			}
-			// Each further period without a ping is another missed run (it counts against uptime but opens no second incident). After a long
-			// pause of the sweeper itself, it does not catch up period by period.
-			next := o.deadline.Add(period)
+			// Each further run without a ping is another missed run (it counts against uptime but opens no second incident). After a long pause of
+			// the sweeper itself, it does not catch up run by run.
+			next := expect.AfterMiss(o.deadline)
 			if !next.After(now) {
-				next = now.Add(period)
+				next = expect.AfterMiss(now)
 			}
 			if _, err := tx.Exec(ctx, `UPDATE monitors SET ping_deadline = $2 WHERE id = $1`, o.id, next); err != nil {
 				return err

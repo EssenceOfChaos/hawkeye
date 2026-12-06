@@ -18,7 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hawkeye/internal/checks"
-	"hawkeye/internal/plans"
+	"hawkeye/internal/cronschedule"
 )
 
 // ErrNotFound means no live heartbeat monitor has that ping token (or, for Pings, that the monitor is not a heartbeat of the organization).
@@ -69,9 +69,11 @@ func (s *Service) Ping(ctx context.Context, token string, p Ping) (counted bool,
 		var id, orgID uuid.UUID
 		var enabled bool
 		var period, grace int
+		var schedule, tz *string
 		var now time.Time
-		err := tx.QueryRow(ctx, `SELECT id, organization_id, enabled, check_interval_seconds, heartbeat_grace_seconds, now() FROM monitors
-			WHERE ping_token = $1 AND kind = 'heartbeat' AND deleted_at IS NULL FOR NO KEY UPDATE`, token).Scan(&id, &orgID, &enabled, &period, &grace, &now)
+		err := tx.QueryRow(ctx, `SELECT id, organization_id, enabled, check_interval_seconds, heartbeat_grace_seconds, heartbeat_schedule, heartbeat_timezone, now()
+			FROM monitors WHERE ping_token = $1 AND kind = 'heartbeat' AND deleted_at IS NULL FOR NO KEY UPDATE`, token).
+			Scan(&id, &orgID, &enabled, &period, &grace, &schedule, &tz, &now)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -97,12 +99,11 @@ func (s *Service) Ping(ctx context.Context, token string, p Ping) (counted bool,
 		if !enabled {
 			return nil
 		}
-		plan, err := plans.EffectivePlan(ctx, tx, orgID)
-		if err != nil {
-			return err
-		}
-		// The next ping is due a period after this one; the plan's minimum interval has the last word, as for website checks.
-		deadline := now.Add(time.Duration(max(period, plan.MinimumCheckIntervalSeconds)+grace) * time.Second)
+		// The next ping is due at the next run (a period after this ping, or the schedule's next time), plus the grace time. Heartbeats are exempt
+		// from the plan's minimum interval: a ping costs one insert, not a check (docs/plan-heartbeat-schedules.md).
+		// A schedule was checked when it was saved; if it no longer reads, For keeps the period (the sweeper logs it).
+		expect, _ := cronschedule.For(period, grace, schedule, tz)
+		deadline := expect.Deadline(now)
 		if _, err := tx.Exec(ctx, `UPDATE monitors SET last_ping_at = $2, ping_deadline = $3 WHERE id = $1`, id, now, deadline); err != nil {
 			return err
 		}

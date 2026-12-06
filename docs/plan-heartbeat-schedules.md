@@ -1,6 +1,8 @@
 # Plan: cron schedules and run times for heartbeats
 
-Status: **approved** (2026-12-05) with the suggested decisions; step 1 in progress. About 2½ build weeks. It builds on heartbeat monitors (migration `000030`, `internal/heartbeats`,
+Status: **approved** (2026-12-05) with the suggested decisions. **Step 1 built** (2026-12-05) on branch `feat/heartbeat-schedules`:
+`internal/cronschedule`, migration `000066` (all of the plan's columns), deadlines from the schedule in pings, the sweeper, edits and resuming
+(now computed in Go), heartbeats exempt from the plan's minimum, the API fields and the preview endpoint. Steps 2 to 5 not started. About 2½ build weeks. It builds on heartbeat monitors (migration `000030`, `internal/heartbeats`,
 `docs/api.md` *Heartbeat monitors*).
 
 ## Why
@@ -69,7 +71,7 @@ func nextDeadline(m Heartbeat, from time.Time) time.Time
 ```
 
 - **Period** (no schedule): `from + period + grace`, as today.
-- **Schedule:** the first scheduled time after `from - earlyPing`, plus grace. `earlyPing` is 30 seconds. A ping a few seconds before its
+- **Schedule:** the first scheduled time after `from + earlyPing`, plus grace. `earlyPing` is 30 seconds. A ping a few seconds before its
   scheduled time (the customer's clock runs a little fast) counts for that run, instead of being taken as the run before and causing a false
   missed run.
 - The ping, the sweeper (`internal/heartbeats/sweeper.go`), resume and edits all call it. Today each computes `period + grace` itself.
@@ -77,8 +79,10 @@ func nextDeadline(m Heartbeat, from time.Time) time.Time
   grace. A weekday job that misses Friday is next due Monday, not Saturday.
 - **HawkEye's own downtime** keeps its rule. A heartbeat whose last ping is older than the end of a gap in receiving pings gets its next
   scheduled time after the gap, plus grace, before it can be called missed.
-- **Daylight saving**, as cron does it: a run in the hour that is skipped in spring is expected right after the gap; a run in the hour that
-  happens twice in autumn is expected once, at the first. Tests cover both, in `America/New_York` and `Europe/London`.
+- **Daylight saving:** a fixed-hour run in the hour that happens twice in autumn is expected once, at the first, as cron runs it (the parser
+  alone would expect it twice, and raise a false missed run); a run whose hour is `*` is expected in both copies. A run in the hour skipped in
+  spring isn't expected that day (cron runs it just after the change): an extra ping never alerts, so this can only miss that one day's missed
+  run. Tests cover both, in `America/New_York` and `Europe/London`.
 
 **Showing it.** The monitor page says when the next run is expected, in the heartbeat's time zone and the viewer's: *Next run expected Mon 9:00
 (New York), 3:00 PM your time; late after 9:30.* The monitors list shows the schedule (`0 9 * * 1-5`) where it now shows the period.

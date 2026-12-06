@@ -225,7 +225,7 @@ malformed ID gives 404) or, if absent, the organization the caller **owns** (the
 | `GET /usage` | `{usage: {plan, monitors_used, monitor_limit, over_limit, next_plan}}` |
 | `GET /monitors` | filters `status` (unknown/up/down), `enabled`, `q` (name/URL substring), `tag` (a tag id); pagination `limit` (1–100, default 25) and `offset`; returns `{monitors, total, limit, offset}`, newest first. `enabled=false` also returns TCP monitors paused by the plan (`tcp.paused_for_plan`), whose own `enabled` stays true |
 | `GET /tcp-ports` | the ports a TCP port monitor may check: `{ports: [{port, label, group, warning?}]}`, on every plan |
-| `POST /monitors` | `{name, url, method?, expected_status_code?, check_interval_seconds?, timeout_seconds?, headers?, body?, auth?, assertions?, slow_threshold_ms?, slow_checks?, tag_ids?}` → 201. For a heartbeat (cron job) monitor: `{type: "heartbeat", name, check_interval_seconds?, grace_seconds?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *Heartbeat monitors*. For a DNS monitor: `{type: "dns", name, url, dns_record_type?, dns_expected?, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *DNS monitors*. For a TCP port monitor: `{type: "tcp", name, url, tcp_port, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?, recheck?, flap_suppression?, slow_threshold_ms?, slow_checks?}`; see *TCP port monitors* |
+| `POST /monitors` | `{name, url, method?, expected_status_code?, check_interval_seconds?, timeout_seconds?, headers?, body?, auth?, assertions?, slow_threshold_ms?, slow_checks?, tag_ids?}` → 201. For a heartbeat (cron job) monitor: `{type: "heartbeat", name, check_interval_seconds?, schedule?, timezone?, grace_seconds?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *Heartbeat monitors*. For a DNS monitor: `{type: "dns", name, url, dns_record_type?, dns_expected?, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *DNS monitors*. For a TCP port monitor: `{type: "tcp", name, url, tcp_port, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?, recheck?, flap_suppression?, slow_threshold_ms?, slow_checks?}`; see *TCP port monitors* |
 | `GET/PATCH/DELETE /monitors/:id` | PATCH is partial; `expected_status_code: null`, `body: null` and `slow_threshold_ms: null` clear them, `headers`, `assertions` and `tag_ids` replace the whole list. DELETE is a soft delete (204) and frees a plan slot |
 | `POST /monitors/:id/pause`, `/resume` | toggles `enabled`; allowed even when over the plan limit |
 | `POST /monitors/suggestions` | `{domain}` → `{domain, suggestions: [{kind, reason, recommended, already_monitored, monitor: {type, name, url, dns_record_type?}}]}`. Creates nothing; see *Set up from a domain* |
@@ -692,10 +692,25 @@ Alerts to these chats are sent by the worker with the token from configuration, 
 
 A heartbeat (`type: "heartbeat"`) monitors a cron job or scheduled task: HawkEye checks nothing, and the job requests its ping address each time it
 runs. Available on every plan; a heartbeat counts toward the monitor limit like any monitor. `check_interval_seconds` is the **period**, the expected
-time between pings (default 86400; from the plan's minimum interval, and never below 60, up to 2592000, 30 days), and `grace_seconds` how late a ping may be before it
-counts as missed (60–604800, default 3600). `url` is `""`, and the website-only fields (`url`, `regions`, `slow_threshold_ms`, `headers`, `body`,
+time between pings (default 86400; 60 to 2592000, 30 days, on every plan: heartbeats are exempt from the plan's minimum interval, since a ping costs
+one insert rather than a check), and `grace_seconds` how late a ping may be before it counts as missed (60–604800, default 3600).
+
+**Cron schedules** (`docs/plan-heartbeat-schedules.md`). Instead of a period, `schedule` is a cron expression as Kubernetes CronJobs read it: five
+fields (minute, hour, day of month, month, day of week) with names, ranges, lists and steps, or `@hourly`, `@daily`, `@weekly`, `@monthly`,
+`@yearly` (at most 100 characters; not `@every`, seconds or `CRON_TZ=`). `timezone` is an IANA name read with it (default UTC; only with a
+schedule). A ping is then due at the next scheduled run plus the grace time: a ping up to 30 seconds early counts for the run it is early for, and
+after a missed run the next deadline is the following scheduled run (a weekday job that misses Friday is next due Monday). When clocks go back, a
+job at a fixed hour is expected once and a job whose hour is `*` in both copies of the hour; when they go forward, a run in the skipped hour isn't
+expected that day. A schedule must run within 400 days and never more than once a minute. `check_interval_seconds` is ignored on input when
+`schedule` is set, and returned as the shortest gap between runs (at most 30 days). On update, `schedule: null` goes back to the period and drops
+the time zone. Invalid values are 400 `VALIDATION_ERROR` on `schedule` or `timezone`; a schedule on another monitor type is 400. `url` is `""`, and the website-only fields (`url`, `regions`, `slow_threshold_ms`, `headers`, `body`,
 `auth`, `assertions`, `expected_status_code`) must be left out (400 otherwise); `grace_seconds` on a website monitor is a 400 too. Heartbeats carry
-`heartbeat: {ping_token, grace_seconds, last_ping_at, due_by}` (null for website monitors).
+`heartbeat: {ping_token, grace_seconds, last_ping_at, due_by, schedule, timezone, next_expected_at}` (null for website monitors;
+`next_expected_at` is the run the next ping is expected for, `due_by` without the grace time, null until the first ping).
+
+`POST /monitors/heartbeat-schedule/preview` `{schedule, timezone}` → `{next_runs, shortest_gap_seconds, timezone}`: the next 5 runs (RFC 3339 in
+the schedule's time zone) and the shortest gap, checked exactly as saving does (400 `VALIDATION_ERROR` otherwise). Changes nothing; open to API
+keys like creating a monitor.
 
 | Method & path | Who | Notes |
 |---|---|---|

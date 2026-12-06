@@ -286,10 +286,10 @@ func TestHeartbeatSettings(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	// The plan's minimum interval is the shortest period (Free: five minutes).
-	var le *plans.LimitError
-	if _, err := e.monitors.Create(ctx, e.org, monitors.CreateInput{Type: "heartbeat", Name: "x", CheckIntervalSeconds: intPtr(120)}); !errors.As(err, &le) {
-		t.Fatalf("a period under the plan minimum: %v", err)
+	// Heartbeats are exempt from the plan's minimum interval: Free (five minutes for checks) watches a job that runs every minute.
+	if m, err := e.monitors.Create(ctx, e.org, monitors.CreateInput{Type: "heartbeat", Name: "x", CheckIntervalSeconds: intPtr(60)}); err != nil ||
+		m.CheckIntervalSeconds != 60 || m.EffectiveCheckIntervalSeconds != 60 {
+		t.Fatalf("a one-minute job on Free: %v %+v", err, m)
 	}
 	// Defaults: daily, with an hour's grace. A weekly job is fine.
 	m, err := e.monitors.Create(ctx, e.org, monitors.CreateInput{Type: "heartbeat", Name: "Daily"})
@@ -403,5 +403,109 @@ func TestPingDoesNotDeadlockWithAStatusPageSave(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the ping never finished")
+	}
+}
+
+// A heartbeat on a cron schedule is due at its next run plus the grace time: after a ping, after a miss, after an edit and after resuming.
+func TestScheduledHeartbeats(t *testing.T) {
+	e, exec := newEnv(t)
+	ctx := t.Context()
+	str := func(v string) *string { return &v }
+	for name, in := range map[string]monitors.CreateInput{
+		"a bad expression":     {Type: "heartbeat", Name: "x", Schedule: str("0 9 * *")},
+		"an unknown time zone": {Type: "heartbeat", Name: "x", Schedule: str("0 9 * * *"), Timezone: str("Mars/Olympus")},
+		"a zone, no schedule":  {Type: "heartbeat", Name: "x", Timezone: str("Europe/London")},
+		"never runs":           {Type: "heartbeat", Name: "x", Schedule: str("0 0 30 2 *")},
+		"on a website":         {Name: "x", URL: "https://example.com", Schedule: str("0 9 * * *")},
+	} {
+		var ve *validation.Error
+		if _, err := e.monitors.Create(ctx, e.org, in); !errors.As(err, &ve) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// Every minute is allowed on Free, and the interval keeps the shortest gap.
+	if m, err := e.monitors.Create(ctx, e.org, monitors.CreateInput{Type: "heartbeat", Name: "x", Schedule: str("* * * * *")}); err != nil || m.CheckIntervalSeconds != 60 {
+		t.Fatalf("every minute: %v %+v", err, m)
+	}
+
+	m, err := e.monitors.Create(ctx, e.org, monitors.CreateInput{Type: "heartbeat", Name: "Weekday report", Schedule: str(" 0  9 * * 1-5 "),
+		Timezone: str("America/New_York"), GraceSeconds: intPtr(1800), CheckIntervalSeconds: intPtr(600)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hb := m.Heartbeat
+	if *hb.Schedule != "0 9 * * 1-5" || *hb.Timezone != "America/New_York" || m.CheckIntervalSeconds != 86400 || hb.DueBy != nil {
+		t.Fatalf("created: %+v %+v", m, hb)
+	}
+	ny, _ := time.LoadLocation("America/New_York")
+	weekday9 := func(what string, at *time.Time) {
+		t.Helper()
+		if at == nil {
+			t.Fatalf("%s: no next run", what)
+		}
+		l := at.In(ny)
+		if l.Weekday() == time.Saturday || l.Weekday() == time.Sunday || l.Hour() != 9 || l.Minute() != 0 || !at.After(time.Now().Add(-time.Minute)) {
+			t.Fatalf("%s: next run %v", what, l)
+		}
+	}
+
+	e.ping(hb.PingToken, heartbeats.Ping{})
+	got := e.get(m.ID).Heartbeat
+	weekday9("after a ping", got.NextExpectedAt)
+	if got.DueBy.Sub(*got.NextExpectedAt) != 30*time.Minute {
+		t.Fatalf("due %v, next run %v", got.DueBy, got.NextExpectedAt)
+	}
+
+	// A miss: the next deadline is the following run (a weekday at 9:00), not a day after the miss.
+	exec(`UPDATE ping_intake SET gap_ended_at = now() - interval '1 day'`)
+	if err := heartbeats.MarkIntake(ctx, e.pool); err != nil {
+		t.Fatal(err)
+	}
+	exec(`UPDATE monitors SET last_ping_at = now() - interval '12 hours', ping_deadline = now() - interval '1 minute' WHERE id = $1`, m.ID)
+	if st := e.sweep(); st.Missed != 1 {
+		t.Fatalf("sweep %+v", st)
+	}
+	got = e.get(m.ID).Heartbeat
+	weekday9("after a miss", got.NextExpectedAt)
+
+	// Edits: another schedule, then back to a period, each counted from the last ping.
+	upd, err := e.monitors.Update(ctx, e.org, m.ID, monitors.UpdateInput{Schedule: monitors.Nullable[string]{Set: true, Value: str("@hourly")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := upd.Heartbeat.NextExpectedAt; n == nil || n.Minute() != 0 || n.Sub(*upd.Heartbeat.LastPingAt) > time.Hour || upd.CheckIntervalSeconds != 3600 ||
+		*upd.Heartbeat.Timezone != "America/New_York" {
+		t.Fatalf("hourly: %+v %+v", upd, upd.Heartbeat)
+	}
+	upd, err = e.monitors.Update(ctx, e.org, m.ID, monitors.UpdateInput{Schedule: monitors.Nullable[string]{Set: true}, CheckIntervalSeconds: intPtr(7200)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if upd.Heartbeat.Schedule != nil || upd.Heartbeat.Timezone != nil || upd.Heartbeat.DueBy.Sub(*upd.Heartbeat.LastPingAt) != 150*time.Minute {
+		t.Fatalf("back to a period: %+v", upd.Heartbeat)
+	}
+
+	// Resuming, single and in bulk: due at the next run after now. (Going back to a period dropped the time zone, so it is sent again.)
+	if _, err := e.monitors.Update(ctx, e.org, m.ID, monitors.UpdateInput{Schedule: monitors.Nullable[string]{Set: true, Value: str("0 9 * * 1-5")},
+		Timezone: monitors.Nullable[string]{Set: true, Value: str("America/New_York")}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, bulk := range []bool{false, true} {
+		if _, err := e.monitors.SetEnabled(ctx, e.org, m.ID, false); err != nil {
+			t.Fatal(err)
+		}
+		exec(`UPDATE monitors SET ping_deadline = now() - interval '3 days' WHERE id = $1`, m.ID)
+		if bulk {
+			if _, err := e.monitors.Bulk(ctx, e.org, monitors.BulkInput{MonitorIDs: []uuid.UUID{m.ID}, Action: monitors.BulkResume}); err != nil {
+				t.Fatal(err)
+			}
+		} else if _, err := e.monitors.SetEnabled(ctx, e.org, m.ID, true); err != nil {
+			t.Fatal(err)
+		}
+		got = e.get(m.ID).Heartbeat
+		weekday9("after resuming", got.NextExpectedAt)
+		if !got.NextExpectedAt.After(time.Now()) {
+			t.Fatalf("resumed (bulk %v): next run %v is not after now", bulk, got.NextExpectedAt)
+		}
 	}
 }
