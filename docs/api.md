@@ -476,8 +476,9 @@ it ran). `category` is one of `origin_server`, `cdn_or_proxy`, `dns`, `tls_certi
 `content_changed`, `authentication`, `rate_limited`, `unknown`; `likely_cause` and `next_step` are at most 200 characters, `evidence` at most 3 items of
 160; `confidence` is `low`, `medium` or `high`. Every run, automatic or asked for, counts against `plans.max_ai_analyses` (Free 25, Pro 250, Agency
 1,000 a calendar month, UTC) when it starts; declined and failed runs are given back. At most 30 runs an hour per organization (more wait). Sent to the
-model: the snapshot's facts without addresses, related outages, and a deploy or maintenance window that ended in the hour before the outage (its
-kind and timing, never its name or note), so an analysis may cite them (see `docs/security.md#ai-incident-analysis-outbound-to-anthropic`). Recovery alerts carry the
+model: the snapshot's facts without addresses, related outages, a deploy or maintenance window that ended in the hour before the outage (its
+kind and timing, never its name or note), and a DNS record change of the same domain seen by a DNS monitor in the 24 hours before (its record type,
+timing and status, never its values), so an analysis may cite them (see `docs/security.md#ai-incident-analysis-outbound-to-anthropic`). Recovery alerts carry the
 analysis when one is done (email facts, a chat line, webhook `incident.ai_analysis: {category, likely_cause, next_step, confidence}`).
 
 ## Reports, history and the dashboard

@@ -69,6 +69,8 @@ type Facts struct {
 	Related []RelatedOutages `json:"related_outages,omitempty"`
 	// RecentChange is a deploy or maintenance window covering this monitor that ended shortly before the outage (RecentChangeFrom).
 	RecentChange *RecentChange `json:"recent_change,omitempty"`
+	// DNSChange is a change of a DNS record of the same domain, seen by one of the organization's DNS monitors shortly before (DNSChangeFrom).
+	DNSChange *DNSChange `json:"dns_change,omitempty"`
 }
 
 // RelatedOutages is one group of other monitors that failed near this one and share something with it, for the model.
@@ -240,6 +242,8 @@ const system = `You help the people who run a website or API understand why Hawk
 When related_outages is present, other monitors of the same organization failed within minutes of this one and share something with it: a server, a network, a domain, a CDN or host, or the way they failed (addresses are hidden). Several monitors failing together on one server, network or provider point to that shared thing rather than to this site alone: say so, and cite it as evidence.
 
 When recent_change is present, a deploy or maintenance window covering this monitor ended that many minutes before the outage started. An outage within minutes of a deploy most likely comes from the deploy, typically application_error or origin_server: say so, cite it as evidence, and make the next step to check or roll back that deploy. A deploy that timed_out ended by itself without the pipeline finishing it, which is a stronger hint that it went wrong. A change that ended close to an hour before is weaker evidence; weigh it against the other facts.
+
+When dns_change is present, one of the organization's DNS monitors saw a record of this monitor's domain change that many minutes before the outage started (the values are hidden). A changed A, AAAA or CNAME record shortly before points to dns: say so, cite it, and make the next step to check that record. A changed MX or TXT record rarely explains a website outage. An open change hasn't been confirmed as intended; an accepted one was confirmed and is a weaker hint; a reverted one changed back.
 
 Name the most likely cause, the facts that point to it, and the first thing to check. Your reader is a developer or site owner who will act on it in the next few minutes.
 

@@ -1,7 +1,7 @@
 # Plan: richer AI incident analysis
 
-Status: **step 1 built** (recent deploys and maintenance, 2026-12-05) on branch `feat/richer-ai-analysis`; steps 2 to 4 not started. About 2
-build weeks in all. Where step 1's build differs from the design below, *Changes while building* says so. It builds on AI incident analysis (`docs/plan-ai-incident-analysis.md`,
+Status: **steps 1 and 2 built** (recent deploys and maintenance; DNS changes on the same domain; 2026-12-05) on branch `feat/richer-ai-analysis`;
+steps 3 and 4 not started. About 2 build weeks in all. Where the build differs from the design below, *Changes while building* says so. It builds on AI incident analysis (`docs/plan-ai-incident-analysis.md`,
 `internal/incidentanalysis`) and follows step 5 of grouping by shared cause (`docs/plan-shared-cause-grouping.md`), which already gives the model
 related outages.
 
@@ -106,6 +106,12 @@ slow phase can be described as "2.4 s against a usual 180 to 420 ms". It's a sma
   Alerts are quiet during a window, so the outage is confirmed after it ends, but the two times come from different clocks.
 - **Step 1, repeating windows:** for a daily or weekly window, the end of its most recent occurrence is what counts.
 - **Step 1, the window:** 60 minutes (`RecentChangeWindow`), as suggested in *Decisions that are yours*.
+- **Step 2, which change:** one change is sent. An A, AAAA or CNAME change wins over other record types, and then the most recently detected,
+  so a fresh TXT change can't hide the address change that likely matters. Another record type is still sent when it's the only one.
+- **Step 2, the status:** as of the outage's start, not now. A change accepted after the outage began is sent as `open`, which is what it was.
+- **Step 2, the domain:** from the incident's `domain:` cause key (a workflow's failing step), or the monitor's address for an incident older than
+  cause keys. DNS monitors match on their host's registrable domain (`incidents.RegistrableDomain`, shared with the cause keys). Deleted DNS
+  monitors don't count.
 
 ## Edge cases
 

@@ -383,3 +383,46 @@ func TestTheAnalysisIsToldAboutADeployJustBeforeTheOutage(t *testing.T) {
 		t.Fatalf("an old deploy was sent: %+v", late.ai.calls)
 	}
 }
+
+// The model hears that a DNS monitor saw a record of the same domain change shortly before the outage: the record type, timing and status, never
+// the host, the values, or a change of another domain or another organization.
+func TestTheAnalysisIsToldAboutADNSChangeOfTheSameDomain(t *testing.T) {
+	e := newEnv(t, "pro", true)
+	var otherOrg uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO organizations (name) VALUES ('other') RETURNING id`).Scan(&otherOrg); err != nil {
+		t.Fatal(err)
+	}
+	change := func(org uuid.UUID, host string, detectedAgo time.Duration) {
+		t.Helper()
+		var mon uuid.UUID
+		if err := e.pool.QueryRow(t.Context(), `INSERT INTO monitors (organization_id, name, kind, url, check_interval_seconds, dns_record_type)
+			VALUES ($1, 'DNS secret-dns', 'dns', $2, 300, 'A') RETURNING id`, org, host).Scan(&mon); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO dns_changes (monitor_id, record_type, before, after, detected_at)
+			VALUES ($1, 'A', '{203.0.113.10}', '{198.51.100.77}', $2)`, mon, e.clock.Add(-detectedAgo)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The outage's monitor is https://secret-shop.example.com/: its DNS monitor saw the A record change 40 minutes before.
+	change(e.org, "www.example.com", 40*time.Minute)
+	// Closer, but another domain, or another organization's.
+	change(e.org, "example.net", 5*time.Minute)
+	change(otherOrg, "example.com", 5*time.Minute)
+
+	e.outage(t)
+	e.runAll(t)
+	if len(e.ai.calls) != 1 {
+		t.Fatalf("calls %d", len(e.ai.calls))
+	}
+	d := e.ai.calls[0].DNSChange
+	if d == nil || d.RecordType != "A" || d.Status != "open" || d.DetectedMinutes < 40 || d.DetectedMinutes > 43 {
+		t.Fatalf("dns change %+v", d)
+	}
+	raw, _ := json.Marshal(e.ai.calls)
+	for _, secret := range []string{"example", "203.0.113.10", "198.51.100.77", "secret-dns"} {
+		if strings.Contains(string(raw), secret) {
+			t.Errorf("the model was sent %q", secret)
+		}
+	}
+}

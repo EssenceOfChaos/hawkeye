@@ -201,14 +201,16 @@ const monthStart = `(date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 
 
 // facts gathers what the model is sent. ok is false when the incident has no snapshot (any more).
 func (j *Job) facts(ctx context.Context, incidentID uuid.UUID) (Facts, bool, error) {
-	var kind string
+	var kind, monitorURL string
 	var category, summary *string
 	var expected *int
 	var assertions []checks.Assertion
 	var orgID, monitorID uuid.UUID
 	var started time.Time
-	err := j.pool.QueryRow(ctx, `SELECT m.kind, i.cause_category, i.summary, m.expected_status_code, COALESCE(m.assertions, '[]'), m.organization_id, m.id, i.started_at
-		FROM incidents i JOIN monitors m ON m.id = i.monitor_id WHERE i.id = $1`, incidentID).Scan(&kind, &category, &summary, &expected, &assertions, &orgID, &monitorID, &started)
+	err := j.pool.QueryRow(ctx, `SELECT m.kind, i.cause_category, i.summary, m.expected_status_code, COALESCE(m.assertions, '[]'), m.organization_id, m.id, i.started_at,
+			COALESCE(m.url, '')
+		FROM incidents i JOIN monitors m ON m.id = i.monitor_id WHERE i.id = $1`, incidentID).Scan(&kind, &category, &summary, &expected, &assertions, &orgID, &monitorID, &started,
+		&monitorURL)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Facts{}, false, nil
 	}
@@ -232,6 +234,17 @@ func (j *Job) facts(ctx context.Context, incidentID uuid.UUID) (Facts, bool, err
 		return Facts{}, false, err
 	}
 	f.RecentChange = RecentChangeFrom(windows, started)
+	domain, err := outageDomain(ctx, j.pool, incidentID, monitorURL)
+	if err != nil {
+		return Facts{}, false, err
+	}
+	if domain != "" {
+		changes, err := loadDNSChanges(ctx, j.pool, orgID, started.Add(changeSlack))
+		if err != nil {
+			return Facts{}, false, err
+		}
+		f.DNSChange = DNSChangeFrom(changes, domain, started)
+	}
 	return f, true, nil
 }
 

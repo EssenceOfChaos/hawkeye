@@ -552,7 +552,8 @@ export function Alerts() {
       <p>
         It is written by Claude Haiku 5.5 from Anthropic, and HawkEye sends it only what is described above: the status code, timings, the kept
         headers, what changed and what each location saw. It is also told how many of your other monitors failed at the same time, and when a{' '}
-        <Link to="/docs/deploys">deploy</Link> or maintenance window ended shortly before the outage (only when, never its name or note). Never the monitor’s
+        <Link to="/docs/deploys">deploy</Link> or maintenance window ended shortly before the outage (only when, never its name or note), and when one of your DNS monitors saw a record of the
+        same domain change (only its type and when, never the values). Never the monitor’s
         name or address, its credentials, or the response itself. The analysis
         is labeled <strong>AI analysis · may be wrong</strong> wherever it appears: on the incident, in the API, through Claude and other assistants,
         and in the recovery alert. Each plan includes a number of analyses a month (25 on Free, 250 on Pro, 1,000 on Agency); analyses that could not
