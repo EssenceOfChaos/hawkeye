@@ -44,9 +44,29 @@ Add HawkEye's MCP server to `~/.cursor/mcp.json` (or a project's `.cursor/mcp.js
 
 ## What's included
 
-- **MCP server:** HawkEye's tools: account overview, monitors, uptime, incidents, status pages, maintenance windows, monitor suggestions and
-  creating monitors. What a key can change depends on its access and your plan; see https://hawkeye.observer/docs/claude.
-- **Skill `set-up-monitoring`:** the setup described above.
+- **MCP server:** HawkEye's tools, described below. What a key can change depends on its access and your plan; see
+  https://hawkeye.observer/docs/claude.
+
+## What the MCP server's tools can do
+
+Reading (no changes): account overview, monitors, uptime, incidents, status pages, maintenance windows, and suggesting monitors for a domain
+(HawkEye looks at that site from outside to suggest them).
+
+Changing things, with a **Read and write** key:
+
+- **Create monitors** (`create_monitor`, `create_workflow`): HawkEye starts sending requests to the addresses you give, on a schedule, and
+  alerts your team's alert recipients when they fail. Every plan.
+- **Send test requests** (`test_workflow`): runs a multi-step API check once, now, against your API. Steps that use POST, PUT, PATCH or DELETE
+  can change data there, so check them first. Paid plans.
+- **Pause and resume monitors** (`pause_monitors`, `resume_monitors`): stops or restarts checks and alerts. Paid plans.
+- **Publish incident updates** (`post_incident_update`): posts text that anyone can read on your public status pages. The organization's owner,
+  on paid plans.
+- **Delete incident updates** (`delete_incident_update`): removes them from the status pages. The owner, on paid plans.
+- **Schedule and delete maintenance windows** (`schedule_maintenance`, `delete_maintenance_window`): quiets alerts for a time and shows the
+  maintenance on status pages. The owner, on paid plans.
+
+No tool sends email or messages of its own, makes payments, or changes billing, API keys, team members or who has access. A **Read only** key
+can only read.
 
 ## License
 

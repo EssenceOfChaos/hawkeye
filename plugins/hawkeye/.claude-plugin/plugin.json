@@ -1,8 +1,8 @@
 {
   "name": "hawkeye",
   "displayName": "HawkEye",
-  "description": "Set up HawkEye monitoring from your codebase: heartbeats for your cron jobs and scheduled tasks, and monitors for your site, its health endpoint, API and email records.",
-  "version": "0.4.0",
+  "description": "Set up HawkEye monitoring from your codebase: heartbeats for your cron jobs and scheduled tasks, and monitors for your site, its health endpoint, API and email records. Its MCP tools can also create and pause monitors, send test requests, publish and delete incident updates on status pages, and schedule or delete maintenance windows.",
+  "version": "0.4.1",
   "author": {
     "name": "HawkEye",
     "url": "https://hawkeye.observer"
