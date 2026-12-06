@@ -5,7 +5,9 @@ Status: **approved** (2026-12-05) with the suggested decisions. **Step 1 built**
 (now computed in Go), heartbeats exempt from the plan's minimum, the API fields and the preview endpoint. **Step 2 built:** the form (*Every so often* or *On a schedule*, presets, a time zone picker
 defaulting to the browser's, the next runs from the preview endpoint), the schedule and next expected run on the monitor page and list, and the
 copy the plan-minimum exemption changed (the pricing cards' "cron jobs every minute", the cron FAQ, the Cronitor free-plan line, `llms.txt`).
-Steps 3 to 5 not started. About 2½ build weeks. It builds on heartbeat monitors (migration `000030`, `internal/heartbeats`,
+**Step 3 built:** `/ping/<token>/start`, run times in results and the ping log (`heartbeat_pings.run_ms`, added to migration `000066`
+before release), `run_too_long` from the sweeper, the maximum run time in the API, and the alert wording in email and chat. Steps 4 and 5 not
+started. About 2½ build weeks. It builds on heartbeat monitors (migration `000030`, `internal/heartbeats`,
 `docs/api.md` *Heartbeat monitors*).
 
 ## Why
@@ -130,7 +132,7 @@ The constraints only gain values, so the file carries a `-- worker-safe:` line f
 
 - It records a failure with `error_category: "run_too_long"`, summary *Started at 03:00 UTC and didn't finish within 1 hour*.
 - It clears `run_started_at` and sets the next deadline from the scheduled run.
-- The run's own finish, when it comes, records the full run time and resolves the incident.
+- The run's own finish, when it comes, resolves the incident. It isn't timed: the start was cleared (*Changes while building*).
 
 **Alert wording** (`internal/notifications/render.go`, `internal/email/content.go`): beside "did not check in on time" and "reported a failure",
 a third problem: *started at 03:00 and hasn't finished after 1 hour*. Chat, email, webhooks (`incident.cause_category: "run_too_long"`) and
@@ -175,6 +177,19 @@ The heartbeat section of the monitor form (`MonitorFormPage.tsx`, *Request* sect
   - For jobs that take more than a minute or so, it wraps the job with `/start` and the exit status, as in the snippet above.
 - **hawk_eye** (the Elixir package, its own repository): pings `/start` on Oban's job start event, so Oban jobs get run times. It is a separate
   release, and older versions keep working.
+
+## Changes while building
+
+- **Daylight saving (step 1):** a fixed-hour run in the repeated autumn hour is expected once; a run in the skipped spring hour isn't expected
+  that day (see *When a ping is due*).
+- **The early ping (step 1):** the next run is the first after `from + 30 s`, not `from - 30 s` as first written, so a ping a little early counts
+  for the run it is early for.
+- **A late finish (step 3):** once a run is reported as too long its start is cleared, so its late finish resolves the incident but isn't timed.
+  Keeping the start would make the sweeper guess whether a heartbeat is still running or has missed its next run, which gets fragile around
+  HawkEye's own downtime.
+- **The ping log (step 3):** each finish stores its run time (`heartbeat_pings.run_ms`, in migration `000066`), so the log doesn't pair finishes
+  with starts.
+- **Edits and resuming (step 3):** an edit during a run keeps the run's deadline; resuming forgets a run left from before the pause.
 
 ## Edge cases
 

@@ -181,8 +181,13 @@ type Heartbeat struct {
 	// check_interval_seconds (docs/plan-heartbeat-schedules.md).
 	Schedule *string `json:"schedule"`
 	Timezone *string `json:"timezone"`
-	// NextExpectedAt is the run the next ping is expected for (DueBy without the grace time); null until the first ping.
+	// NextExpectedAt is the run the next ping is expected for (DueBy without the grace time); null until the first ping, and while a run is in
+	// progress (DueBy is then when the run must finish).
 	NextExpectedAt *time.Time `json:"next_expected_at"`
+	// MaxRunSeconds is how long a run started with /start may take before it counts as failed; null means the grace time.
+	MaxRunSeconds *int `json:"max_run_seconds"`
+	// RunningSince is when the current run started (/start), or null when no run is in progress.
+	RunningSince *time.Time `json:"running_since"`
 }
 
 // QuietHours is a daily window, in local time, during which a monitor's alerts are held until it ends. Start and End are "HH:MM"; a window whose end
@@ -277,9 +282,10 @@ func (n *Nullable[T]) UnmarshalJSON(b []byte) error {
 type CreateInput struct {
 	Type                 string             `json:"type"` // http (the default), heartbeat, dns, tcp or workflow
 	GraceSeconds         *int               `json:"grace_seconds"`
-	Schedule             *string            `json:"schedule"` // heartbeats: a cron expression instead of check_interval_seconds
-	Timezone             *string            `json:"timezone"` // heartbeats with a schedule: an IANA time zone (default UTC)
-	TCPPort              *int               `json:"tcp_port"` // TCP monitors: the port connected to (the host goes in url)
+	Schedule             *string            `json:"schedule"`        // heartbeats: a cron expression instead of check_interval_seconds
+	Timezone             *string            `json:"timezone"`        // heartbeats with a schedule: an IANA time zone (default UTC)
+	MaxRunSeconds        *int               `json:"max_run_seconds"` // heartbeats: how long a run started with /start may take (default: the grace time)
+	TCPPort              *int               `json:"tcp_port"`        // TCP monitors: the port connected to (the host goes in url)
 	DNSRecordType        *string            `json:"dns_record_type"`
 	DNSExpected          *string            `json:"dns_expected"`
 	DNSChangeAlerts      *bool              `json:"dns_change_alerts"` // DNS monitors: default true
@@ -335,8 +341,9 @@ type UpdateInput struct {
 	QuietHours           Nullable[QuietHours] `json:"quiet_hours"` // null turns quiet hours off
 	FlapSuppression      *bool                `json:"flap_suppression"`
 	GraceSeconds         *int                 `json:"grace_seconds"`
-	Schedule             Nullable[string]     `json:"schedule"` // heartbeats: a cron expression; null goes back to check_interval_seconds
-	Timezone             Nullable[string]     `json:"timezone"` // heartbeats with a schedule: an IANA time zone; null is UTC
+	Schedule             Nullable[string]     `json:"schedule"`        // heartbeats: a cron expression; null goes back to check_interval_seconds
+	Timezone             Nullable[string]     `json:"timezone"`        // heartbeats with a schedule: an IANA time zone; null is UTC
+	MaxRunSeconds        Nullable[int]        `json:"max_run_seconds"` // heartbeats: null goes back to the grace time
 	DNSRecordType        *string              `json:"dns_record_type"`
 	DNSExpected          Nullable[string]     `json:"dns_expected"` // null or empty: any answer will do
 	DNSChangeAlerts      *bool                `json:"dns_change_alerts"`
@@ -454,7 +461,7 @@ const cols = `id, organization_id, name, url, method, expected_status_code, chec
 	COALESCE(dns_record_type, ''), dns_expected, trace_context, recheck, dns_change_alerts, dns_change_strict,
 	(SELECT detected_at FROM dns_changes WHERE monitor_id = monitors.id AND status = 'open'),
 	flap_suppression, (SELECT started_at FROM flap_episodes WHERE monitor_id = monitors.id AND status = 'open'), capture_failure_body,
-	COALESCE(tcp_port, 0), plan_paused, heartbeat_schedule, heartbeat_timezone`
+	COALESCE(tcp_port, 0), plan_paused, heartbeat_schedule, heartbeat_timezone, heartbeat_max_run_seconds, run_started_at`
 
 func scan(row pgx.Row, minInterval int) (Monitor, error) {
 	var m Monitor
@@ -470,12 +477,12 @@ func scan(row pgx.Row, minInterval int) (Monitor, error) {
 		&m.Auth.HeaderName, &m.Auth.SecretSet, &m.Assertions, &sslExpires, &sslChecked, &m.InMaintenance, &m.Regions,
 		&m.SlowThresholdMs, &m.SlowChecks, &m.SlowSince, &m.SlowCause, &m.BadgeToken, &m.Tags, &m.AlertDelayMinutes, &quietStart, &quietEnd, &quietTZ,
 		&m.Type, &hb.PingToken, &hb.GraceSeconds, &hb.LastPingAt, &hb.DueBy, &dns.RecordType, &dns.Expected, &m.TraceContext, &m.Recheck, &dns.ChangeAlerts, &dns.ChangeStrict, &dns.ChangedSince,
-		&m.FlapSuppression, &m.FlappingSince, &m.CaptureFailureBody, &tcp.Port, &tcp.PausedForPlan, &hb.Schedule, &hb.Timezone)
+		&m.FlapSuppression, &m.FlappingSince, &m.CaptureFailureBody, &tcp.Port, &tcp.PausedForPlan, &hb.Schedule, &hb.Timezone, &hb.MaxRunSeconds, &hb.RunningSince)
 	if quietStart != nil && quietEnd != nil && quietTZ != nil {
 		m.QuietHours = &QuietHours{Start: formatClock(*quietStart), End: formatClock(*quietEnd), Timezone: *quietTZ}
 	}
 	if m.Type == TypeHeartbeat {
-		if hb.DueBy != nil {
+		if hb.DueBy != nil && hb.RunningSince == nil {
 			next := hb.DueBy.Add(-time.Duration(hb.GraceSeconds) * time.Second)
 			hb.NextExpectedAt = &next
 		}
@@ -508,6 +515,7 @@ type fields struct {
 	grace             int     // heartbeats: seconds allowed after the period before a ping counts as missed
 	schedule          *string // heartbeats: a cron expression; nil: every interval
 	timezone          *string // heartbeats with a schedule: an IANA time zone; nil: UTC
+	maxRun            *int    // heartbeats: seconds a started run may take; nil: the grace time
 	dnsType           string  // DNS monitors: the record to look up
 	dnsExpected       string  // DNS monitors: what an answer must match; "": any answer will do
 	dnsChangeAlerts   bool    // DNS monitors: alert when the answers change
@@ -774,6 +782,9 @@ func (f *fields) validateHeartbeat(bad map[string]string) {
 	if f.interval < MinPeriodSeconds || f.interval > MaxPeriodSeconds {
 		bad["check_interval_seconds"] = fmt.Sprintf("must be between %d seconds and %d days", MinPeriodSeconds, MaxPeriodSeconds/86400)
 	}
+	if f.maxRun != nil && (*f.maxRun < MinGraceSeconds || *f.maxRun > MaxGraceSeconds) {
+		bad["max_run_seconds"] = fmt.Sprintf("must be between %d seconds and %d days", MinGraceSeconds, MaxGraceSeconds/86400)
+	}
 	if f.grace < MinGraceSeconds || f.grace > MaxGraceSeconds {
 		bad["grace_seconds"] = fmt.Sprintf("must be between %d seconds and %d days", MinGraceSeconds, MaxGraceSeconds/86400)
 	}
@@ -992,7 +1003,7 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 			if in.GraceSeconds != nil {
 				f.grace = *in.GraceSeconds
 			}
-			f.schedule, f.timezone = in.Schedule, in.Timezone
+			f.schedule, f.timezone, f.maxRun = in.Schedule, in.Timezone, in.MaxRunSeconds
 		case TypeDNS:
 			f.kind, f.dnsType = TypeDNS, checks.RecordA
 			if in.DNSRecordType != nil {
@@ -1115,19 +1126,21 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 			pingToken, grace = NewPingToken(), f.grace
 		} else if in.Schedule != nil || in.Timezone != nil {
 			return validation.New("schedule", "is only used by heartbeat monitors")
+		} else if in.MaxRunSeconds != nil {
+			return validation.New("max_run_seconds", "is only used by heartbeat monitors")
 		}
 		dnsType, dnsExpected := f.dnsColumns()
 		out, err = scan(tx.QueryRow(ctx, `INSERT INTO monitors
 			(id, organization_id, name, url, method, expected_status_code, check_interval_seconds, timeout_seconds,
 			 request_headers, request_body, auth_type, auth_username, auth_header_name, auth_secret, assertions, regions, slow_threshold_ms, slow_checks,
 			 alert_delay_minutes, quiet_start, quiet_end, quiet_timezone, kind, ping_token, heartbeat_grace_seconds, dns_record_type, dns_expected, trace_context, recheck, dns_change_alerts, dns_change_strict, flap_suppression, capture_failure_body, tcp_port, next_check_at,
-			 heartbeat_schedule, heartbeat_timezone)
+			 heartbeat_schedule, heartbeat_timezone, heartbeat_max_run_seconds)
 			VALUES ($15,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),NULLIF($12,''),NULLIF($13,''),$14,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,
-				CASE WHEN $23 = 'heartbeat' THEN 'infinity'::timestamptz ELSE now() END, $35, $36) RETURNING `+cols,
+				CASE WHEN $23 = 'heartbeat' THEN 'infinity'::timestamptz ELSE now() END, $35, $36, $37) RETURNING `+cols,
 			orgID, f.name, f.url, f.method, f.expected, f.interval, f.timeout,
 			f.headers, f.body, f.auth.Type, f.auth.Username, f.auth.HeaderName, sealed, f.assertions, id, f.regions, f.slowThreshold, f.slowChecks,
 			f.alertDelay, f.quietStart, f.quietEnd, f.quietTZ, f.kind, pingToken, grace, dnsType, dnsExpected, f.traceContext, f.recheck,
-			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.schedule, f.timezone), minInterval)
+			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.schedule, f.timezone, f.maxRun), minInterval)
 		if err != nil {
 			return err
 		}
@@ -1344,10 +1357,16 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 			if in.Timezone.Set {
 				f.timezone = in.Timezone.Value
 			}
+			f.maxRun = cur.Heartbeat.MaxRunSeconds
+			if in.MaxRunSeconds.Set {
+				f.maxRun = in.MaxRunSeconds.Value
+			}
 		} else if in.GraceSeconds != nil {
 			return validation.New("grace_seconds", "is only used by heartbeat monitors")
 		} else if in.Schedule.Set || in.Timezone.Set {
 			return validation.New("schedule", "is only used by heartbeat monitors")
+		} else if in.MaxRunSeconds.Set {
+			return validation.New("max_run_seconds", "is only used by heartbeat monitors")
 		}
 		if cur.Type == TypeWorkflow {
 			if f.curWorkflow, err = loadWorkflow(ctx, tx, id); err != nil {
@@ -1474,20 +1493,20 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 			assertions=$17, regions=$19, slow_threshold_ms=$20, slow_checks=$21,
 			alert_delay_minutes=$22, quiet_start=$23, quiet_end=$24, quiet_timezone=$25, heartbeat_grace_seconds=$26,
 			dns_record_type=$28, dns_expected=$29, trace_context=$30, recheck=$31, dns_change_alerts=$32, dns_change_strict=$33, flap_suppression=$34, capture_failure_body=$35, tcp_port=$36,
-			heartbeat_schedule=$27, heartbeat_timezone=$37,
+			heartbeat_schedule=$27, heartbeat_timezone=$37, heartbeat_max_run_seconds=$38,
 			ssl_expires_at = CASE WHEN $18 THEN NULL ELSE ssl_expires_at END, ssl_checked_at = CASE WHEN $18 THEN NULL ELSE ssl_checked_at END,
 			ssl_notified_bucket = CASE WHEN $18 THEN NULL ELSE ssl_notified_bucket END, ssl_notified_for = CASE WHEN $18 THEN NULL ELSE ssl_notified_for END
 			WHERE id = $1 AND organization_id = $2 RETURNING `+cols,
 			id, orgID, f.name, f.url, f.method, f.expected, f.interval, f.timeout, reset,
 			f.headers, f.body, f.auth.Type, f.auth.Username, f.auth.HeaderName, f.keepSecret, sealed, f.assertions, f.url != cur.URL, f.regions,
 			f.slowThreshold, f.slowChecks, f.alertDelay, f.quietStart, f.quietEnd, f.quietTZ, grace, f.schedule, dnsType, dnsExpected, f.traceContext, f.recheck,
-			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.timezone), minInterval)
+			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.timezone, f.maxRun), minInterval)
 		if err != nil {
 			return err
 		}
 		// A heartbeat whose timing changed is next due by the new rule, counted from its last ping.
 		if hb := cur.Heartbeat; hb != nil && hb.DueBy != nil && hb.LastPingAt != nil && (cur.CheckIntervalSeconds != f.interval || hb.GraceSeconds != f.grace ||
-			!sameString(hb.Schedule, f.schedule) || !sameString(hb.Timezone, f.timezone)) {
+			!sameString(hb.Schedule, f.schedule) || !sameString(hb.Timezone, f.timezone) || hb.RunningSince != nil && !sameInt(hb.MaxRunSeconds, f.maxRun)) {
 			if err := restartHeartbeats(ctx, tx, []uuid.UUID{id}, false); err != nil {
 				return err
 			}
@@ -1574,7 +1593,9 @@ func pausedHeartbeats(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, ids []uui
 }
 
 // restartHeartbeats sets when the given heartbeats are next due: from now when they were just resumed, or from their last ping when their timing
-// was edited. The next run (a period on, or the schedule's next time) plus the grace time, as a ping sets it (internal/cronschedule).
+// was edited. The next run (a period on, or the schedule's next time) plus the grace time, as a ping sets it (internal/cronschedule). A run in
+// progress (/start) keeps its own deadline through an edit, from its start plus the maximum run time; resuming forgets it, since its finish may
+// have come while the heartbeat was paused.
 func restartHeartbeats(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, fromNow bool) error {
 	if len(ids) == 0 {
 		return nil
@@ -1582,17 +1603,20 @@ func restartHeartbeats(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, fromNow 
 	type hb struct {
 		id            uuid.UUID
 		period, grace int
+		maxRun        *int
 		schedule, tz  *string
+		started       *time.Time
 		lastPing, now time.Time
 	}
-	rows, err := tx.Query(ctx, `SELECT id, check_interval_seconds, heartbeat_grace_seconds, heartbeat_schedule, heartbeat_timezone, last_ping_at, now()
+	rows, err := tx.Query(ctx, `SELECT id, check_interval_seconds, heartbeat_grace_seconds, heartbeat_max_run_seconds, heartbeat_schedule, heartbeat_timezone,
+			run_started_at, last_ping_at, now()
 		FROM monitors WHERE id = ANY($1) AND kind = 'heartbeat' AND last_ping_at IS NOT NULL`, ids)
 	if err != nil {
 		return err
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (hb, error) {
 		var h hb
-		err := r.Scan(&h.id, &h.period, &h.grace, &h.schedule, &h.tz, &h.lastPing, &h.now)
+		err := r.Scan(&h.id, &h.period, &h.grace, &h.maxRun, &h.schedule, &h.tz, &h.started, &h.lastPing, &h.now)
 		return h, err
 	})
 	if err != nil {
@@ -1600,15 +1624,31 @@ func restartHeartbeats(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, fromNow 
 	}
 	for _, h := range list {
 		expect, _ := cronschedule.For(h.period, h.grace, h.schedule, h.tz) // checked when saved; the period if it no longer reads
-		from := h.lastPing
-		if fromNow {
-			from = h.now
+		deadline := expect.Deadline(h.lastPing)
+		switch {
+		case fromNow:
+			deadline = expect.Deadline(h.now)
+		case h.started != nil:
+			deadline = h.started.Add(maxRun(h.maxRun, h.grace))
 		}
-		if _, err := tx.Exec(ctx, `UPDATE monitors SET ping_deadline = $2 WHERE id = $1`, h.id, expect.Deadline(from)); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE monitors SET ping_deadline = $2, run_started_at = CASE WHEN $3 THEN NULL ELSE run_started_at END WHERE id = $1`,
+			h.id, deadline, fromNow); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// maxRun is how long a started run may take: its maximum run time, or the grace time when none is set (as heartbeats.MaxRun).
+func maxRun(maxRunSeconds *int, graceSeconds int) time.Duration {
+	if maxRunSeconds != nil {
+		return time.Duration(*maxRunSeconds) * time.Second
+	}
+	return time.Duration(graceSeconds) * time.Second
+}
+
+func sameInt(a, b *int) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
 
 func sameString(a, b *string) bool {

@@ -57,7 +57,8 @@ func TestHeartbeatsOverHTTP(t *testing.T) {
 		{"GET", "/ping/" + token + "/2", "", 200},
 		{"GET", "/ping/" + token + "/256", "", 404},
 		{"GET", "/ping/" + token + "/01", "", 404},
-		{"GET", "/ping/" + token + "/start", "", 404},
+		{"GET", "/ping/" + token + "/start", "", 200},
+		{"GET", "/ping/" + token + "/begin", "", 404},
 		{"GET", "/ping/AAAAAAAAAAAAAAAAAAAAAA", "", 404},
 		{"GET", "/ping/not-a-token", "", 404},
 		{"DELETE", "/ping/" + token, "", 405},
@@ -79,7 +80,8 @@ func TestHeartbeatsOverHTTP(t *testing.T) {
 	if pr.Status != 200 || len(pings) != 3 {
 		t.Fatalf("ping log: %d %v", pr.Status, pr.Body)
 	}
-	fail := c.call("GET", "/api/v1/monitors/"+id+"/pings", nil).Body["pings"].([]any)[2].(map[string]any)
+	// Newest first: the last GET, /start, the exit status 2, then /fail.
+	fail := c.call("GET", "/api/v1/monitors/"+id+"/pings", nil).Body["pings"].([]any)[3].(map[string]any)
 	if fail["kind"] != "fail" || fail["body"] != "rsync: connection refused" || fail["method"] != "POST" || fail["user_agent"] != "curl/8.5.0" {
 		t.Fatalf("logged failure: %v", fail)
 	}

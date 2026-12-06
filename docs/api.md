@@ -230,7 +230,7 @@ malformed ID gives 404) or, if absent, the organization the caller **owns** (the
 | `POST /monitors/:id/pause`, `/resume` | toggles `enabled`; allowed even when over the plan limit |
 | `POST /monitors/suggestions` | `{domain}` → `{domain, suggestions: [{kind, reason, recommended, already_monitored, monitor: {type, name, url, dns_record_type?}}]}`. Creates nothing; see *Set up from a domain* |
 | `POST /monitors/bulk` | `{monitor_ids, action, check_interval_seconds?, tag_ids?}` → `{updated}`. See *Tags and bulk actions* |
-| `GET /monitors/:id/pings` | heartbeats only: the latest pings, newest first (`?limit=` 1–100, default 50) → `{pings: [{id, received_at, kind, exit_status, method, source_ip, user_agent, body, ignored}]}`; 404 for a website monitor |
+| `GET /monitors/:id/pings` | heartbeats only: the latest pings, newest first (`?limit=` 1–100, default 50) → `{pings: [{id, received_at, kind, exit_status, method, source_ip, user_agent, body, ignored, run_ms}]}` (`kind`: `start`, `success` or `fail`); 404 for a website monitor |
 | `POST /monitors/:id/ping-token` | heartbeats only: a new ping address → `{monitor}`; the old one stops working at once |
 | `GET /tags` | `{tags: [{id, name, color, monitor_count}]}`, sorted by name |
 | `POST /tags` | `{name, color?}` → 201 `{tag}` |
@@ -705,8 +705,9 @@ expected that day. A schedule must run within 400 days and never more than once 
 `schedule` is set, and returned as the shortest gap between runs (at most 30 days). On update, `schedule: null` goes back to the period and drops
 the time zone. Invalid values are 400 `VALIDATION_ERROR` on `schedule` or `timezone`; a schedule on another monitor type is 400. `url` is `""`, and the website-only fields (`url`, `regions`, `slow_threshold_ms`, `headers`, `body`,
 `auth`, `assertions`, `expected_status_code`) must be left out (400 otherwise); `grace_seconds` on a website monitor is a 400 too. Heartbeats carry
-`heartbeat: {ping_token, grace_seconds, last_ping_at, due_by, schedule, timezone, next_expected_at}` (null for website monitors;
-`next_expected_at` is the run the next ping is expected for, `due_by` without the grace time, null until the first ping).
+`heartbeat: {ping_token, grace_seconds, last_ping_at, due_by, schedule, timezone, next_expected_at, max_run_seconds, running_since}` (null for
+website monitors; `next_expected_at` is the run the next ping is expected for, `due_by` without the grace time, null until the first ping and while a
+run is in progress). Create and update take `max_run_seconds` (heartbeats only; null on update goes back to the grace time).
 
 `POST /monitors/heartbeat-schedule/preview` `{schedule, timezone}` → `{next_runs, shortest_gap_seconds, timezone}`: the next 5 runs (RFC 3339 in
 the schedule's time zone) and the shortest gap, checked exactly as saving does (400 `VALIDATION_ERROR` otherwise). Changes nothing; open to API
@@ -715,8 +716,16 @@ keys like creating a monitor.
 | Method & path | Who | Notes |
 |---|---|---|
 | `GET`, `HEAD` or `POST /ping/<token>` | **no login** (outside `/api`, no CSRF) | The job ran successfully. Plain-text `200 OK` |
+| `… /ping/<token>/start` | no login | The job started a run: HawkEye times it until the next ping, and expects it to finish within `max_run_seconds` |
 | `… /ping/<token>/fail` | no login | The job failed |
 | `… /ping/<token>/<0–255>` | no login | The job's exit status: 0 is success, anything else a failure. Other suffixes are 404 |
+
+**Run times.** A start counts as checking in (`last_ping_at`), records no result and changes no status (a heartbeat that is down stays down until a
+run finishes), sets `running_since`, and makes `due_by` the start plus `max_run_seconds` (60–604800; null means the grace time). The next success,
+fail or exit-status ping ends the run: its result's `response_time_ms` is the run time (so charts, hourly totals and reports show run times), and the
+ping log's entry has `run_ms`. A start older than 7 days isn't measured. When `due_by` passes with the run unfinished, the sweeper records a failure
+(`error_category: "run_too_long"`, "Started at … and didn't finish within …"), which alerts as "started but didn't finish in time"; the start is
+cleared, so the late finish resolves the incident without a run time. An edit during a run keeps the run's deadline; resuming forgets the run.
 
 The first 1,000 characters of a `POST` body (for example the end of the job's output) are kept with the ping, with the time, method, source IP and
 user agent; the last 100 pings per monitor are kept (`GET /monitors/:id/pings`). An unknown, malformed, rotated or deleted token is a plain-text 404.

@@ -110,10 +110,14 @@ func (a Alert) Target() string {
 	return clean(a.MonitorURL)
 }
 
-// heartbeatProblem completes "<job> …" for an outage alert from the result that opened it: a missed ping or a failure the job reported itself.
+// heartbeatProblem completes "<job> …" for an outage alert from the result that opened it: a missed ping, a failure the job reported itself, or
+// a run that started (/start) and didn't finish in time (heartbeats.CatRunTooLong's summary starts "Started at").
 func heartbeatProblem(cause string) string {
-	if strings.HasPrefix(cause, "The job ") {
+	switch {
+	case strings.HasPrefix(cause, "The job "):
 		return "reported a failure"
+	case strings.HasPrefix(cause, "Started at "):
+		return "started but didn't finish in time"
 	}
 	return "did not check in on time"
 }
@@ -332,9 +336,12 @@ func renderHeartbeat(a Alert, name string) email.Message {
 	c.Tone, c.Picture = email.ToneAlert, email.PictureMonitorDown
 	c.Heading = name + " " + problem
 	c.Preheader = c.Heading + "."
-	if problem == "reported a failure" {
+	switch problem {
+	case "reported a failure":
 		c.Paragraphs = []string{"The scheduled job " + name + " told HawkEye that its last run failed."}
-	} else {
+	case "started but didn't finish in time":
+		c.Paragraphs = []string{"The scheduled job " + name + " told HawkEye it had started, and hasn't reported finishing within its maximum run time. It may be stuck, or it may have stopped without reporting it."}
+	default:
 		c.Paragraphs = []string{"HawkEye expected a ping from the scheduled job " + name + " and none arrived in time, including the grace time. The job may not have run, may have failed before pinging, or may be unable to reach HawkEye."}
 	}
 	c.Paragraphs = withRelated(withFlapNote(c.Paragraphs, a, name), a)

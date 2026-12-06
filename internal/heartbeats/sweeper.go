@@ -3,6 +3,7 @@ package heartbeats
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -88,14 +89,16 @@ func (w *Sweeper) Run(ctx context.Context) {
 
 // SweepStats summarizes one pass.
 type SweepStats struct {
-	Missed, Postponed int
-	IntakeDown        bool // the API has not marked the intake recently, so nothing was decided
+	Missed, TooLong, Postponed int
+	IntakeDown                 bool // the API has not marked the intake recently, so nothing was decided
 }
 
 type overdue struct {
 	id, orgID     uuid.UUID
 	period, grace int
 	schedule, tz  *string
+	maxRun        *int
+	started       *time.Time // the current run's start (/start); set, the deadline is when it must finish
 	lastPing      *time.Time
 	deadline      time.Time
 }
@@ -117,7 +120,7 @@ func (w *Sweeper) Tick(ctx context.Context) (SweepStats, error) {
 			return nil
 		}
 		rows, err := tx.Query(ctx, `SELECT id, organization_id, check_interval_seconds, heartbeat_grace_seconds, heartbeat_schedule, heartbeat_timezone,
-				last_ping_at, ping_deadline FROM monitors
+				heartbeat_max_run_seconds, run_started_at, last_ping_at, ping_deadline FROM monitors
 			WHERE kind = 'heartbeat' AND enabled AND deleted_at IS NULL AND ping_deadline <= now()
 			ORDER BY ping_deadline FOR NO KEY UPDATE SKIP LOCKED LIMIT $1`, w.cfg.Batch)
 		if err != nil {
@@ -126,7 +129,7 @@ func (w *Sweeper) Tick(ctx context.Context) (SweepStats, error) {
 		var due []overdue
 		for rows.Next() {
 			var o overdue
-			if err := rows.Scan(&o.id, &o.orgID, &o.period, &o.grace, &o.schedule, &o.tz, &o.lastPing, &o.deadline); err != nil {
+			if err := rows.Scan(&o.id, &o.orgID, &o.period, &o.grace, &o.schedule, &o.tz, &o.maxRun, &o.started, &o.lastPing, &o.deadline); err != nil {
 				rows.Close()
 				return err
 			}
@@ -142,6 +145,19 @@ func (w *Sweeper) Tick(ctx context.Context) (SweepStats, error) {
 			expect, err := cronschedule.For(o.period, o.grace, o.schedule, o.tz)
 			if err != nil {
 				w.log.Warn("heartbeat schedule unreadable, using its period", "monitor_id", o.id, "error", err)
+			}
+
+			if o.started != nil {
+				postponed, err := w.runTooLong(ctx, tx, o, expect, gapEnded, now)
+				if err != nil {
+					return err
+				}
+				if postponed {
+					st.Postponed++
+				} else {
+					st.TooLong++
+				}
+				continue
 			}
 
 			// HawkEye could not receive pings for a while after the last one: the job may well have pinged during the gap, so its next run after the
@@ -181,8 +197,52 @@ func (w *Sweeper) Tick(ctx context.Context) (SweepStats, error) {
 	if err != nil {
 		return SweepStats{}, err
 	}
-	if st.Missed > 0 || st.Postponed > 0 {
-		w.log.Info("heartbeat sweep", "missed", st.Missed, "postponed", st.Postponed)
+	if st.Missed > 0 || st.TooLong > 0 || st.Postponed > 0 {
+		w.log.Info("heartbeat sweep", "missed", st.Missed, "too_long", st.TooLong, "postponed", st.Postponed)
 	}
 	return st, nil
+}
+
+// runTooLong handles a heartbeat whose run started (/start) and didn't finish by its deadline: a failed result, "run_too_long", dated at the
+// deadline. The start is cleared (a late finish resolves the incident but isn't timed) and the next deadline is the run after the one that
+// started. If HawkEye couldn't receive pings after the start, the finish may have been lost: the run gets its maximum run time again after the gap.
+func (w *Sweeper) runTooLong(ctx context.Context, tx pgx.Tx, o overdue, expect cronschedule.Expect, gapEnded, now time.Time) (postponed bool, err error) {
+	maxRun := MaxRun(o.maxRun, o.grace)
+	if gapEnded.After(*o.started) {
+		if later := gapEnded.Add(maxRun); later.After(now) {
+			_, err := tx.Exec(ctx, `UPDATE monitors SET ping_deadline = $2 WHERE id = $1`, o.id, later)
+			return true, err
+		}
+	}
+	summary := "Started at " + o.started.UTC().Format("2006-01-02 15:04 UTC") + " and didn't finish within " + plainDuration(maxRun)
+	r := checks.Result{CheckedAt: o.deadline, FinishedAt: o.deadline, ErrorCategory: CatRunTooLong, ErrorSummary: summary}
+	if _, err := w.store.RecordTx(ctx, tx, o.id, r); err != nil {
+		return false, err
+	}
+	next := expect.Deadline(*o.started)
+	if !next.After(now) {
+		next = expect.AfterMiss(now)
+	}
+	_, err = tx.Exec(ctx, `UPDATE monitors SET ping_deadline = $2, run_started_at = NULL WHERE id = $1`, o.id, next)
+	return false, err
+}
+
+// plainDuration says a maximum run time in words: "1 hour", "90 minutes", "2 hours 30 minutes", "1 day".
+func plainDuration(d time.Duration) string {
+	unit := func(n int, one string) string {
+		if n == 1 {
+			return "1 " + one
+		}
+		return fmt.Sprintf("%d %ss", n, one)
+	}
+	mins := int(d / time.Minute)
+	switch {
+	case mins < 120 && mins%60 != 0:
+		return unit(mins, "minute")
+	case mins%(24*60) == 0:
+		return unit(mins/(24*60), "day")
+	case mins%60 == 0:
+		return unit(mins/60, "hour")
+	}
+	return unit(mins/60, "hour") + " " + unit(mins%60, "minute")
 }

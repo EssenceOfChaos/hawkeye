@@ -30,7 +30,7 @@ func TestEveryFailureCategoryCanBeRecorded(t *testing.T) {
 	at := time.Now().Add(-time.Hour)
 	for _, cat := range []string{
 		checks.CatDNS, checks.CatConnect, checks.CatTLS, checks.CatTimeout, checks.CatRedirect, checks.CatBlocked, checks.CatHTTPStatus,
-		checks.CatAssertion, checks.CatOther, checks.CatWorkflowConfig, heartbeats.CatMissed, heartbeats.CatJobFailed,
+		checks.CatAssertion, checks.CatOther, checks.CatWorkflowConfig, heartbeats.CatMissed, heartbeats.CatJobFailed, heartbeats.CatRunTooLong,
 	} {
 		at = at.Add(time.Second)
 		if _, err := store.Record(ctx, monitor, checks.Result{CheckedAt: at, FinishedAt: at, ErrorCategory: cat, ErrorSummary: "x"}); err != nil {

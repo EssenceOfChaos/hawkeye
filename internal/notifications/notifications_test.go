@@ -276,6 +276,15 @@ func TestRenderHeartbeatAlerts(t *testing.T) {
 	if m := Render(failed); m.Subject != "HawkEye alert: Nightly backup reported a failure" || !strings.Contains(m.Text, "status 3") {
 		t.Fatalf("failed: %s\n%s", m.Subject, m.Text)
 	}
+	tooLong := base
+	tooLong.Event, tooLong.Cause = EventOutage, "Started at 2026-11-03 01:00 UTC and didn't finish within 1 hour"
+	if m := Render(tooLong); m.Subject != "HawkEye alert: Nightly backup started but didn't finish in time" || !strings.Contains(m.Text, "maximum run time") ||
+		!strings.Contains(m.Text, "didn't finish within 1 hour") {
+		t.Fatalf("too long: %s\n%s", m.Subject, m.Text)
+	}
+	if c := chatContent(tooLong, end); c.Title != "🔴 Nightly backup started but didn't finish in time" {
+		t.Fatalf("chat too long: %+v", c)
+	}
 	rec := base
 	rec.Event, rec.ResolvedAt = EventRecovery, &end
 	if m := Render(rec); m.Subject != "HawkEye recovery: Nightly backup is checking in again" || !strings.Contains(m.Text, "25m") {

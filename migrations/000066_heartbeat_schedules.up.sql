@@ -16,6 +16,7 @@ ALTER TABLE monitors
 
 -- worker-safe: the two constraints below only gain a value, so rows and code of the release before still satisfy them. NOT VALID, as in 000046:
 -- existing rows already pass, and validating would read the whole table under the lock DROP CONSTRAINT takes.
+ALTER TABLE heartbeat_pings ADD COLUMN run_ms integer CHECK (run_ms >= 0); -- a finish after a start: the run's time, in milliseconds
 ALTER TABLE heartbeat_pings DROP CONSTRAINT heartbeat_pings_kind_check;
 ALTER TABLE heartbeat_pings ADD CONSTRAINT heartbeat_pings_kind_check CHECK (kind IN ('success', 'fail', 'start')) NOT VALID;
 
