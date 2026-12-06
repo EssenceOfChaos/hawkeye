@@ -169,7 +169,7 @@ that are not browsers send none. It is stateless (no MCP sessions; `GET` and `DE
 | `list_status_pages`, `list_maintenance_windows` | read | – | `GET /status-pages`, `GET /maintenance-windows` |
 | `suggest_monitors` | read, open world | – | `POST /monitors/suggestions`; returns `create_monitor` arguments, creates nothing |
 | `pause_monitors`, `resume_monitors` | write | write key, paid plan | `POST /monitors/bulk` (by IDs or by tag name) |
-| `create_monitor` | write | write key (any plan) | `POST /monitors` (website with GET, heartbeat or DNS only) |
+| `create_monitor` | write | write key (any plan) | `POST /monitors` (website with GET, heartbeat or DNS only; a heartbeat takes `check_interval_minutes` or `schedule` and `timezone`, and `max_run_minutes`) |
 | `post_incident_update`, `delete_incident_update` | write, destructive | write key, paid plan, owner | `POST`/`DELETE /incidents/:id/updates` |
 | `schedule_maintenance` | write | write key, Pro or Agency, owner | `POST /maintenance-windows` (one-off) |
 | `delete_maintenance_window` | write, destructive | write key, paid plan, owner | `DELETE /maintenance-windows/:id` |

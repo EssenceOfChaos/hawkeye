@@ -8,8 +8,12 @@ copy the plan-minimum exemption changed (the pricing cards' "cron jobs every min
 **Step 3 built:** `/ping/<token>/start`, run times in results and the ping log (`heartbeat_pings.run_ms`, added to migration `000066`
 before release), `run_too_long` from the sweeper, the maximum run time in the API, and the alert wording in email and chat. **Step 4 built:** the *Average run time* chart and a *Run time*
 column in the history for heartbeats that ping `/start`, starts and run times in the ping log, *running since … must finish by …* on the monitor
-page, the *Too long* result and incident label, the maximum run time in the form's *Advanced* section, and a *Measure run time* snippet. Step 5
-not started. About 2½ build weeks. It builds on heartbeat monitors (migration `000030`, `internal/heartbeats`,
+page, the *Too long* result and incident label, the maximum run time in the form's *Advanced* section, and a *Measure run time* snippet.
+**Step 5 built:** MCP (`create_monitor` takes `schedule`, `timezone` and `max_run_minutes`; monitor details return them), the three plugins'
+skill (cron expressions passed as found, `/start` for longer jobs; version 0.4.0), the public cron docs, the cron landing page and main landing
+card and FAQ, the Cronitor comparison (cron schedules and run times are no longer listed as Cronitor's advantages), `llms.txt`, README and
+`docs/architecture.md`. hawk_eye 0.2.0 (`HawkEye.start/2`, `track(..., start: true)`, Oban `report_start: true`, off by default because each
+retry starts again) is on branch `feat/start-pings` in its own repository, not yet released; HawkEye's Elixir page mentions it only once it is. About 2½ build weeks. It builds on heartbeat monitors (migration `000030`, `internal/heartbeats`,
 `docs/api.md` *Heartbeat monitors*).
 
 ## Why

@@ -225,6 +225,12 @@ func TestMCPWriteToolsCreateHeartbeatsAndDNSMonitors(t *testing.T) {
 	if !strings.HasPrefix(hb["heartbeat_ping_url"].(string), "http://app.test/ping/") || hb["check_interval_seconds"] != float64(86400) {
 		t.Fatalf("%v", hb)
 	}
+	// A heartbeat on its cron schedule, with a maximum run time.
+	sched := mustOK(t, callTool(t, s, "create_monitor", map[string]any{"type": "heartbeat", "name": "Weekday report", "schedule": "0 9 * * 1-5",
+		"timezone": "America/New_York", "max_run_minutes": 45}), "scheduled heartbeat")
+	if sched["heartbeat_schedule"] != "0 9 * * 1-5" || sched["heartbeat_timezone"] != "America/New_York" || sched["heartbeat_max_run_seconds"] != float64(2700) {
+		t.Fatalf("%v", sched)
+	}
 	dns := mustOK(t, callTool(t, s, "create_monitor", map[string]any{"type": "dns", "name": "Mail", "host": "example.com", "record_type": "mx", "expected": "mx.example.com"}), "dns")
 	if dns["dns_record_type"] != "MX" || dns["target"] != "example.com" {
 		t.Fatalf("%v", dns)
@@ -234,6 +240,10 @@ func TestMCPWriteToolsCreateHeartbeatsAndDNSMonitors(t *testing.T) {
 		{"type": "website", "name": "x", "url": "https://example.com", "host": "example.com"},
 		{"type": "website", "name": "", "url": "https://example.com"},
 		{"type": "website", "name": "Internal", "url": "http://127.0.0.1"},
+		{"type": "heartbeat", "name": "x", "schedule": "0 9 * *"},
+		{"type": "heartbeat", "name": "x", "schedule": "@daily", "check_interval_minutes": 60},
+		{"type": "heartbeat", "name": "x", "timezone": "Europe/London"},
+		{"type": "dns", "name": "x", "host": "example.com", "schedule": "@daily"},
 	} {
 		if r := callTool(t, s, "create_monitor", bad); !r.IsError {
 			t.Fatalf("%v should be refused: %+v", bad, r)

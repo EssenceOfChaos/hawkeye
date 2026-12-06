@@ -124,8 +124,9 @@ export function HeartbeatMonitoring() {
         <li>On the <strong>Monitors</strong> page choose <strong>Monitor a cron job</strong> (or <strong>Add monitor</strong>, then <strong>Cron job</strong>).</li>
         <li>Name it after the job, for example “Nightly database backup”.</li>
         <li>
-          Set <strong>Expect a ping every</strong> to how often the job runs: 1 day for a nightly job, 1 hour for an hourly one. Periods can be as short
-          as your plan’s fastest check interval (5 minutes on Free, 1 minute on paid plans) and as long as 30 days.
+          Choose how the job runs. <strong>On a schedule</strong> takes the job’s cron expression, such as <code>0 9 * * 1-5</code>, and the time zone
+          its scheduler uses, and lists the next runs so you can check it. <strong>Every so often</strong> takes a period instead: 1 day for a nightly
+          job, 1 hour for an hourly one. Either can be as often as every minute, on every plan including Free.
         </li>
         <li>
           Set the <strong>Grace time</strong>: how late a ping may be before it counts as missed. Allow for the job’s usual run time and a little more.
@@ -135,8 +136,24 @@ export function HeartbeatMonitoring() {
       </ol>
       <p>
         A new heartbeat waits for its first ping and never alerts before then, so you can set up the job at your own pace. From the first ping on, a
-        ping is due one period after the last one, plus the grace time.
+        ping is due at the next scheduled run (or one period after the last ping), plus the grace time.
       </p>
+
+      <h3 id="schedules">Cron schedules and time zones</h3>
+      <p>
+        A schedule uses the same five fields as a crontab or a Kubernetes CronJob: minute, hour, day of month, month and day of week, with names
+        (<code>MON</code>, <code>JAN</code>), ranges, lists and steps. <code>@hourly</code>, <code>@daily</code>, <code>@weekly</code>,{' '}
+        <code>@monthly</code> and <code>@yearly</code> work too. Pick the time zone the job’s scheduler uses; leave it at UTC for GitHub Actions and
+        most cloud schedulers.
+      </p>
+      <ul>
+        <li>A weekday job isn’t expected on weekends. If Friday’s run is missed, the next one is due Monday.</li>
+        <li>
+          Daylight saving is followed. When clocks go back, a job at a fixed hour is expected once, as cron runs it; when they go forward, a run in the
+          skipped hour isn’t expected that day.
+        </li>
+        <li>A ping up to 30 seconds before its scheduled time, from a server whose clock runs a little fast, counts for that run.</li>
+      </ul>
 
       <h2 id="ping">Send pings</h2>
       <p>Request the ping address when the job has finished successfully. GET, HEAD and POST all work, and no login or headers are needed.</p>
@@ -158,6 +175,19 @@ export function HeartbeatMonitoring() {
       </ul>
       <Code>{`# Always ping, with the backup's exit status (0 = success)
 0 2 * * * /usr/local/bin/backup.sh; curl -fsS -m 10 --retry 5 -o /dev/null ${PING}/$?`}</Code>
+
+      <h3 id="run-times">Time each run</h3>
+      <p>
+        Ping <code>/ping/&lt;token&gt;/start</code> when the job begins, and the usual ping when it ends. HawkEye then records how long each run took,
+        shows it as the monitor’s <strong>Average run time</strong> chart and in the ping log, and alerts when a run starts but doesn’t finish in
+        time: the grace time by default, or the limit you set under <strong>Advanced</strong> on the monitor’s form.
+      </p>
+      <Code>{`# Start, run the backup, then report its exit status
+0 2 * * * curl -fsS -m 10 --retry 5 -o /dev/null ${PING}/start; /usr/local/bin/backup.sh; curl -fsS -m 10 --retry 5 -o /dev/null ${PING}/$?`}</Code>
+      <p>
+        The start counts as checking in, so a long job is never called late while it runs. A job that is down stays down until a run finishes. If a
+        run does go over its limit, the incident resolves when the job finally reports, but that run isn’t timed.
+      </p>
 
       <h3 id="output">Send the job’s output</h3>
       <p>
@@ -228,6 +258,7 @@ end`}</Code>
           are told that the job did not check in on time.
         </li>
         <li>A failure ping opens an incident at once, with the exit status if you sent one.</li>
+        <li>A run that pinged <code>/start</code> and doesn’t finish within its limit opens an incident saying it didn’t finish in time.</li>
         <li>The next successful ping resolves the incident, and you get one recovery message.</li>
         <li>
           Everything you have set up for alerts applies: <Link to="/docs/alerts">routing by tag</Link>, alert delay, quiet hours and maintenance
@@ -242,15 +273,17 @@ end`}</Code>
       <h2 id="details">Good to know</h2>
       <ul>
         <li>
-          <strong>Pausing.</strong> While a heartbeat is paused, pings are logged but change nothing. When you resume it, the job gets a full period
-          and the grace time to ping before it can be called missed.
+          <strong>Pausing.</strong> While a heartbeat is paused, pings are logged but change nothing. When you resume it, the job has until its next
+          run, plus the grace time, to ping before it can be called missed.
         </li>
         <li>
-          <strong>Changing the period or grace time</strong> moves the next deadline, counted from the last ping.
+          <strong>Changing the schedule, period or grace time</strong> moves the next deadline, counted from the last ping. A run in progress keeps
+          its own deadline.
         </li>
         <li>
           <strong>If HawkEye itself was unreachable</strong>, a ping your job sent at that moment could have been lost. HawkEye never blames your job
-          for that: after any interruption on our side, each heartbeat gets a full period and its grace time before a ping can be called missed.
+          for that: after any interruption on our side, each heartbeat gets until its next run and its grace time before a ping can be called
+          missed, and a run in progress gets its full limit again.
         </li>
         <li><strong>Ping log.</strong> The last 100 pings are kept, with their time, result, source address, user agent and any output sent.</li>
         <li><strong>Rate limit.</strong> A ping address accepts about one ping a second, far more than any schedule needs.</li>
