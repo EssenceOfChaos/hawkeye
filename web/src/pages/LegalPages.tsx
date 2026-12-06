@@ -28,7 +28,7 @@ const SUPPORT = 'customer_support@hawkeye.observer'
 export function PrivacyPage() {
   return (
     <Shell title="HawkEye Privacy Policy" draft={false}>
-      <p><strong>Effective date:</strong> October 14, 2026<br /><strong>Last updated:</strong> December 2, 2026</p>
+      <p><strong>Effective date:</strong> October 14, 2026<br /><strong>Last updated:</strong> December 6, 2026</p>
       <p>
         HawkEye Observer (“HawkEye,” “we,” “us,” or “our”) respects your privacy. This Privacy Policy explains how we collect, use, disclose, and retain information when you
         visit our website, create an account, or use our website-monitoring service (together, the “Service”).
@@ -97,7 +97,12 @@ export function PrivacyPage() {
       <p>
         If you create a public status page, anyone who has its address can see the page title and description you enter, any logo, accent color and website link you add to it, the names you give the monitors you add to it, each one’s current state (up, down, or under maintenance),
         daily and overall uptime percentages, the start and end times of recent incidents, and any updates you post on those incidents (their text, status and time, but not who posted them). We do not show monitored web addresses, error messages, or the causes of incidents on the page. The page is not visible until you
-        publish it, and you can unpublish or delete it at any time. If you set up your own domain for a status page, the page is also shown at that address while its DNS records point to us. Likewise, if you turn on a public uptime badge for a monitor, anyone with the badge’s address can see that monitor’s uptime percentage, the period it covers and whether it is currently up, but never its name or web address; turning the badge off makes its address stop working. Do not put personal or confidential information in the title, description, or monitor names. Public status pages may be cached by us for a short time (under a minute)
+        publish it, and you can unpublish or delete it at any time. If you set up your own domain for a status page, the page is also shown at that address while its DNS records point to us. Likewise, if you turn on a public uptime badge for a monitor, anyone with the badge’s address can see that monitor’s uptime percentage, the period it covers and whether it is currently up, but never its name or web address; turning the badge off makes its address stop working. If you make a client link (on plans that include it), anyone with
+        its private address can see the client name you enter, your organization’s name (or your report name and logo, where your plan includes them), and, for the monitors with the tag you chose,
+        their names, what kind of check each is, their current state, uptime percentages, average response or run times, the start and end times of their incidents and your updates on them,
+        and, if you allow it, each monitor’s monthly reports and the kind of failure behind each incident in fixed words (such as “Timed out”). Never monitored web addresses or error
+        messages. The address is not listed anywhere, and replacing or revoking the link, or deleting its tag, makes it stop working; we record when a link was last opened, but nothing about who
+        opened it. Do not put personal or confidential information in the title, description, or monitor names. Public status pages may be cached by us for a short time (under a minute)
         and, once published, may be copied or indexed by others, which we cannot control.
       </p>
 
@@ -257,7 +262,7 @@ export function PrivacyPage() {
       </p>
 
       <h3>G. Information on a public status page</h3>
-      <p>Information you publish on a status page (see Section 2) is visible to anyone with its address.</p>
+      <p>Information you publish on a status page or share through a client link (see Section 2) is visible to anyone with its address.</p>
 
       <p>
         We do not sell personal information or share it for cross-context behavioral advertising, and we do not use it for targeted advertising. Google Ads and the OpenAI Ads pixel are used only to measure whether our ads led to a sign-up or purchase, with Google’s ad personalization turned off.

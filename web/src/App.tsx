@@ -55,6 +55,7 @@ const MonitorDetailPage = lazyNamed(() => import('./pages/MonitorDetailPage'), '
 const OpenApiImportPage = lazyNamed(() => import('./pages/OpenApiImportPage'), 'OpenApiImportPage')
 // A customer's public status page: never prerendered (its address has the page's slug), and it brings the status page view, which nothing else needs.
 const StatusPage = lazyNamed(() => import('./pages/StatusPage'), 'StatusPage')
+const ClientLinkPage = lazyNamed(() => import('./pages/ClientLinkPage'), 'ClientLinkPage')
 // Lazy: long pages of copy that only visitors who open them need.
 const AboutPage = lazyNamed(() => import('./pages/AboutPage'), 'AboutPage')
 const ElixirPage = lazyNamed(() => import('./pages/ElixirPage'), 'ElixirPage')
@@ -137,6 +138,7 @@ export function AppRoutes() {
       <Route path="/docs/dns-monitoring" element={<DocPage path="/docs/dns-monitoring" />} />
       <Route path="/docs/tcp-monitoring" element={<DocPage path="/docs/tcp-monitoring" />} />
       <Route path="/docs/status-page-domains" element={<DocPage path="/docs/status-page-domains" />} />
+      <Route path="/docs/client-links" element={<DocPage path="/docs/client-links" />} />
       <Route path="/docs/alerts" element={<DocPage path="/docs/alerts" />} />
       <Route path="/docs/api" element={<DocPage path="/docs/api" />} />
       <Route path="/docs/claude" element={<DocPage path="/docs/claude" />} />
@@ -155,6 +157,7 @@ export function AppRoutes() {
       <Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/terms" element={<TermsPage />} />
       <Route path="/status/:slug" element={<Lazy><StatusPage /></Lazy>} />
+      <Route path="/client" element={<Lazy><ClientLinkPage /></Lazy>} />
       <Route path="/reset-password" element={<main className="auth"><ResetPasswordPage /></main>} />
       <Route path="/confirm-alert-address" element={<main className="auth"><ConfirmAlertAddressPage /></main>} />
       <Route path="/unsubscribe" element={<main className="auth"><UnsubscribePage /></main>} />

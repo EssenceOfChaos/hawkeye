@@ -644,6 +644,41 @@ works again or stops being served, and each change is in the security log (`stat
 there. A `PUT /status-pages/:id` that leaves `redirect_to_domain` out keeps its value. The MCP tool `list_status_pages` shows `custom_domain`,
 `custom_domain_state` and, while served, `custom_domain_url`.
 
+## Client links
+
+`internal/clientlinks`, migration `000067`, `docs/plan-client-links.md`. A private address per client, for one tag, that shows that tag's monitors,
+uptime, incidents and monthly reports with no login. Only a SHA-256 hash of the address's
+token is stored: the address (`url`) is returned once, when a link is made or replaced. Plans include `max_client_links` (Free 0, Pro 3, Agency
+50); links kept after a downgrade keep working and can be edited, and only adding another is refused (403 `PLAN_LIMIT_REACHED`,
+`limit_type: client_links`). Open to API keys like status pages: reading on every plan, changes with a read and write key on plans with API writes.
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `GET /client-links` | any member | `{client_links: [link], limit}` |
+| `POST /client-links` | owner | `{name, tag_id, show_causes?, show_reports?, expires_at?}` → 201 `{client_link, url}` (`url` is `https://hawkeye.observer/client#<token>`). `name` 1–100 characters (the page's title); `tag_id` one of the organization's tags; `show_causes` (default false) adds the kind of failure to incidents; `show_reports` (default true) offers monthly reports on plans with reports; `expires_at` must be in the future (null: until revoked) |
+| `GET /client-links/:id` | any member | `{client_link}`; another organization's link is 404 |
+| `PATCH /client-links/:id` | owner | any of the create fields; `expires_at: null` removes the expiry. The address stays the same |
+| `POST /client-links/:id/replace` | owner | `{client_link, url}`: a new address; the old one stops working at once |
+| `DELETE /client-links/:id` | owner | 204: revoked, the address stops working at once |
+
+`GET /tags` gives each tag's `client_links` (how many links use it), so deleting a tag can warn first. A link is `{id, name, tag_id, tag_name, monitors, token_hint, show_causes, show_reports, expires_at, created_by, created_at, replaced_at,
+last_viewed_at}`: `monitors` is how many monitors carry the tag now, `token_hint` the address token's first 6 characters, `created_by` the
+creator's email while they have an account. Deleting the tag deletes its links. The security log records `client_link.created`, `.changed`,
+`.replaced` and `.revoked`.
+
+**The public side** (no login; per-IP limits as public status pages). The address a client opens is `/client#<token>`: the token is in the
+fragment, which browsers never send to any server (requests, `Referer`, access logs, analytics). The page sends it to the API as `?token=`, which
+the web server's access log redacts (`deploy/Caddyfile`), never in a path. Every answer has `Cache-Control: private, no-store`,
+`Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex, nofollow`. Unknown, malformed, replaced, revoked and expired tokens all get the same
+404. The page is cached for 30 seconds by token hash, and any change to a link clears it, so a replaced or revoked address stops working on the
+next request. Opening it sets `last_viewed_at` (at most once an hour); no visitor address or cookie is stored.
+
+| Endpoint | Notes |
+|---|---|
+| `GET /public/client?token=…` | `{client_link: {name, organization, logo_url?, powered_by, overall, monitors, incidents, history_days, reports, generated_at}}`. `organization` is the report branding's name on branded plans (Agency), else the organization's; `logo_url` (`/api/v1/public/client/logo?v=…`, the page adds `&token=`) and no "Powered by HawkEye" on branded plans. `monitors`: the tag's monitors now, by name: `{id, name, kind, state, uptime: {"24h", "7d", "30d", "90d"}, avg_ms, days}`, where `kind` is `website`, `heartbeat`, `dns`, `tcp` or `workflow`, `state` `up`, `down`, `maintenance` (scheduled windows only), `paused` or `unknown`, `uptime` covers only periods the plan keeps (null with too few checks), `avg_ms` is the 30-day average time of successful checks, and `days` the daily bars (90 days or the plan's history). `incidents`: the history shown, newest first, `{monitor_id, monitor, started_at, resolved_at, cause?, updates}`; `cause` only with `show_causes`, in fixed words ("Server error (503)", "Timed out", "Missed run"), never the summary. `reports`: the months ("2026-11") offered, the last 3 complete months the plan keeps, only with `show_reports` on plans with reports. Never monitor addresses, request settings, error text, failure snapshots or AI analyses |
+| `GET /public/client/logo?token=…` | The report logo, on branded plans; 404 otherwise |
+| `GET /public/client/reports/:monitorID/:month?token=…` | The monthly PDF (`month` as `2026-11`), as in the app and branded the same way; 404 unless the monitor carries the tag now, the month is one the page offers, and the link offers reports |
+
 ## Maintenance windows
 
 Planned periods during which a monitor's checks keep running and are recorded (`in_maintenance: true` on the result), but its status, streaks and incidents do not change, no alert is sent, and the checks are left out of uptime. Health resumes from where it was when the window ends. An incident that is already open stays open; certificate-expiry warnings are still sent. Monitors carry `in_maintenance` (true while a window covers them). **Paid plans only** (`plans.maintenance_enabled`: Pro and Agency); a Free organization gets 403 `PLAN_LIMIT_REACHED` on create, and can still list and delete.

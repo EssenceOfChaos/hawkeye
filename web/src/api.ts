@@ -62,6 +62,8 @@ export interface Plan {
   /** Multi-step API checks the plan allows (each also counts as a monitor), and steps in each. */
   max_workflows?: number
   max_workflow_steps?: number
+  /** Private view-only links for clients, one per tag (Pro 3, Agency 50). */
+  max_client_links?: number
 }
 
 /** An API key as listed. The token itself is only ever in the response that creates the key. */
@@ -452,6 +454,8 @@ export interface Tag {
 
 export interface TagSummary extends Tag {
   monitor_count: number
+  /** Client view-only links that show this tag; deleting the tag ends them. */
+  client_links?: number
 }
 
 /** The server's limits (monitors.MaxTagsPerMonitor, MaxTagNameChars, MaxBulkMonitors). */
@@ -558,6 +562,60 @@ export interface StatusPageDomain {
   verified_at: string | null
   failing_since: string | null
   created_at: string
+}
+
+/** A client view-only link as the agency sees it (GET /client-links). The address itself is only in the create and replace answers. */
+export interface ClientLink {
+  id: string
+  name: string
+  tag_id: string
+  tag_name: string
+  /** How many monitors carry the tag now. */
+  monitors: number
+  /** The first characters of the address's token, to tell links apart. */
+  token_hint: string
+  show_causes: boolean
+  show_reports: boolean
+  expires_at: string | null
+  created_by: string | null
+  created_at: string
+  replaced_at: string | null
+  last_viewed_at: string | null
+}
+
+/** A client view-only link's public page (GET /public/client?token=…): one client's monitors, with no addresses or error text. */
+export interface ClientLinkPage {
+  name: string
+  /** Who monitors it: the agency's report branding name, or its organization's name. */
+  organization: string
+  /** The agency's logo (branded plans); the page adds the token. */
+  logo_url?: string
+  powered_by: boolean
+  overall: 'operational' | 'partial_outage' | 'major_outage' | 'maintenance'
+  monitors: {
+    id: string
+    name: string
+    kind: 'website' | 'heartbeat' | 'dns' | 'tcp' | 'workflow'
+    state: 'up' | 'down' | 'maintenance' | 'paused' | 'unknown'
+    /** Uptime for "24h", "7d", "30d" and "90d", only for periods the plan keeps; null with too few checks. */
+    uptime: Record<string, number | null>
+    /** 30-day average time of successful checks: response, lookup or run time by kind. */
+    avg_ms: number | null
+    days: { date: string; uptime_percent: number | null; status: 'ok' | 'degraded' | 'down' | 'none' }[]
+  }[]
+  incidents: {
+    monitor_id: string
+    monitor: string
+    started_at: string
+    resolved_at: string | null
+    /** The kind of failure in fixed words, when the agency shares it. */
+    cause?: string
+    updates: { status: string; message: string; posted_at: string }[]
+  }[]
+  history_days: number
+  /** Months ("2026-11") with a report for each monitor, newest first; empty when none are offered. */
+  reports: string[]
+  generated_at: string
 }
 
 /** Every domain endpoint's answer: the domain (null when none), the name CNAME records point at, and the plan's limit (0: not included). */

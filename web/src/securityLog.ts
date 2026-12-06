@@ -32,6 +32,7 @@ export const categoryNames: Record<string, string> = {
   connected_app: 'Connected apps',
   alert_destination: 'Alert recipients',
   monitor: 'Monitors',
+  client_link: 'Client links',
   status_page: 'Status pages',
   maintenance: 'Maintenance',
   deploy: 'Deploys',
@@ -129,6 +130,10 @@ export const sentences: Record<string, (e: LogEvent) => string> = {
   'monitor.badge_disabled': (e) => `Turned off the public uptime badge for ${name(e)}`,
   'monitor.ping_address_rotated': (e) => `Made a new ping address for ${name(e)} (the old one stopped working)`,
   'monitor.dns_change_accepted': (e) => `Marked the DNS change of ${name(e)} as intended`,
+  'client_link.created': (e) => `Made a client link for ${name(e)}`,
+  'client_link.changed': (e) => `Changed the client link for ${name(e)}`,
+  'client_link.replaced': (e) => `Replaced the address of the client link for ${name(e)} (the old one stopped working)`,
+  'client_link.revoked': (e) => `Revoked the client link for ${name(e)}`,
   'status_page.created': (e) => `Created the status page ${name(e)}`,
   'status_page.changed': (e) =>
     e.details.logo === 'uploaded' ? `Uploaded a logo for the status page ${name(e)}`

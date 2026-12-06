@@ -22,5 +22,6 @@ Disallow: /verify-email
 Disallow: /confirm-alert-address
 Disallow: /unsubscribe
 Disallow: /accept-invite
+Disallow: /client
 
 Sitemap: https://hawkeye.observer/sitemap.xml

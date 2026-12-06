@@ -137,3 +137,11 @@ Sub-processors to list: hosting provider, database provider, SMTP provider, Stri
 > for up to a year, and HawkEye staff read them on an internal staff page to improve the feature. The facts can include step names the customer
 > chose and text sent by the monitored site. The Privacy Policy now says so (the Anthropic item) and its "Last updated" date is 2026-12-02. Open
 > question for counsel: whether staff reading this data for product improvement needs more than the Privacy Policy's statement.
+
+> **Client view-only links (added 2026-12-06; for the owner to confirm):** the Privacy Policy's "Information you choose to publish" now says what
+> a client link shows to anyone with its address (the client name, the organization or report name and logo, the tagged monitors' names, kinds,
+> states, uptime, average times, incident times and updates, and optionally monthly reports and the kind of failure), that it is unlisted and stops
+> working when replaced, revoked or its tag is deleted, and that only when it was last opened is recorded. Section G mentions client links beside
+> status pages. "Last updated" moved to December 6, 2026. New data: the client name the customer types and `last_viewed_at`; nothing about
+> visitors. It is the customer's own monitoring data, shared by the customer's choice like a status page, so the drafting followed the status page
+> and badge sentences. Confirm the wording, or send it to counsel, before release.

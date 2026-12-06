@@ -22,6 +22,7 @@ import (
 	"hawkeye/internal/billing"
 	"hawkeye/internal/branding"
 	"hawkeye/internal/checks"
+	"hawkeye/internal/clientlinks"
 	"hawkeye/internal/contact"
 	"hawkeye/internal/deploys"
 	"hawkeye/internal/discovery"
@@ -63,6 +64,7 @@ type handlers struct {
 	deploys         *deploys.Service
 	domains         *domains.Service
 	statusPages     *statuspage.Service
+	clientLinks     *clientlinks.Service
 	pageDomains     *statuspagedomains.Service
 	appBaseURL      string
 	badges          *badges.Service
@@ -179,6 +181,8 @@ func mapError(err error) error {
 		return &APIError{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "Incident not found."}
 	case errors.Is(err, incidents.ErrUpdateNotFound):
 		return &APIError{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "Update not found."}
+	case errors.Is(err, clientlinks.ErrNotFound):
+		return &APIError{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "Client link not found."}
 	case errors.Is(err, statuspage.ErrNotFound):
 		return &APIError{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "Status page not found."}
 	case errors.Is(err, statuspagedomains.ErrNotFound):

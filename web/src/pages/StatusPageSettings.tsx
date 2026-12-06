@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { api, ApiError, apiUpload, type Monitor, type StatusPageConfig, type StatusPageDomainState, type Usage } from '../api'
 import { readableTextOn } from '../color'
 import { Alert } from '../components/Alert'
+import { ClientLinks } from '../components/ClientLinks'
 import { CustomDomainCard } from '../components/CustomDomain'
 import { useAuth } from '../auth'
 import { brand } from '../brand'
@@ -108,6 +109,7 @@ export function StatusPagesPage() {
           )}
         </p>
       )}
+      <ClientLinks />
     </>
   )
 }

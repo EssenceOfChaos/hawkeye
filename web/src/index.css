@@ -1288,3 +1288,24 @@ fieldset.heartbeat-timing legend { padding: 0; margin-bottom: .35rem; }
 .schedule-preview { margin: -.25rem 0 1rem; }
 .schedule-preview ul { margin: .25rem 0 0; padding-left: 1.2rem; font-variant-numeric: tabular-nums; }
 .schedule-cell { font-size: .85em; white-space: nowrap; }
+
+/* A client view-only link's page (src/pages/ClientLinkPage.tsx), on the status page's layout. */
+.client-page .client-kind { font-weight: 400; }
+.client-uptime { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin: .5rem 0 .6rem; }
+.client-uptime dt { color: var(--muted); font-size: .8rem; }
+.client-uptime dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+.client-average { margin: .35rem 0 0; }
+.client-cause { color: var(--muted); }
+.client-empty { margin: 1.5rem 0; }
+.client-reports th[scope="row"] { font-weight: 500; text-align: left; text-transform: none; letter-spacing: normal; font-size: inherit; color: var(--text); }
+.client-reports abbr { text-decoration: none; }
+.client-reports td { white-space: nowrap; }
+.client-private { margin-top: 2rem; }
+
+/* Client links on the Status pages page (src/components/ClientLinks.tsx). */
+.client-links { margin-top: 2.5rem; }
+.client-link-form, .client-address { margin: 1rem 0; }
+.client-address h3 { margin-top: 0; }
+.client-toggles { display: grid; gap: .6rem; margin: .25rem 0 1rem; justify-items: start; }
+.client-links td.actions { white-space: nowrap; }
+.client-links td.actions .linklike + .linklike { margin-left: .75rem; }

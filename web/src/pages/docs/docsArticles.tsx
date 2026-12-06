@@ -1091,3 +1091,65 @@ export function DeploysDocs() {
   )
 }
 
+
+export function ClientLinksDocs() {
+  return (
+    <>
+      <p>
+        A client link is a private page for one client: their monitors, uptime, incidents and monthly reports, with no login. Send it to a client
+        instead of a screenshot, and they can check on their sites whenever they like. Client links are on the Pro (3 links) and Agency (50 links)
+        plans.
+      </p>
+
+      <h2 id="make">Make a client link</h2>
+      <ol>
+        <li>Tag the client’s monitors on the <strong>Monitors</strong> page, for example with their name (<strong>Manage tags</strong>, or select monitors and add a tag).</li>
+        <li>
+          Choose <strong>Share with a client</strong> next to the tag, or <strong>New client link</strong> under <strong>Client links</strong> on the
+          <strong> Status pages</strong> page.
+        </li>
+        <li>Enter the client’s name, which becomes the page’s title, and choose what the page offers (below).</li>
+        <li>
+          Copy the address and send it to your client. <strong>It is shown only once:</strong> HawkEye keeps a fingerprint of it, not the address, so
+          it can’t be shown again. If it’s lost, make a new one.
+        </li>
+      </ol>
+      <p>
+        The page follows the tag: tag another of the client’s monitors and it appears on their page, remove the tag and it disappears. Deleting the
+        tag ends the link.
+      </p>
+
+      <h2 id="what">What your client sees</h2>
+      <ul>
+        <li>Each monitor’s name, what kind of check it is, and whether it is up, down, paused or in scheduled maintenance.</li>
+        <li>Uptime over the last 24 hours, 7, 30 and 90 days (as far as your plan keeps history), with a bar for each day.</li>
+        <li>The average response time over the last 30 days, or run time for scheduled jobs.</li>
+        <li>Incidents, with when they started and ended, and the updates you post on them.</li>
+        <li>
+          <strong>Monthly reports</strong> (on by default): each monitor’s PDF report for the last three months, with your name and logo on Agency.
+        </li>
+        <li>
+          <strong>The kind of failure</strong> (off by default): incidents also say what happened in plain words, such as “Timed out” or “Server
+          error (503)”.
+        </li>
+      </ul>
+      <p>
+        Never shown: monitor addresses, request settings, error messages, response text, failure details, AI analyses, or anything about your other
+        clients. On Agency, the page carries your report name and logo and no HawkEye branding.
+      </p>
+
+      <h2 id="private">Keeping it private</h2>
+      <ul>
+        <li>Anyone with the address can see the page, so send it only to your client. It isn’t listed anywhere, and search engines are told not to index it.</li>
+        <li>
+          The secret part of the address comes after <code>#</code>, which browsers never send to any server, so it doesn’t end up in other sites’
+          logs or analytics.
+        </li>
+        <li><strong>Make a new link</strong> replaces the address: the old one stops working at once. <strong>Revoke</strong> ends the link.</li>
+        <li>You can set a date after which the link stops working by itself. Otherwise it lasts until you revoke it.</li>
+        <li>The list shows when each link was last opened, so you can see whether your client uses it. HawkEye records nothing else about visitors.</li>
+        <li>Making, changing, replacing and revoking links is up to the organization’s owner, and each is recorded in the security log.</li>
+      </ul>
+    </>
+  )
+}

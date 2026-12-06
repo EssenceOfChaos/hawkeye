@@ -34,6 +34,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
       { label: 'Your clients’ logos and colors', value: (p) => !!p.status_page_branding },
       { label: 'No HawkEye branding', value: (p) => !!p.status_page_white_label },
       { label: 'On your clients’ own domains', value: (p) => ((p.max_status_page_domains ?? 0) > 0 ? p.max_status_page_domains! : false) },
+      { label: 'Private client links (no login)', value: (p) => ((p.max_client_links ?? 0) > 0 ? p.max_client_links! : false) },
     ],
   },
   {

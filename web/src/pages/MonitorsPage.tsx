@@ -110,7 +110,7 @@ export function BulkBar({ count, tags, minMinutes, onRun, onClear }: {
 }
 
 /** Rename, recolor and delete the organization's tags. */
-function TagManager({ tags, onChanged }: { tags: TagSummary[]; onChanged: () => void }) {
+export function TagManager({ tags, onChanged }: { tags: TagSummary[]; onChanged: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const [name, setName] = useState('')
   const { confirm, dialog } = useConfirm()
@@ -150,9 +150,12 @@ function TagManager({ tags, onChanged }: { tags: TagSummary[]; onChanged: () => 
               </button>
             )}
             <span className="spacer" />
+            <Link to={`/status-pages?share=${t.id}#client-links`} aria-label={`Share ${t.name} with a client`}>Share with a client</Link>
             <button type="button" className="danger" aria-label={`Delete tag ${t.name}`}
               onClick={async () => {
-                const ok = await confirm({ title: `Delete the tag “${t.name}”?`, message: 'Its monitors are kept, without this tag.', confirmLabel: 'Delete tag', danger: true })
+                const links = t.client_links ?? 0
+                const ok = await confirm({ title: `Delete the tag “${t.name}”?`, confirmLabel: 'Delete tag', danger: true,
+                  message: `Its monitors are kept, without this tag.${links > 0 ? ` ${links === 1 ? '1 client link uses' : `${links} client links use`} this tag and will stop working.` : ''}` })
                 if (ok) void run(() => api('DELETE', `/tags/${t.id}`))
               }}>
               Delete

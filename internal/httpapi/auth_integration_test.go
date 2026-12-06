@@ -27,6 +27,7 @@ import (
 	"hawkeye/internal/billing"
 	"hawkeye/internal/branding"
 	"hawkeye/internal/checks"
+	"hawkeye/internal/clientlinks"
 	"hawkeye/internal/contact"
 	"hawkeye/internal/deploys"
 	"hawkeye/internal/discovery"
@@ -128,6 +129,7 @@ func buildApp(t *testing.T, pool *pgxpool.Pool, mail *email.Memory, rateLimit in
 		Maintenance: maintenance.NewService(pool, planSvc),
 		Domains:     domains.NewService(pool, planSvc),
 		StatusPages: statuspage.NewService(pool, planSvc),
+		ClientLinks: clientlinks.NewService(pool, planSvc),
 		PageDomains: statuspagedomains.NewService(pool, planSvc, &statuspagedomains.Verifier{Resolver: dnsOrEmpty(o.dns), Target: "domains.app.test"}, "app.test"),
 		Badges:      badges.NewService(pool),
 		Heartbeats:  heartbeats.NewService(pool, checks.NewStore(pool, heartbeats.Thresholds, incidents.Engine{})),
