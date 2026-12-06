@@ -174,7 +174,7 @@ export function ClientLinks() {
       </div>
       <p>
         A private page for one client: the monitors with one tag, their uptime, incidents and monthly reports, with no login. It isn’t listed or
-        searchable, and you can revoke it at any time.
+        searchable, and you can revoke it at any time. <Link to="/docs/client-links">How client links work</Link>
       </p>
       {error && <Alert>{error}</Alert>}
       {address && <NewAddress name={address.name} url={address.url} onDone={() => setAddress(null)} />}

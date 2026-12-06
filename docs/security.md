@@ -477,6 +477,30 @@ Tests: `internal/statuspagedomains/*_test.go`, `internal/httpapi/statuspagedomai
 downgrades), and `scripts/smoke-domains.sh`, which CI runs on the smoke stack: a verified domain visited through Caddy gets its certificate
 on first visit and serves nothing but the status page, an unverified name gets no certificate, and http redirects.
 
+## Client view-only links (public, inbound)
+
+`internal/clientlinks`, migration `000067`, `docs/plan-client-links.md`. A client link shows one tag's monitors to whoever holds its address, with
+no login, so the token is the only thing between a client's data and the public.
+
+- **The token:** 128 random bits (22 URL-safe characters). Only its SHA-256 hash is stored (`client_links.token_hash`), as for API keys, so a
+  database leak holds no working links; the first 6 characters are kept as a hint. The address is returned once, by create and replace, with
+  `Cache-Control: no-store`, and never again (`TestClientLinksOverHTTP` checks no row and no list contains it).
+- **Where the token travels:** the address is `/client#<token>`. The fragment never leaves the browser: not in requests, `Referer`, access logs or
+  analytics (Google Analytics gets only the path; the OpenAI pixel doesn't load on an address with a fragment, `addressIsShareable`). The page sends
+  it to the API as `?token=`, which the access log already redacts (`deploy/Caddyfile`, `access_log`); the app's own logs record route patterns,
+  not paths. It was first planned in the path and moved for these reasons.
+- **What is shown:** names, kinds, states, uptime, daily bars, average times, incident times, the agency's incident updates, and (per link) the
+  kind of failure in fixed words built from the category and status code (`CauseWords`), never the stored summary. Never addresses, request
+  settings, error text, snapshots, AI analyses or other tags' monitors (`TestClientLinkPublicPage` scans the response).
+- **Answers:** `Cache-Control: private, no-store`, `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex, nofollow` on every public answer;
+  the page has `noindex` and `robots.txt` disallows `/client`. Unknown, malformed, replaced, revoked and expired tokens get the same 404 body.
+- **Revocation:** revoke deletes the row and replace swaps the hash; the 30-second page cache (keyed by token hash) is cleared on every change, so
+  an old address stops working on the next request. Deleting the tag deletes its links.
+- **Abuse:** the public status pages' per-IP limit; report downloads also have the report limit. Malformed tokens are refused before any query.
+- **Visitors:** nothing is stored about them but `last_viewed_at` (at most hourly): no IP, no cookie.
+- **Who:** only the owner makes, changes, replaces or revokes links (members can list them, without addresses); each change is in the security
+  log (`client_link.*`). API keys follow the status pages' rules.
+
 ## Settings and secrets handling
 
 Production settings are fetched from Infisical at deploy time by `scripts/fetch-secrets.py` (standard library only; HTTPS; no value is ever printed or logged: output goes to mode-600 files, or for the nightly copy straight into age, and only counts and manifest names are printed) and written by `scripts/sync-secrets.sh` to `.env.production` and `~/.hawkeye-host.env` (mode 600, atomic replace, validated against `deploy/env.manifest` first: required values present, no placeholders, nothing that a `.env` file cannot hold). Values are written unquoted or single-quoted so that docker compose and bash read them identically (tested against both). Host-only values (backup bucket keys, the heartbeat URL) go to the host file and never to the containers' environment. The credentials file refuses to be used unless it is mode 600 and its API address is https (plain http only for localhost, for the tests). See `docs/secrets.md`.

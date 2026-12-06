@@ -138,6 +138,7 @@ export function AppRoutes() {
       <Route path="/docs/dns-monitoring" element={<DocPage path="/docs/dns-monitoring" />} />
       <Route path="/docs/tcp-monitoring" element={<DocPage path="/docs/tcp-monitoring" />} />
       <Route path="/docs/status-page-domains" element={<DocPage path="/docs/status-page-domains" />} />
+      <Route path="/docs/client-links" element={<DocPage path="/docs/client-links" />} />
       <Route path="/docs/alerts" element={<DocPage path="/docs/alerts" />} />
       <Route path="/docs/api" element={<DocPage path="/docs/api" />} />
       <Route path="/docs/claude" element={<DocPage path="/docs/claude" />} />

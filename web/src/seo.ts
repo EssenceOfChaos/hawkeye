@@ -409,6 +409,7 @@ export const PAGES: readonly PageMeta[] = [
     description: 'Get alerted when a mail server, database, SSH or game server stops accepting connections. Pro and Agency plans.',
     index: true,
   },
+  { path: '/docs/client-links', title: 'Client Links | HawkEye Docs', description: 'Give each client a private page with their monitors, uptime, incidents and monthly reports, with no login, and revoke it at any time.', index: true },
   { path: '/docs/status-page-domains', title: 'Status Pages on Your Own Domain | HawkEye Docs', description: 'Serve a HawkEye status page at an address on your client’s own domain, such as status.yourclient.com, with a certificate HawkEye looks after.', index: true },
   { path: '/docs/alerts', title: 'Alerts, Routing & Quiet Hours | HawkEye Docs', description: 'Send HawkEye alerts by email, chat, PagerDuty or webhook, route them by client, group alerts that arrive together, and set quiet hours.', index: true },
   { path: '/docs/claude', title: 'Use HawkEye with Claude (MCP) | HawkEye Docs', description: 'Add HawkEye from Claude’s connector directory, or connect Claude Code with an API key: ask what is down, check uptime, pause monitors and post incident updates.', index: true },

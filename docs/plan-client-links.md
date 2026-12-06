@@ -6,7 +6,10 @@ Status: **approved** (2026-12-06) with the suggested decisions. **Step 1 built**
 **Step 3 built:** the public page at `/client#<token>`
 (`web/src/pages/ClientLinkPage.tsx`), its route, `seo.ts` entry (noindex), `robots.txt` and the Caddy path. **Step 4 built:** the *Client links* section on the Status pages page
 (`web/src/components/ClientLinks.tsx`: the list, the form, the address shown once, *Make a new link* and *Revoke* behind confirmations), *Share
-with a client* in the tag manager, and the tag-deletion warning (tags now report `client_links`). Step 5 not started. Roadmap 2, feature #9 (Q3, about 3 build weeks). It builds on tags (migration `000027`), public
+with a client* in the tag manager, and the tag-deletion warning (tags now report `client_links`). **Step 5 built:** the pricing card line ("Private pages for 3 clients, no login needed") and the
+comparison table row, the agency audience card and an FAQ on the landing page, the public *Client links* article (`/docs/client-links`),
+`llms.txt`, README, `docs/security.md`, `docs/architecture.md`, and the Privacy Policy's list of what is shared publicly (`docs/legal-placeholders.md`
+asks the owner to confirm it). Roadmap 2, feature #9 (Q3, about 3 build weeks). It builds on tags (migration `000027`), public
 status pages (`internal/statuspage`, their privacy rules), uptime and reports (`internal/reports`, `internal/reportpdf`) and incident updates
 (migration `000032`).
 
@@ -179,8 +182,8 @@ and new ones are refused with `PLAN_LIMIT_REACHED`.
 - **Public docs:** a *Client links* article (`web/src/pages/docs/`), `seo.ts`, a route in `App.tsx` and the `@app` regex.
 - `web/public/llms.txt`, `README.md`, `docs/api.md` (the endpoints), `docs/security.md` (tokens, hashing, revocation, referrer, noindex),
   `docs/architecture.md`.
-- **Legal pages:** nothing new is collected from visitors (no cookies, no IPs stored; `last_viewed_at` only). The Terms already make the
-  customer responsible for who they share access with; check the wording covers a shared link, and record it in `docs/legal-placeholders.md`.
+- **Legal pages:** nothing is collected from visitors (no cookies, no IPs stored; `last_viewed_at` only). The Privacy Policy's list of what a
+  customer's choices make public gains client links, beside status pages and badges; `docs/legal-placeholders.md` asks the owner to confirm it.
 - **Emails and alert wording:** none (the link isn't emailed by HawkEye).
 
 ## Testing

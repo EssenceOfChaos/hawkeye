@@ -37,6 +37,7 @@ const ADDITIONS: { has: (p: Plan) => boolean; label: (p: Plan) => string }[] = [
   { has: (p) => !!p.status_page_branding, label: () => 'Status pages with your clients’ logos and colors' },
   { has: (p) => !!p.status_page_white_label, label: () => 'White-label status pages, no HawkEye branding' },
   { has: (p) => (p.max_status_page_domains ?? 0) > 0, label: () => 'Status pages on your clients’ own domains' },
+  { has: (p) => (p.max_client_links ?? 0) > 0, label: (p) => `Private pages for ${p.max_client_links} clients, no login needed` },
   { has: (p) => !!p.reports_enabled, label: () => 'Monthly PDF uptime reports' },
   { has: (p) => !!p.branded_reports_enabled, label: () => 'Reports with your name and logo' },
   { has: (p) => !!p.ai_drafts_enabled, label: () => 'AI-drafted incident updates' },
