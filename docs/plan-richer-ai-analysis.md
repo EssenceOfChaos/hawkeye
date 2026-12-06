@@ -1,7 +1,8 @@
 # Plan: richer AI incident analysis
 
-Status: **steps 1 and 2 built** (recent deploys and maintenance; DNS changes on the same domain; 2026-12-05) on branch `feat/richer-ai-analysis`;
-steps 3 and 4 not started. About 2 build weeks in all. Where the build differs from the design below, *Changes while building* says so. It builds on AI incident analysis (`docs/plan-ai-incident-analysis.md`,
+Status: **steps 1 to 3 built** (recent deploys and maintenance; DNS changes on the same domain; the monitor's own history; 2026-12-05) on branch
+`feat/richer-ai-analysis`; step 4 (measure phase 2's latency) waits until there are enough analyses in production to measure (decided
+2026-12-05: too few customers yet). About 2 build weeks in all. Where the build differs from the design below, *Changes while building* says so. It builds on AI incident analysis (`docs/plan-ai-incident-analysis.md`,
 `internal/incidentanalysis`) and follows step 5 of grouping by shared cause (`docs/plan-shared-cause-grouping.md`), which already gives the model
 related outages.
 
@@ -112,6 +113,10 @@ slow phase can be described as "2.4 s against a usual 180 to 420 ms". It's a sma
 - **Step 2, the domain:** from the incident's `domain:` cause key (a workflow's failing step), or the monitor's address for an incident older than
   cause keys. DNS monitors match on their host's registrable domain (`incidents.RegistrableDomain`, shared with the cause keys). Deleted DNS
   monitors don't count.
+- **Step 3, always sent:** `history` is in every analysis's facts, with zeros for a first outage, so the model can say "the first outage in 30
+  days" as well as "the third this week". `last_outage_hours_ago` is left out when there was none in 30 days.
+- **Step 3, the categories:** from earlier analyses in the same 30 days only, and only the category (decision 3 as suggested: never the earlier
+  text). Outages a flapping monitor's alert covered count, since they were outages.
 
 ## Edge cases
 

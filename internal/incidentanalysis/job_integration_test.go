@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -424,5 +425,53 @@ func TestTheAnalysisIsToldAboutADNSChangeOfTheSameDomain(t *testing.T) {
 		if strings.Contains(string(raw), secret) {
 			t.Errorf("the model was sent %q", secret)
 		}
+	}
+}
+
+// The model hears how often this monitor went down before and what earlier analyses found: counts and categories, never an analysis's words, and
+// never another monitor's outages.
+func TestTheAnalysisIsToldAboutTheMonitorsOwnHistory(t *testing.T) {
+	e := newEnv(t, "pro", true)
+	earlier := func(mon uuid.UUID, ago time.Duration, category string) {
+		t.Helper()
+		var inc uuid.UUID
+		if err := e.pool.QueryRow(t.Context(), `INSERT INTO incidents (monitor_id, started_at, resolved_at, status) VALUES ($1, $2::timestamptz, $2::timestamptz + interval '5 minutes', 'resolved')
+			RETURNING id`, mon, e.clock.Add(-ago)).Scan(&inc); err != nil {
+			t.Fatal(err)
+		}
+		if category != "" {
+			if _, err := e.pool.Exec(t.Context(), `INSERT INTO incident_analyses (incident_id, organization_id, status, category, likely_cause)
+				VALUES ($1, $2, 'done', $3, 'Secret earlier words.')`, inc, e.org, category); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	inc := e.outage(t)
+	var mon uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `SELECT monitor_id FROM incidents WHERE id = $1`, inc).Scan(&mon); err != nil {
+		t.Fatal(err)
+	}
+	earlier(mon, 30*time.Hour, "origin_server")
+	earlier(mon, 10*24*time.Hour, "network")
+	earlier(mon, 40*24*time.Hour, "dns") // too old
+	var other uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO monitors (organization_id, name, url, check_interval_seconds) VALUES ($1, 'Docs', 'https://docs.example.com/', 60)
+		RETURNING id`, e.org).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	earlier(other, time.Hour, "tls_certificate")
+
+	e.runAll(t)
+	if len(e.ai.calls) != 1 {
+		t.Fatalf("calls %d", len(e.ai.calls))
+	}
+	h := e.ai.calls[0].History
+	if h.Last7Days != 1 || h.Last30Days != 2 || h.LastHoursAgo == nil || *h.LastHoursAgo < 29 || *h.LastHoursAgo > 30 ||
+		!slices.Equal(h.LastCategories, []string{"origin_server", "network"}) {
+		t.Fatalf("history %+v", h)
+	}
+	raw, _ := json.Marshal(e.ai.calls)
+	if strings.Contains(string(raw), "Secret earlier words") {
+		t.Error("the model was sent an earlier analysis's words")
 	}
 }

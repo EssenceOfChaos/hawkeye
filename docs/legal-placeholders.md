@@ -99,6 +99,8 @@ Sub-processors to list: hosting provider, database provider, SMTP provider, Stri
 
 > **DNS changes in AI incident analysis (added 2026-12-05; settled):** the facts sent to Anthropic now also say when one of the organization's DNS monitors saw a record of the outage's domain change in the 24 hours before: the record type, how many minutes before, and whether it was open, accepted or reverted. The host name and the before and after values are never sent. Same data, same purpose: the 2026-12-05 decision applies, with no change to the Privacy Policy.
 
+> **Monitor history in AI incident analysis (added 2026-12-05; settled):** the facts sent to Anthropic now also count the monitor's own outages in the 7 and 30 days before, and give the categories (from a fixed list) of up to 3 earlier analyses. HawkEye already holds all of it, and no earlier analysis's text is sent. The 2026-12-05 decision applies: no change to the Privacy Policy.
+
 > **PagerDuty alerts (added 2026-11-13):** a new alert destination of the same kind as Slack or Telegram: the customer enters a PagerDuty integration key, stored encrypted like the other destination credentials, and alert content (the monitor's name and address, what happened, a link back) is sent to PagerDuty, operated by a third party the customer chose. The Privacy Policy (stored destination data, and the list of third-party destinations) and the Terms (notifications, credentials, third-party systems) now name PagerDuty; both "Last updated" dates are 2026-11-13. No new question for counsel beyond those already open for the chat destinations.
 
 > **Sign in with Google and GitHub (added 2026-11-23; confirm with counsel):** people may create an account or sign in with Google or GitHub

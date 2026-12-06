@@ -245,6 +245,11 @@ func (j *Job) facts(ctx context.Context, incidentID uuid.UUID) (Facts, bool, err
 		}
 		f.DNSChange = DNSChangeFrom(changes, domain, started)
 	}
+	past, err := loadHistory(ctx, j.pool, monitorID, incidentID, started)
+	if err != nil {
+		return Facts{}, false, err
+	}
+	f.History = HistoryFrom(past, started)
 	return f, true, nil
 }
 
