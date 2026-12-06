@@ -3,7 +3,7 @@ import { useLocation } from 'react-router'
 import { api, ApiError } from '../api'
 import { Alert } from '../components/Alert'
 import { BrandMark } from '../components/Brand'
-import { Field } from '../components/Field'
+import { CodeInput } from '../components/CodeInput'
 import { leave } from '../navigation'
 
 interface ConsentOrganization {
@@ -123,8 +123,7 @@ export function ConnectPage() {
             )}
           </fieldset>
           {info.two_factor_code_needed && (
-            <Field label="Code from your authenticator app" inputMode="numeric" autoComplete="one-time-code" required value={code}
-              onChange={(e) => setCode(e.target.value)} hint="To confirm it’s you connecting this app." />
+            <CodeInput label="Code from your authenticator app" value={code} onChange={setCode} hint="To confirm it’s you connecting this app." />
           )}
           {error && <Alert>{error}</Alert>}
           <div className="row">

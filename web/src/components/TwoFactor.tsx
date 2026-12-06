@@ -5,6 +5,7 @@ import { useAuth } from '../auth'
 import { Alert } from './Alert'
 import { CopyField } from './BadgeCard'
 import { Field } from './Field'
+import { CodeInput } from './CodeInput'
 import { PasswordOrConfirm } from './SignInMethods'
 import { needsConfirmation, reauthReady, type Reauth } from '../socialSignIn'
 import { useConfirm } from './useConfirm'
@@ -175,7 +176,7 @@ export function TwoFactorCard({ reauth = { hasPassword: true, connected: [], con
                 <CopyField label="Setup key" value={setup.secret} mono />
               </details>
               <p>2. Enter the 6-digit code the app shows for HawkEye.</p>
-              <Field label="Code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} required value={code} onChange={(e) => setCode(e.target.value)} />
+              <CodeInput label="Code" value={code} onChange={setCode} />
               <div className="row">
                 <button type="submit" disabled={busy}>Turn on</button>
                 <button type="button" className="linklike" onClick={reset}>Cancel</button>

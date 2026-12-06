@@ -44,7 +44,7 @@ authenticator app (or a recovery code) and starts the session (`{user, used_reco
 | Method & path | Auth | Notes |
 |---|---|---|
 | `GET /account/two-factor` | session | `{two_factor: {enabled, enabled_at, recovery_codes_left}}` |
-| `POST /account/two-factor/setup` | session | `{password}` → `{setup: {secret, otpauth_uri, qr_code}}` (a PNG data URL). Starting again replaces the pending secret |
+| `POST /account/two-factor/setup` | session | `{password}` → `{setup: {secret, otpauth_uri, qr_code}}` (a PNG data URL). The URI asks for 6-digit codes every 30 s and, on HTTPS, names the logo (`image=`, `/apple-touch-icon.png`) for apps that show one. Starting again replaces the pending secret |
 | `POST /account/two-factor/enable` | session | `{code}` from the app → `{recovery_codes: [10]}`, shown once. Emails the person |
 | `POST /account/two-factor/recovery-codes` | session | `{code}` (app or recovery code) → 10 new codes; the old ones stop working |
 | `POST /account/two-factor/disable` | session | `{password, code}` → 204. `409 TWO_FACTOR_REQUIRED_BY_ORGANIZATION` for the owner of an organization that requires it |

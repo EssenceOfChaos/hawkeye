@@ -30,3 +30,9 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
 It needs a route in `src/App.tsx`, an entry in `src/seo.ts`, and its path in the `@app` regex in `deploy/Caddyfile`. Without the Caddy path
 it works in development and returns 404 in production. A staff-only or unlisted page still gets its `seo.ts` entry, with `index: false`: that makes it `noindex` (`src/usePageMeta.ts`), and
 `src/seo.test.ts` fails for a route without an entry.
+
+## daisyUI components
+
+- Tailwind's reset isn't loaded (`src/daisy.css`), so a daisyUI component that relies on it needs the missing bits in `index.css` (the OTP input
+  needs `font: inherit`), and broad page rules (`main.auth input`, `main.auth label`) must exclude it or be outranked. Check it in a browser on
+  each page it appears: `src/components/CodeInput.tsx` looked right on the account page and broken on the sign-in page.
