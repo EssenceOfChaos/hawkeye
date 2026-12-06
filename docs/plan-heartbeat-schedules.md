@@ -13,7 +13,7 @@ page, the *Too long* result and incident label, the maximum run time in the form
 skill (cron expressions passed as found, `/start` for longer jobs; version 0.4.0), the public cron docs, the cron landing page and main landing
 card and FAQ, the Cronitor comparison (cron schedules and run times are no longer listed as Cronitor's advantages), `llms.txt`, README and
 `docs/architecture.md`. hawk_eye 0.2.0 (`HawkEye.start/2`, `track(..., start: true)`, Oban `report_start: true`, off by default because each
-retry starts again) is on branch `feat/start-pings` in its own repository, not yet released; HawkEye's Elixir page mentions it only once it is. About 2½ build weeks. It builds on heartbeat monitors (migration `000030`, `internal/heartbeats`,
+retry starts again) was released on Hex on 2026-12-06 (tag `v0.2.0`); the Elixir page, the cron docs and `llms.txt` describe it. About 2½ build weeks. It builds on heartbeat monitors (migration `000030`, `internal/heartbeats`,
 `docs/api.md` *Heartbeat monitors*).
 
 ## Why
