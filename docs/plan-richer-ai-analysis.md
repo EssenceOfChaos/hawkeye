@@ -1,6 +1,7 @@
 # Plan: richer AI incident analysis
 
-Status: **planned** (2026-12-05), not started. About 2 build weeks. It builds on AI incident analysis (`docs/plan-ai-incident-analysis.md`,
+Status: **step 1 built** (recent deploys and maintenance, 2026-12-05) on branch `feat/richer-ai-analysis`; steps 2 to 4 not started. About 2
+build weeks in all. Where step 1's build differs from the design below, *Changes while building* says so. It builds on AI incident analysis (`docs/plan-ai-incident-analysis.md`,
 `internal/incidentanalysis`) and follows step 5 of grouping by shared cause (`docs/plan-shared-cause-grouping.md`), which already gives the model
 related outages.
 
@@ -95,6 +96,16 @@ From `docs/plan-ai-incident-analysis.md`, phase 2, **only if the latency allows 
 
 Once "slower than usual" alerts ship and baselines are `ready`, the facts gain the monitor's usual p50 and p90 for that hour, so a timeout or a
 slow phase can be described as "2.4 s against a usual 180 to 420 ms". It's a small addition then, and needs nothing now.
+
+### Changes while building
+
+- **Step 1, `how_it_ended`:** a scheduled maintenance window always ends on its schedule, so it is sent as `as_scheduled` rather than
+  `timed_out`, which would suggest something went wrong. Deploys keep `finished` and `timed_out`; a deploy finished after its minutes had already
+  run out counts as `timed_out`.
+- **Step 1, the clock:** a window that ended up to a minute after the outage's recorded start still counts (`ended_minutes_before_outage: 0`).
+  Alerts are quiet during a window, so the outage is confirmed after it ends, but the two times come from different clocks.
+- **Step 1, repeating windows:** for a daily or weekly window, the end of its most recent occurrence is what counts.
+- **Step 1, the window:** 60 minutes (`RecentChangeWindow`), as suggested in *Decisions that are yours*.
 
 ## Edge cases
 

@@ -323,3 +323,63 @@ func TestTheAnalysisIsToldAboutRelatedOutages(t *testing.T) {
 		}
 	}
 }
+
+// The model hears about a deploy that covered this monitor and ended shortly before the outage, never its name or note, and never another
+// monitor's or another organization's deploy.
+func TestTheAnalysisIsToldAboutADeployJustBeforeTheOutage(t *testing.T) {
+	e := newEnv(t, "pro", true)
+	var otherOrg, otherMonitor uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO organizations (name) VALUES ('other') RETURNING id`).Scan(&otherOrg); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO monitors (organization_id, name, url, check_interval_seconds)
+		VALUES ($1, 'Docs', 'https://docs.example.com/', 60) RETURNING id`, e.org).Scan(&otherMonitor); err != nil {
+		t.Fatal(err)
+	}
+	deploy := func(org uuid.UUID, all bool, startedAgo, endedAgo time.Duration, note string) uuid.UUID {
+		t.Helper()
+		var id uuid.UUID
+		if err := e.pool.QueryRow(t.Context(), `INSERT INTO maintenance_windows (organization_id, kind, name, starts_at, duration_minutes, all_monitors, note, ended_at)
+			VALUES ($1, 'deploy', 'Deploy secret-release', $2, 30, $3, $4, $5) RETURNING id`,
+			org, e.clock.Add(-startedAgo), all, note, e.clock.Add(-endedAgo)).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	// The organization's own deploy of every monitor, finished 3 minutes before the first failing check.
+	deploy(e.org, true, 12*time.Minute, 3*time.Minute, "v1.2.3 secret-sha")
+	// Closer to the outage, but for another monitor only, or in another organization.
+	only := deploy(e.org, false, 5*time.Minute, time.Minute, "docs")
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO maintenance_window_monitors (window_id, monitor_id) VALUES ($1, $2)`, only, otherMonitor); err != nil {
+		t.Fatal(err)
+	}
+	deploy(otherOrg, true, 5*time.Minute, time.Minute, "other")
+
+	e.outage(t)
+	e.runAll(t)
+	if len(e.ai.calls) != 1 {
+		t.Fatalf("calls %d", len(e.ai.calls))
+	}
+	rc := e.ai.calls[0].RecentChange
+	if rc == nil || rc.Kind != "deploy" || rc.HowItEnded != "finished" || rc.EndedMinutes < 3 || rc.EndedMinutes > 6 {
+		t.Fatalf("recent change %+v", rc)
+	}
+	raw, _ := json.Marshal(e.ai.calls)
+	for _, secret := range []string{"secret-release", "secret-sha", "v1.2.3", "Deploy"} {
+		if strings.Contains(string(raw), secret) {
+			t.Errorf("the model was sent %q", secret)
+		}
+	}
+
+	// A deploy more than an hour before the outage isn't sent.
+	late := newEnv(t, "pro", true)
+	if _, err := late.pool.Exec(t.Context(), `INSERT INTO maintenance_windows (organization_id, kind, name, starts_at, duration_minutes, all_monitors, ended_at)
+		VALUES ($1, 'deploy', 'old', $2, 30, true, $3)`, late.org, late.clock.Add(-2*time.Hour), late.clock.Add(-90*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	late.outage(t)
+	late.runAll(t)
+	if len(late.ai.calls) != 1 || late.ai.calls[0].RecentChange != nil {
+		t.Fatalf("an old deploy was sent: %+v", late.ai.calls)
+	}
+}

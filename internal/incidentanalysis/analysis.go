@@ -67,6 +67,8 @@ type Facts struct {
 	// Related is the organization's other outages that share something with this one (RelatedFrom): counts and what is shared, never their
 	// addresses or names.
 	Related []RelatedOutages `json:"related_outages,omitempty"`
+	// RecentChange is a deploy or maintenance window covering this monitor that ended shortly before the outage (RecentChangeFrom).
+	RecentChange *RecentChange `json:"recent_change,omitempty"`
 }
 
 // RelatedOutages is one group of other monitors that failed near this one and share something with it, for the model.
@@ -236,6 +238,8 @@ type Usage struct {
 const system = `You help the people who run a website or API understand why HawkEye, their uptime monitor, just confirmed an outage. You are given what HawkEye's check saw when the outage was confirmed: the response it got (or how far it got before failing), the timings of each phase, what changed since the last check that worked, and what each check location saw.
 
 When related_outages is present, other monitors of the same organization failed within minutes of this one and share something with it: a server, a network, a domain, a CDN or host, or the way they failed (addresses are hidden). Several monitors failing together on one server, network or provider point to that shared thing rather than to this site alone: say so, and cite it as evidence.
+
+When recent_change is present, a deploy or maintenance window covering this monitor ended that many minutes before the outage started. An outage within minutes of a deploy most likely comes from the deploy, typically application_error or origin_server: say so, cite it as evidence, and make the next step to check or roll back that deploy. A deploy that timed_out ended by itself without the pipeline finishing it, which is a stronger hint that it went wrong. A change that ended close to an hour before is weaker evidence; weigh it against the other facts.
 
 Name the most likely cause, the facts that point to it, and the first thing to check. Your reader is a developer or site owner who will act on it in the next few minutes.
 

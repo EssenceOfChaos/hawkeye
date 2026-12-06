@@ -205,10 +205,10 @@ func (j *Job) facts(ctx context.Context, incidentID uuid.UUID) (Facts, bool, err
 	var category, summary *string
 	var expected *int
 	var assertions []checks.Assertion
-	var orgID uuid.UUID
+	var orgID, monitorID uuid.UUID
 	var started time.Time
-	err := j.pool.QueryRow(ctx, `SELECT m.kind, i.cause_category, i.summary, m.expected_status_code, COALESCE(m.assertions, '[]'), m.organization_id, i.started_at
-		FROM incidents i JOIN monitors m ON m.id = i.monitor_id WHERE i.id = $1`, incidentID).Scan(&kind, &category, &summary, &expected, &assertions, &orgID, &started)
+	err := j.pool.QueryRow(ctx, `SELECT m.kind, i.cause_category, i.summary, m.expected_status_code, COALESCE(m.assertions, '[]'), m.organization_id, m.id, i.started_at
+		FROM incidents i JOIN monitors m ON m.id = i.monitor_id WHERE i.id = $1`, incidentID).Scan(&kind, &category, &summary, &expected, &assertions, &orgID, &monitorID, &started)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Facts{}, false, nil
 	}
@@ -226,6 +226,12 @@ func (j *Job) facts(ctx context.Context, incidentID uuid.UUID) (Facts, bool, err
 		return Facts{}, false, err
 	}
 	f.Related = RelatedFrom(related, started)
+	// Only windows that had started by then: a deploy after the outage began never counts.
+	windows, err := loadWindows(ctx, j.pool, orgID, monitorID, started.Add(changeSlack))
+	if err != nil {
+		return Facts{}, false, err
+	}
+	f.RecentChange = RecentChangeFrom(windows, started)
 	return f, true, nil
 }
 
