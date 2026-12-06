@@ -24,6 +24,7 @@ import (
 	"hawkeye/internal/billing"
 	"hawkeye/internal/branding"
 	"hawkeye/internal/checks"
+	"hawkeye/internal/clientlinks"
 	"hawkeye/internal/config"
 	"hawkeye/internal/contact"
 	"hawkeye/internal/database"
@@ -198,6 +199,7 @@ func run() error {
 		Domains:     domains.NewService(pool, planSvc),
 		Regions:     cfg.Regions(),
 		StatusPages: statuspage.NewService(pool, planSvc),
+		ClientLinks: clientlinks.NewService(pool, planSvc),
 		PageDomains: statuspagedomains.NewService(pool, planSvc,
 			&statuspagedomains.Verifier{Resolver: net.DefaultResolver, Target: cfg.DomainTarget()}, cfg.AppHost()),
 		Badges:     badges.NewService(pool),

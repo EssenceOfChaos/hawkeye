@@ -22,7 +22,8 @@
     "max_workflow_steps": 3,
     "ai_drafts_enabled": false,
     "max_ai_analyses": 25,
-    "tcp_enabled": false
+    "tcp_enabled": false,
+    "max_client_links": 0
   },
   {
     "code": "pro",
@@ -47,7 +48,8 @@
     "max_workflow_steps": 10,
     "ai_drafts_enabled": true,
     "max_ai_analyses": 250,
-    "tcp_enabled": true
+    "tcp_enabled": true,
+    "max_client_links": 3
   },
   {
     "code": "agency",
@@ -72,6 +74,7 @@
     "max_workflow_steps": 10,
     "ai_drafts_enabled": true,
     "max_ai_analyses": 1000,
-    "tcp_enabled": true
+    "tcp_enabled": true,
+    "max_client_links": 50
   }
 ]

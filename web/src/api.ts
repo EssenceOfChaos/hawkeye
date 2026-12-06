@@ -62,6 +62,8 @@ export interface Plan {
   /** Multi-step API checks the plan allows (each also counts as a monitor), and steps in each. */
   max_workflows?: number
   max_workflow_steps?: number
+  /** Private view-only links for clients, one per tag (Pro 3, Agency 50). */
+  max_client_links?: number
 }
 
 /** An API key as listed. The token itself is only ever in the response that creates the key. */

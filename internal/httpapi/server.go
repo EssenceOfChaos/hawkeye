@@ -20,6 +20,7 @@ import (
 	"hawkeye/internal/billing"
 	"hawkeye/internal/branding"
 	"hawkeye/internal/checks"
+	"hawkeye/internal/clientlinks"
 	"hawkeye/internal/contact"
 	"hawkeye/internal/deploys"
 	"hawkeye/internal/discovery"
@@ -71,6 +72,7 @@ type Options struct {
 	Domains       *domains.Service
 	Regions       regions.Set
 	StatusPages   *statuspage.Service
+	ClientLinks   *clientlinks.Service       // private view-only links for clients (docs/plan-client-links.md)
 	PageDomains   *statuspagedomains.Service // status pages on customers' own domains
 	Badges        *badges.Service            // public uptime badges; nil turns them off
 	Heartbeats    *heartbeats.Service        // heartbeat pings (/ping/<token>) and ping logs; nil turns them off
@@ -214,7 +216,7 @@ func requestLogger(log *slog.Logger) echo.MiddlewareFunc {
 // tokens: the csrf_token cookie (readable by the frontend) must be echoed in X-CSRF-Token on
 // unsafe methods. Webhooks (Phase 7) are mounted outside this group because they use signatures.
 func registerAPI(e *echo.Echo, o Options) {
-	h := &handlers{auth: o.Auth, orgs: o.Orgs, plans: o.Plans, monitors: o.Monitors, pool: o.Pool, db: o.PgPool, notifications: o.Notifications, maintenance: o.Maintenance, deploys: o.Deploys, domains: o.Domains, regions: o.Regions, statusPages: o.StatusPages, pageDomains: o.PageDomains, badges: o.Badges, heartbeats: o.Heartbeats, billing: o.Billing, adConversions: o.AdConversions, account: o.Account, contact: o.Contact, invitations: o.Invitations, lifecycle: o.Lifecycle, branding: o.Branding, sslcheck: o.SSLCheck, sitecheck: o.SiteCheck, discovery: o.Discovery, drafts: o.Drafts, aiAnalysis: o.AIAnalysis, log: o.Logger, secureCookies: o.SecureCookies,
+	h := &handlers{auth: o.Auth, orgs: o.Orgs, plans: o.Plans, monitors: o.Monitors, pool: o.Pool, db: o.PgPool, notifications: o.Notifications, maintenance: o.Maintenance, deploys: o.Deploys, domains: o.Domains, regions: o.Regions, statusPages: o.StatusPages, clientLinks: o.ClientLinks, pageDomains: o.PageDomains, badges: o.Badges, heartbeats: o.Heartbeats, billing: o.Billing, adConversions: o.AdConversions, account: o.Account, contact: o.Contact, invitations: o.Invitations, lifecycle: o.Lifecycle, branding: o.Branding, sslcheck: o.SSLCheck, sitecheck: o.SiteCheck, discovery: o.Discovery, drafts: o.Drafts, aiAnalysis: o.AIAnalysis, log: o.Logger, secureCookies: o.SecureCookies,
 		apiTokens: o.APITokens, twoFactor: o.TwoFactor, admins: o.Admins, oauth: o.OAuth, waitlist: o.Waitlist, audit: o.Audit, workflowChecker: o.WorkflowChecker, box: o.SecretBox, social: o.SocialProviders, tokenRoutes: map[string]bool{}, appBaseURL: o.AppBaseURL}
 
 	csrf := middleware.CSRFWithConfig(middleware.CSRFConfig{
@@ -314,6 +316,10 @@ func registerAPI(e *echo.Echo, o Options) {
 		})
 	}
 	v1.GET("/public/status/:slug", h.publicStatus, publicLimit)
+	// Client view-only links: private addresses, so never cached by others, indexed or sent on as a referrer (docs/plan-client-links.md).
+	v1.GET("/public/client/:token", h.publicClientLink, publicLimit, clientLinkHeaders)
+	v1.GET("/public/client/:token/logo", h.publicClientLinkLogo, publicLimit, clientLinkHeaders)
+	v1.GET("/public/client/:token/reports/:monitorID/:month", h.publicClientLinkReport, publicLimit, clientLinkHeaders, limit("report"))
 	v1.GET("/public/status/:slug/logo", h.publicStatusLogo, publicLimit)
 	if h.pageDomains != nil {
 		// A status page on its own domain: the page is found from the Host header (Caddy passes it on unchanged), never from the address, so a
@@ -516,6 +522,12 @@ func registerAPI(e *echo.Echo, o Options) {
 	// email and is rate-limited because it causes mail to be sent to a third party.
 	api.GET("/regions", h.listRegions)
 	api.GET("/monitors/:monitorID/regions", h.monitorRegions)
+	api.GET("/client-links", h.listClientLinks)
+	api.POST("/client-links", h.createClientLink, requireOwner)
+	api.GET("/client-links/:linkID", h.getClientLink)
+	api.PATCH("/client-links/:linkID", h.updateClientLink, requireOwner)
+	api.POST("/client-links/:linkID/replace", h.replaceClientLink, requireOwner)
+	api.DELETE("/client-links/:linkID", h.revokeClientLink, requireOwner)
 	api.GET("/status-pages", h.listStatusPages)
 	api.POST("/status-pages", h.createStatusPage, requireOwner)
 	api.GET("/status-pages/:pageID", h.getStatusPage)

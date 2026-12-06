@@ -1,6 +1,9 @@
 # Plan: client view-only links
 
-Status: **approved** (2026-12-06) with the suggested decisions; not started. Roadmap 2, feature #9 (Q3, about 3 build weeks). It builds on tags (migration `000027`), public
+Status: **approved** (2026-12-06) with the suggested decisions. **Step 1 built** (2026-12-06) on branch `feat/client-links`: migration
+`000067`, `internal/clientlinks`, the management API, the plan limit (`plans.json` too) and the security log actions. **Step 2 built:** the public view
+(`clientlinks.View`, cached by token hash and cleared on any change), the public endpoints with their headers, report downloads and the logo.
+Steps 3 to 5 not started. Roadmap 2, feature #9 (Q3, about 3 build weeks). It builds on tags (migration `000027`), public
 status pages (`internal/statuspage`, their privacy rules), uptime and reports (`internal/reports`, `internal/reportpdf`) and incident updates
 (migration `000032`).
 
@@ -141,6 +144,13 @@ and new ones are refused with `PLAN_LIMIT_REACHED`.
 - Open to API keys like status pages: reading on every plan, changes with a read and write key on plans with API writes. The address is
   returned only by create and replace.
 - MCP: not in v1. A client link is something a person sends to a client; an assistant can still list monitors by tag.
+
+## Changes while building
+
+- **Step 2, maintenance:** a monitor shows as in maintenance only during a scheduled window, as on status pages; a deploy's quiet period isn't
+  shown to clients.
+- **Step 2, monitor IDs:** the page includes each monitor's ID, to ask for its reports. IDs aren't secret, and a report needs the link's token
+  too.
 
 ## Edge cases
 
