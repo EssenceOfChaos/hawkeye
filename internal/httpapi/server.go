@@ -316,10 +316,11 @@ func registerAPI(e *echo.Echo, o Options) {
 		})
 	}
 	v1.GET("/public/status/:slug", h.publicStatus, publicLimit)
-	// Client view-only links: private addresses, so never cached by others, indexed or sent on as a referrer (docs/plan-client-links.md).
-	v1.GET("/public/client/:token", h.publicClientLink, publicLimit, clientLinkHeaders)
-	v1.GET("/public/client/:token/logo", h.publicClientLinkLogo, publicLimit, clientLinkHeaders)
-	v1.GET("/public/client/:token/reports/:monitorID/:month", h.publicClientLinkReport, publicLimit, clientLinkHeaders, limit("report"))
+	// Client view-only links (docs/plan-client-links.md): never cached by others, indexed or sent on as a referrer. The token comes as ?token=,
+	// which the web server's access log redacts (deploy/Caddyfile), never in the path.
+	v1.GET("/public/client", h.publicClientLink, publicLimit, clientLinkHeaders)
+	v1.GET("/public/client/logo", h.publicClientLinkLogo, publicLimit, clientLinkHeaders)
+	v1.GET("/public/client/reports/:monitorID/:month", h.publicClientLinkReport, publicLimit, clientLinkHeaders, limit("report"))
 	v1.GET("/public/status/:slug/logo", h.publicStatusLogo, publicLimit)
 	if h.pageDomains != nil {
 		// A status page on its own domain: the page is found from the Host header (Caddy passes it on unchanged), never from the address, so a

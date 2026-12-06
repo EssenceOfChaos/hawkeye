@@ -188,7 +188,7 @@ func (s *Service) build(ctx context.Context, link Resolved, now time.Time) (View
 			v.Organization = *brandName
 		}
 		if logoAt != nil {
-			v.LogoURL = "logo?v=" + logoAt.UTC().Format("20060102150405")
+			v.LogoURL = "/api/v1/public/client/logo?v=" + logoAt.UTC().Format("20060102150405") // the page adds &token=
 		}
 	}
 

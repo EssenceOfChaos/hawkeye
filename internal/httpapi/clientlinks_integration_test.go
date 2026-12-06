@@ -27,7 +27,7 @@ func TestClientLinksOverHTTP(t *testing.T) {
 	}
 	link := r.Body["client_link"].(map[string]any)
 	addr := r.Body["url"].(string)
-	token := strings.TrimPrefix(addr, "http://app.test/client/")
+	token := strings.TrimPrefix(addr, "http://app.test/client#")
 	if len(token) != 22 || link["name"] != "Acme Corp" || link["tag_name"] != "Acme" || link["monitors"] != float64(1) ||
 		link["token_hint"] != token[:6] || link["show_causes"] != false || link["show_reports"] != true || link["expires_at"] != nil ||
 		link["created_by"] != "owner@example.com" {
@@ -78,7 +78,7 @@ func TestClientLinksOverHTTP(t *testing.T) {
 
 	// Replacing gives a new address; the stored hash changes with it.
 	rp := owner.call("POST", "/api/v1/client-links/"+id+"/replace", nil)
-	newToken := strings.TrimPrefix(rp.Body["url"].(string), "http://app.test/client/")
+	newToken := strings.TrimPrefix(rp.Body["url"].(string), "http://app.test/client#")
 	if rp.Status != 200 || newToken == token || rp.Body["client_link"].(map[string]any)["replaced_at"] == nil {
 		t.Fatalf("replace: %d %v", rp.Status, rp.Body)
 	}
@@ -198,10 +198,10 @@ func TestClientLinkPublicPage(t *testing.T) {
 	}
 
 	r := owner.call("POST", "/api/v1/client-links", map[string]any{"name": "Acme Corp", "tag_id": tag})
-	token := strings.TrimPrefix(r.Body["url"].(string), "http://app.test/client/")
+	token := strings.TrimPrefix(r.Body["url"].(string), "http://app.test/client#")
 	id := r.Body["client_link"].(map[string]any)["id"].(string)
 
-	code, h, body := e.publicGet(t, "/api/v1/public/client/"+token)
+	code, h, body := e.publicGet(t, "/api/v1/public/client?token="+token)
 	if code != 200 {
 		t.Fatalf("page: %d %s", code, body)
 	}
@@ -246,46 +246,46 @@ func TestClientLinkPublicPage(t *testing.T) {
 
 	// Causes appear as soon as the link allows them (the cache is cleared), in fixed words.
 	owner.call("PATCH", "/api/v1/client-links/"+id, map[string]any{"show_causes": true})
-	if _, _, body = e.publicGet(t, "/api/v1/public/client/"+token); !strings.Contains(body, `"cause":"Server error (503)"`) || strings.Contains(body, "secret-") {
+	if _, _, body = e.publicGet(t, "/api/v1/public/client?token="+token); !strings.Contains(body, `"cause":"Server error (503)"`) || strings.Contains(body, "secret-") {
 		t.Fatalf("causes: %s", body)
 	}
 
 	// Reports: only the link's monitors and the months offered.
-	if code, h, _ := e.publicGet(t, "/api/v1/public/client/"+token+"/reports/"+shop+"/"+p.Reports[0]); code != 200 || h.Get("Content-Type") != "application/pdf" {
+	if code, h, _ := e.publicGet(t, "/api/v1/public/client/reports/"+shop+"/"+p.Reports[0]+"?token="+token); code != 200 || h.Get("Content-Type") != "application/pdf" {
 		t.Fatalf("report: %d %v", code, h)
 	}
 	for _, path := range []string{"/reports/" + other + "/" + p.Reports[0], "/reports/" + shop + "/2020-01", "/reports/" + shop + "/nonsense", "/reports/x/" + p.Reports[0]} {
-		if code, _, _ := e.publicGet(t, "/api/v1/public/client/"+token+path); code != 404 {
+		if code, _, _ := e.publicGet(t, "/api/v1/public/client"+path+"?token="+token); code != 404 {
 			t.Errorf("%s: %d", path, code)
 		}
 	}
 	owner.call("PATCH", "/api/v1/client-links/"+id, map[string]any{"show_reports": false})
-	if code, _, _ := e.publicGet(t, "/api/v1/public/client/"+token+"/reports/"+shop+"/"+p.Reports[0]); code != 404 {
+	if code, _, _ := e.publicGet(t, "/api/v1/public/client/reports/"+shop+"/"+p.Reports[0]+"?token="+token); code != 404 {
 		t.Fatalf("a report after reports were turned off: %d", code)
 	}
 
 	// Unknown, malformed, replaced and revoked addresses all get the same 404, at once.
-	_, _, unknown := e.publicGet(t, "/api/v1/public/client/AAAAAAAAAAAAAAAAAAAAAA")
+	_, _, unknown := e.publicGet(t, "/api/v1/public/client?token=AAAAAAAAAAAAAAAAAAAAAA")
 	rp := owner.call("POST", "/api/v1/client-links/"+id+"/replace", nil)
-	fresh := strings.TrimPrefix(rp.Body["url"].(string), "http://app.test/client/")
+	fresh := strings.TrimPrefix(rp.Body["url"].(string), "http://app.test/client#")
 	for _, tok := range []string{"AAAAAAAAAAAAAAAAAAAAAA", "not-a-token", token} {
-		if code, _, b := e.publicGet(t, "/api/v1/public/client/"+tok); code != 404 || b != unknown {
+		if code, _, b := e.publicGet(t, "/api/v1/public/client?token="+tok); code != 404 || b != unknown {
 			t.Errorf("%q: %d %s", tok, code, b)
 		}
 	}
-	if code, _, _ := e.publicGet(t, "/api/v1/public/client/"+fresh); code != 200 {
+	if code, _, _ := e.publicGet(t, "/api/v1/public/client?token="+fresh); code != 200 {
 		t.Fatalf("the new address: %d", code)
 	}
 	owner.call("DELETE", "/api/v1/client-links/"+id, nil)
-	if code, _, b := e.publicGet(t, "/api/v1/public/client/"+fresh); code != 404 || b != unknown {
+	if code, _, b := e.publicGet(t, "/api/v1/public/client?token="+fresh); code != 404 || b != unknown {
 		t.Fatalf("a revoked address: %d %s", code, b)
 	}
 
 	// An expired link is gone too.
 	r = owner.call("POST", "/api/v1/client-links", map[string]any{"name": "Acme", "tag_id": tag})
-	expiring := strings.TrimPrefix(r.Body["url"].(string), "http://app.test/client/")
+	expiring := strings.TrimPrefix(r.Body["url"].(string), "http://app.test/client#")
 	exec(`UPDATE client_links SET expires_at = now() - interval '1 minute' WHERE id = $1`, r.Body["client_link"].(map[string]any)["id"])
-	if code, _, b := e.publicGet(t, "/api/v1/public/client/"+expiring); code != 404 || b != unknown {
+	if code, _, b := e.publicGet(t, "/api/v1/public/client?token="+expiring); code != 404 || b != unknown {
 		t.Fatalf("an expired address: %d %s", code, b)
 	}
 }

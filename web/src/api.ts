@@ -562,6 +562,41 @@ export interface StatusPageDomain {
   created_at: string
 }
 
+/** A client view-only link's public page (GET /public/client?token=…): one client's monitors, with no addresses or error text. */
+export interface ClientLinkPage {
+  name: string
+  /** Who monitors it: the agency's report branding name, or its organization's name. */
+  organization: string
+  /** The agency's logo (branded plans); the page adds the token. */
+  logo_url?: string
+  powered_by: boolean
+  overall: 'operational' | 'partial_outage' | 'major_outage' | 'maintenance'
+  monitors: {
+    id: string
+    name: string
+    kind: 'website' | 'heartbeat' | 'dns' | 'tcp' | 'workflow'
+    state: 'up' | 'down' | 'maintenance' | 'paused' | 'unknown'
+    /** Uptime for "24h", "7d", "30d" and "90d", only for periods the plan keeps; null with too few checks. */
+    uptime: Record<string, number | null>
+    /** 30-day average time of successful checks: response, lookup or run time by kind. */
+    avg_ms: number | null
+    days: { date: string; uptime_percent: number | null; status: 'ok' | 'degraded' | 'down' | 'none' }[]
+  }[]
+  incidents: {
+    monitor_id: string
+    monitor: string
+    started_at: string
+    resolved_at: string | null
+    /** The kind of failure in fixed words, when the agency shares it. */
+    cause?: string
+    updates: { status: string; message: string; posted_at: string }[]
+  }[]
+  history_days: number
+  /** Months ("2026-11") with a report for each monitor, newest first; empty when none are offered. */
+  reports: string[]
+  generated_at: string
+}
+
 /** Every domain endpoint's answer: the domain (null when none), the name CNAME records point at, and the plan's limit (0: not included). */
 export interface StatusPageDomainView {
   domain: StatusPageDomain | null

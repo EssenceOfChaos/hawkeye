@@ -24,8 +24,9 @@ func clientLinkID(c *echo.Context) (uuid.UUID, error) {
 
 func clientLinkTarget(l clientlinks.Link) target { return target{"client_link", l.ID.String(), l.Name} }
 
-// clientLinkURL is the address a client opens.
-func (h *handlers) clientLinkURL(token string) string { return h.appBaseURL + "/client/" + token }
+// clientLinkURL is the address a client opens. The token is in the fragment, which browsers never send to any server: not in requests, referrers,
+// access logs or analytics.
+func (h *handlers) clientLinkURL(token string) string { return h.appBaseURL + "/client#" + token }
 
 // listClientLinks returns the organization's links and how many its plan includes.
 func (h *handlers) listClientLinks(c *echo.Context) error {

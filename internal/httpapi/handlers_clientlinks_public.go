@@ -16,8 +16,9 @@ import (
 	"hawkeye/internal/reports"
 )
 
-// The public side of client links (docs/plan-client-links.md): the page's content, the agency's logo and monthly reports, at addresses that
-// carry the link's token. Unknown, revoked, replaced and expired tokens all get the same 404.
+// The public side of client links (docs/plan-client-links.md): the page's content, the agency's logo and monthly reports. The page's address
+// carries the token in its fragment (/client#<token>), which browsers never send anywhere; the page sends it here as ?token=, which the access
+// log redacts. Unknown, revoked, replaced and expired tokens all get the same 404.
 
 // errNoClientLink is the one answer for every token that doesn't lead to a live link.
 var errNoClientLink = &APIError{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "This link isn't available. Ask whoever sent it to you for a new one."}
@@ -34,7 +35,7 @@ func clientLinkHeaders(next echo.HandlerFunc) echo.HandlerFunc {
 }
 
 func (h *handlers) publicClientLink(c *echo.Context) error {
-	v, err := h.clientLinks.View(c.Request().Context(), c.Param("token"))
+	v, err := h.clientLinks.View(c.Request().Context(), c.QueryParam("token"))
 	if errors.Is(err, clientlinks.ErrNoLink) {
 		return errNoClientLink
 	}
@@ -47,7 +48,7 @@ func (h *handlers) publicClientLink(c *echo.Context) error {
 // publicClientLinkLogo is the agency's report logo, on plans with branded reports.
 func (h *handlers) publicClientLinkLogo(c *echo.Context) error {
 	ctx := c.Request().Context()
-	link, err := h.clientLinks.Resolve(ctx, c.Param("token"))
+	link, err := h.clientLinks.Resolve(ctx, c.QueryParam("token"))
 	if errors.Is(err, clientlinks.ErrNoLink) {
 		return errNoClientLink
 	}
@@ -77,7 +78,7 @@ func (h *handlers) publicClientLinkLogo(c *echo.Context) error {
 // reports and the plan has them.
 func (h *handlers) publicClientLinkReport(c *echo.Context) error {
 	ctx := c.Request().Context()
-	link, err := h.clientLinks.Resolve(ctx, c.Param("token"))
+	link, err := h.clientLinks.Resolve(ctx, c.QueryParam("token"))
 	if errors.Is(err, clientlinks.ErrNoLink) {
 		return errNoClientLink
 	}

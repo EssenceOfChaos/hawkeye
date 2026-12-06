@@ -3,7 +3,8 @@
 Status: **approved** (2026-12-06) with the suggested decisions. **Step 1 built** (2026-12-06) on branch `feat/client-links`: migration
 `000067`, `internal/clientlinks`, the management API, the plan limit (`plans.json` too) and the security log actions. **Step 2 built:** the public view
 (`clientlinks.View`, cached by token hash and cleared on any change), the public endpoints with their headers, report downloads and the logo.
-Steps 3 to 5 not started. Roadmap 2, feature #9 (Q3, about 3 build weeks). It builds on tags (migration `000027`), public
+**Step 3 built:** the public page at `/client#<token>`
+(`web/src/pages/ClientLinkPage.tsx`), its route, `seo.ts` entry (noindex), `robots.txt` and the Caddy path. Steps 4 and 5 not started. Roadmap 2, feature #9 (Q3, about 3 build weeks). It builds on tags (migration `000027`), public
 status pages (`internal/statuspage`, their privacy rules), uptime and reports (`internal/reports`, `internal/reportpdf`) and incident updates
 (migration `000032`).
 
@@ -74,7 +75,7 @@ Additions only, so the release before it runs fine against it.
 
 ### The address
 
-- `https://hawkeye.observer/client/<token>`: 22 random URL-safe characters (128 bits), as ping tokens. Only a SHA-256 hash is stored (as API
+- `https://hawkeye.observer/client#<token>` (the token in the fragment; *Changes while building*): 22 random URL-safe characters (128 bits), as ping tokens. Only a SHA-256 hash is stored (as API
   keys are), so a database leak exposes no working links.
 - **Shown once, when made**, with a copy button. A lost link is replaced with **Make a new link**, which ends the old address, the same pattern as
   API keys.
@@ -101,7 +102,7 @@ than the link's, team members, or anything about other monitors.
 
 ### The public endpoints
 
-- `GET /api/v1/public/client/:token` → the page's JSON. `GET /api/v1/public/client/:token/reports/:monitorID/:month.pdf` → a report, only for
+- `GET /api/v1/public/client?token=…` → the page's JSON. `GET /api/v1/public/client/reports/:monitorID/:month?token=…` → a report, only for
   a monitor that still has the tag and a month the plan keeps.
 - Unknown, revoked and expired tokens answer the same **404**, with nothing that says which.
 - **No shared caching:** `Cache-Control: private, no-store`, and the server's own cache (30 s, as status pages) is keyed by the token hash and
@@ -110,7 +111,7 @@ than the link's, team members, or anything about other monitors.
 - The same per-IP rate limit as public status pages; a wrong token costs the same as a right one.
 - `last_viewed_at` is updated at most once an hour (no write on every view). No visitor IP or cookie is stored.
 
-### The page (`/client/:token`)
+### The page (`/client#<token>`)
 
 A new public route (`web/src/App.tsx`, `deploy/Caddyfile` `@app`, a `seo.ts` entry with `index: false`, not in the sitemap). Its look:
 
@@ -149,6 +150,11 @@ and new ones are refused with `PLAN_LIMIT_REACHED`.
 
 - **Step 2, maintenance:** a monitor shows as in maintenance only during a scheduled window, as on status pages; a deploy's quiet period isn't
   shown to clients.
+- **Step 3, the address:** `https://hawkeye.observer/client#<token>`, not `/client/<token>`. In the path, the token would have reached Google
+  Analytics and the access log. In the fragment, browsers never send it anywhere: not in requests, the `Referer` header, server logs or
+  analytics (which only sends the path, and the OpenAI pixel doesn't load on an address with a fragment). The page passes it to the API as
+  `?token=`, which the access log already redacts; the API routes are `/api/v1/public/client?token=…`, `…/logo` and
+  `…/reports/:monitorID/:month`.
 - **Step 2, monitor IDs:** the page includes each monitor's ID, to ask for its reports. IDs aren't secret, and a report needs the link's token
   too.
 
