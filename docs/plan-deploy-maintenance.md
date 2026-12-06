@@ -1,6 +1,6 @@
 # Plan: one-line deploy maintenance and pipeline checks
 
-Status: **built** on branch `feat/deploy-maintenance` (2026-11-22), not yet released. Roadmap 2, feature #4 (Q1, about 2 build weeks).
+Status: **shipped** (2026-11-22, PR #87). Roadmap 2, feature #4 (Q1, about 2 build weeks).
 
 **This is for HawkEye's customers, when they deploy their own websites and APIs.** It doesn't involve how HawkEye itself is released. A
 customer adds two lines to their own CI pipeline:

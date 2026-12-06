@@ -1,6 +1,8 @@
 # Plan: richer AI incident analysis
 
-Status: **planned** (2026-12-05), not started. About 2 build weeks. It builds on AI incident analysis (`docs/plan-ai-incident-analysis.md`,
+Status: **steps 1 to 3 built** (recent deploys and maintenance; DNS changes on the same domain; the monitor's own history; 2026-12-05) on branch
+`feat/richer-ai-analysis`; step 4 (measure phase 2's latency) waits until there are enough analyses in production to measure (decided
+2026-12-05: too few customers yet). About 2 build weeks in all. Where the build differs from the design below, *Changes while building* says so. It builds on AI incident analysis (`docs/plan-ai-incident-analysis.md`,
 `internal/incidentanalysis`) and follows step 5 of grouping by shared cause (`docs/plan-shared-cause-grouping.md`), which already gives the model
 related outages.
 
@@ -95,6 +97,26 @@ From `docs/plan-ai-incident-analysis.md`, phase 2, **only if the latency allows 
 
 Once "slower than usual" alerts ship and baselines are `ready`, the facts gain the monitor's usual p50 and p90 for that hour, so a timeout or a
 slow phase can be described as "2.4 s against a usual 180 to 420 ms". It's a small addition then, and needs nothing now.
+
+### Changes while building
+
+- **Step 1, `how_it_ended`:** a scheduled maintenance window always ends on its schedule, so it is sent as `as_scheduled` rather than
+  `timed_out`, which would suggest something went wrong. Deploys keep `finished` and `timed_out`; a deploy finished after its minutes had already
+  run out counts as `timed_out`.
+- **Step 1, the clock:** a window that ended up to a minute after the outage's recorded start still counts (`ended_minutes_before_outage: 0`).
+  Alerts are quiet during a window, so the outage is confirmed after it ends, but the two times come from different clocks.
+- **Step 1, repeating windows:** for a daily or weekly window, the end of its most recent occurrence is what counts.
+- **Step 1, the window:** 60 minutes (`RecentChangeWindow`), as suggested in *Decisions that are yours*.
+- **Step 2, which change:** one change is sent. An A, AAAA or CNAME change wins over other record types, and then the most recently detected,
+  so a fresh TXT change can't hide the address change that likely matters. Another record type is still sent when it's the only one.
+- **Step 2, the status:** as of the outage's start, not now. A change accepted after the outage began is sent as `open`, which is what it was.
+- **Step 2, the domain:** from the incident's `domain:` cause key (a workflow's failing step), or the monitor's address for an incident older than
+  cause keys. DNS monitors match on their host's registrable domain (`incidents.RegistrableDomain`, shared with the cause keys). Deleted DNS
+  monitors don't count.
+- **Step 3, always sent:** `history` is in every analysis's facts, with zeros for a first outage, so the model can say "the first outage in 30
+  days" as well as "the third this week". `last_outage_hours_ago` is left out when there was none in 30 days.
+- **Step 3, the categories:** from earlier analyses in the same 30 days only, and only the category (decision 3 as suggested: never the earlier
+  text). Outages a flapping monitor's alert covered count, since they were outages.
 
 ## Edge cases
 

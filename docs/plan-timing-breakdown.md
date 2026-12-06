@@ -1,6 +1,6 @@
 # Plan: timing breakdown (DNS, connect, TLS, first byte)
 
-Status: **built** on branch `feat/timing-breakdown` (2026-11-21), not yet released. Roadmap 2, feature #3 (Q1, about 2 build weeks). It builds on #2 (immediate re-check, PR #83), and rich
+Status: **shipped** (2026-11-21, PR #84). Roadmap 2, feature #3 (Q1, about 2 build weeks). It builds on #2 (immediate re-check, PR #83), and rich
 failure snapshots (#8) will reuse it.
 
 Each HTTP check will record where its time went: **DNS lookup, connect, TLS handshake and server wait** (from sending the request until the

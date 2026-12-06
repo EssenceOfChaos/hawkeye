@@ -1,6 +1,6 @@
 # Staff page and AI analysis feedback
 
-Status: design for approval (2026-12-02).
+Status: **shipped** (2026-12-02, PR #123); the staff page got its facelift in PR #125.
 
 ## Why
 

@@ -1,6 +1,6 @@
 # Plan: a simpler monitor form
 
-Status: **built** on branch `feat/monitor-form-redesign` (2026-12-05), not yet released. Web only: no API, database or default changes.
+Status: **shipped** (2026-12-05, PR #127). Web only: no API, database or default changes.
 
 The form for a new website monitor shows 13 sections before **Add monitor**: the type, name and URL, tags, method, headers and authentication,
 page content (two lists and eight common-problem buttons), response checks, the test request, slow-response alerts, tracing, failure details, alert

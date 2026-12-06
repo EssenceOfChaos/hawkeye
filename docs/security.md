@@ -354,7 +354,16 @@ kinds) and the body excerpt. Since 2026-12-05 it also sends **related outages** 
 monitors that failed within 30 minutes and share something with this one, what they share in fixed words ("the same server address (hidden)",
 "Cloudflare, their CDN or host, which answered 502 for each of them"), how many there are, how many are still offline, and how far apart they
 started. Never their names, addresses, domains or networks: the server, network and domain are only said to be shared. A CDN or host is named, as
-a public company (`TestRelatedOutagesAreDescribedWithoutAddressesOrNames`, `TestTheAnalysisIsToldAboutRelatedOutages`). Header values, summaries and step names come from the monitored site or the customer, so they are sent as JSON inside a
+a public company (`TestRelatedOutagesAreDescribedWithoutAddressesOrNames`, `TestTheAnalysisIsToldAboutRelatedOutages`). Since 2026-12-05 it also
+sends a **recent change** (`RecentChangeFrom`): when a deploy or maintenance window covering the monitor ended in the hour before the outage, its
+kind (`deploy` or `maintenance`), how many minutes before it ended, and how (`finished`, `timed_out` or `as_scheduled`). Never its name or note,
+which can hold a commit SHA, version or pipeline URL (`TestTheRecentChangeIsSentWithoutItsNameOrNote`,
+`TestTheAnalysisIsToldAboutADeployJustBeforeTheOutage`). And a **DNS change** (`DNSChangeFrom`): when one of the organization's DNS monitors saw a
+record of the outage's registrable domain change in the 24 hours before (or the change was still open), its record type, how many minutes before it
+was detected, and its status then (`open`, `accepted` or `reverted`). Never the host name or the before and after values, which are addresses or
+host names (`TestTheDNSChangeIsSentWithoutItsHostOrValues`, `TestTheAnalysisIsToldAboutADNSChangeOfTheSameDomain`). And the monitor's own **history** (`HistoryFrom`): how many outages it had in the 7 and 30
+days before this one, how many hours ago the last started, and the categories of up to 3 earlier analyses, values from the fixed list. Never the
+text of an earlier analysis (`TestTheAnalysisIsToldAboutTheMonitorsOwnHistory`). Header values, summaries and step names come from the monitored site or the customer, so they are sent as JSON inside a
 `<failure>` block that the system prompt says is data; the answer is a structured output (fixed fields, a category from a fixed list), cleaned and
 length-capped, and only ever rendered as text. The worst a prompt injection can do is a wrong analysis, which is labeled "AI analysis · may be
 wrong" everywhere it appears. Prompts and answers are never logged (only the incident ID, status and token counts). Tests:

@@ -1,7 +1,7 @@
 # Plan: "slower than usual" alerts (response-time baselines)
 
-Status: **steps 1 to 3 built** (the histograms, the baselines and shadow mode, migrations `000062` to `000064`) on branch
-`feat/slower-than-usual` (2026-12-04), not yet released. **Next: deploy and let shadow mode run** before steps 4 to 6. About 4 build weeks in all. It builds on slow-response alerts (migration `000021`), hourly rollups
+Status: **steps 1 to 3 built** (the histograms, the baselines and shadow mode, migrations `000062` to `000064`) and
+shipped (2026-12-05, PR #125). **Next: let shadow mode run** (release-bar check around 2026-12-15 to 19) before steps 4 to 6. About 4 build weeks in all. It builds on slow-response alerts (migration `000021`), hourly rollups
 (`internal/rollups`, migration `000047`) and the timing breakdown (`docs/plan-timing-breakdown.md`), and it adds the per-hour histogram that the
 roadmap's "percentiles" stretch item needs.
 

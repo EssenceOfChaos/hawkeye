@@ -1237,7 +1237,7 @@ button.social-btn-x:hover:not(:disabled) { background: #161616; border-color: #5
 .admin-gauge { display: grid; grid-template-columns: auto 1fr; gap: 1rem 1.75rem; align-items: center; margin-bottom: 1.25rem; }
 .admin-gauge-value { margin: 0; font-family: var(--font-display); font-size: clamp(2.6rem, 7vw, 3.75rem); font-weight: 700; line-height: 1; color: var(--state);
   font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
-.admin-gauge-body > p { margin: 0 0 .7rem; max-width: 44rem; }
+.admin-gauge-body > p { margin: 0 0 .7rem; }
 .admin-gauge-body > p.hint { margin: .6rem 0 0; }
 .admin-gauge-body strong { color: var(--state); }
 .admin-track { position: relative; height: .7rem; margin-bottom: 1.9rem; border-radius: 999px; background: #ffffff1a; }

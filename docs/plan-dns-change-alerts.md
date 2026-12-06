@@ -1,6 +1,6 @@
 # Plan: DNS change alerts (drift and hijack detection)
 
-Status: **built** on branch `feat/dns-change-alerts` (2026-11-22), not yet released. Roadmap 2, feature #5 (Q1, about 2 build weeks).
+Status: **shipped** (2026-11-22, PR #89). Roadmap 2, feature #5 (Q1, about 2 build weeks).
 
 HawkEye will notice **when a DNS record changes**, without the customer having to type what it should be: a new mail server, a different
 address for the website, a name server that isn't theirs, an SPF or DMARC record that was edited. The alert shows the record **before and

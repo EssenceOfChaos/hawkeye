@@ -1,6 +1,6 @@
 # Plan: grouping outages by shared cause
 
-Status: **built** on branch `feat/shared-cause` (2026-12-05), not yet released: cause keys (migration `000065`), grouped messages that name the
+Status: **shipped** (2026-12-05, PR #126): cause keys (migration `000065`), grouped messages that name the
 shared cause, the first alert's "also offline" line, related outages in the API, MCP and the incidents page, and related outages as evidence for
 AI incident analysis. Step 6 updated the README, `llms.txt`, the landing page FAQ, the public docs (*Fewer alerts at once*), `docs/api.md`,
 `docs/architecture.md`, `docs/security.md` and `docs/operations.md`. Not changed: pricing cards (on every plan, not something customers shop for),

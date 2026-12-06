@@ -1,6 +1,6 @@
 # Project instructions for Claude (CLAUDE.md)
 
-Status: design for approval (2026-12-02). Small change.
+Status: **shipped** (2026-12-02, PR #122). Small change.
 
 ## Why
 

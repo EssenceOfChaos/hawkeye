@@ -113,13 +113,8 @@ func CauseKeys(in CauseInput) []string {
 			keys = append(keys, k)
 		}
 	}
-	host := hostOf(in.URL)
-	if host != "" {
-		if _, err := netip.ParseAddr(host); err != nil {
-			if d, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
-				add("domain:" + d)
-			}
-		}
+	if d := RegistrableDomain(in.URL); d != "" {
+		add("domain:" + d)
 	}
 	if slices.Contains(sharedFailures, in.Category) {
 		add("fail:" + in.Category)
@@ -160,6 +155,22 @@ func CauseKeys(in CauseInput) []string {
 	}
 	slices.Sort(keys)
 	return keys
+}
+
+// RegistrableDomain is the registrable domain (such as example.co.uk) of a URL or bare host name, or "" for an address or something unreadable.
+func RegistrableDomain(raw string) string {
+	host := hostOf(raw)
+	if host == "" {
+		return ""
+	}
+	if _, err := netip.ParseAddr(host); err == nil {
+		return ""
+	}
+	d, err := publicsuffix.EffectiveTLDPlusOne(host)
+	if err != nil {
+		return ""
+	}
+	return d
 }
 
 // hostOf is the lowercased host of a URL, or of a bare host name (DNS and TCP monitors), without a port.

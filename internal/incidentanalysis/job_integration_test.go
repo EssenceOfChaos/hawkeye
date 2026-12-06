@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -321,5 +322,156 @@ func TestTheAnalysisIsToldAboutRelatedOutages(t *testing.T) {
 		if strings.Contains(string(raw), secret) {
 			t.Errorf("the model was sent %q", secret)
 		}
+	}
+}
+
+// The model hears about a deploy that covered this monitor and ended shortly before the outage, never its name or note, and never another
+// monitor's or another organization's deploy.
+func TestTheAnalysisIsToldAboutADeployJustBeforeTheOutage(t *testing.T) {
+	e := newEnv(t, "pro", true)
+	var otherOrg, otherMonitor uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO organizations (name) VALUES ('other') RETURNING id`).Scan(&otherOrg); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO monitors (organization_id, name, url, check_interval_seconds)
+		VALUES ($1, 'Docs', 'https://docs.example.com/', 60) RETURNING id`, e.org).Scan(&otherMonitor); err != nil {
+		t.Fatal(err)
+	}
+	deploy := func(org uuid.UUID, all bool, startedAgo, endedAgo time.Duration, note string) uuid.UUID {
+		t.Helper()
+		var id uuid.UUID
+		if err := e.pool.QueryRow(t.Context(), `INSERT INTO maintenance_windows (organization_id, kind, name, starts_at, duration_minutes, all_monitors, note, ended_at)
+			VALUES ($1, 'deploy', 'Deploy secret-release', $2, 30, $3, $4, $5) RETURNING id`,
+			org, e.clock.Add(-startedAgo), all, note, e.clock.Add(-endedAgo)).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	// The organization's own deploy of every monitor, finished 3 minutes before the first failing check.
+	deploy(e.org, true, 12*time.Minute, 3*time.Minute, "v1.2.3 secret-sha")
+	// Closer to the outage, but for another monitor only, or in another organization.
+	only := deploy(e.org, false, 5*time.Minute, time.Minute, "docs")
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO maintenance_window_monitors (window_id, monitor_id) VALUES ($1, $2)`, only, otherMonitor); err != nil {
+		t.Fatal(err)
+	}
+	deploy(otherOrg, true, 5*time.Minute, time.Minute, "other")
+
+	e.outage(t)
+	e.runAll(t)
+	if len(e.ai.calls) != 1 {
+		t.Fatalf("calls %d", len(e.ai.calls))
+	}
+	rc := e.ai.calls[0].RecentChange
+	if rc == nil || rc.Kind != "deploy" || rc.HowItEnded != "finished" || rc.EndedMinutes < 3 || rc.EndedMinutes > 6 {
+		t.Fatalf("recent change %+v", rc)
+	}
+	raw, _ := json.Marshal(e.ai.calls)
+	for _, secret := range []string{"secret-release", "secret-sha", "v1.2.3", "Deploy"} {
+		if strings.Contains(string(raw), secret) {
+			t.Errorf("the model was sent %q", secret)
+		}
+	}
+
+	// A deploy more than an hour before the outage isn't sent.
+	late := newEnv(t, "pro", true)
+	if _, err := late.pool.Exec(t.Context(), `INSERT INTO maintenance_windows (organization_id, kind, name, starts_at, duration_minutes, all_monitors, ended_at)
+		VALUES ($1, 'deploy', 'old', $2, 30, true, $3)`, late.org, late.clock.Add(-2*time.Hour), late.clock.Add(-90*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	late.outage(t)
+	late.runAll(t)
+	if len(late.ai.calls) != 1 || late.ai.calls[0].RecentChange != nil {
+		t.Fatalf("an old deploy was sent: %+v", late.ai.calls)
+	}
+}
+
+// The model hears that a DNS monitor saw a record of the same domain change shortly before the outage: the record type, timing and status, never
+// the host, the values, or a change of another domain or another organization.
+func TestTheAnalysisIsToldAboutADNSChangeOfTheSameDomain(t *testing.T) {
+	e := newEnv(t, "pro", true)
+	var otherOrg uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO organizations (name) VALUES ('other') RETURNING id`).Scan(&otherOrg); err != nil {
+		t.Fatal(err)
+	}
+	change := func(org uuid.UUID, host string, detectedAgo time.Duration) {
+		t.Helper()
+		var mon uuid.UUID
+		if err := e.pool.QueryRow(t.Context(), `INSERT INTO monitors (organization_id, name, kind, url, check_interval_seconds, dns_record_type)
+			VALUES ($1, 'DNS secret-dns', 'dns', $2, 300, 'A') RETURNING id`, org, host).Scan(&mon); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO dns_changes (monitor_id, record_type, before, after, detected_at)
+			VALUES ($1, 'A', '{203.0.113.10}', '{198.51.100.77}', $2)`, mon, e.clock.Add(-detectedAgo)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The outage's monitor is https://secret-shop.example.com/: its DNS monitor saw the A record change 40 minutes before.
+	change(e.org, "www.example.com", 40*time.Minute)
+	// Closer, but another domain, or another organization's.
+	change(e.org, "example.net", 5*time.Minute)
+	change(otherOrg, "example.com", 5*time.Minute)
+
+	e.outage(t)
+	e.runAll(t)
+	if len(e.ai.calls) != 1 {
+		t.Fatalf("calls %d", len(e.ai.calls))
+	}
+	d := e.ai.calls[0].DNSChange
+	if d == nil || d.RecordType != "A" || d.Status != "open" || d.DetectedMinutes < 40 || d.DetectedMinutes > 43 {
+		t.Fatalf("dns change %+v", d)
+	}
+	raw, _ := json.Marshal(e.ai.calls)
+	for _, secret := range []string{"example", "203.0.113.10", "198.51.100.77", "secret-dns"} {
+		if strings.Contains(string(raw), secret) {
+			t.Errorf("the model was sent %q", secret)
+		}
+	}
+}
+
+// The model hears how often this monitor went down before and what earlier analyses found: counts and categories, never an analysis's words, and
+// never another monitor's outages.
+func TestTheAnalysisIsToldAboutTheMonitorsOwnHistory(t *testing.T) {
+	e := newEnv(t, "pro", true)
+	earlier := func(mon uuid.UUID, ago time.Duration, category string) {
+		t.Helper()
+		var inc uuid.UUID
+		if err := e.pool.QueryRow(t.Context(), `INSERT INTO incidents (monitor_id, started_at, resolved_at, status) VALUES ($1, $2::timestamptz, $2::timestamptz + interval '5 minutes', 'resolved')
+			RETURNING id`, mon, e.clock.Add(-ago)).Scan(&inc); err != nil {
+			t.Fatal(err)
+		}
+		if category != "" {
+			if _, err := e.pool.Exec(t.Context(), `INSERT INTO incident_analyses (incident_id, organization_id, status, category, likely_cause)
+				VALUES ($1, $2, 'done', $3, 'Secret earlier words.')`, inc, e.org, category); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	inc := e.outage(t)
+	var mon uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `SELECT monitor_id FROM incidents WHERE id = $1`, inc).Scan(&mon); err != nil {
+		t.Fatal(err)
+	}
+	earlier(mon, 30*time.Hour, "origin_server")
+	earlier(mon, 10*24*time.Hour, "network")
+	earlier(mon, 40*24*time.Hour, "dns") // too old
+	var other uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO monitors (organization_id, name, url, check_interval_seconds) VALUES ($1, 'Docs', 'https://docs.example.com/', 60)
+		RETURNING id`, e.org).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	earlier(other, time.Hour, "tls_certificate")
+
+	e.runAll(t)
+	if len(e.ai.calls) != 1 {
+		t.Fatalf("calls %d", len(e.ai.calls))
+	}
+	h := e.ai.calls[0].History
+	if h.Last7Days != 1 || h.Last30Days != 2 || h.LastHoursAgo == nil || *h.LastHoursAgo < 29 || *h.LastHoursAgo > 30 ||
+		!slices.Equal(h.LastCategories, []string{"origin_server", "network"}) {
+		t.Fatalf("history %+v", h)
+	}
+	raw, _ := json.Marshal(e.ai.calls)
+	if strings.Contains(string(raw), "Secret earlier words") {
+		t.Error("the model was sent an earlier analysis's words")
 	}
 }
