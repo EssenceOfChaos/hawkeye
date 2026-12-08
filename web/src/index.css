@@ -225,6 +225,7 @@ a.button.primary, button.primary, .button.primary { background: linear-gradient(
 .split { width: calc(100% - 2rem); max-width: 68rem; display: flex; align-items: center; gap: 2rem; background: linear-gradient(180deg, #0f2744cc, #0b1f38cc); border: 1px solid var(--line); border-radius: .75rem; margin-top: 1rem; margin-bottom: 1rem; }
 .split > div { flex: 1; }
 .split img { object-fit: contain; max-width: 30%; height: auto; }
+.early-warnings ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; text-align: left; }
 .plan { background: linear-gradient(180deg, #0f2744cc, #0b1f38cc); border: 1px solid var(--line); border-radius: .75rem; padding: 1.25rem; display: flex; flex-direction: column; gap: .5rem; }
 .plan.featured { border: 2px solid var(--accent); }
 .plan-slot { display: flex; }

@@ -49,6 +49,12 @@ const FEATURES = [
     text: 'HawkEye reads what its check saw and suggests the likely cause and the first thing to check.',
   },
   {
+    icon: brand.icons.developers,
+    title: 'Works with Claude',
+    lead: 'Ask “what’s down right now?”',
+    text: 'Add HawkEye from Claude’s connector directory to check uptime and incidents, pause monitors and post updates by asking. Claude asks before anything public.',
+  },
+  {
     icon: brand.icons.responseTime,
     title: 'Response-time tracking',
     lead: 'Spot slowdowns early.',
@@ -90,12 +96,6 @@ const FEATURES = [
     lead: 'Don’t lose your domain to a missed renewal.',
     text: 'Warnings 30, 14, 7 and 1 days before a domain registration expires.',
   },
-  {
-    icon: brand.icons.developers,
-    title: 'Works with Claude',
-    lead: 'Ask “what’s down right now?”',
-    text: 'Add HawkEye from Claude’s connector directory to check uptime and incidents, pause monitors and post updates by asking. Claude asks before anything public.',
-  },
 ]
 
 // Shown only when this installation really offers more than one location (the plans report how many each allows).
@@ -133,6 +133,7 @@ const FAQ = [
   { q: 'If one server hosting twenty sites goes down, do I get twenty alerts?', a: 'No. The first alert goes out at once, and the others that follow within two minutes arrive as one message listing them, sent separately to each destination, so a client’s channel only lists that client’s sites. A site that keeps going down and coming back (three outages in an hour) gets one “flapping” alert instead of one per outage, and you are alerted straight away if it then stays down. The message also says what they share, such as the same server, so you know where to look first. Both are on by default and can be turned off.' },
   { q: 'Will HawkEye guarantee that my website is always available?', a: 'No monitoring service can guarantee that a website will always be available or detect every possible problem. HawkEye provides periodic checks and recorded results to help you identify and investigate availability issues.' },
   { q: 'Does HawkEye warn me before my SSL certificate expires?', a: 'Yes, on every plan. For each HTTPS monitor, HawkEye reads the certificate your site presents during its checks, shows the expiry date and a countdown, and alerts your destinations 30, 14, 7 and 1 days before it expires and again if it does. Renew the certificate and HawkEye picks up the new date automatically. It reports the certificate it sees for the monitored address; it cannot tell you about other hostnames or certificates revoked early.' },
+  { q: 'Can HawkEye warn me when my site gets slow?', a: 'Yes, on every plan. Set a response-time limit on a website or API monitor and choose how many checks in a row must be slower than it. HawkEye alerts you when the site stays slow, says which part of the request got slower than the week before (DNS, connecting, TLS or your server), and tells you again when it is back to normal. A slowdown never counts as downtime. It is off until you set a limit.' },
   { q: 'Does HawkEye warn me before my domain name expires?', a: 'Yes, on every plan, up to the number of domains your plan lists. HawkEye works out the registered domain of each website you monitor. It looks up the registration expiry date with the domain’s registry once a day and alerts your destinations 30, 14, 7 and 1 days before it expires. Not every registry shares this date, and some hide it for privacy. For those domains HawkEye shows “Expiry unavailable”. Warnings are a reminder; you remain responsible for renewing.' },
   { q: 'Where can HawkEye send alerts?', a: 'To email addresses, to Slack, Microsoft Teams, Discord and Telegram channels, to PagerDuty (an outage opens a PagerDuty incident and its recovery resolves it), and to any HTTPS endpoint as a signed JSON webhook so your own systems can react. Every alert is queued and retried if delivery fails. Slack and webhook destinations are tested when you add them and available on every plan. SMS is not available yet.' },
   { q: 'Can I show my customers a status page?', a: 'Yes, on every plan: one page on Free, and on paid plans several, so you can give each client or product its own. Choose an address, the monitors to show and the names to show them under, then publish. The page shows each service’s current state, daily uptime and recent incidents, and during an incident you can post updates such as “Investigating” or “Fixed” for your visitors to read. On Pro and Agency, HawkEye can write a first draft of each update for you to edit, if you turn that on. It never shows your monitored web addresses or error details, and it stays private until you publish it. On Pro and Agency you can add a logo, an accent color and a link back to your client’s website, and Agency can remove “Powered by HawkEye” and serve each page at an address on your client’s own domain, such as status.yourclient.com, with a certificate HawkEye looks after. Daily history follows your plan: 7 days on Free, up to 90 on paid plans.' },
@@ -240,6 +241,7 @@ export function LandingPage() {
             <li className="d-badge d-badge-soft d-badge-accent">Public status page</li>
             <li className="d-badge d-badge-soft d-badge-primary">Cron job and DNS monitoring</li>
             <li className="d-badge d-badge-soft d-badge-secondary">Multi-step API checks</li>
+            <li className="d-badge d-badge-soft d-badge-info">Works with Claude and AI agents</li>
           </ul>
         </div>
         <div className="hero-art-wrap" ref={artRef}>
@@ -281,8 +283,27 @@ export function LandingPage() {
           <p>
             HawkEye verifies its own connection before reporting an outage. If other trusted websites are also unreachable, it disregards the failed check to help prevent false alarms.
           </p>
+          <p>
+            When many monitors fail together, you get one message that says what they share, such as the same server or CDN. A site that keeps going
+            down and coming back gets one “flapping” alert, and each incident lists related outages.
+          </p>
         </div>
         <img src={brand.icons.notifications} alt="" width={150} height={150} />
+      </section>
+
+      <section className="section split early-warnings" aria-labelledby="early-h">
+        <img src={brand.icons.ssl} alt="" width={150} height={150} />
+        <div>
+          <p className="eyebrow">Early warnings</p>
+          <h2 id="early-h">Hear about problems before they become outages.</h2>
+          <ul>
+            <li><strong>Expiring certificates.</strong> Warnings 30, 14, 7 and 1 days before an SSL certificate runs out.</li>
+            <li><strong>Expiring domains.</strong> The same warnings before a domain registration lapses.</li>
+            <li><strong>Slowdowns.</strong> An alert when a site stays slower than your limit, naming which part got slower.</li>
+            <li><strong>DNS changes.</strong> An alert when a DNS record changes or disappears.</li>
+          </ul>
+        </div>
+        <img src={brand.icons.responseTime} alt="" width={150} height={150} />
       </section>
 
       <section aria-labelledby="features-h" className="section">
