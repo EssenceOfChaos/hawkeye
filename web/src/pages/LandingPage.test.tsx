@@ -209,6 +209,31 @@ describe('LandingPage', () => {
     expect(screen.getByText('Outages confirmed before alerts')).toBeInTheDocument()
   })
 
+  it('groups the early warnings in one section above the feature list, each something HawkEye really sends', () => {
+    renderLanding(() => json(200, { plans: [] }))
+    const heading = screen.getByRole('heading', { name: 'Hear about problems before they become outages.' })
+    const features = screen.getByRole('heading', { name: 'Everything you need to keep watch.' })
+    expect(heading.compareDocumentPosition(features) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const items = [...heading.closest('section')!.querySelectorAll('li strong')].map((e) => e.textContent)
+    expect(items).toEqual(['Expiring certificates.', 'Expiring domains.', 'Slowdowns.', 'DNS changes.'])
+    expect(screen.getByText('Can HawkEye warn me when my site gets slow?')).toBeInTheDocument()
+  })
+
+  it('says how grouped alerts cut the noise, next to the no-false-alarms message', () => {
+    renderLanding(() => json(200, { plans: [] }))
+    const section = screen.getByRole('heading', { name: 'A failed check is not an incident.' }).closest('section')!
+    expect(within(section).getByText(/one message that says what they share/)).toBeInTheDocument()
+    expect(within(section).getByText(/one “flapping” alert, and each incident lists related outages/)).toBeInTheDocument()
+  })
+
+  it('puts working with AI agents in the value strip, and the Claude card right after AI root cause analysis', () => {
+    const { container } = renderLanding(() => json(200, { plans: [] }))
+    expect(screen.getByText('Works with Claude and AI agents', { selector: '.value-strip li' })).toBeInTheDocument()
+    const titles = [...container.querySelectorAll('.features .feature h3')].map((e) => e.textContent)
+    const ai = titles.findIndex((t) => t?.startsWith('Root cause analysis'))
+    expect(titles[ai + 1]).toBe('Works with Claude')
+  })
+
   it('gives each plan a one-line description that names no unbuilt feature', async () => {
     const all = [
       ...plans,
