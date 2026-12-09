@@ -70,6 +70,10 @@ type Assertion struct {
 	Path     string `json:"path,omitempty"`
 	Operator string `json:"operator,omitempty"`
 	Value    string `json:"value,omitempty"`
+	// IgnoreCase makes body_contains and body_not_contains match whatever the capital letters ("welcome" finds "Welcome"). Off by default, so
+	// existing checks keep matching exactly. A worker from before this field ignores it and matches exactly, only for the moment a release
+	// rolls out.
+	IgnoreCase bool `json:"ignore_case,omitempty"`
 }
 
 // pathStep is one step of a parsed JSON path: an object key, or an array index when key is empty.
@@ -212,6 +216,7 @@ func compare(op string, got, want float64) bool {
 // body is a response body as assertions see it, parsed as JSON once, when the first JSON assertion needs it.
 type body struct {
 	raw       []byte
+	lower     []byte // raw in lower case, made once for the checks that ignore capital letters
 	truncated bool
 	parsed    bool
 	doc       any
@@ -258,15 +263,31 @@ func EvaluateEach(as []Assertion, raw []byte, truncated bool) []string {
 	return out
 }
 
+// contains reports whether the body holds value, ignoring capital letters when asked. Lower-casing both sides (Unicode, not only ASCII:
+// "ÉCOLE" matches "école") is simple case folding, which is what people mean by "any capitals".
+func (b *body) contains(value string, ignoreCase bool) bool {
+	if !ignoreCase {
+		return bytes.Contains(b.raw, []byte(value))
+	}
+	if b.lower == nil {
+		b.lower = bytes.ToLower(b.raw)
+	}
+	return bytes.Contains(b.lower, bytes.ToLower([]byte(value)))
+}
+
 func evaluateOne(a Assertion, b *body) string {
+	suffix := ""
+	if a.IgnoreCase {
+		suffix = " (capital letters ignored)"
+	}
 	switch a.Type {
 	case AssertBodyContains:
-		if !bytes.Contains(b.raw, []byte(a.Value)) {
-			return fmt.Sprintf("The page does not contain %q", a.Value)
+		if !b.contains(a.Value, a.IgnoreCase) {
+			return fmt.Sprintf("The page does not contain %q%s", a.Value, suffix)
 		}
 	case AssertBodyNotContains:
-		if bytes.Contains(b.raw, []byte(a.Value)) {
-			return fmt.Sprintf("The page contains %q", a.Value)
+		if b.contains(a.Value, a.IgnoreCase) {
+			return fmt.Sprintf("The page contains %q%s", a.Value, suffix)
 		}
 	case AssertJSONPath:
 		doc, parseErr := b.json()

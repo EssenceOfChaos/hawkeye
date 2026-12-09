@@ -23,8 +23,9 @@ export const needsValue = (a: Assertion) => a.type !== 'json_path' || (a.operato
 
 /** A check in words, as the test results list it: `data.status equals "ok"`, `queue_size is at most 500`. */
 export function describeRule(a: Assertion): string {
-  if (a.type === 'body_contains') return `Response contains "${a.value ?? ''}"`
-  if (a.type === 'body_not_contains') return `Response does not contain "${a.value ?? ''}"`
+  const anyCase = a.ignore_case ? ' (any capitals)' : ''
+  if (a.type === 'body_contains') return `Response contains "${a.value ?? ''}"${anyCase}`
+  if (a.type === 'body_not_contains') return `Response does not contain "${a.value ?? ''}"${anyCase}`
   const op = JSON_OPERATORS.find((o) => o.value === a.operator)?.label ?? a.operator ?? ''
   if (!needsValue(a)) return `${a.path} ${op}`
   return `${a.path} ${op} ${isNumberOperator(a.operator) ? (a.value ?? '').trim() : `"${a.value ?? ''}"`}`

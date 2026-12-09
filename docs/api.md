@@ -254,8 +254,9 @@ interval raised to the plan minimum, so a downgrade takes effect without rewriti
   The secret is write-only: responses carry `{type, username?, header_name?, secret_set}`. On PATCH, omitting `secret` keeps the stored
   one as long as `type` is unchanged; `type: "none"` deletes it. Data exports never include it. It is stored encrypted (AES-256-GCM, bound to the monitor, key from
   `SECRETS_ENCRYPTION_KEY`); deleting a monitor erases its credentials, headers and body immediately.
-- `assertions`: up to 10, all of which must pass after the status check. `{type: "body_contains" | "body_not_contains", value}`
-  searches the first 1 MiB of the body. `{type: "json_path", path, operator, value?}` parses the body as JSON (failing above 1 MiB);
+- `assertions`: up to 10, all of which must pass after the status check. `{type: "body_contains" | "body_not_contains", value, ignore_case?}`
+  searches the first 1 MiB of the body, exactly (capital letters included) unless `ignore_case` is `true`; `ignore_case` is dropped from
+  `json_path` checks. `{type: "json_path", path, operator, value?}` parses the body as JSON (failing above 1 MiB);
   `path` looks like `data.items[0].status` (a leading `$.` is optional); `operator` is `equals`, `not_equals`, `contains` (substring
   of a string, or an element of an array), `exists`, `not_exists`, or a number comparison: `greater_than`, `greater_or_equal`, `less_than`
   or `less_or_equal` (`{path: "queue_size", operator: "less_or_equal", value: "500"}`). Strings compare as text, numbers numerically, and other values

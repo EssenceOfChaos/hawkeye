@@ -122,6 +122,13 @@ fieldset.group legend { font-weight: 600; padding: 0 .35rem; }
 .kv-row { display: flex; gap: .5rem; align-items: center; margin-bottom: .5rem; }
 .kv-row input, .kv-row select { flex: 1; min-width: 0; }
 .kv-row button { flex: none; }
+/* "Ignore case" beside a page-text check: kept on one line with its box, never squeezed by the text field. */
+.kv-row .inline-check { flex: none; display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; font-size: .9rem; color: var(--muted); }
+.kv-row .inline-check input[type='checkbox'] { flex: none; margin: 0; } /* outranks the rows' stretched inputs, the workflow step's too */
+/* A row with the box wraps when space is short: the text keeps a usable width, and the box and Remove move to the next line together. */
+.kv-row:has(.inline-check) { flex-wrap: wrap; }
+.kv-row .row-actions { flex: none; display: inline-flex; align-items: center; gap: .75rem; }
+.kv-row:has(.inline-check) > input:not([type='checkbox']) { flex: 1 1 14rem; }
 .row-error { display: block; margin: -.25rem 0 .5rem; }
 .error { color: var(--down); }
 .hint { opacity: .75; font-size: .85rem; }

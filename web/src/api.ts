@@ -179,6 +179,8 @@ export interface Assertion {
   path?: string
   operator?: JsonOperator
   value?: string
+  /** body_contains and body_not_contains only: match whatever the capital letters. Left out means exact. */
+  ignore_case?: boolean
 }
 
 /** A website or API that HawkEye checks, a heartbeat (a cron job or scheduled task that pings HawkEye each time it runs), or a DNS record HawkEye looks up. */

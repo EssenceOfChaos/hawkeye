@@ -140,6 +140,29 @@ describe('the multi-step API check editor', { timeout: 20_000 }, () => {
     expect(body.cookies).toBe(false)
   })
 
+  it('lets a step\'s text check ignore capital letters, and drops the setting from a JSON check', async () => {
+    const posts = setup(() => json(201, { monitor: { id: 'm1' } }))
+    await buildTwoSteps()
+    const addCheck = () => userEvent.click(screen.getAllByRole('button', { name: 'Add check' })[0])
+    await addCheck()
+    await userEvent.selectOptions(screen.getByLabelText('Step 1, check 1: type'), 'body_contains')
+    await userEvent.type(screen.getByLabelText('Step 1, check 1: value'), 'welcome')
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Step 1, check 1: ignore capital letters' }))
+    await addCheck()
+    await userEvent.selectOptions(screen.getByLabelText('Step 1, check 2: type'), 'body_not_contains')
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Step 1, check 2: ignore capital letters' }))
+    await userEvent.selectOptions(screen.getByLabelText('Step 1, check 2: type'), 'json_path') // no box for JSON, and the setting goes
+    expect(screen.queryByRole('checkbox', { name: 'Step 1, check 2: ignore capital letters' })).not.toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Step 1, check 2: path'), 'ok')
+    await userEvent.type(screen.getByLabelText('Step 1, check 2: value'), 'true')
+    await userEvent.click(screen.getByRole('button', { name: 'Add monitor' }))
+    await screen.findByRole('heading', { name: 'Monitor page' })
+    const body = posts[0].body as { steps: { assertions: Record<string, unknown>[] }[] }
+    expect(body.steps[0].assertions[0]).toMatchObject({ type: 'body_contains', value: 'welcome', ignore_case: true })
+    expect(body.steps[0].assertions[1]).toMatchObject({ type: 'json_path', path: 'ok', value: 'true' })
+    expect(body.steps[0].assertions[1].ignore_case).toBeUndefined()
+  })
+
   it('stops adding steps at the plan limit', async () => {
     setup(() => json(500, {}))
     await userEvent.click(screen.getByRole('button', { name: 'Add step' }))

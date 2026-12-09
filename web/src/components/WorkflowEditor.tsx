@@ -316,7 +316,7 @@ function StepCard({ step: s, index: i, count, errors, onChange, onMove, onRemove
               <div key={j}>
                 <div className="kv-row">
                   <select aria-label={`Step ${n}, check ${j + 1}: type`} value={a.type}
-                    onChange={(e) => setAssertion(j, { type: e.target.value as Assertion['type'], path: '', operator: 'equals' })}>
+                    onChange={(e) => setAssertion(j, { type: e.target.value as Assertion['type'], path: '', operator: 'equals', ignore_case: undefined })}>
                     <option value="json_path">JSON path</option>
                     <option value="body_contains">Response contains</option>
                     <option value="body_not_contains">Response does not contain</option>
@@ -333,6 +333,14 @@ function StepCard({ step: s, index: i, count, errors, onChange, onMove, onRemove
                     <input aria-label={`Step ${n}, check ${j + 1}: value`} placeholder={a.type !== 'json_path' ? 'Welcome' : isNumberOperator(a.operator) ? '500' : 'active'}
                       inputMode={a.type === 'json_path' && isNumberOperator(a.operator) ? 'decimal' : undefined} value={a.value ?? ''}
                       onChange={(e) => setAssertion(j, { value: e.target.value })} />
+                  )}
+                  {a.type !== 'json_path' && (
+                    <label className="inline-check">
+                      <input type="checkbox" checked={a.ignore_case === true}
+                        aria-label={`Step ${n}, check ${j + 1}: ignore capital letters`}
+                        onChange={(e) => setAssertion(j, { ignore_case: e.target.checked || undefined })} />
+                      Ignore case
+                    </label>
                   )}
                   <button type="button" className="linklike" aria-label={`Remove check ${j + 1} of step ${n}`}
                     onClick={() => onChange({ assertions: s.assertions.filter((_, k) => k !== j) })}>Remove</button>
