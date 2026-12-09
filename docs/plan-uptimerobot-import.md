@@ -2,7 +2,8 @@
 
 Status: **proposed, not started** (2026-12-09). Nothing below is built. Start with *Step 0: confirm the API against a real account*: the field
 names and codes below come from UptimeRobot's published v3 OpenAPI spec (`https://cdn.uptimerobot.com/api/openapi.yaml`), read on 2026-12-09,
-and a few details conflict inside that spec.
+and a few details conflict inside that spec. Two small gaps are worth closing first, and the import then counts what didn't move so the
+larger gaps are built in order of real demand: see *Gaps to close, and the order*.
 
 Someone moving from UptimeRobot today has to recreate every monitor, contact, status page and maintenance window by hand. This plan lets them
 connect their UptimeRobot account once and get everything recreated in HawkEye, with a question for anything that doesn't move over exactly. It
@@ -150,7 +151,8 @@ the same weekday). Maintenance windows need Pro or Agency; on Free they are list
 Each UptimeRobot status page becomes a HawkEye status page with the same monitors (those that moved) and name, **saved unpublished** so the
 person can check it first. Over the plan's page limit: ask which. `customDomain` moves on Agency, and the summary gives the DNS record to change.
 `isPasswordSet`: HawkEye status pages have no password, so ask (publish without one, or leave unpublished). The logo and the address
-(`urlKey`) don't move automatically in the first version: noted.
+(`urlKey`) don't move automatically in the first version: noted. A page with `subscription` turned on has subscribers HawkEye can't take
+over until status page subscriptions exist (on the landing page's Coming soon list): noted, and counted (below).
 
 ## Data
 
@@ -158,10 +160,60 @@ Migration `0000NN_imports` (adds only, so it is worker-safe):
 
 - `imports`: `id`, `organization_id`, `created_by`, `source` (`uptimerobot`), `preview` (JSONB: items, changes, questions; no credentials),
   `secrets` (encrypted with the existing credential key: the check passwords to move, keyed by UptimeRobot monitor ID), `created_at`,
-  `expires_at` (24 hours), `applied_at`, `result` (JSONB summary).
+  `expires_at` (24 hours), `applied_at`, `result` (JSONB summary shown to the person), `gaps` (JSONB: a count per gap reason, nothing else; see
+  *Counting what doesn't move*).
 - `import_source` and `import_source_id` (nullable text) on `monitors`, `notification_settings` (destinations), `maintenance_windows` and `status_pages`,
   with a unique index per organization, so applying twice can't duplicate anything.
-- `internal/retention` deletes previews 24 hours after they expire, and clears `secrets` as soon as one is applied.
+- `secrets` is cleared as soon as an import is applied. `internal/retention` clears `preview`, `secrets` and `result` 24 hours after
+  `expires_at`, and keeps the row with `source`, the dates and `gaps` for 13 months, so the counts outlive the details.
+
+## Counting what doesn't move
+
+Every import records why things didn't move 1:1, so the gaps worth closing are chosen from real imports, not guesses.
+
+- **Fixed reason codes**, one for each "ask" or "note" in the mapping tables: `ping`, `port_not_supported`, `port_needs_plan`,
+  `port_alert_when_open`, `dns_record_type`, `monitor_type_udp`, `monitor_type_visual`, `monitor_type_third_party`, `api_assertions`,
+  `digest_auth`, `method_query`, `status_code_list`, `keyword_case`, `interval_below_plan`, `timeout_capped`, `redirects_off`,
+  `ssl_errors_ignored`, `ssl_reminder_days`, `alert_recurrence`, `contact_sms_voice_app`, `contact_telegram`, `contact_integration`
+  (Zapier, Google Chat, Splunk, Pushbullet, Pushover), `webhook_payload`, `maintenance_monthly`, `maintenance_needs_plan`,
+  `status_page_password`, `status_page_subscribers`, `status_page_logo`, `over_monitor_limit`, `over_status_page_limit`, `url_refused`.
+  A new reason is added in code with a test, never as free text.
+- **Two numbers per reason:** how many items hit it, and how many imports hit it at least once. The second matters more: one account with 40
+  ping monitors is one customer asking for ping.
+- **What the person chose:** for a question, whether they took the suggested alternative, left the item out, or (where offered) upgraded.
+  "Took the alternative" means the gap didn't cost us the switch; "left it out" means it might have.
+- **Nothing identifying:** `imports.gaps` holds reason codes and counts only, never a URL, name, address or monitor ID, so it can be kept
+  after the details are deleted.
+- **Where to read it:** a Prometheus counter, `hawkeye_import_gaps_total{source, reason, choice}`, listed in `docs/operations.md`, and a
+  staff-only table in the admin overview (`internal/admin`): reasons for the last 30 and 90 days, sorted by imports affected, with the number
+  of imports started, previewed and applied alongside (an import that is previewed but never applied may have been stopped by a gap).
+
+## Gaps to close, and the order
+
+**Before the import (about 2 to 3 days):** two small, cheap gaps that would otherwise affect common UptimeRobot setups.
+
+| Gap | Why now | Size |
+|---|---|---|
+| Case-insensitive content checks | Every UptimeRobot keyword monitor carries a case setting; HawkEye only matches exact text (`bytes.Contains` in `internal/checks/request.go`). An option on `body_contains` and `body_not_contains`, default off for existing checks | About a day |
+| Several accepted status codes | UptimeRobot takes a list (for example 200 and 401); HawkEye takes one `expected_status_code` | 1 to 2 days |
+
+With both built, `keyword_case` and most `status_code_list` cases become "moves as is" in the mapping tables.
+
+**After the import, in order of what the counts show.** The candidates, with what we know now:
+
+| Gap | Reason codes | Notes |
+|---|---|---|
+| Status page email subscriptions | `status_page_subscribers` | Already on the Coming soon list with a waitlist. The likely first, as switchers would otherwise lose their subscribers |
+| Ping (ICMP) monitors | `ping` | A new monitor kind: migration, worker, regions, the form, plan rules and docs, about a week. Sending ICMP needs a permission on every worker, set by `scripts/deploy.sh` (never by hand). For website hosts an HTTP or TCP 443 check is the better check, and the import suggests it; ping is irreplaceable only for devices with no open ports. Build it if `ping` imports are frequent *and* the alternative is often refused |
+| Monthly maintenance windows | `maintenance_monthly` | A few days in `internal/maintenance` |
+| SMS and voice alerts | `contact_sms_voice_app` | A pricing and provider decision (cost per message, compliance), not only a build. Decide with the counts in hand |
+| Status page passwords | `status_page_password` | Moderate; the client links (`docs/plan-client-links.md`) cover some of the same need |
+
+**Not closed for the import**, whatever the counts say, unless decided separately: ignoring certificate errors (`ssl_errors_ignored`: it
+works against HawkEye always reporting an invalid certificate), turning off redirects (`redirects_off`: rarely used), and ports beyond
+HawkEye's 32 (`port_not_supported`: that list is a deliberate safety choice).
+
+**When to look:** after the first 50 applied imports or 6 weeks, whichever comes first, read the admin table and pick the next gap.
 
 ## Security
 
@@ -190,12 +242,13 @@ Migration `0000NN_imports` (adds only, so it is worker-safe):
 |---|---|---|
 | 0 | Confirm the API against a real free account (ours, made for this): auth header, where a bearer token and a digest password come back, the `API` type's config, `keywordCaseType` values (the spec conflicts), how to recognize a read-only key, the Pagerduty `value`. Save a sanitized response set as test fixtures | 1 day |
 | 1 | `internal/imports/uptimerobot`: client, paging, rate-limit handling, and the mapping into items, changes and questions. Pure functions tested from the fixtures | 3 to 4 days |
-| 2 | Migration, preview storage, apply (through `monitors.Create` and the existing destination, maintenance and status page services), idempotency, retention | 2 to 3 days |
+| 2 | Migration, preview storage, apply (through `monitors.Create` and the existing destination, maintenance and status page services), idempotency, retention, and the gap counts (`imports.gaps`, the metric, the admin table) | 3 to 4 days |
 | 3 | The page (`/monitors/import/uptimerobot`, next to the OpenAPI import): key, preview, questions, apply, summary | 2 to 3 days |
 | 4 | MCP tools `start_import`, `get_import_preview`, `apply_import`, with descriptions that tell the model to ask every question | 1 to 2 days |
 | 5 | Docs and the "Every feature also updates" sweep (below) | 1 day |
 
-About two weeks. Steps 1 and 3 can overlap once the preview's JSON shape is fixed.
+About two weeks, after the 2 to 3 days of gap work before it (*Gaps to close, and the order*). Steps 1 and 3 can overlap once the preview's
+JSON shape is fixed.
 
 ## Every feature also updates
 
@@ -206,7 +259,7 @@ About two weeks. Steps 1 and 3 can overlap once the preview's JSON shape is fixe
   and the three tools in `/docs/claude` and `/docs/codex`.
 - **`web/public/llms.txt` and `README.md`:** one line each.
 - **Internal docs:** `docs/api.md` (the endpoints and tools), `docs/security.md` (third-party keys and imported credentials),
-  `docs/architecture.md` (the new package).
+  `docs/architecture.md` (the new package), `docs/operations.md` (`hawkeye_import_gaps_total`).
 - **Legal:** the Privacy Policy says we read a third-party account at the customer's request with a key we don't keep, and hold imported
   credentials encrypted for up to 24 hours before they become ordinary check credentials.
 - **Emails and alert wording:** no change.
@@ -217,6 +270,8 @@ About two weeks. Steps 1 and 3 can overlap once the preview's JSON shape is fixe
 - Apply: integration tests (with `TEST_DATABASE_URL`) for creating each kind of object, a second apply creating nothing, a plan limit reached
   halfway, and secrets cleared after apply.
 - The key and passwords never appear in logs, previews, API responses or MCP results.
+- Gap counts: each mapping row that asks or notes records its reason code; a choice is recorded once per item; `imports.gaps` holds no URL,
+  name or ID (a test checks a fixture account's values never appear in it); retention keeps `gaps` and clears the rest.
 - MCP: `apply_import` refuses unanswered questions; `get_import_preview` contains no credentials.
 - Web: the page renders each question type and the summary; `npm test` and a run in a browser against a recorded account.
 - Before release: import a real UptimeRobot account with every monitor type we can create there, and compare the results by hand.
