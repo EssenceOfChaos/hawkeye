@@ -1,0 +1,229 @@
+# Plan: import from UptimeRobot (in the app, and by asking Claude)
+
+Status: **proposed, not started** (2026-12-09). Nothing below is built. Start with *Step 0: confirm the API against a real account*: the field
+names and codes below come from UptimeRobot's published v3 OpenAPI spec (`https://cdn.uptimerobot.com/api/openapi.yaml`), read on 2026-12-09,
+and a few details conflict inside that spec.
+
+Someone moving from UptimeRobot today has to recreate every monitor, contact, status page and maintenance window by hand. This plan lets them
+connect their UptimeRobot account once and get everything recreated in HawkEye, with a question for anything that doesn't move over exactly. It
+works in two places from the same backend:
+
+- **In the app**: a page under *Monitors* where the person pastes a read-only UptimeRobot key, reviews what will move, answers the questions and
+  presses Import.
+- **In Claude** (or any MCP client): "Switch my monitors from UptimeRobot to HawkEye." Claude sends them to that page for the key, reads the
+  preview, asks the questions in the chat, and applies the answers.
+
+## Should we build it?
+
+Yes. It's about two weeks of work, and it turns our UptimeRobot comparison page into an action.
+
+- **Switching cost is what keeps people on UptimeRobot.** Our `/compare/uptimerobot` page argues the case for switching; this removes the work
+  of switching. "Ask Claude to move you over" is a short, concrete line no competitor offers.
+- **Most of it exists already.** Monitors are created through the normal `monitors.Create` path, so every rule (URL and SSRF checks, plan
+  limits, the 5-minute rule for writes, encrypted credentials) applies unchanged. The MCP server already follows "propose, then create"
+  (`suggest_monitors`, then `create_monitor`), and the OpenAPI and Postman import (`docs/plan-api-import.md`) already does "read a foreign
+  format, show what will be made, the person picks".
+- **It extends.** Pingdom, Better Stack and StatusCake would each need a new reader; the preview, the questions, applying, the page and the
+  MCP tools are shared.
+
+## Decisions for you
+
+| Decision | Recommendation |
+|---|---|
+| Where the UptimeRobot key is entered | **Only on a HawkEye page, never in the chat.** A key typed into Claude is in the conversation's history. The MCP tool returns a link to the page instead |
+| Which key | **A read-only key** (UptimeRobot offers one: all `get*` endpoints, nothing else). The page says so and refuses a key that can write (Step 0: find out how to tell them apart; if we can't, say clearly that a read-only key is enough) |
+| Storing the key | **Never.** It is used for the read requests while the page waits, then dropped. It is never written to the database or the logs |
+| Credentials found in monitors | UptimeRobot returns check passwords (`httpPassword`). **Move them, encrypted like any check credential**, and never show them to Claude: the preview says "uses a password (moved, encrypted)" |
+| Which plans | **Every plan.** It creates ordinary monitors, so plan limits decide how many and which kinds. Over the limit, the person chooses which to bring |
+| UptimeRobot afterwards | **Leave it untouched**, and tell the person to run both for a week before turning UptimeRobot off. With a read-only key we couldn't change it anyway |
+| Paused UptimeRobot monitors | **Imported paused**, so they don't count as surprises. Listed so the person can leave them out |
+| Monitors HawkEye can't recreate | **Listed with the closest alternative as a question**, never silently dropped. The final summary repeats what didn't move |
+| Running it again | **Safe.** Each object remembers the UptimeRobot ID it came from; a second run skips what is already there and reports it |
+| Tag imported monitors | **Yes, `uptimerobot` by default**, so they can be filtered, paused or deleted together. UptimeRobot tags and groups become HawkEye tags as well |
+
+## How it works
+
+### The flow
+
+1. **Read.** The page sends the key to `POST /api/v1/imports/uptimerobot`. HawkEye reads monitors, alert contacts and integrations,
+   maintenance windows and status pages from `https://api.uptimerobot.com/v3` (a fixed host, so no new SSRF surface), maps them (below) and
+   stores an **import preview**. The key is then discarded.
+2. **Review.** The preview has three lists: *moves as is*, *moves with a change* (each change named) and *can't move* (each with a reason).
+   Every decision the person has to make is a **question** with fixed options and a recommended answer.
+3. **Answer and apply.** `POST /api/v1/imports/{id}/apply` takes the answers and creates everything in one go, in order: tags, destinations,
+   monitors, maintenance windows, status pages. Items that fail (a plan limit reached partway, a URL now refused) are reported, not retried
+   silently; the rest still go in.
+4. **Summary.** What was created, what was skipped and why, and what the person must do themselves (heartbeat ping addresses, custom domain
+   DNS, destinations to confirm).
+
+### The questions
+
+A question is data, so the page renders it as a form control and Claude asks it in plain words. For example:
+
+```json
+{
+  "id": "q3",
+  "about": ["ur:monitor:7781", "ur:monitor:7790"],
+  "text": "2 monitors check every 30 seconds. Your plan checks at most every 60 seconds.",
+  "options": [
+    { "value": "plan_fastest", "label": "Check them every 60 seconds", "recommended": true },
+    { "value": "skip", "label": "Leave them out" }
+  ]
+}
+```
+
+Similar questions are grouped ("4 ping monitors", not four questions). Questions never mention a password or token value.
+
+### In Claude
+
+Three new MCP tools, written for any source so Pingdom can follow:
+
+- `start_import` (write tool): takes `source: "uptimerobot"` and returns the link to the import page, with a sentence for Claude to pass on
+  ("Open this page and paste a read-only API key from UptimeRobot's Integrations & API page"). It changes nothing.
+- `get_import_preview` (read tool): the organization's newest open preview, or one by ID. Never includes credentials.
+- `apply_import` (write tool, needs a read and write key): the preview ID and the answers. Claude must have asked the person each question; the
+  tool description says so, and an answer missing for a question is refused, not defaulted.
+
+The conversation then reads like this: the person asks to switch; Claude calls `start_import` and shares the link; the person pastes the key
+and says "done"; Claude calls `get_import_preview`, summarizes it ("38 monitors move as is, 6 need a decision, 2 can't move") and asks the
+questions; it calls `apply_import` and reports the summary, including the heartbeat ping addresses to change.
+
+## What maps to what
+
+Field names are UptimeRobot v3's. "Ask" means a question in the preview.
+
+### Monitors
+
+| UptimeRobot | HawkEye | Notes |
+|---|---|---|
+| `HTTP` | `http` monitor | Method, headers (`customHttpHeaders`), body and timeout carry over |
+| `KEYWORD` | `http` monitor with a content check | **The names are opposite:** `ALERT_EXISTS` (alert when the text is there) becomes `body_not_contains`; `ALERT_NOT_EXISTS` becomes `body_contains`. HawkEye matches case-sensitively; a case-insensitive keyword moves with a note |
+| `PING` | nothing (HawkEye doesn't send ICMP) | Ask: an HTTP check of the host, a TCP check on 443, or leave out |
+| `PORT` | `tcp` monitor | Pro and Agency only, and only HawkEye's 32 supported ports. Otherwise ask. `portAlertCondition: OPEN` (alert when the port *is* open) can't move |
+| `HEARTBEAT` | `heartbeat` monitor | `interval` and `gracePeriod` carry over. **The ping address changes**: the summary lists each job's new address. The person updates their jobs; until then the new monitor alerts, so it is created paused with a note |
+| `DNS` | one `dns` monitor per record type | A, AAAA, MX, NS and TXT; values in `dnsRecords` become the expected value. One UptimeRobot DNS monitor may become several HawkEye monitors, each counting toward the plan limit (ask when over). Other record types (CNAME, SRV, SOA and the rest) can't move |
+| `API` | `http` monitor, or a multi-step check | Step 0: read what this type's config holds. Until then: the request moves, any assertions are listed as "check by hand" |
+| `UDP`, `VISUAL_COMPARISON`, `THIRD_PARTY_SERVICE` | nothing | Listed as can't move. Visual comparison mentions browser checks on the roadmap only if it has shipped by then |
+
+| Setting | HawkEye | Notes |
+|---|---|---|
+| `interval` | `check_interval_seconds` | Faster than the plan allows: ask (the plan's fastest, or leave out) |
+| `timeout` | `timeout_seconds` | Capped at 30 s, with a note |
+| `httpMethodType` | `method` | `QUERY` isn't supported: ask (GET, or leave out) |
+| `postValueType` / `postValueData` | `body` and `Content-Type` | `RAW_JSON` becomes a JSON body; `KEY_VALUE` becomes a form-encoded body |
+| `authType` `HTTP_BASIC` / `BEARER` | `auth` basic / bearer | Encrypted; never in the preview Claude reads. Step 0: confirm where a bearer token comes back |
+| `authType` `DIGEST` | nothing | Ask: move without the password (the check will likely fail), or leave out |
+| `successHttpResponseCodes` | `expected_status_code` | The default (`2xx`, `3xx`) is HawkEye's default (below 400 is up). A single code moves as is. A list we can't express: ask, offering the closest |
+| `followRedirections: false` | none | HawkEye always follows redirects: moves with a note |
+| `checkSSLErrors: false` | none | HawkEye always verifies certificates: moves with a note that an invalid certificate will now fail the check |
+| `sslExpirationReminder`, `domainExpirationReminder` | automatic | HawkEye warns 30, 14, 7 and 1 days before for HTTPS monitors (domains up to the plan's limit). Custom `sslExpirationPeriodDays` don't carry over: noted |
+| `responseTimeThresholdMode: manual` | `slow_threshold_ms` | With HawkEye's default number of slow checks. `auto` moves as no limit, with a note |
+| `tagNames`, `groupId` | tags | A group becomes a tag named after it |
+| `assignedAlertContacts` | the monitor's destinations | `threshold` (minutes before alerting) becomes `alert_delay_minutes`. `recurrence` (repeat reminders) is dropped with a note: HawkEye sends one alert per outage and one on recovery |
+| `customFields`, `regionalData` | nothing | Dropped with a note. Regions default to what the plan offers |
+| `status: PAUSED` | paused | See *Decisions* |
+
+A URL HawkEye refuses (a private address, a port other than 80 and 443 on an HTTP check) is listed as can't move, with the form's own message.
+
+### Alert contacts and integrations
+
+UptimeRobot keeps personal contacts (email, SMS, voice, its app) apart from integrations (Slack and the rest).
+
+| UptimeRobot | HawkEye | Notes |
+|---|---|---|
+| `Email` | email destination | An address already set up in HawkEye is reused, not duplicated |
+| `Slack`, `MSTeams`, `Discord` | slack, teams, discord destination | The webhook URL in `value` carries over. HawkEye sends its test message when each is added, as usual |
+| `Pagerduty` | pagerduty destination | Step 0: confirm `value` is the routing key HawkEye needs |
+| `Webhook` | webhook destination | Moves, with a warning: HawkEye sends its own signed JSON, not UptimeRobot's payload, so whatever receives it must be updated. Custom headers carry over where allowed |
+| `Telegram` | nothing automatic | HawkEye connects Telegram through its own bot with a one-time link (`internal/notifications/telegram.go`). Listed with "connect Telegram in HawkEye" |
+| `Mattermost` | slack destination, if the person agrees | Mattermost accepts Slack-style webhooks. Ask |
+| `ProSms`, `Voice`, mobile app | nothing | HawkEye has no SMS, calls or app yet: listed with the email address on the account as the suggested replacement |
+| `Zapier`, `GoogleChat`, `Splunk`, `PushBullet`, `Pushover` | nothing | Ask: send these monitors' alerts to a webhook instead, or leave out |
+
+### Maintenance windows
+
+`once`, `daily` and `weekly` (`days`) move as HawkEye maintenance windows, with their monitors. `monthly` can't: ask (leave out, or weekly on
+the same weekday). Maintenance windows need Pro or Agency; on Free they are listed as can't move, with the plan that includes them.
+
+### Status pages
+
+Each UptimeRobot status page becomes a HawkEye status page with the same monitors (those that moved) and name, **saved unpublished** so the
+person can check it first. Over the plan's page limit: ask which. `customDomain` moves on Agency, and the summary gives the DNS record to change.
+`isPasswordSet`: HawkEye status pages have no password, so ask (publish without one, or leave unpublished). The logo and the address
+(`urlKey`) don't move automatically in the first version: noted.
+
+## Data
+
+Migration `0000NN_imports` (adds only, so it is worker-safe):
+
+- `imports`: `id`, `organization_id`, `created_by`, `source` (`uptimerobot`), `preview` (JSONB: items, changes, questions; no credentials),
+  `secrets` (encrypted with the existing credential key: the check passwords to move, keyed by UptimeRobot monitor ID), `created_at`,
+  `expires_at` (24 hours), `applied_at`, `result` (JSONB summary).
+- `import_source` and `import_source_id` (nullable text) on `monitors`, `notification_settings` (destinations), `maintenance_windows` and `status_pages`,
+  with a unique index per organization, so applying twice can't duplicate anything.
+- `internal/retention` deletes previews 24 hours after they expire, and clears `secrets` as soon as one is applied.
+
+## Security
+
+- **The key:** sent once over HTTPS to our API, used for the reads, never stored or logged. Check that nothing logs request bodies on this route,
+  and add a test that the key never reaches a log line. Requests go only to `api.uptimerobot.com`.
+- **Passwords from monitors:** kept encrypted in `imports.secrets` for at most 24 hours, written straight into the monitor's encrypted
+  credentials on apply, and never part of a preview, an API response or an MCP result, matching "Claude never sees the passwords a check uses".
+- **Rate limits:** previews are limited per organization (for example 10 an hour), so the endpoint can't be used to hammer UptimeRobot with
+  someone else's key. We respect UptimeRobot's `Retry-After` (their Free plan allows 10 requests a minute; a large account takes a few pages
+  at up to 200 items each).
+- **Permissions:** whoever can create monitors can import; status pages and maintenance windows follow their existing role rules, and items
+  the person can't create are reported, not silently skipped.
+
+## Edge cases
+
+- An empty UptimeRobot account, or a key that's wrong or expired: a clear message on the page, no preview.
+- A preview applied after it expired: refused, with "read the account again".
+- The plan limit reached during apply (another member added monitors meanwhile): the rest are reported as not created, and nothing is half-made.
+- Two people importing the same account into one organization: the unique index makes the second apply skip what exists.
+- A monitor that is in two UptimeRobot status pages: it is shown on both HawkEye pages.
+- The same UptimeRobot account imported into two organizations: allowed; the IDs are unique per organization.
+
+## Order of work
+
+| Step | What | Estimate |
+|---|---|---|
+| 0 | Confirm the API against a real free account (ours, made for this): auth header, where a bearer token and a digest password come back, the `API` type's config, `keywordCaseType` values (the spec conflicts), how to recognize a read-only key, the Pagerduty `value`. Save a sanitized response set as test fixtures | 1 day |
+| 1 | `internal/imports/uptimerobot`: client, paging, rate-limit handling, and the mapping into items, changes and questions. Pure functions tested from the fixtures | 3 to 4 days |
+| 2 | Migration, preview storage, apply (through `monitors.Create` and the existing destination, maintenance and status page services), idempotency, retention | 2 to 3 days |
+| 3 | The page (`/monitors/import/uptimerobot`, next to the OpenAPI import): key, preview, questions, apply, summary | 2 to 3 days |
+| 4 | MCP tools `start_import`, `get_import_preview`, `apply_import`, with descriptions that tell the model to ask every question | 1 to 2 days |
+| 5 | Docs and the "Every feature also updates" sweep (below) | 1 day |
+
+About two weeks. Steps 1 and 3 can overlap once the preview's JSON shape is fixed.
+
+## Every feature also updates
+
+- **Pricing cards:** no change (it's on every plan and is not something people shop for).
+- **Landing page:** an FAQ entry, "Can I move my monitors from UptimeRobot?". No new card.
+- **`/compare/uptimerobot`:** a "Switch in a few minutes" call to action and a line about asking Claude.
+- **Public docs:** a "Move from UptimeRobot" article (a route in `web/src/App.tsx`, `web/src/seo.ts`, the `@app` regex in `deploy/Caddyfile`),
+  and the three tools in `/docs/claude` and `/docs/codex`.
+- **`web/public/llms.txt` and `README.md`:** one line each.
+- **Internal docs:** `docs/api.md` (the endpoints and tools), `docs/security.md` (third-party keys and imported credentials),
+  `docs/architecture.md` (the new package).
+- **Legal:** the Privacy Policy says we read a third-party account at the customer's request with a key we don't keep, and hold imported
+  credentials encrypted for up to 24 hours before they become ordinary check credentials.
+- **Emails and alert wording:** no change.
+
+## Testing
+
+- Mapping: table tests from the Step 0 fixtures, one per row of the tables above, including the inverted keyword rule.
+- Apply: integration tests (with `TEST_DATABASE_URL`) for creating each kind of object, a second apply creating nothing, a plan limit reached
+  halfway, and secrets cleared after apply.
+- The key and passwords never appear in logs, previews, API responses or MCP results.
+- MCP: `apply_import` refuses unanswered questions; `get_import_preview` contains no credentials.
+- Web: the page renders each question type and the summary; `npm test` and a run in a browser against a recorded account.
+- Before release: import a real UptimeRobot account with every monitor type we can create there, and compare the results by hand.
+
+## Not in this plan
+
+- Pingdom, Better Stack and StatusCake (each a new reader on the same preview and apply).
+- Turning UptimeRobot monitors off after the switch (it would need a key that can write).
+- Moving history: UptimeRobot's response times and uptime logs don't come across, so uptime percentages start fresh. Say so on the page.
+- Status page logos and keeping the same `urlKey` address.
