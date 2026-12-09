@@ -54,4 +54,8 @@ describe('jsonRules', () => {
     expect(valueNameFor('data.token', ['token', 'token_2'])).toBe('token_3')
     expect(valueNameFor(`a.${'x'.repeat(60)}`, []).length).toBeLessThanOrEqual(40)
   })
+  it('says when a text check ignores capital letters', () => {
+    expect(describeRule({ type: 'body_contains', value: 'welcome', ignore_case: true })).toBe('Response contains "welcome" (any capitals)')
+    expect(describeRule({ type: 'body_not_contains', value: 'Error' })).toBe('Response does not contain "Error"')
+  })
 })

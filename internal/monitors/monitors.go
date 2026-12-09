@@ -706,6 +706,7 @@ func (f *fields) validateRequest(bad map[string]string) {
 				bad[key("value")] = "is required"
 			}
 		case checks.AssertJSONPath:
+			as.IgnoreCase = false // page text only: JSON values compare exactly
 			if err := checks.ValidatePath(as.Path); err != nil || len(as.Path) > 200 {
 				bad[key("path")] = "must be a path like data.items[0].status"
 			}

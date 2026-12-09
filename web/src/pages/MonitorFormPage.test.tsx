@@ -356,6 +356,26 @@ describe('MonitorFormPage editing', () => {
     ])
   }, 15_000) // types a lot into a long form; near the default 5 s when the whole suite runs in parallel
 
+  it('ignores capital letters only for the text checks that ask, and says so in the form', async () => {
+    setup(() => json(201, { monitor: {} }))
+    const fetchMock = vi.mocked(globalThis.fetch)
+    await fill('Shop')
+    expect(screen.getByText(/unless you tick “Ignore case” beside it/)).toBeInTheDocument()
+    await userEvent.click(screen.getAllByRole('button', { name: 'Add text' })[0])
+    await userEvent.type(screen.getByLabelText('The page must contain: text 1'), 'add to cart')
+    const box = screen.getByRole('checkbox', { name: 'Ignore capital letters in “add to cart”' })
+    expect(box).not.toBeChecked() // exact, as before, until ticked
+    await userEvent.click(box)
+    await userEvent.click(screen.getByRole('button', { name: /Watch for “Account Suspended”/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Add monitor' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Monitor list' })).toBeInTheDocument())
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
+    expect(JSON.parse(post[1]!.body as string).assertions).toEqual([
+      { type: 'body_contains', value: 'add to cart', ignore_case: true },
+      { type: 'body_not_contains', value: 'Account Suspended' },
+    ])
+  }, 15_000)
+
   it('shows a server error for a text check on that row', async () => {
     setup(() => json(400, { error: { code: 'VALIDATION_ERROR', message: 'bad', details: { fields: { 'assertions[1].value': 'must be at most 1000 characters' } } } }))
     await fill('Shop')
@@ -374,7 +394,8 @@ describe('MonitorFormPage editing', () => {
       id: 'm1', name: 'API', url: 'https://api.example.com', method: 'GET', expected_status_code: null,
       check_interval_seconds: 300, effective_check_interval_seconds: 300, timeout_seconds: 10, enabled: true,
       current_status: 'up', last_checked_at: null, headers: [], body: null,
-      auth: { type: 'basic', username: 'svc', secret_set: true }, assertions: [{ type: 'body_contains', value: 'ok' }],
+      auth: { type: 'basic', username: 'svc', secret_set: true },
+      assertions: [{ type: 'body_contains', value: 'ok' }, { type: 'body_not_contains', value: 'error', ignore_case: true }],
     }
     const fetchMock = vi.fn((url: string, init?: RequestInit) => {
       if (url.endsWith('/usage')) return json(200, { usage: { plan: { minimum_check_interval_seconds: 300 } } })
@@ -393,11 +414,14 @@ describe('MonitorFormPage editing', () => {
     expect(await screen.findByLabelText('Username')).toHaveValue('svc')
     expect(screen.getByText(/Leave empty to keep it/)).toBeInTheDocument()
     expect(screen.getByLabelText('The page must contain: text 1')).toHaveValue('ok') // a text check opens in the page content section
+    expect(screen.getByRole('checkbox', { name: 'Ignore capital letters in “ok”' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Ignore capital letters in “error”' })).toBeChecked() // the stored setting opens as it was
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Monitor list' })).toBeInTheDocument())
     const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')!
     const sent = JSON.parse(patch[1]!.body as string)
     expect(sent.auth).toEqual({ type: 'basic', username: 'svc' })
+    expect(sent.assertions).toEqual([{ type: 'body_contains', value: 'ok' }, { type: 'body_not_contains', value: 'error', ignore_case: true }])
     expect(sent.body).toBeNull()
   })
 

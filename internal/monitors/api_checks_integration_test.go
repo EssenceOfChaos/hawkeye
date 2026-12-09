@@ -67,6 +67,32 @@ func TestCreateAPIMonitorNeverReturnsTheSecret(t *testing.T) {
 	}
 }
 
+func TestContentChecksCanIgnoreCapitalLetters(t *testing.T) {
+	svc, _, org := setup(t, "free", "active")
+	in := newIn("Shop")
+	in.Assertions = []checks.Assertion{
+		{Type: "body_contains", Value: "Add to cart", IgnoreCase: true},
+		{Type: "body_not_contains", Value: "Error"},
+		{Type: "json_path", Path: "status", Operator: "equals", Value: "ok", IgnoreCase: true},
+	}
+	m, err := svc.Create(t.Context(), org, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.Get(t.Context(), org, m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Kept for page text, off unless asked, and dropped from a JSON check (its values compare exactly).
+	if a := got.Assertions; len(a) != 3 || !a[0].IgnoreCase || a[1].IgnoreCase || a[2].IgnoreCase {
+		t.Fatalf("%+v", got.Assertions)
+	}
+	b, _ := json.Marshal(got.Assertions)
+	if !strings.Contains(string(b), `"ignore_case":true`) || strings.Count(string(b), "ignore_case") != 1 {
+		t.Fatalf("ignore_case should appear once, on the first check: %s", b)
+	}
+}
+
 func TestAPIMonitorValidation(t *testing.T) {
 	svc, _, org := setup(t, "free", "active")
 	cases := []struct {

@@ -262,6 +262,11 @@ describe('LandingPage', () => {
     expect(within(section).getByRole('link', { name: 'Set up with Codex' })).toHaveAttribute('href', '/docs/codex')
   })
 
+  it('says in the FAQ that page text matches exactly unless the check ignores capital letters', () => {
+    renderLanding(() => json(200, { plans: [] }))
+    expect(screen.getByText(/Text matches exactly, capital letters included, unless you tick “Ignore case” beside it/)).toBeInTheDocument()
+  })
+
   it('shows real product screens, labeled as sample data, before the AI assistant section', () => {
     const { container } = renderLanding(() => json(200, { plans: [] }))
     const demo = screen.getByRole('heading', { name: 'See it in action.' })

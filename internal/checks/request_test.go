@@ -100,6 +100,10 @@ func TestAssertions(t *testing.T) {
 			w.Write([]byte("<html>Welcome back</html>"))
 			return
 		}
+		if r.URL.Path == "/fr" {
+			w.Write([]byte("<html>Bienvenue à l’ÉCOLE</html>"))
+			return
+		}
 		if r.URL.Path == "/err" {
 			w.WriteHeader(500)
 		}
@@ -120,6 +124,15 @@ func TestAssertions(t *testing.T) {
 		{"contains fails", "/html", []Assertion{{Type: AssertBodyContains, Value: "Goodbye"}}, false, `does not contain "Goodbye"`},
 		{"not contains", "/html", []Assertion{{Type: AssertBodyNotContains, Value: "error"}}, true, ""},
 		{"not contains fails", "/html", []Assertion{{Type: AssertBodyNotContains, Value: "Welcome"}}, false, `contains "Welcome"`},
+		// Capital letters count unless the check ignores them (UptimeRobot's keyword checks can, and most people expect it).
+		{"contains is exact by default", "/html", []Assertion{{Type: AssertBodyContains, Value: "WELCOME"}}, false, `does not contain "WELCOME"`},
+		{"contains ignoring case", "/html", []Assertion{{Type: AssertBodyContains, Value: "WELCOME BACK", IgnoreCase: true}}, true, ""},
+		{"contains ignoring case, accented letters", "/fr", []Assertion{{Type: AssertBodyContains, Value: "l’école", IgnoreCase: true}}, true, ""},
+		{"contains ignoring case fails", "/html", []Assertion{{Type: AssertBodyContains, Value: "GOODBYE", IgnoreCase: true}}, false,
+			`does not contain "GOODBYE" (capital letters ignored)`},
+		{"not contains ignoring case", "/html", []Assertion{{Type: AssertBodyNotContains, Value: "ERROR", IgnoreCase: true}}, true, ""},
+		{"not contains ignoring case fails", "/html", []Assertion{{Type: AssertBodyNotContains, Value: "welcome", IgnoreCase: true}}, false,
+			`contains "welcome" (capital letters ignored)`},
 		{"string equals", "/", []Assertion{jp("status", OpEquals, "ok")}, true, ""},
 		{"dollar prefix", "/", []Assertion{jp("$.status", OpEquals, "ok")}, true, ""},
 		{"number equals", "/", []Assertion{jp("version", OpEquals, "2.0")}, true, ""},

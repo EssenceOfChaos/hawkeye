@@ -31,7 +31,7 @@ import {
 } from '../api'
 import { LocationName } from '../components/Flag'
 import { Field } from '../components/Field'
-import { KeywordChecks } from '../components/KeywordChecks'
+import { KeywordChecks, type Phrase } from '../components/KeywordChecks'
 import { TagPicker } from '../components/Tags'
 import { AlertTiming } from '../components/AlertTiming'
 import { DurationField } from '../components/Heartbeat'
@@ -55,6 +55,11 @@ const MAX_CHECKS = 10
 
 /** Where each submitted assertion came from, so a field error (assertions[i].…) can be shown on the right row. */
 type Origin = { list: 'contains' | 'notContains' | 'json'; row: number }
+
+/** A page-text check as the API takes it: ignore_case only when ticked, so an exact check is sent exactly as before. */
+function textCheck(type: 'body_contains' | 'body_not_contains', p: Phrase): Assertion {
+  return p.ignoreCase ? { type, value: p.text, ignore_case: true } : { type, value: p.text }
+}
 
 function limitMessage(e: ApiError): string {
   const next = e.details.next_plan as { name: string; max_monitors: number } | undefined
@@ -131,8 +136,8 @@ export function MonitorFormPage() {
   // The auth type whose secret is already stored; leaving the secret empty keeps it.
   const [storedAuthType, setStoredAuthType] = useState<AuthType | null>(null)
   const [assertions, setAssertions] = useState<Assertion[]>([]) // JSON checks; text checks live in the two lists below
-  const [contains, setContains] = useState<string[]>([])
-  const [notContains, setNotContains] = useState<string[]>([])
+  const [contains, setContains] = useState<Phrase[]>([])
+  const [notContains, setNotContains] = useState<Phrase[]>([])
   const [sent, setSent] = useState<Origin[]>([])
   const [allRegions, setAllRegions] = useState<RegionInfo[]>([])
   const [maxRegions, setMaxRegions] = useState(1)
@@ -225,8 +230,9 @@ export function MonitorFormPage() {
           setStoredAuthType(m.auth.secret_set ? m.auth.type : null)
         }
         const all = m.assertions ?? []
-        setContains(all.filter((a) => a.type === 'body_contains').map((a) => a.value ?? ''))
-        setNotContains(all.filter((a) => a.type === 'body_not_contains').map((a) => a.value ?? ''))
+        const phrase = (a: Assertion): Phrase => ({ text: a.value ?? '', ignoreCase: a.ignore_case === true })
+        setContains(all.filter((a) => a.type === 'body_contains').map(phrase))
+        setNotContains(all.filter((a) => a.type === 'body_not_contains').map(phrase))
         setAssertions(all.filter((a) => a.type === 'json_path'))
         setChosen(m.regions ?? [])
         setSlowOn(m.slow_threshold_ms != null)
@@ -410,10 +416,10 @@ export function MonitorFormPage() {
    */
   function requestFields() {
     const checks: { assertion: Assertion; origin: Origin }[] = [
-      ...contains.map((v, row) => ({ v, row })).filter((x) => x.v.trim() !== '')
-        .map(({ v, row }) => ({ assertion: { type: 'body_contains' as const, value: v }, origin: { list: 'contains' as const, row } })),
-      ...notContains.map((v, row) => ({ v, row })).filter((x) => x.v.trim() !== '')
-        .map(({ v, row }) => ({ assertion: { type: 'body_not_contains' as const, value: v }, origin: { list: 'notContains' as const, row } })),
+      ...contains.map((v, row) => ({ v, row })).filter((x) => x.v.text.trim() !== '')
+        .map(({ v, row }) => ({ assertion: textCheck('body_contains', v), origin: { list: 'contains' as const, row } })),
+      ...notContains.map((v, row) => ({ v, row })).filter((x) => x.v.text.trim() !== '')
+        .map(({ v, row }) => ({ assertion: textCheck('body_not_contains', v), origin: { list: 'notContains' as const, row } })),
       ...assertions.map((a, row) => ({ assertion: a, origin: { list: 'json' as const, row } })),
     ]
     setSent(checks.map((c) => c.origin))
