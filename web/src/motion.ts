@@ -1,4 +1,4 @@
-import { animate, createScope, onScroll, scrambleText, stagger } from 'animejs'
+import { animate, createScope, createTimeline, onScroll, scrambleText, stagger, svg } from 'animejs'
 
 /** True when animation should be skipped: the user asked for reduced motion, or the environment cannot report it (tests, very old browsers). */
 export function prefersReducedMotion(): boolean {
@@ -158,4 +158,34 @@ export function animateShots(group: HTMLElement, add: (cleanup: () => void) => v
   }
   group.querySelectorAll<HTMLElement>('.shot-frame').forEach((f) => add(tiltOnHover(f)))
   group.querySelectorAll<HTMLElement>('.shot-ping').forEach((p) => add(pingWhileVisible(p)))
+}
+
+/**
+ * The landing page's night-Earth panels (LandingShowcases), run inside a scope once the panel scrolls into view: the copy fades up, then the mockup plays
+ * out in order. `[data-step]` marks each part: copy, card (the glass cards), draw (an SVG line drawn from start to end), item (shown one after another),
+ * and turn (a chat exchange: its `[data-ask]`, then its `[data-answer]`). The glass cards tilt toward the pointer, and `.live-dot` dots ping while visible. The parts start
+ * hidden by `.showcase-armed`, which the caller adds and removes.
+ */
+export function animateShowcase(panel: HTMLElement, add: (cleanup: () => void) => void) {
+  const q = (step: string) => Array.from(panel.querySelectorAll<HTMLElement>(`[data-step="${step}"]`))
+  const tl = createTimeline({
+    defaults: { ease: 'outCubic' },
+    autoplay: onScroll({ target: panel, enter: 'bottom-=20% top', sync: 'play', repeat: false }),
+  })
+  const copy = q('copy')
+  if (copy.length) tl.add(copy, { opacity: [0, 1], translateY: [24, 0], duration: 600, delay: stagger(90) })
+  const cards = q('card')
+  if (cards.length) tl.add(cards, { opacity: [0, 1], translateY: [32, 0], scale: [0.97, 1], duration: 700, delay: stagger(220) }, '-=350')
+  const lines = q('draw')
+  if (lines.length) tl.add(svg.createDrawable(lines), { opacity: [1, 1], draw: ['0 0', '0 1'], duration: 900, ease: 'inOutSine' }, '-=200')
+  const items = q('item')
+  if (items.length) tl.add(items, { opacity: [0, 1], translateX: [-14, 0], duration: 450, delay: stagger(170) })
+  q('turn').forEach((turn, i) => {
+    const ask = turn.querySelector<HTMLElement>('[data-ask]')
+    const answer = turn.querySelector<HTMLElement>('[data-answer]')
+    if (ask) tl.add(ask, { opacity: [0, 1], translateX: [24, 0], scale: [0.94, 1], duration: 420, ease: 'outBack(1.4)' }, i === 0 ? '-=300' : '+=350')
+    if (answer) tl.add(answer, { opacity: [0, 1], translateY: [10, 0], duration: 450 }, '+=280')
+  })
+  panel.querySelectorAll<HTMLElement>('.glass').forEach((g) => add(tiltOnHover(g, 2)))
+  panel.querySelectorAll<HTMLElement>('.live-dot').forEach((d) => add(pingWhileVisible(d)))
 }

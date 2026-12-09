@@ -12,7 +12,7 @@ import { ProductShots } from '../components/ProductShots'
 import { Reveal } from '../components/Reveal'
 import { SiteFooter } from '../components/SiteFooter'
 import { AnimatedScout } from '../components/AnimatedScout'
-import { AgentTerminals } from '../components/AgentTerminals'
+import { AgentShowcase, RootCauseShowcase } from '../components/LandingShowcases'
 import { inScope, parallax, prefersReducedMotion, rotateScramble } from '../motion'
 
 const PHRASES = ['watches your websites.', 'alerts you to incidents.', 'tracks your uptime.', 'measures response times.']
@@ -42,17 +42,18 @@ const FEATURES = [
     lead: 'Know when a server stops accepting connections.',
     text: 'Check mail servers, databases, SSH and game servers on Pro and Agency.',
   },
+  // The two panels above (LandingShowcases) show these at work; the cards say what the panels don't, so the list stays complete without repeating them.
   {
     icon: brand.icons.rootCause,
-    title: 'Root cause analysis, powered\u00a0by\u00a0AI', // "powered by AI" stays together, so the title breaks after the comma
+    title: 'Root cause analysis, powered by AI', // "powered by AI" stays together, so the title breaks after the comma
     lead: 'Know what broke before you open a browser.',
-    text: 'HawkEye reads what its check saw and suggests the likely cause and the first thing to check.',
+    text: 'Claude sees only what the check saw, never your addresses, credentials or page content. On every plan.',
   },
   {
     icon: brand.icons.developers,
     title: 'Works with Claude',
-    lead: 'Ask “what’s down right now?”',
-    text: 'Add HawkEye from Claude’s connector directory to check uptime and incidents, pause monitors and post updates by asking. Claude asks before anything public.',
+    lead: 'Set up monitoring from your code.',
+    text: 'Add HawkEye from Claude’s connector directory, or let the Claude Code plugin find what to monitor in your repository.',
   },
   {
     icon: brand.icons.responseTime,
@@ -269,42 +270,34 @@ export function LandingPage() {
 
       <ProductShots />
 
-      <AgentTerminals />
+      <RootCauseShowcase />
 
-      <section className="section split" aria-labelledby="truth-h">
-        <img src={brand.icons.websites} alt="" width={170} height={170} />
-        <div>
-          <p className="eyebrow">Smart alerts reduce noise</p>
-          <h2 id="truth-h">A failed check is not an incident.</h2>
-          <p>
-            A failed check is checked again 15 seconds later, and a site counts as offline only when that fails too; it counts as recovered only after
-            consecutive successful checks. You get one alert when an outage is confirmed and one when it ends.
-          </p>
-          <p>
-            HawkEye verifies its own connection before reporting an outage. If other trusted websites are also unreachable, it disregards the failed check to help prevent false alarms.
-          </p>
-          <p>
-            When many monitors fail together, you get one message that says what they share, such as the same server or CDN. A site that keeps going
-            down and coming back gets one “flapping” alert, and each incident lists related outages.
-          </p>
-        </div>
-        <img src={brand.icons.notifications} alt="" width={150} height={150} />
+      <section className="section alert-trust" aria-labelledby="truth-h">
+        <p className="eyebrow">Smart alerts</p>
+        <h2 id="truth-h">Fewer false alarms. Earlier warnings.</h2>
+        <Reveal className="alert-trust-cols">
+          <div className="alert-col" data-reveal>
+            <img src={brand.icons.notifications} alt="" width={48} height={48} />
+            <h3>A failed check is not an incident</h3>
+            <ul>
+              <li>A failure is checked again 15 seconds later, and a site counts as offline only when that fails too.</li>
+              <li>If HawkEye’s own connection is down, it sets the failed check aside instead of alerting you.</li>
+              <li>Many monitors failing together send one message saying what they share, and a flapping site one alert.</li>
+            </ul>
+          </div>
+          <div className="alert-col" data-reveal>
+            <img src={brand.icons.ssl} alt="" width={48} height={48} />
+            <h3>Hear about problems before they become outages</h3>
+            <ul>
+              <li><strong>Expiring certificates and domains.</strong> Warnings 30, 14, 7 and 1 days before.</li>
+              <li><strong>Slowdowns.</strong> When a site stays slower than your limit, naming which part got slower.</li>
+              <li><strong>DNS changes.</strong> When a record changes or disappears.</li>
+            </ul>
+          </div>
+        </Reveal>
       </section>
 
-      <section className="section split early-warnings" aria-labelledby="early-h">
-        <img src={brand.icons.ssl} alt="" width={150} height={150} />
-        <div>
-          <p className="eyebrow">Early warnings</p>
-          <h2 id="early-h">Hear about problems before they become outages.</h2>
-          <ul>
-            <li><strong>Expiring certificates.</strong> Warnings 30, 14, 7 and 1 days before an SSL certificate runs out.</li>
-            <li><strong>Expiring domains.</strong> The same warnings before a domain registration lapses.</li>
-            <li><strong>Slowdowns.</strong> An alert when a site stays slower than your limit, naming which part got slower.</li>
-            <li><strong>DNS changes.</strong> An alert when a DNS record changes or disappears.</li>
-          </ul>
-        </div>
-        <img src={brand.icons.responseTime} alt="" width={150} height={150} />
-      </section>
+      <AgentShowcase />
 
       <section aria-labelledby="features-h" className="section">
         <h2 id="features-h">Everything you need to keep watch.</h2>
