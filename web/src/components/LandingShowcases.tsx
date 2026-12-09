@@ -4,8 +4,8 @@ import { brand } from '../brand'
 import { animateShowcase, inScope, prefersReducedMotion } from '../motion'
 
 /**
- * The landing page's two night-Earth panels (the /monitoring page's art): AI root cause analysis and working with AI agents. Copy on the left,
- * a mockup on the right, stacked on phones. Both mockups are sample data, labeled as such, and show only what HawkEye really does: the analysis
+ * The landing page's two night-Earth panels (the /monitoring page's art): AI root cause analysis and working with AI agents. Full-bleed: the art runs
+ * edge to edge and fades into the page at top and bottom; copy on the left and a mockup on the right sit in the page's 70rem column, stacked on phones. Both mockups are sample data, labeled as such, and show only what HawkEye really does: the analysis
  * mirrors what internal/incidentanalysis returns (a category, evidence, the likely cause and a next step; a recent deploy is sent as "minutes
  * before the outage"), and the chat uses the MCP server's real tool names (internal/mcpserver/tools.go).
  */
@@ -25,12 +25,14 @@ function EarthPanel({ id, eyebrow, title, children, art }: { id: string; eyebrow
   return (
     <section className="showcase" aria-labelledby={id} ref={ref}>
       <img className="showcase-bg" src={brand.art.earth} alt="" width={1774} height={887} loading="lazy" decoding="async" />
-      <div className="showcase-copy" data-step="copy">
-        <p className="showcase-eyebrow">{eyebrow}</p>
-        <h2 id={id}>{title}</h2>
-        {children}
+      <div className="showcase-inner">
+        <div className="showcase-copy" data-step="copy">
+          <p className="showcase-eyebrow">{eyebrow}</p>
+          <h2 id={id}>{title}</h2>
+          {children}
+        </div>
+        <div className="showcase-art">{art}</div>
       </div>
-      <div className="showcase-art">{art}</div>
     </section>
   )
 }
