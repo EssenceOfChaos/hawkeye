@@ -275,8 +275,8 @@ export function LandingPage() {
       <section className="section alert-trust" aria-labelledby="truth-h">
         <p className="eyebrow">Smart alerts</p>
         <h2 id="truth-h">Fewer false alarms. Earlier warnings.</h2>
-        <div className="alert-trust-cols">
-          <div className="alert-col">
+        <Reveal className="alert-trust-cols">
+          <div className="alert-col" data-reveal>
             <img src={brand.icons.notifications} alt="" width={48} height={48} />
             <h3>A failed check is not an incident</h3>
             <ul>
@@ -285,7 +285,7 @@ export function LandingPage() {
               <li>Many monitors failing together send one message saying what they share, and a flapping site one alert.</li>
             </ul>
           </div>
-          <div className="alert-col">
+          <div className="alert-col" data-reveal>
             <img src={brand.icons.ssl} alt="" width={48} height={48} />
             <h3>Hear about problems before they become outages</h3>
             <ul>
@@ -294,7 +294,7 @@ export function LandingPage() {
               <li><strong>DNS changes.</strong> When a record changes or disappears.</li>
             </ul>
           </div>
-        </div>
+        </Reveal>
       </section>
 
       <AgentShowcase />

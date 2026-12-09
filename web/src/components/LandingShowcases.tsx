@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { brand } from '../brand'
+import { animateShowcase, inScope, prefersReducedMotion } from '../motion'
 
 /**
  * The landing page's two night-Earth panels (the /monitoring page's art): AI root cause analysis and working with AI agents. Copy on the left,
@@ -9,16 +10,39 @@ import { brand } from '../brand'
  * before the outage"), and the chat uses the MCP server's real tool names (internal/mcpserver/tools.go).
  */
 function EarthPanel({ id, eyebrow, title, children, art }: { id: string; eyebrow: string; title: ReactNode; children: ReactNode; art: ReactNode }) {
+  const ref = useRef<HTMLElement>(null)
+  // anime.js (motion.ts): the copy fades up and the mockup plays out once the panel scrolls into view. Skipped with reduced motion, and in tests.
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || prefersReducedMotion()) return
+    el.classList.add('showcase-armed')
+    const stop = inScope(el, (add) => animateShowcase(el, add))
+    return () => {
+      stop()
+      el.classList.remove('showcase-armed')
+    }
+  }, [])
   return (
-    <section className="showcase" aria-labelledby={id}>
+    <section className="showcase" aria-labelledby={id} ref={ref}>
       <img className="showcase-bg" src={brand.art.earth} alt="" width={1774} height={887} loading="lazy" decoding="async" />
-      <div className="showcase-copy">
+      <div className="showcase-copy" data-step="copy">
         <p className="showcase-eyebrow">{eyebrow}</p>
         <h2 id={id}>{title}</h2>
         {children}
       </div>
       <div className="showcase-art">{art}</div>
     </section>
+  )
+}
+
+/** A status dot with two rings that ping outward while it is on screen (when motion is on). */
+function LiveDot({ tone }: { tone: 'up' | 'down' }) {
+  return (
+    <span className={`live-dot ${tone}`} aria-hidden="true">
+      <span className="ring" />
+      <span className="ring" />
+      <span className="dot" />
+    </span>
   )
 }
 
@@ -32,8 +56,8 @@ function Sparkline() {
   const lastX = (TIMES.length - 1) * step
   return (
     <svg className="showcase-spark" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">
-      <polyline points={pts.join(' ')} fill="none" stroke="#7fb4ff" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-      <line x1={lastX} y1={2} x2={w} y2={2} stroke="#ff6b7d" strokeWidth="3" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+      <polyline data-step="draw" points={pts.join(' ')} fill="none" stroke="#7fb4ff" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+      <line data-step="item" x1={lastX} y1={2} x2={w} y2={2} stroke="#ff6b7d" strokeWidth="3" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
     </svg>
   )
 }
@@ -46,25 +70,25 @@ export function RootCauseShowcase() {
       title={<>Root cause, <span className="gold">not just alerts.</span></>}
       art={
         <div className="rca-stack">
-          <div className="glass rca-incident">
-            <p className="glass-label"><span className="dot down" aria-hidden="true" /> Incident open · Checkout API</p>
+          <div className="glass rca-incident" data-step="card">
+            <p className="glass-label"><LiveDot tone="down" /> Incident open · Checkout API</p>
             <p className="glass-title">Checkout API is offline</p>
             <p className="glass-mono">502 Bad Gateway · 3 of 3 locations</p>
             <Sparkline />
           </div>
-          <div className="glass rca-card">
+          <div className="glass rca-card" data-step="card">
             <p className="rca-head">
               <img src={brand.icons.rootCause} alt="" width={40} height={40} />
               <span className="glass-title">Root cause analysis</span>
               <span className="rca-ai">AI</span>
             </p>
             <ul className="rca-evidence">
-              <li><span className="tag ok">Network</span> DNS, connect and TLS: 95 ms, as usual</li>
-              <li><span className="tag bad">Server</span> The CDN answered, but your server behind it did not</li>
-              <li><span className="tag info">Change</span> Started 6 minutes after a deploy finished</li>
+              <li data-step="item"><span className="tag ok">Network</span> DNS, connect and TLS: 95 ms, as usual</li>
+              <li data-step="item"><span className="tag bad">Server</span> The CDN answered, but your server behind it did not</li>
+              <li data-step="item"><span className="tag info">Change</span> Started 6 minutes after a deploy finished</li>
             </ul>
-            <p className="rca-cause"><strong>Likely cause:</strong> the deploy left the application failing behind the CDN.</p>
-            <p className="rca-next"><strong>First thing to check:</strong> that deploy’s logs, or roll it back.</p>
+            <p className="rca-cause" data-step="item"><strong>Likely cause:</strong> the deploy left the application failing behind the CDN.</p>
+            <p className="rca-next" data-step="item"><strong>First thing to check:</strong> that deploy’s logs, or roll it back.</p>
           </div>
         </div>
       }
@@ -93,17 +117,17 @@ export function AgentShowcase() {
       eyebrow="Works with your AI agents"
       title={<>Just <span className="gold">ask.</span></>}
       art={
-        <figure className="glass chat" aria-label="A sample conversation with an AI assistant connected to HawkEye">
+        <figure data-step="card" className="glass chat" aria-label="A sample conversation with an AI assistant connected to HawkEye">
           <div className="chat-bar">
             <span className="chat-dots" aria-hidden="true"><i /><i /><i /></span>
             <span>AI assistant</span>
-            <span className="chat-live"><span className="dot up" aria-hidden="true" /> HawkEye connected</span>
+            <span className="chat-live"><LiveDot tone="up" /> HawkEye connected</span>
           </div>
           <div className="chat-body">
             {CHAT.map((t) => (
-              <div key={t.tool} className="chat-turn">
-                <p className="chat-ask">{t.ask}</p>
-                <div className="chat-answer">
+              <div key={t.tool} className="chat-turn" data-step="turn">
+                <p className="chat-ask" data-ask>{t.ask}</p>
+                <div className="chat-answer" data-answer>
                   <p className="chat-tool">▸ {t.tool}</p>
                   <p>{t.answer}</p>
                 </div>
