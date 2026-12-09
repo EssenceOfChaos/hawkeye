@@ -189,49 +189,50 @@ describe('LandingPage', () => {
     expect(screen.getByText('SSL certificate and domain expiry warnings')).toBeInTheDocument()
   })
 
-  it('advertises AI root cause analysis among the features, and no longer the dashboard or incident tracking', () => {
+  it('leaves the dashboard and incident tracking out of the feature list', () => {
     renderLanding(() => json(200, { plans: [] }))
-    const card = screen.getByRole('heading', { name: /^Root cause analysis, powered\sby\sAI$/ }).closest('li')!
-    expect(within(card).getByText('Know what broke before you open a browser.')).toBeInTheDocument()
-    expect(within(card).getByText(/suggests the likely cause and the first thing to check/)).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'One dashboard, clear reports' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Incident tracking' })).not.toBeInTheDocument()
   })
 
-  it('puts the no-false-alarms message above the feature list, and says the true thing about it', () => {
+  it('puts the no-false-alarms message and the early warnings in one section above the feature list, each something HawkEye really does', () => {
     renderLanding(() => json(200, { plans: [] }))
-    const truth = screen.getByRole('heading', { name: 'A failed check is not an incident.' })
-    const features = screen.getByRole('heading', { name: 'Everything you need to keep watch.' })
-    expect(truth.compareDocumentPosition(features) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    const section = truth.closest('section')!
-    expect(within(section).getByText(/checked again 15 seconds later, and a site counts as offline only when that fails too/)).toBeInTheDocument()
-    expect(within(section).getByText(/verifies its own connection/)).toBeInTheDocument()
-    expect(screen.getByText('Outages confirmed before alerts')).toBeInTheDocument()
-  })
-
-  it('groups the early warnings in one section above the feature list, each something HawkEye really sends', () => {
-    renderLanding(() => json(200, { plans: [] }))
-    const heading = screen.getByRole('heading', { name: 'Hear about problems before they become outages.' })
+    const heading = screen.getByRole('heading', { name: 'Fewer false alarms. Earlier warnings.' })
     const features = screen.getByRole('heading', { name: 'Everything you need to keep watch.' })
     expect(heading.compareDocumentPosition(features) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    const items = [...heading.closest('section')!.querySelectorAll('li strong')].map((e) => e.textContent)
-    expect(items).toEqual(['Expiring certificates.', 'Expiring domains.', 'Slowdowns.', 'DNS changes.'])
+    const section = heading.closest('section')!
+    expect(within(section).getByRole('heading', { name: 'A failed check is not an incident' })).toBeInTheDocument()
+    expect(within(section).getByText(/checked again 15 seconds later, and a site counts as offline only when that fails too/)).toBeInTheDocument()
+    expect(within(section).getByText(/own connection is down/)).toBeInTheDocument()
+    expect(within(section).getByText(/one message saying what they share, and a flapping site one alert/)).toBeInTheDocument()
+    expect(within(section).getByRole('heading', { name: 'Hear about problems before they become outages' })).toBeInTheDocument()
+    const warnings = [...section.querySelectorAll('li strong')].map((e) => e.textContent)
+    expect(warnings).toEqual(['Expiring certificates and domains.', 'Slowdowns.', 'DNS changes.'])
+    expect(screen.getByText('Outages confirmed before alerts')).toBeInTheDocument()
     expect(screen.getByText('Can HawkEye warn me when my site gets slow?')).toBeInTheDocument()
   })
 
-  it('says how grouped alerts cut the noise, next to the no-false-alarms message', () => {
+  it('shows AI root cause analysis with sample data, and only what the analysis really returns', () => {
     renderLanding(() => json(200, { plans: [] }))
-    const section = screen.getByRole('heading', { name: 'A failed check is not an incident.' }).closest('section')!
-    expect(within(section).getByText(/one message that says what they share/)).toBeInTheDocument()
-    expect(within(section).getByText(/one “flapping” alert, and each incident lists related outages/)).toBeInTheDocument()
+    const section = screen.getByRole('heading', { name: 'Root cause, not just alerts.' }).closest('section')!
+    expect(within(section).getByText(/Likely cause:/)).toBeInTheDocument()
+    expect(within(section).getByText(/First thing to check:/)).toBeInTheDocument()
+    expect(within(section).getByText(/may be wrong. Shown with sample data./)).toBeInTheDocument()
+    expect(within(section).queryByRole('button')).not.toBeInTheDocument() // no actions HawkEye does not take, such as rolling back
   })
 
-  it('puts working with AI agents in the value strip, and the Claude card right after AI root cause analysis', () => {
+  it('keeps AI analysis and Claude in the feature list, saying what their panels do not', () => {
     const { container } = renderLanding(() => json(200, { plans: [] }))
     expect(screen.getByText('Works with Claude and AI agents', { selector: '.value-strip li' })).toBeInTheDocument()
     const titles = [...container.querySelectorAll('.features .feature h3')].map((e) => e.textContent)
     const ai = titles.findIndex((t) => t?.startsWith('Root cause analysis'))
+    expect(ai).toBeGreaterThanOrEqual(0)
     expect(titles[ai + 1]).toBe('Works with Claude')
+    const rca = screen.getByRole('heading', { name: /^Root cause analysis, powered\sby\sAI$/ }).closest('li')!
+    expect(within(rca).getByText(/never your addresses, credentials or page content/)).toBeInTheDocument()
+    const claude = screen.getByRole('heading', { name: 'Works with Claude' }).closest('li')!
+    expect(within(claude).getByText(/connector directory/)).toBeInTheDocument()
+    expect(within(claude).getByText(/Claude Code plugin find what to monitor/)).toBeInTheDocument()
   })
 
   it('gives each plan a one-line description that names no unbuilt feature', async () => {
@@ -249,23 +250,22 @@ describe('LandingPage', () => {
     expect(taglines).not.toMatch(/team|branded|priority|sms|csv|export/i)
   })
 
-  it('shows HawkEye in Claude and Codex, labeled as sample data, with links to set each up', () => {
+  it('shows HawkEye answering in an AI assistant with its real tools, labeled as sample data, with links to set it up', () => {
     renderLanding(() => json(200, { plans: [] }))
-    const section = screen.getByRole('heading', { name: 'Ask Claude or Codex how your sites are doing.' }).closest('section')!
-    expect(within(section).getByText('Codex')).toBeInTheDocument()
-    expect(within(section).getByText('Claude Code')).toBeInTheDocument()
-    expect(within(section).getByText('What’s the state of my HawkEye monitors?')).toBeInTheDocument()
-    expect(within(section).getByText('Why is my website running slow?')).toBeInTheDocument()
+    const section = screen.getByRole('heading', { name: 'Just ask.' }).closest('section')!
+    const chips = [...section.querySelectorAll('.showcase-chips li')].map((e) => e.textContent)
+    expect(chips).toEqual(['Claude', 'Claude Code', 'Codex', 'MCP server'])
+    const tools = [...section.querySelectorAll('.chat-tool')].map((e) => e.textContent?.replace('▸ ', ''))
+    expect(tools).toEqual(['get_incident', 'get_uptime', 'create_monitor'])
     expect(within(section).getByText('Shown with sample data.')).toBeInTheDocument()
     expect(within(section).getByRole('link', { name: 'Set up with Claude' })).toHaveAttribute('href', '/docs/claude')
     expect(within(section).getByRole('link', { name: 'Set up with Codex' })).toHaveAttribute('href', '/docs/codex')
-    expect(screen.queryByRole('heading', { name: /clock out/ })).not.toBeInTheDocument()
   })
 
   it('shows real product screens, labeled as sample data, before the AI assistant section', () => {
     const { container } = renderLanding(() => json(200, { plans: [] }))
     const demo = screen.getByRole('heading', { name: 'See it in action.' })
-    const agents = screen.getByRole('heading', { name: 'Ask Claude or Codex how your sites are doing.' })
+    const agents = screen.getByRole('heading', { name: 'Just ask.' })
     expect(demo.compareDocumentPosition(agents) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getByText(/shown with sample data/)).toBeInTheDocument()
     const shots = [...container.querySelectorAll('.shot img')]

@@ -225,7 +225,6 @@ a.button.primary, button.primary, .button.primary { background: linear-gradient(
 .split { width: calc(100% - 2rem); max-width: 68rem; display: flex; align-items: center; gap: 2rem; background: linear-gradient(180deg, #0f2744cc, #0b1f38cc); border: 1px solid var(--line); border-radius: .75rem; margin-top: 1rem; margin-bottom: 1rem; }
 .split > div { flex: 1; }
 .split img { object-fit: contain; max-width: 30%; height: auto; }
-.early-warnings ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; text-align: left; }
 .plan { background: linear-gradient(180deg, #0f2744cc, #0b1f38cc); border: 1px solid var(--line); border-radius: .75rem; padding: 1.25rem; display: flex; flex-direction: column; gap: .5rem; }
 .plan.featured { border: 2px solid var(--accent); }
 .plan-slot { display: flex; }
@@ -558,28 +557,74 @@ h1, h2 { letter-spacing: -.02em; line-height: 1.2; }
 .hero-value { letter-spacing: -.04em; }
 
 /* Landing page motion and daisyUI-based pieces */
-/* "Works with your AI assistant" (AgentTerminals): two daisyUI code mockups, side by side from 820px. Lines wrap instead of scrolling sideways,
-   so a phone shows the whole answer. */
-.agent-terms { display: grid; gap: 1.25rem; margin-top: 1.5rem; }
-@media (min-width: 820px) { .agent-terms { grid-template-columns: 1fr 1fr; align-items: start; } }
-.agent-term { margin: 0; min-width: 0; }
-.agent-term figcaption { font-weight: 600; margin-bottom: .5rem; }
-.agent-code { font-size: .85rem; text-align: left; background: #08172b; color: #e6edf5; border: 1px solid var(--line); }
-/* daisyUI sizes each line to its content (no wrapping) and the app loads no CSS reset (so <pre> keeps its browser margins). Lines here wrap, with
-   the prompt marker in its own column so a wrapped line stays indented. */
-.agent-code pre { width: auto; margin: 0; display: flex; min-height: 1.6em; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-.agent-code pre::before { flex: none; }
-.agent-code pre code { flex: 1; min-width: 0; font: inherit; }
-.agent-code pre.term-prompt { background: #ffffff14; }
-/* The window's close, minimize and zoom dots: daisyUI draws them as three shadows of one transparent dot, dimmed. */
-.agent-code::before { opacity: 1; box-shadow: 1.4em 0 #ff5f57, 2.8em 0 #febc2e, 4.2em 0 #28c840; }
-/* Terminal text colors, as Codex and Claude Code highlight them. All above 7:1 on the terminal's background. */
-.agent-code .t-em { color: #ff8b9a; font-weight: 700; }
-.agent-code .t-url { color: #7ee787; }
-.agent-code .t-bullet { color: #56d4dd; }
-.agent-code pre.term-muted { opacity: .65; }
-.agent-note { margin-top: .75rem; }
-.agent-links { gap: 1.5rem; margin-top: .5rem; }
+/* The landing page's night-Earth panels (LandingShowcases): copy on the left over a dark wash, a glass mockup on the right, stacked on phones. */
+.showcase { position: relative; overflow: hidden; isolation: isolate; width: calc(100% - 2rem); max-width: 70rem; margin: 1.5rem auto; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: 1rem; background: #020b17; display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  gap: 2rem; align-items: center; padding: clamp(1.5rem, 4vw, 3.5rem); }
+.showcase-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; z-index: -2; }
+.showcase::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(90deg, #020b17f0 0%, #020b17c0 42%, #020b1760 100%); }
+.showcase-eyebrow { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .3em; text-transform: uppercase; color: var(--gold); margin: 0 0 .75rem; display: flex; align-items: center; gap: .75rem; }
+.showcase-eyebrow::before { content: ""; width: 1.75rem; height: 1px; background: var(--gold); }
+.showcase h2 { font-family: var(--font-display); font-size: clamp(2.2rem, 5vw, 3.6rem); line-height: 1.02; letter-spacing: -.04em; margin: 0 0 1.25rem; text-wrap: balance; }
+.showcase h2 .gold { background: linear-gradient(135deg, var(--gold-hi), var(--gold-lo)); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 1px 10px #020b17); }
+.showcase-copy p { font-size: 1.1rem; max-width: 30rem; color: #c9d4e3; }
+.showcase-copy strong { color: #fff; }
+.showcase-copy h2, .showcase-copy p { text-shadow: 0 1px 14px #020b17; }
+.showcase-copy .showcase-note { font-size: .85rem; color: var(--muted); }
+.showcase-chips { list-style: none; padding: 0; margin: 1rem 0; display: flex; flex-wrap: wrap; gap: .5rem; }
+.showcase-chips li { padding: .3rem .9rem; border: 1px solid #e8b95e66; border-radius: 999px; background: #0b1f38b0; color: var(--gold-hi); font-weight: 600; font-size: .9rem; }
+.showcase-links { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+/* The mockups: frosted navy cards. */
+.glass { background: linear-gradient(180deg, #14305ae6, #0b1f38e6); border: 1px solid #ffffff2e; border-radius: .9rem; box-shadow: 0 30px 60px -20px #000c; backdrop-filter: blur(6px); text-align: left; }
+.glass p { margin: 0; }
+.glass-label { font-size: .75rem; letter-spacing: .12em; text-transform: uppercase; color: #c9d4e3; display: flex; align-items: center; gap: .5rem; }
+.glass-title { font-family: var(--font-display); font-weight: 700; font-size: 1.2rem; color: #fff; }
+.glass-mono { font-family: var(--font-mono); font-size: .8rem; color: #ff8b9a; }
+.dot { width: .55rem; height: .55rem; border-radius: 50%; display: inline-block; }
+.dot.down { background: #ff6b7d; box-shadow: 0 0 8px #ff6b7d; }
+.dot.up { background: #3ddc84; box-shadow: 0 0 8px #3ddc84; }
+.rca-stack { display: grid; }
+.rca-incident { padding: 1rem 1.25rem .75rem; width: 78%; display: grid; gap: .35rem; }
+.showcase-spark { width: 100%; height: 3.5rem; margin-top: .5rem; }
+.rca-card { padding: 1.1rem 1.25rem; margin: -1.5rem 0 0 14%; display: grid; gap: .7rem; position: relative; }
+.rca-head { display: flex; align-items: center; gap: .6rem; }
+.rca-ai { font-family: var(--font-mono); font-size: .7rem; font-weight: 700; padding: .1rem .4rem; border-radius: .3rem; background: var(--gold); color: var(--ink-on-gold); }
+.rca-evidence { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; font-size: .92rem; }
+.rca-evidence li { display: flex; gap: .6rem; align-items: baseline; }
+.tag { flex: none; font-family: var(--font-mono); font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; padding: .1rem .4rem; border-radius: .3rem; min-width: 4.6rem; text-align: center; }
+.tag.ok { background: #3ddc8422; color: #7ee7a5; }
+.tag.bad { background: #ff6b7d22; color: #ff9aa7; }
+.tag.info { background: #7fb4ff22; color: #a9ccff; }
+.rca-cause, .rca-next { font-size: .95rem; padding: .6rem .8rem; border-radius: .5rem; background: #ffffff0d; }
+.rca-cause { border-left: 3px solid var(--gold); }
+.rca-cause strong, .rca-next strong { color: var(--gold-hi); }
+.chat { margin: 0; overflow: hidden; }
+.chat-bar { display: flex; align-items: center; gap: .75rem; padding: .7rem 1rem; background: #071426cc; border-bottom: 1px solid var(--line); font-family: var(--font-mono); font-size: .8rem; color: #c9d4e3; }
+.chat-dots { display: flex; gap: .35rem; }
+.chat-dots i { width: .65rem; height: .65rem; border-radius: 50%; background: #ff5f57; }
+.chat-dots i:nth-child(2) { background: #febc2e; }
+.chat-dots i:nth-child(3) { background: #28c840; }
+.chat-live { margin-left: auto; color: #7ee7a5; display: flex; align-items: center; gap: .4rem; }
+.chat-body { padding: 1rem; display: grid; gap: .9rem; }
+.chat-turn { display: grid; gap: .5rem; }
+.chat-ask { justify-self: end; max-width: 85%; padding: .5rem .9rem; border-radius: .7rem; background: linear-gradient(135deg, var(--gold-hi), var(--gold-lo)); color: var(--ink-on-gold); font-weight: 600; }
+.chat-answer { max-width: 90%; padding: .6rem .9rem; border: 1px solid var(--line); border-radius: .7rem; background: #ffffff0a; font-size: .95rem; }
+.chat-answer strong { color: #fff; }
+.chat-tool { font-family: var(--font-mono); font-size: .72rem; color: var(--gold); margin-bottom: .2rem !important; }
+.chat-ok { color: #7ee7a5; font-weight: 700; }
+@media (max-width: 52rem) {
+  .showcase { grid-template-columns: 1fr; }
+  .showcase::after { background: linear-gradient(180deg, #020b17f0 0%, #020b17c0 50%, #020b1790 100%); }
+  .rca-incident { width: auto; }
+  .rca-card { margin: -.75rem 0 0 1rem; }
+  .showcase-eyebrow { letter-spacing: .15em; font-size: .72rem; }
+  .chat-bar { white-space: nowrap; font-size: .72rem; gap: .5rem; }
+}
+/* Smart alerts: the no-false-alarms and early-warning lists side by side, stacked on phones. */
+.alert-trust-cols { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); margin-top: 1.25rem; }
+.alert-col { background: linear-gradient(180deg, #0f2744cc, #0b1f38cc); border: 1px solid var(--line); border-radius: .75rem; padding: 1.25rem; }
+.alert-trust-cols h3 { margin: .5rem 0 .5rem; font-size: 1.1rem; }
+.alert-trust-cols ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .45rem; }
 .reveal-armed [data-reveal] { opacity: 0; }
 /* `.hero p` (1.1rem) would otherwise win over this class, so the selector is as specific as that one. */
 .hero .scramble-line, .scramble-line { font-family: var(--font-display); font-size: clamp(1.25rem, 2.6vw, 1.5rem); line-height: 1.3; font-weight: 600; margin: 0 0 1rem; min-height: 1.4em; }
