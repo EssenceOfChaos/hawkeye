@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -96,14 +97,16 @@ var reservedHeaders = map[string]bool{
 }
 
 type Monitor struct {
-	ID                   uuid.UUID `json:"id"`
-	OrganizationID       uuid.UUID `json:"organization_id"`
-	Type                 string    `json:"type"` // http, heartbeat, dns, tcp or workflow; fixed when the monitor is created
-	Name                 string    `json:"name"`
-	URL                  string    `json:"url"`
-	Method               string    `json:"method"`
-	ExpectedStatusCode   *int      `json:"expected_status_code"`
-	CheckIntervalSeconds int       `json:"check_interval_seconds"`
+	ID                 uuid.UUID `json:"id"`
+	OrganizationID     uuid.UUID `json:"organization_id"`
+	Type               string    `json:"type"` // http, heartbeat, dns, tcp or workflow; fixed when the monitor is created
+	Name               string    `json:"name"`
+	URL                string    `json:"url"`
+	Method             string    `json:"method"`
+	ExpectedStatusCode *int      `json:"expected_status_code"` // the one code when exactly one exact code is accepted (older clients read this)
+	// ExpectedStatusCodes are the accepted statuses (codes and classes such as 2xx); null means any status below 400.
+	ExpectedStatusCodes  checks.StatusCodes `json:"expected_status_codes"`
+	CheckIntervalSeconds int                `json:"check_interval_seconds"`
 	// EffectiveCheckIntervalSeconds is what the scheduler uses: the stored value raised to the
 	// plan minimum, so a downgrade takes effect without rewriting data.
 	EffectiveCheckIntervalSeconds int                `json:"effective_check_interval_seconds"`
@@ -293,7 +296,8 @@ type CreateInput struct {
 	Name                 string             `json:"name"`
 	URL                  string             `json:"url"`
 	Method               *string            `json:"method"`
-	ExpectedStatusCode   *int               `json:"expected_status_code"`
+	ExpectedStatusCode   *int               `json:"expected_status_code"`  // one accepted code; or send expected_status_codes, not both
+	ExpectedStatusCodes  []string           `json:"expected_status_codes"` // accepted codes and classes, such as ["2xx", "401"]
 	CheckIntervalSeconds *int               `json:"check_interval_seconds"`
 	TimeoutSeconds       *int               `json:"timeout_seconds"`
 	Headers              []checks.Header    `json:"headers"`
@@ -324,6 +328,7 @@ type UpdateInput struct {
 	URL                  *string              `json:"url"`
 	Method               *string              `json:"method"`
 	ExpectedStatusCode   Nullable[int]        `json:"expected_status_code"`
+	ExpectedStatusCodes  Nullable[[]string]   `json:"expected_status_codes"`
 	CheckIntervalSeconds *int                 `json:"check_interval_seconds"`
 	TimeoutSeconds       *int                 `json:"timeout_seconds"`
 	Headers              *[]checks.Header     `json:"headers"`
@@ -451,7 +456,7 @@ func (s *Service) EncryptLegacySecrets(ctx context.Context) (int, error) {
 	return n, nil
 }
 
-const cols = `id, organization_id, name, url, method, expected_status_code, check_interval_seconds, timeout_seconds,
+const cols = `id, organization_id, name, url, method, expected_status_code, expected_status_codes, check_interval_seconds, timeout_seconds,
 	enabled, current_status, last_checked_at, last_success_at, consecutive_failures, consecutive_successes, created_at, updated_at,
 	request_headers, request_body, auth_type, COALESCE(auth_username, ''), COALESCE(auth_header_name, ''), auth_secret IS NOT NULL,
 	assertions, ssl_expires_at, ssl_checked_at, in_maintenance(organization_id, id, now()), regions,
@@ -471,13 +476,16 @@ func scan(row pgx.Row, minInterval int) (Monitor, error) {
 	var hb Heartbeat
 	var dns DNSCheck
 	var tcp TCPCheck
-	err := row.Scan(&m.ID, &m.OrganizationID, &m.Name, &m.URL, &m.Method, &m.ExpectedStatusCode, &m.CheckIntervalSeconds,
+	var codes []string
+	err := row.Scan(&m.ID, &m.OrganizationID, &m.Name, &m.URL, &m.Method, &m.ExpectedStatusCode, &codes, &m.CheckIntervalSeconds,
 		&m.TimeoutSeconds, &m.Enabled, &m.CurrentStatus, &m.LastCheckedAt, &m.LastSuccessAt, &m.ConsecutiveFailures,
 		&m.ConsecutiveSuccesses, &m.CreatedAt, &m.UpdatedAt, &m.Headers, &m.Body, &m.Auth.Type, &m.Auth.Username,
 		&m.Auth.HeaderName, &m.Auth.SecretSet, &m.Assertions, &sslExpires, &sslChecked, &m.InMaintenance, &m.Regions,
 		&m.SlowThresholdMs, &m.SlowChecks, &m.SlowSince, &m.SlowCause, &m.BadgeToken, &m.Tags, &m.AlertDelayMinutes, &quietStart, &quietEnd, &quietTZ,
 		&m.Type, &hb.PingToken, &hb.GraceSeconds, &hb.LastPingAt, &hb.DueBy, &dns.RecordType, &dns.Expected, &m.TraceContext, &m.Recheck, &dns.ChangeAlerts, &dns.ChangeStrict, &dns.ChangedSince,
 		&m.FlapSuppression, &m.FlappingSince, &m.CaptureFailureBody, &tcp.Port, &tcp.PausedForPlan, &hb.Schedule, &hb.Timezone, &hb.MaxRunSeconds, &hb.RunningSince)
+	m.ExpectedStatusCodes = checks.StatusCodesFrom(m.ExpectedStatusCode, codes)
+	m.ExpectedStatusCode = m.ExpectedStatusCodes.Single()
 	if quietStart != nil && quietEnd != nil && quietTZ != nil {
 		m.QuietHours = &QuietHours{Start: formatClock(*quietStart), End: formatClock(*quietEnd), Timezone: *quietTZ}
 	}
@@ -523,7 +531,9 @@ type fields struct {
 	tcpPort           int     // TCP monitors: the port connected to
 	tcpPortSet        bool    // TCP monitors: the port was sent in this request (a port in the host must then agree with it)
 	name, url, method string
-	expected          *int
+	expected          checks.StatusCodes // what is stored and checked: normalized by validate from expectedIn
+	expectedIn        []string           // as sent, nil when not sent (create) or unchanged (edit); validate parses it
+	expectedKey       string             // the request field expectedIn came from, for its error
 	interval, timeout int
 	headers           []checks.Header
 	body              *string
@@ -799,7 +809,7 @@ func (f *fields) validateHeartbeat(bad map[string]string) {
 	if f.slowThreshold != nil {
 		bad["slow_threshold_ms"] = notUsed
 	}
-	if len(f.headers) > 0 || f.body != nil && *f.body != "" || len(f.assertions) > 0 || f.auth.Type != checks.AuthNone || f.expected != nil {
+	if len(f.headers) > 0 || f.body != nil && *f.body != "" || len(f.assertions) > 0 || f.auth.Type != checks.AuthNone || f.hasExpected() {
 		bad["type"] = "heartbeat monitors make no request: leave out the headers, body, authentication, assertions and expected status"
 	}
 	f.url, f.method, f.headers, f.body, f.assertions, f.regions = "", "GET", []checks.Header{}, nil, []checks.Assertion{}, []string{}
@@ -864,7 +874,7 @@ func (f *fields) validateDNS(bad map[string]string) {
 	if f.slowThreshold != nil {
 		bad["slow_threshold_ms"] = "is not used by DNS monitors"
 	}
-	if len(f.headers) > 0 || f.body != nil && *f.body != "" || len(f.assertions) > 0 || f.auth.Type != checks.AuthNone || f.expected != nil {
+	if len(f.headers) > 0 || f.body != nil && *f.body != "" || len(f.assertions) > 0 || f.auth.Type != checks.AuthNone || f.hasExpected() {
 		bad["type"] = "DNS monitors make no web request: leave out the headers, body, authentication, assertions and expected status"
 	}
 	f.method, f.headers, f.body, f.assertions = "GET", []checks.Header{}, nil, []checks.Assertion{}
@@ -876,7 +886,7 @@ func (f *fields) validateWorkflowMonitor(bad map[string]string) {
 	if strings.TrimSpace(f.url) != "" {
 		bad["url"] = "is not used by multi-step API checks: each step has its own address"
 	}
-	if len(f.headers) > 0 || f.body != nil && *f.body != "" || len(f.assertions) > 0 || f.auth.Type != checks.AuthNone || f.expected != nil {
+	if len(f.headers) > 0 || f.body != nil && *f.body != "" || len(f.assertions) > 0 || f.auth.Type != checks.AuthNone || f.hasExpected() {
 		bad["type"] = "multi-step API checks send their requests from their steps: leave out the headers, body, authentication, assertions and expected status"
 	}
 	f.draft = validateWorkflow(f.steps, f.newSecrets, f.declared, f.cookies, f.curWorkflow, bad)
@@ -931,6 +941,80 @@ func (f *fields) validateSlow(bad map[string]string) {
 	}
 }
 
+// errBothExpected refuses the single code and the list when they disagree. A monitor read back and sent again carries both, and they agree.
+func errBothExpected() error {
+	return validation.New("expected_status_codes", "send expected_status_code or expected_status_codes, not both")
+}
+
+// expectedAgree reports whether the single code is what the list reads as: its one exact code, or none for any other list.
+func expectedAgree(single *int, list []string) bool {
+	codes, msg := checks.ParseStatusCodes(list)
+	if msg != "" {
+		return true // the list's own error is the one to report
+	}
+	one := codes.Single()
+	return single == nil && one == nil || single != nil && one != nil && *single == *one
+}
+
+// expectedInput reads a create request's accepted statuses: the list, or the one code as a list of one. Both are accepted when they agree.
+func expectedInput(single *int, list []string) ([]string, string, error) {
+	switch {
+	case single != nil && list != nil && !expectedAgree(single, list):
+		return nil, "", errBothExpected()
+	case list != nil:
+		return list, "expected_status_codes", nil
+	case single != nil:
+		return []string{strconv.Itoa(*single)}, "expected_status_code", nil
+	}
+	return nil, "", nil
+}
+
+// expectedUpdate is expectedInput for an edit, where null clears the list (any status below 400 again) and absent keeps it.
+func expectedUpdate(single Nullable[int], list Nullable[[]string]) ([]string, string, error) {
+	switch {
+	case single.Set && list.Set && list.Value != nil && !expectedAgree(single.Value, *list.Value):
+		return nil, "", errBothExpected()
+	case single.Set && list.Set && list.Value == nil && single.Value != nil:
+		return nil, "", errBothExpected()
+	case list.Set && list.Value != nil:
+		return *list.Value, "expected_status_codes", nil
+	case list.Set, single.Set && single.Value == nil:
+		return []string{}, "", nil
+	case single.Set:
+		return []string{strconv.Itoa(*single.Value)}, "expected_status_code", nil
+	}
+	return nil, "", nil
+}
+
+// hasExpected reports whether accepted statuses were sent or are stored, for the kinds of monitor that make no web request.
+func (f *fields) hasExpected() bool { return len(f.expected) > 0 || len(f.expectedIn) > 0 }
+
+// validateExpected normalizes the accepted statuses that were sent. An empty list clears them.
+func (f *fields) validateExpected(bad map[string]string) {
+	if f.expectedIn == nil {
+		return
+	}
+	codes, msg := checks.ParseStatusCodes(f.expectedIn)
+	if msg != "" {
+		if f.expectedKey == "expected_status_code" {
+			msg = "must be between 100 and 599, or null"
+		}
+		bad[f.expectedKey] = msg
+		return
+	}
+	f.expected = codes
+}
+
+// expectedColumn is the list as stored: NULL for none, so a row reads the same as one saved before lists existed.
+func (f *fields) expectedColumn() []string { return nilIfEmpty(f.expected) }
+
+func nilIfEmpty(codes checks.StatusCodes) []string {
+	if len(codes) == 0 {
+		return nil
+	}
+	return []string(codes)
+}
+
 func (f *fields) validateHTTP(bad map[string]string) {
 	if u, reason := NormalizeURL(f.url); reason != "" {
 		bad["url"] = reason
@@ -941,9 +1025,7 @@ func (f *fields) validateHTTP(bad map[string]string) {
 	if !slices.Contains(Methods, f.method) {
 		bad["method"] = "must be one of " + strings.Join(Methods, ", ")
 	}
-	if f.expected != nil && (*f.expected < 100 || *f.expected > 599) {
-		bad["expected_status_code"] = "must be between 100 and 599, or null"
-	}
+	f.validateExpected(bad)
 	f.validateTiming(bad)
 	f.validateSlow(bad)
 	if IsWriteMethod(f.method) && f.interval < MinWriteIntervalSeconds {
@@ -992,8 +1074,11 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 		if err != nil {
 			return err
 		}
-		f := fields{kind: TypeHTTP, name: in.Name, url: in.URL, method: "GET", expected: in.ExpectedStatusCode,
+		f := fields{kind: TypeHTTP, name: in.Name, url: in.URL, method: "GET",
 			interval: max(DefaultIntervalSeconds, minInterval), timeout: DefaultTimeoutSeconds, dnsChangeAlerts: true, flapSuppression: true}
+		if f.expectedIn, f.expectedKey, err = expectedInput(in.ExpectedStatusCode, in.ExpectedStatusCodes); err != nil {
+			return err
+		}
 		if in.FlapSuppression != nil {
 			f.flapSuppression = *in.FlapSuppression
 		}
@@ -1135,13 +1220,13 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 			(id, organization_id, name, url, method, expected_status_code, check_interval_seconds, timeout_seconds,
 			 request_headers, request_body, auth_type, auth_username, auth_header_name, auth_secret, assertions, regions, slow_threshold_ms, slow_checks,
 			 alert_delay_minutes, quiet_start, quiet_end, quiet_timezone, kind, ping_token, heartbeat_grace_seconds, dns_record_type, dns_expected, trace_context, recheck, dns_change_alerts, dns_change_strict, flap_suppression, capture_failure_body, tcp_port, next_check_at,
-			 heartbeat_schedule, heartbeat_timezone, heartbeat_max_run_seconds)
+			 heartbeat_schedule, heartbeat_timezone, heartbeat_max_run_seconds, expected_status_codes)
 			VALUES ($15,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),NULLIF($12,''),NULLIF($13,''),$14,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,
-				CASE WHEN $23 = 'heartbeat' THEN 'infinity'::timestamptz ELSE now() END, $35, $36, $37) RETURNING `+cols,
-			orgID, f.name, f.url, f.method, f.expected, f.interval, f.timeout,
+				CASE WHEN $23 = 'heartbeat' THEN 'infinity'::timestamptz ELSE now() END, $35, $36, $37, $38) RETURNING `+cols,
+			orgID, f.name, f.url, f.method, f.expected.Single(), f.interval, f.timeout,
 			f.headers, f.body, f.auth.Type, f.auth.Username, f.auth.HeaderName, sealed, f.assertions, id, f.regions, f.slowThreshold, f.slowChecks,
 			f.alertDelay, f.quietStart, f.quietEnd, f.quietTZ, f.kind, pingToken, grace, dnsType, dnsExpected, f.traceContext, f.recheck,
-			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.schedule, f.timezone, f.maxRun), minInterval)
+			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.schedule, f.timezone, f.maxRun, f.expectedColumn()), minInterval)
 		if err != nil {
 			return err
 		}
@@ -1273,7 +1358,7 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 		} else if in.TCPPort != nil {
 			return validation.New("tcp_port", "is only used by TCP monitors")
 		}
-		f := fields{kind: cur.Type, name: cur.Name, url: cur.URL, method: cur.Method, expected: cur.ExpectedStatusCode,
+		f := fields{kind: cur.Type, name: cur.Name, url: cur.URL, method: cur.Method, expected: cur.ExpectedStatusCodes,
 			interval: cur.CheckIntervalSeconds, timeout: cur.TimeoutSeconds, headers: slices.Clone(cur.Headers),
 			body: cur.Body, assertions: slices.Clone(cur.Assertions), regions: slices.Clone(cur.Regions),
 			slowThreshold: cur.SlowThresholdMs, slowChecks: cur.SlowChecks, alertDelay: cur.AlertDelayMinutes, quiet: cur.QuietHours, traceContext: cur.TraceContext, captureBody: cur.CaptureFailureBody, recheck: cur.Recheck, flapSuppression: cur.FlapSuppression,
@@ -1314,8 +1399,8 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 		if in.Method != nil {
 			f.method = *in.Method
 		}
-		if in.ExpectedStatusCode.Set {
-			f.expected = in.ExpectedStatusCode.Value
+		if f.expectedIn, f.expectedKey, err = expectedUpdate(in.ExpectedStatusCode, in.ExpectedStatusCodes); err != nil {
+			return err
 		}
 		if in.CheckIntervalSeconds != nil {
 			f.interval = *in.CheckIntervalSeconds
@@ -1482,7 +1567,7 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 				return err
 			}
 		}
-		out, err = scan(tx.QueryRow(ctx, `UPDATE monitors SET name=$3, url=$4, method=$5, expected_status_code=$6,
+		out, err = scan(tx.QueryRow(ctx, `UPDATE monitors SET name=$3, url=$4, method=$5, expected_status_code=$6, expected_status_codes=$39,
 			check_interval_seconds=$7, timeout_seconds=$8,
 			next_check_at = CASE WHEN $9 THEN now() ELSE next_check_at END,
 			current_status = CASE WHEN $9 THEN 'unknown' ELSE current_status END,
@@ -1498,10 +1583,10 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 			ssl_expires_at = CASE WHEN $18 THEN NULL ELSE ssl_expires_at END, ssl_checked_at = CASE WHEN $18 THEN NULL ELSE ssl_checked_at END,
 			ssl_notified_bucket = CASE WHEN $18 THEN NULL ELSE ssl_notified_bucket END, ssl_notified_for = CASE WHEN $18 THEN NULL ELSE ssl_notified_for END
 			WHERE id = $1 AND organization_id = $2 RETURNING `+cols,
-			id, orgID, f.name, f.url, f.method, f.expected, f.interval, f.timeout, reset,
+			id, orgID, f.name, f.url, f.method, f.expected.Single(), f.interval, f.timeout, reset,
 			f.headers, f.body, f.auth.Type, f.auth.Username, f.auth.HeaderName, f.keepSecret, sealed, f.assertions, f.url != cur.URL, f.regions,
 			f.slowThreshold, f.slowChecks, f.alertDelay, f.quietStart, f.quietEnd, f.quietTZ, grace, f.schedule, dnsType, dnsExpected, f.traceContext, f.recheck,
-			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.timezone, f.maxRun), minInterval)
+			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.timezone, f.maxRun, f.expectedColumn()), minInterval)
 		if err != nil {
 			return err
 		}

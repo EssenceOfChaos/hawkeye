@@ -138,6 +138,18 @@ const op = (s: SpecSummary, id: string): Operation => {
   return o
 }
 
+describe('readSpec: accepted statuses', () => {
+  it('accepts every success status the spec lists', () => {
+    const s = spec(JSON.stringify({
+      openapi: '3.0.0', info: { title: 'T', version: '1' }, servers: [{ url: 'https://api.example.com' }],
+      paths: {
+        '/jobs': { post: { responses: { 202: { description: 'queued' }, 201: { description: 'made' }, 400: { description: 'bad' } } } },
+      },
+    }))
+    expect(op(s, 'POST /jobs').expectedStatuses).toEqual(['201', '202'])
+  })
+})
+
 describe('readSpec: OpenAPI 3', () => {
   const s = spec(ordersV3)
 
@@ -154,7 +166,7 @@ describe('readSpec: OpenAPI 3', () => {
 
   it('checks a health endpoint’s status and required fields, with a fixed value where the spec has one', () => {
     expect(op(s, 'GET /health')).toMatchObject({
-      health: true, credential: null, expectedStatus: 200, name: 'GET /health',
+      health: true, credential: null, expectedStatuses: ['200'], name: 'GET /health',
       assertions: [{ type: 'json_path', path: 'status', operator: 'equals', value: 'ok' }, { type: 'json_path', path: 'version', operator: 'exists' }],
     })
   })
@@ -178,12 +190,12 @@ describe('readSpec: OpenAPI 3', () => {
   })
 
   it('uses a write’s example body, and asks for one when the spec requires a body without an example', () => {
-    expect(op(s, 'POST /orders')).toMatchObject({ write: true, body: '{"sku":"A-1","qty":2}', needsBody: false, expectedStatus: 201 })
+    expect(op(s, 'POST /orders')).toMatchObject({ write: true, body: '{"sku":"A-1","qty":2}', needsBody: false, expectedStatuses: ['201'] })
     expect(op(s, 'DELETE /orders/{id}')).toMatchObject({ write: true, body: '', needsBody: true, deprecated: true })
   })
 
   it('picks a supported alternative among the security options, and marks unsupported ones', () => {
-    expect(op(s, 'GET /me')).toMatchObject({ credential: 'bearerAuth', expectedStatus: null })
+    expect(op(s, 'GET /me')).toMatchObject({ credential: 'bearerAuth', expectedStatuses: ['2xx'] })
     expect(op(s, 'GET /reports').credential).toBe('queryKey')
     expect(s.credentials.find((c) => c.key === 'queryKey')).toMatchObject({ kind: 'unsupported', label: 'API key in the query string' })
     expect(s.credentials.find((c) => c.key === 'oauth')).toMatchObject({ kind: 'unsupported', label: 'OAuth 2' })
@@ -267,7 +279,7 @@ describe('monitorFor', () => {
     const o = op(s, 'GET /orders')
     const m = monitorFor(o, 'https://api.example.com/v1/', {}, '', s.credentials, { bearerAuth: { secret: 'tok' } }, ['t1'])
     expect(m).toEqual({
-      name: 'List orders', url: 'https://api.example.com/v1/orders?limit=5', method: 'GET', expected_status_code: 200,
+      name: 'List orders', url: 'https://api.example.com/v1/orders?limit=5', method: 'GET', expected_status_codes: ['200'],
       headers: [{ name: 'X-Tenant', value: 'acme' }], assertions: o.assertions, body: null, auth: { type: 'bearer', secret: 'tok' }, tag_ids: ['t1'],
     })
   })

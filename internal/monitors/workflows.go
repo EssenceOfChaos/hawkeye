@@ -33,30 +33,32 @@ const (
 // StepInput is one step as a client sends it. Auth.Secret works as for a monitor: write-only, and when it is left out the secret stored for the step
 // at the same position is kept, if its authentication type is unchanged.
 type StepInput struct {
-	Name               string              `json:"name"`
-	Method             string              `json:"method"`
-	URL                string              `json:"url"`
-	Headers            []checks.Header     `json:"headers"`
-	Body               *string             `json:"body"`
-	Auth               *AuthInput          `json:"auth"`
-	ExpectedStatusCode *int                `json:"expected_status_code"`
-	Assertions         []checks.Assertion  `json:"assertions"`
-	Extractions        []checks.Extraction `json:"extractions"`
-	TimeoutSeconds     *int                `json:"timeout_seconds"`
+	Name                string              `json:"name"`
+	Method              string              `json:"method"`
+	URL                 string              `json:"url"`
+	Headers             []checks.Header     `json:"headers"`
+	Body                *string             `json:"body"`
+	Auth                *AuthInput          `json:"auth"`
+	ExpectedStatusCode  *int                `json:"expected_status_code"`  // one accepted code; or send expected_status_codes, not both
+	ExpectedStatusCodes []string            `json:"expected_status_codes"` // accepted codes and classes, such as ["2xx", "401"]
+	Assertions          []checks.Assertion  `json:"assertions"`
+	Extractions         []checks.Extraction `json:"extractions"`
+	TimeoutSeconds      *int                `json:"timeout_seconds"`
 }
 
 // Step is a stored step as the API shows it: never its secret.
 type Step struct {
-	Name               string              `json:"name"`
-	Method             string              `json:"method"`
-	URL                string              `json:"url"`
-	Headers            []checks.Header     `json:"headers"`
-	Body               *string             `json:"body"`
-	Auth               AuthInfo            `json:"auth"`
-	ExpectedStatusCode *int                `json:"expected_status_code"`
-	Assertions         []checks.Assertion  `json:"assertions"`
-	Extractions        []checks.Extraction `json:"extractions"`
-	TimeoutSeconds     int                 `json:"timeout_seconds"`
+	Name                string              `json:"name"`
+	Method              string              `json:"method"`
+	URL                 string              `json:"url"`
+	Headers             []checks.Header     `json:"headers"`
+	Body                *string             `json:"body"`
+	Auth                AuthInfo            `json:"auth"`
+	ExpectedStatusCode  *int                `json:"expected_status_code"`  // the one code when exactly one exact code is accepted
+	ExpectedStatusCodes checks.StatusCodes  `json:"expected_status_codes"` // empty: any status below 400
+	Assertions          []checks.Assertion  `json:"assertions"`
+	Extractions         []checks.Extraction `json:"extractions"`
+	TimeoutSeconds      int                 `json:"timeout_seconds"`
 }
 
 // SecretInfo says a secret exists, never its value.
@@ -137,7 +139,7 @@ func validateWorkflow(steps []StepInput, newSecrets map[string]*string, declared
 	for i, in := range steps {
 		prefix := fmt.Sprintf("steps[%d].", i)
 		put := func(k, msg string) { bad[prefix+k] = msg }
-		f := fields{kind: TypeHTTP, name: in.Name, url: in.URL, method: in.Method, expected: in.ExpectedStatusCode, timeout: DefaultTimeoutSeconds,
+		f := fields{kind: TypeHTTP, name: in.Name, url: in.URL, method: in.Method, timeout: DefaultTimeoutSeconds,
 			headers: slices.Clone(in.Headers), body: in.Body, assertions: slices.Clone(in.Assertions)}
 		if in.TimeoutSeconds != nil {
 			f.timeout = *in.TimeoutSeconds
@@ -168,8 +170,15 @@ func validateWorkflow(steps []StepInput, newSecrets map[string]*string, declared
 		} else {
 			f.url = u
 		}
-		if f.expected != nil && (*f.expected < 100 || *f.expected > 599) {
-			put("expected_status_code", "must be between 100 and 599, or null")
+		if ein, key, err := expectedInput(in.ExpectedStatusCode, in.ExpectedStatusCodes); err != nil {
+			put("expected_status_codes", "send expected_status_code or expected_status_codes, not both")
+		} else {
+			f.expectedIn, f.expectedKey = ein, key
+			stepBad := map[string]string{}
+			f.validateExpected(stepBad)
+			for k, msg := range stepBad {
+				put(k, msg)
+			}
 		}
 		if f.timeout < 1 || f.timeout > 30 {
 			put("timeout_seconds", "must be between 1 and 30")
@@ -221,7 +230,7 @@ func validateWorkflow(steps []StepInput, newSecrets map[string]*string, declared
 		d.steps = append(d.steps, draftStep{
 			Step: Step{Name: f.name, Method: f.method, URL: f.url, Headers: f.headers, Body: f.body,
 				Auth:               AuthInfo{Type: f.auth.Type, Username: f.auth.Username, HeaderName: f.auth.HeaderName, SecretSet: f.auth.Secret != "" || f.keepSecret},
-				ExpectedStatusCode: f.expected, Assertions: f.assertions, Extractions: exts, TimeoutSeconds: f.timeout},
+				ExpectedStatusCode: f.expected.Single(), ExpectedStatusCodes: f.expected, Assertions: f.assertions, Extractions: exts, TimeoutSeconds: f.timeout},
 			auth: f.auth, keepSecret: f.keepSecret,
 		})
 	}
@@ -276,7 +285,7 @@ func loadWorkflow(ctx context.Context, q querier, id uuid.UUID) (*storedWorkflow
 		return nil, err
 	}
 	rows, err := q.Query(ctx, `SELECT name, method, url, headers, body, auth_type, COALESCE(auth_username, ''), COALESCE(auth_header_name, ''),
-			COALESCE(auth_secret, ''), expected_status_code, assertions, extractions, timeout_seconds
+			COALESCE(auth_secret, ''), expected_status_code, expected_status_codes, assertions, extractions, timeout_seconds
 		FROM monitor_steps WHERE monitor_id = $1 ORDER BY position`, id)
 	if err != nil {
 		return nil, err
@@ -284,11 +293,14 @@ func loadWorkflow(ctx context.Context, q querier, id uuid.UUID) (*storedWorkflow
 	for rows.Next() {
 		var st Step
 		var sealed string
+		var codes []string
 		if err := rows.Scan(&st.Name, &st.Method, &st.URL, &st.Headers, &st.Body, &st.Auth.Type, &st.Auth.Username, &st.Auth.HeaderName, &sealed,
-			&st.ExpectedStatusCode, &st.Assertions, &st.Extractions, &st.TimeoutSeconds); err != nil {
+			&st.ExpectedStatusCode, &codes, &st.Assertions, &st.Extractions, &st.TimeoutSeconds); err != nil {
 			rows.Close()
 			return nil, err
 		}
+		st.ExpectedStatusCodes = checks.StatusCodesFrom(st.ExpectedStatusCode, codes)
+		st.ExpectedStatusCode = st.ExpectedStatusCodes.Single()
 		st.Auth.SecretSet = sealed != ""
 		w.steps = append(w.steps, st)
 		w.stepSecrets = append(w.stepSecrets, sealed)
@@ -341,8 +353,8 @@ func (w *storedWorkflow) view() *Workflow {
 func (st Step) input() StepInput {
 	t := st.TimeoutSeconds
 	return StepInput{Name: st.Name, Method: st.Method, URL: st.URL, Headers: slices.Clone(st.Headers), Body: st.Body,
-		Auth:               &AuthInput{Type: st.Auth.Type, Username: st.Auth.Username, HeaderName: st.Auth.HeaderName},
-		ExpectedStatusCode: st.ExpectedStatusCode, Assertions: slices.Clone(st.Assertions), Extractions: slices.Clone(st.Extractions), TimeoutSeconds: &t}
+		Auth:                &AuthInput{Type: st.Auth.Type, Username: st.Auth.Username, HeaderName: st.Auth.HeaderName},
+		ExpectedStatusCodes: slices.Clone([]string(st.ExpectedStatusCodes)), Assertions: slices.Clone(st.Assertions), Extractions: slices.Clone(st.Extractions), TimeoutSeconds: &t}
 }
 
 func stepAAD(monitorID uuid.UUID) string             { return monitorID.String() + "/step" }
@@ -374,10 +386,10 @@ func (s *Service) saveWorkflow(ctx context.Context, tx pgx.Tx, id uuid.UUID, d w
 			sealed = cur.stepSecrets[i]
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO monitor_steps (monitor_id, position, name, method, url, headers, body, auth_type, auth_username,
-				auth_header_name, auth_secret, expected_status_code, assertions, extractions, timeout_seconds)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), NULLIF($10, ''), NULLIF($11, ''), $12, $13, $14, $15)`,
+				auth_header_name, auth_secret, expected_status_code, assertions, extractions, timeout_seconds, expected_status_codes)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), NULLIF($10, ''), NULLIF($11, ''), $12, $13, $14, $15, $16)`,
 			id, i, st.Name, st.Method, st.URL, st.Headers, st.Body, st.auth.Type, st.auth.Username, st.auth.HeaderName, sealed,
-			st.ExpectedStatusCode, st.Assertions, st.Extractions, st.TimeoutSeconds); err != nil {
+			st.ExpectedStatusCodes.Single(), st.Assertions, st.Extractions, st.TimeoutSeconds, nilIfEmpty(st.ExpectedStatusCodes)); err != nil {
 			return err
 		}
 	}
@@ -495,7 +507,7 @@ func stepTarget(st Step, auth checks.Auth) checks.Step {
 	if st.Body != nil {
 		body = *st.Body
 	}
-	return checks.Step{Name: st.Name, Extractions: st.Extractions, Target: checks.Target{URL: st.URL, Method: st.Method, ExpectedStatus: st.ExpectedStatusCode,
+	return checks.Step{Name: st.Name, Extractions: st.Extractions, Target: checks.Target{URL: st.URL, Method: st.Method, ExpectedStatus: st.ExpectedStatusCodes,
 		Timeout: time.Duration(st.TimeoutSeconds) * time.Second, Headers: st.Headers, Body: body, Auth: auth, Assertions: st.Assertions}}
 }
 

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"testing"
 	"time"
@@ -144,3 +146,43 @@ func TestRunTCPUsesTheMonitorTimeout(t *testing.T) {
 		t.Fatalf("took %v: the 1s cap should apply over the monitor's 2s", took)
 	}
 }
+
+// A web monitor passes on any status in its list, including a class, and fails on the others.
+func TestRunExpectedStatusCodes(t *testing.T) {
+	pool := testutil.NewPool(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }))
+	t.Cleanup(srv.Close)
+	checker := checks.NewChecker(safehttp.Config{
+		AllowIP:   func(a netip.Addr) bool { return a == netip.MustParseAddr("127.0.0.1") },
+		AllowPort: func(int) bool { return true },
+	})
+	var org uuid.UUID
+	if err := pool.QueryRow(t.Context(), `INSERT INTO organizations (name) VALUES ('o') RETURNING id`).Scan(&org); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO subscriptions (organization_id, plan_id, status) SELECT $1, id, 'active' FROM plans WHERE code = 'pro'`, org); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		single *int
+		codes  []string
+		pass   bool
+	}{
+		{nil, []string{"2xx", "401"}, true},
+		{nil, []string{"200", "204"}, false},
+		{nil, nil, false},        // no list: below 400 passes, 401 fails
+		{ptrInt(401), nil, true}, // a row saved before lists existed
+	} {
+		var id uuid.UUID
+		if err := pool.QueryRow(t.Context(), `INSERT INTO monitors (organization_id, name, url, check_interval_seconds, timeout_seconds, expected_status_code, expected_status_codes)
+			VALUES ($1, 'api', $2, 60, 5, $3, $4) RETURNING id`, org, srv.URL, c.single, c.codes).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		res, err := runcheck.Run(t.Context(), pool, checker, testutil.SecretBox(), id, 0)
+		if err != nil || res.Success != c.pass {
+			t.Errorf("%v %v: success=%v err=%v %s", c.single, c.codes, res.Success, err, res.ErrorSummary)
+		}
+	}
+}
+
+func ptrInt(v int) *int { return &v }

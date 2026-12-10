@@ -17,22 +17,23 @@ import (
 // can be seen and rules written from it. MonitorID, when editing a saved monitor, lets the stored credential be used when no secret is sent, as
 // saving the form would; nothing else is read from the saved monitor.
 type RequestDraft struct {
-	MonitorID          *uuid.UUID         `json:"monitor_id"`
-	URL                string             `json:"url"`
-	Method             *string            `json:"method"`
-	ExpectedStatusCode *int               `json:"expected_status_code"`
-	TimeoutSeconds     *int               `json:"timeout_seconds"`
-	Headers            []checks.Header    `json:"headers"`
-	Body               *string            `json:"body"`
-	Auth               *AuthInput         `json:"auth"`
-	Assertions         []checks.Assertion `json:"assertions"`
+	MonitorID           *uuid.UUID         `json:"monitor_id"`
+	URL                 string             `json:"url"`
+	Method              *string            `json:"method"`
+	ExpectedStatusCode  *int               `json:"expected_status_code"`
+	ExpectedStatusCodes []string           `json:"expected_status_codes"`
+	TimeoutSeconds      *int               `json:"timeout_seconds"`
+	Headers             []checks.Header    `json:"headers"`
+	Body                *string            `json:"body"`
+	Auth                *AuthInput         `json:"auth"`
+	Assertions          []checks.Assertion `json:"assertions"`
 }
 
 // TryRequest validates an unsaved request with the same rules as saving a website or API monitor and returns what the checker runs. Field errors
 // use the monitor form's names (url, headers[0].name, assertions[1].value, ...).
 func (s *Service) TryRequest(ctx context.Context, orgID uuid.UUID, in RequestDraft) (checks.Target, error) {
 	// Name and interval aren't part of a test; they are set to values that pass so only the request's own fields are judged.
-	f := fields{kind: TypeHTTP, name: "Test request", url: in.URL, method: "GET", expected: in.ExpectedStatusCode, interval: MinWriteIntervalSeconds,
+	f := fields{kind: TypeHTTP, name: "Test request", url: in.URL, method: "GET", interval: MinWriteIntervalSeconds,
 		timeout: DefaultTimeoutSeconds, headers: slices.Clone(in.Headers), body: in.Body, assertions: slices.Clone(in.Assertions),
 		slowChecks: DefaultSlowChecks, recheck: checks.RecheckAuto}
 	if in.Method != nil {
@@ -40,6 +41,10 @@ func (s *Service) TryRequest(ctx context.Context, orgID uuid.UUID, in RequestDra
 	}
 	if in.TimeoutSeconds != nil {
 		f.timeout = *in.TimeoutSeconds
+	}
+	var err error
+	if f.expectedIn, f.expectedKey, err = expectedInput(in.ExpectedStatusCode, in.ExpectedStatusCodes); err != nil {
+		return checks.Target{}, err
 	}
 
 	var curType, sealed string

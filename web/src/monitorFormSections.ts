@@ -19,6 +19,7 @@ export function sectionForField(key: string): SectionID | null {
     case 'auth':
       return 'request'
     case 'expected_status_code':
+    case 'expected_status_codes':
     case 'assertions':
       return 'checks'
     case 'slow_threshold_ms':
@@ -47,7 +48,7 @@ export function sectionsInUse(m: Monitor): SectionID[] {
   const out: SectionID[] = []
   const auth = m.auth?.type ?? 'none'
   if ((m.method && m.method !== 'GET') || (m.headers?.length ?? 0) > 0 || (m.body ?? '') !== '' || auth !== 'none') out.push('request')
-  if (m.expected_status_code != null || (m.assertions?.length ?? 0) > 0) out.push('checks')
+  if (m.expected_status_code != null || (m.expected_status_codes?.length ?? 0) > 0 || (m.assertions?.length ?? 0) > 0) out.push('checks')
   // Heartbeats have no re-check (pings aren't checked), so their stored setting says nothing.
   const recheck = m.type === 'heartbeat' ? 'auto' : (m.recheck ?? 'auto')
   if (m.slow_threshold_ms != null || (m.alert_delay_minutes ?? 0) > 0 || m.quiet_hours || recheck !== 'auto' ||

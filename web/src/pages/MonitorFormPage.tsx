@@ -49,6 +49,7 @@ import { isNumberOperator, JSON_OPERATORS, needsValue } from '../jsonRules'
 import { suggestName, type CurlRequest } from '../curl'
 import { draftsFrom, newStep, secretsInput, stepsInput, usesWriteMethod, type SecretDraft, type StepDraft } from '../workflowDrafts'
 import { formatPeriod } from '../format'
+import { statusCodesInput, statusCodesText } from '../statusCodes'
 
 /** The server allows this many checks in total: text checks and JSON checks together. */
 const MAX_CHECKS = 10
@@ -218,7 +219,7 @@ export function MonitorFormPage() {
         setName(m.name)
         setUrl(m.url)
         setMethod(m.method)
-        setExpected(m.expected_status_code?.toString() ?? '')
+        setExpected(statusCodesText(m))
         setFast(m.effective_check_interval_seconds < 60)
         setIntervalMin(String(Math.max(1, Math.round(m.effective_check_interval_seconds / 60))))
         setHeaders(m.headers ?? [])
@@ -430,7 +431,7 @@ export function MonitorFormPage() {
     return {
       url,
       method,
-      expected_status_code: expected === '' ? null : Number(expected),
+      expected_status_codes: statusCodesInput(expected),
       headers: headers.filter((h) => h.name.trim() !== '' || h.value !== ''),
       body: bodyAllowed && body !== '' ? body : null,
       auth,
@@ -845,9 +846,9 @@ export function MonitorFormPage() {
 
             <fieldset className="group">
               <legend>Response checks</legend>
-              <Field label="Expected status code (optional)" type="number" min={100} max={599} value={expected}
-                onChange={(e) => setExpected(e.target.value)} error={f.expected_status_code}
-                hint="Leave empty to treat any response below 400 as online." />
+              <Field label="Accepted status codes (optional)" inputMode="text" placeholder="200, 401 or 2xx" value={expected}
+                onChange={(e) => setExpected(e.target.value)} error={f.expected_status_codes ?? f.expected_status_code}
+                hint="Separate codes with commas. A class such as 2xx accepts all of 200 to 299. Leave empty to treat any response below 400 as online." />
               <div className="field">
                 <span>JSON checks (for APIs)</span>
                 {!assertionsAllowed && <small className="hint">HEAD responses have no body. Use GET to check the content.</small>}

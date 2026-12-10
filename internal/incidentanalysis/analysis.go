@@ -53,17 +53,17 @@ var (
 
 // Facts describe the failure for the model. Built by FactsFrom from what is already stored; see the package comment for what is left out.
 type Facts struct {
-	MonitorKind    string          `json:"monitor_kind"` // website or API, multi-step API check
-	Category       string          `json:"failure_category,omitempty"`
-	Summary        string          `json:"failure_summary,omitempty"`
-	ExpectedStatus *int            `json:"expected_status_code,omitempty"`
-	ContentChecks  []string        `json:"content_check_kinds,omitempty"` // only the kinds of check (such as "contains"), never the expected text or values
-	FailingStep    *Step           `json:"failing_step,omitempty"`
-	Response       Response        `json:"response"`
-	Changes        []Change        `json:"changes_since_last_good_check"`
-	Locations      []Location      `json:"locations,omitempty"`
-	CheckedAt      time.Time       `json:"checked_at"`
-	Timings        *checks.Timings `json:"timings_ms,omitempty"`
+	MonitorKind    string             `json:"monitor_kind"` // website or API, multi-step API check
+	Category       string             `json:"failure_category,omitempty"`
+	Summary        string             `json:"failure_summary,omitempty"`
+	ExpectedStatus checks.StatusCodes `json:"expected_status_codes,omitempty"` // accepted codes and classes such as 2xx; absent: below 400
+	ContentChecks  []string           `json:"content_check_kinds,omitempty"`   // only the kinds of check (such as "contains"), never the expected text or values
+	FailingStep    *Step              `json:"failing_step,omitempty"`
+	Response       Response           `json:"response"`
+	Changes        []Change           `json:"changes_since_last_good_check"`
+	Locations      []Location         `json:"locations,omitempty"`
+	CheckedAt      time.Time          `json:"checked_at"`
+	Timings        *checks.Timings    `json:"timings_ms,omitempty"`
 	// Related is the organization's other outages that share something with this one (RelatedFrom): counts and what is shared, never their
 	// addresses or names.
 	Related []RelatedOutages `json:"related_outages,omitempty"`
@@ -175,7 +175,7 @@ type Location struct {
 const hiddenAddress = "[address hidden]"
 
 // FactsFrom builds the facts for the model from an incident's snapshot and its monitor's settings.
-func FactsFrom(kind, category, summary string, expectedStatus *int, assertions []checks.Assertion, s incidents.Snapshot) Facts {
+func FactsFrom(kind, category, summary string, expectedStatus checks.StatusCodes, assertions []checks.Assertion, s incidents.Snapshot) Facts {
 	f := Facts{MonitorKind: "website or API", Category: category, Summary: summary, ExpectedStatus: expectedStatus, CheckedAt: s.CheckedAt,
 		Timings: s.Facts.Timings, Changes: []Change{}}
 	if kind == monitors.TypeWorkflow {

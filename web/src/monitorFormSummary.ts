@@ -1,4 +1,5 @@
 import type { AuthType, QuietHours, RecheckSetting } from './api'
+import { parseStatusCodes, statusCodesWords } from './statusCodes'
 
 /**
  * One-line summaries of the monitor form's collapsed sections (docs/plan-monitor-form-redesign.md): what the settings inside are now, so someone can
@@ -23,7 +24,8 @@ export const CONTENT_INVITATION = 'Also check the page shows the right content'
 
 /** The What counts as up section: "Any response below 400 · Also check the page shows the right content", "Status 200 · 2 page checks · 1 JSON check". */
 export function checksSummary(c: { expected: string; pageChecks: number; jsonChecks: number }): string {
-  const parts = [c.expected.trim() ? `Status ${c.expected.trim()}` : 'Any response below 400']
+  const codes = parseStatusCodes(c.expected)
+  const parts = [codes.length > 0 ? `Status ${statusCodesWords(codes)}` : 'Any response below 400']
   if (c.pageChecks > 0) parts.push(count(c.pageChecks, 'page check'))
   if (c.jsonChecks > 0) parts.push(count(c.jsonChecks, 'JSON check'))
   if (c.pageChecks + c.jsonChecks === 0) parts.push(CONTENT_INVITATION)

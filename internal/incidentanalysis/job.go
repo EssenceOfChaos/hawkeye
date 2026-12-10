@@ -204,12 +204,13 @@ func (j *Job) facts(ctx context.Context, incidentID uuid.UUID) (Facts, bool, err
 	var kind, monitorURL string
 	var category, summary *string
 	var expected *int
+	var expectedCodes []string
 	var assertions []checks.Assertion
 	var orgID, monitorID uuid.UUID
 	var started time.Time
-	err := j.pool.QueryRow(ctx, `SELECT m.kind, i.cause_category, i.summary, m.expected_status_code, COALESCE(m.assertions, '[]'), m.organization_id, m.id, i.started_at,
+	err := j.pool.QueryRow(ctx, `SELECT m.kind, i.cause_category, i.summary, m.expected_status_code, m.expected_status_codes, COALESCE(m.assertions, '[]'), m.organization_id, m.id, i.started_at,
 			COALESCE(m.url, '')
-		FROM incidents i JOIN monitors m ON m.id = i.monitor_id WHERE i.id = $1`, incidentID).Scan(&kind, &category, &summary, &expected, &assertions, &orgID, &monitorID, &started,
+		FROM incidents i JOIN monitors m ON m.id = i.monitor_id WHERE i.id = $1`, incidentID).Scan(&kind, &category, &summary, &expected, &expectedCodes, &assertions, &orgID, &monitorID, &started,
 		&monitorURL)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Facts{}, false, nil
@@ -221,7 +222,7 @@ func (j *Job) facts(ctx context.Context, incidentID uuid.UUID) (Facts, bool, err
 	if err != nil || s == nil {
 		return Facts{}, false, err
 	}
-	f := FactsFrom(kind, deref(category), deref(summary), expected, assertions, *s)
+	f := FactsFrom(kind, deref(category), deref(summary), checks.StatusCodesFrom(expected, expectedCodes), assertions, *s)
 	// The outages known so far that share something with it: the job runs soon after the incident opens, so later ones are not included.
 	related, err := incidents.Related(ctx, j.pool, orgID, incidentID)
 	if err != nil {

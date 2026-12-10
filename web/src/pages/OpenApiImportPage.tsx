@@ -9,6 +9,7 @@ import { Field } from '../components/Field'
 import { privateHostReason } from '../curl'
 import { MAX_SPEC_BYTES, monitorFor, needsBase, paramKey, ready, type EnteredCredential, type Operation, type SpecSummary } from '../openapi'
 import { readSpecInBackground } from '../openapiRead'
+import { statusCodesWords } from '../statusCodes'
 
 /** How many checks are ticked when a spec is read; the person can tick more, up to the plan's room. */
 const PRESELECT = 10
@@ -22,7 +23,7 @@ interface Outcome {
 }
 
 function describeChecks(op: Operation): string {
-  const status = op.expectedStatus ? `status ${op.expectedStatus}` : 'any status below 400'
+  const status = op.expectedStatuses.length > 0 ? `status ${statusCodesWords(op.expectedStatuses)}` : 'any status below 400'
   if (op.assertions.length === 0) return `Expects ${status}.`
   const fields = op.assertions.map((a) => (a.operator === 'equals' ? `${a.path} is ${a.value}` : a.path))
   return `Expects ${status}, with ${fields.join(', ')} in the response.`

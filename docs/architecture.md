@@ -109,8 +109,8 @@ monitors.next_check_at ──► scheduler.Tick ──► check_jobs ──► w
   Results for monitors deleted or paused mid-flight are discarded.
 - **Transactionality:** `Store.Record` locks the monitor row, inserts the `check_results` row and updates status and counters in one transaction.
 - **What counts as down (documented, explicit):** transport failures (DNS, connect, TLS, timeout, blocked, too many redirects) always
-  fail a check. For HTTP responses, with `expected_status_code` set the final status must equal it; otherwise any final status
-  below 400 is success (`500` is an HTTP failure, `404` is a failure unless expected). Redirects are followed and the final status counts.
+  fail a check. For HTTP responses, with `expected_status_codes` set the final status must be one of them (an exact code, or a class
+  such as `2xx`; `checks.StatusCodes`); otherwise any final status below 400 is success (`500` is an HTTP failure, `404` is a failure unless expected). Redirects are followed and the final status counts.
   `response_time_ms` is the time until response headers arrive. When the status passes, every assertion must hold on the response
   body (the first failure is recorded as `assertion`). The body is read only when there are assertions, at most 1 MiB, and never stored.
   Credentials (`auth_secret`) are only sent to the monitored host: they are dropped on a redirect to any other host.

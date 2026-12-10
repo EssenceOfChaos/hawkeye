@@ -1,4 +1,5 @@
 import { BODY_METHODS, WRITE_METHODS, type Assertion, type AuthType, type Extraction, type HttpMethod, type RequestHeader, type WorkflowInfo, type WorkflowStepInput } from './api'
+import { statusCodesInput, statusCodesText } from './statusCodes'
 
 /** The multi-step API check editor's working copy of a workflow (components/WorkflowEditor.tsx), and its conversion to and from the API's form. */
 
@@ -50,7 +51,7 @@ export function draftsFrom(w: WorkflowInfo): { steps: StepDraft[]; secrets: Secr
     steps: w.steps.map((s) => ({
       key: key(), name: s.name, method: s.method, url: s.url, headers: s.headers ?? [], body: s.body ?? '', authType: s.auth.type,
       authUsername: s.auth.username ?? '', authHeaderName: s.auth.header_name ?? '', authSecret: '', storedAuthType: s.auth.secret_set ? s.auth.type : null,
-      expected: s.expected_status_code?.toString() ?? '', assertions: s.assertions ?? [], extractions: s.extractions ?? [],
+      expected: statusCodesText(s), assertions: s.assertions ?? [], extractions: s.extractions ?? [],
       timeout: String(s.timeout_seconds), optionsOpen: false,
     })),
     secrets: w.secrets.map((s) => ({ key: key(), name: s.name, value: '', stored: s.set, pending: !s.set, removed: false })),
@@ -67,7 +68,7 @@ export function stepsInput(steps: StepDraft[]): WorkflowStepInput[] {
     return {
       name: s.name, method: s.method, url: s.url, headers: s.headers.filter((h) => h.name.trim() !== '' || h.value !== ''),
       body: BODY_METHODS.includes(s.method) && s.body !== '' ? s.body : null, auth,
-      expected_status_code: s.expected === '' ? null : Number(s.expected), assertions: s.method === 'HEAD' ? [] : s.assertions,
+      expected_status_codes: statusCodesInput(s.expected), assertions: s.method === 'HEAD' ? [] : s.assertions,
       extractions: s.extractions, timeout_seconds: Number(s.timeout) || 10,
     }
   })

@@ -33,19 +33,20 @@ const testRunsPerHour = 60
 
 // WorkflowStep is one step as an assistant writes it.
 type WorkflowStep struct {
-	Name           string              `json:"name" jsonschema:"what the step does, such as Sign in or Get account"`
-	Method         string              `json:"method,omitempty" jsonschema:"GET (the default), HEAD, POST, PUT, PATCH, DELETE or OPTIONS"`
-	URL            string              `json:"url" jsonschema:"a public http or https address; {{name}} and {{secret.name}} may be used in the path and query, never in the host"`
-	Headers        []checks.Header     `json:"headers,omitempty" jsonschema:"extra request headers; values may use {{name}}; never put a password or key here, use auth_value with a secret"`
-	Body           string              `json:"body,omitempty" jsonschema:"request body for POST, PUT, PATCH or DELETE; in JSON write values inside quotes, such as \"{{secret.password}}\""`
-	AuthType       string              `json:"auth_type,omitempty" jsonschema:"none (the default), basic, bearer or header"`
-	AuthUsername   string              `json:"auth_username,omitempty" jsonschema:"for basic"`
-	AuthHeaderName string              `json:"auth_header_name,omitempty" jsonschema:"for header, such as X-API-Key"`
-	AuthValue      string              `json:"auth_value,omitempty" jsonschema:"the password, token or key, written only as a placeholder: {{token}} saved by an earlier step, or {{secret.name}}"`
-	ExpectedStatus int                 `json:"expected_status,omitempty" jsonschema:"the status code the step must return; absent: any status below 400"`
-	Checks         []checks.Assertion  `json:"checks,omitempty" jsonschema:"conditions on the response body: body_contains or body_not_contains (exact text, capital letters included; set ignore_case true to match any capitals), or json_path with an operator (equals, not_equals, contains, exists, not_exists, or the number comparisons greater_than, greater_or_equal, less_than, less_or_equal, whose value must be a number)"`
-	Save           []checks.Extraction `json:"save,omitempty" jsonschema:"values to save for later steps: {name, from (json_path, header or cookie), path}"`
-	TimeoutSeconds int                 `json:"timeout_seconds,omitempty" jsonschema:"1 to 30; default 10"`
+	Name             string              `json:"name" jsonschema:"what the step does, such as Sign in or Get account"`
+	Method           string              `json:"method,omitempty" jsonschema:"GET (the default), HEAD, POST, PUT, PATCH, DELETE or OPTIONS"`
+	URL              string              `json:"url" jsonschema:"a public http or https address; {{name}} and {{secret.name}} may be used in the path and query, never in the host"`
+	Headers          []checks.Header     `json:"headers,omitempty" jsonschema:"extra request headers; values may use {{name}}; never put a password or key here, use auth_value with a secret"`
+	Body             string              `json:"body,omitempty" jsonschema:"request body for POST, PUT, PATCH or DELETE; in JSON write values inside quotes, such as \"{{secret.password}}\""`
+	AuthType         string              `json:"auth_type,omitempty" jsonschema:"none (the default), basic, bearer or header"`
+	AuthUsername     string              `json:"auth_username,omitempty" jsonschema:"for basic"`
+	AuthHeaderName   string              `json:"auth_header_name,omitempty" jsonschema:"for header, such as X-API-Key"`
+	AuthValue        string              `json:"auth_value,omitempty" jsonschema:"the password, token or key, written only as a placeholder: {{token}} saved by an earlier step, or {{secret.name}}"`
+	ExpectedStatus   int                 `json:"expected_status,omitempty" jsonschema:"the one status code the step must return; absent: any status below 400"`
+	ExpectedStatuses []string            `json:"expected_statuses,omitempty" jsonschema:"instead of expected_status, several accepted statuses: codes and classes, such as [\"2xx\", \"401\"] (up to 10)"`
+	Checks           []checks.Assertion  `json:"checks,omitempty" jsonschema:"conditions on the response body: body_contains or body_not_contains (exact text, capital letters included; set ignore_case true to match any capitals), or json_path with an operator (equals, not_equals, contains, exists, not_exists, or the number comparisons greater_than, greater_or_equal, less_than, less_or_equal, whose value must be a number)"`
+	Save             []checks.Extraction `json:"save,omitempty" jsonschema:"values to save for later steps: {name, from (json_path, header or cookie), path}"`
+	TimeoutSeconds   int                 `json:"timeout_seconds,omitempty" jsonschema:"1 to 30; default 10"`
 }
 
 type CreateWorkflowInput struct {
@@ -96,6 +97,9 @@ func toSteps(in []WorkflowStep) ([]monitors.StepInput, error) {
 		if st.ExpectedStatus != 0 {
 			e := st.ExpectedStatus
 			s.ExpectedStatusCode = &e
+		}
+		if len(st.ExpectedStatuses) > 0 {
+			s.ExpectedStatusCodes = st.ExpectedStatuses
 		}
 		if st.TimeoutSeconds != 0 {
 			t := st.TimeoutSeconds

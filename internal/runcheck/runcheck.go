@@ -42,15 +42,18 @@ func Run(ctx context.Context, pool *pgxpool.Pool, checker *checks.Checker, box *
 	var planPaused, planHasTCP bool
 	// planHasTCP is the organization's effective plan's tcp_enabled (plans.EffectivePlan: the subscribed plan while the subscription grants paid
 	// access, otherwise Free), worked out here so a check stays one round trip.
-	err := pool.QueryRow(ctx, `SELECT m.url, m.method, m.expected_status_code, m.timeout_seconds, m.enabled,
+	var expected *int
+	var expectedCodes []string
+	err := pool.QueryRow(ctx, `SELECT m.url, m.method, m.expected_status_code, m.expected_status_codes, m.timeout_seconds, m.enabled,
 		m.request_headers, COALESCE(m.request_body, ''), m.auth_type, COALESCE(m.auth_username, ''), COALESCE(m.auth_header_name, ''),
 		COALESCE(m.auth_secret, ''), m.assertions, COALESCE(m.dns_record_type, ''), COALESCE(m.dns_expected, ''), m.kind, m.trace_context,
 		m.capture_failure_body, COALESCE(m.tcp_port, 0), m.plan_paused,
 		`+plans.TCPEnabledSQL("m.organization_id", "$2", "$3")+`
 		FROM monitors m WHERE m.id = $1 AND m.deleted_at IS NULL`, monitorID, plans.PaidAccessStatuses(), plans.FreeCode).
-		Scan(&t.URL, &t.Method, &t.ExpectedStatus, &timeoutSecs, &enabled, &t.Headers, &t.Body, &t.Auth.Type,
+		Scan(&t.URL, &t.Method, &expected, &expectedCodes, &timeoutSecs, &enabled, &t.Headers, &t.Body, &t.Auth.Type,
 			&t.Auth.Username, &t.Auth.HeaderName, &t.Auth.Secret, &t.Assertions, &dnsType, &dnsExpected, &kind, &t.TraceContext, &t.CaptureBody,
 			&tcpPort, &planPaused, &planHasTCP)
+	t.ExpectedStatus = checks.StatusCodesFrom(expected, expectedCodes)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows) || err == nil && !enabled:
 		return checks.Result{}, ErrInactive

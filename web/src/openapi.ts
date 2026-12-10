@@ -54,8 +54,8 @@ export interface Operation {
   body: string
   /** The spec requires a body and has no example, so the person must write one. */
   needsBody: boolean
-  /** The lowest 2xx response the spec defines, or null (any response below 400 counts as up). */
-  expectedStatus: number | null
+  /** The 2xx responses the spec defines (or "2xx" for a range), at most 10: empty means any response below 400 counts as up. */
+  expectedStatuses: string[]
   /** JSON path checks from the success response's schema. */
   assertions: Assertion[]
   /** The credential this operation uses (a key into SpecSummary.credentials), or null for none. */
@@ -322,7 +322,7 @@ export function readSpec(text: string): SpecResult {
       const responses = resolve(op.responses)
       const codes = Object.keys(isObj(responses) ? responses : {})
       const success = codes.filter((c) => /^2\d\d$/.test(c)).sort()
-      const expectedStatus = success.length > 0 ? Number(success[0]) : null
+      const expectedStatuses = success.length > 0 ? success.slice(0, 10) : codes.some((c) => /^2xx$/i.test(c)) ? ['2xx'] : []
       let assertions: Assertion[] = []
       const okKey = success[0] ?? codes.find((c) => /^2xx$/i.test(c))
       const ok = okKey && isObj(responses) ? resolve(responses[okKey]) : undefined
@@ -341,7 +341,7 @@ export function readSpec(text: string): SpecResult {
       const tags = Array.isArray(op.tags) ? op.tags.filter((x): x is string => typeof x === 'string') : []
       const name = (str(op.summary)?.trim() || str(op.operationId)?.trim() || `${method} ${path}`).replace(/\s+/g, ' ').slice(0, 100)
       operations.push({
-        id: `${method} ${path}`, method, path, name, group: tags[0] ?? 'Other', params, body, needsBody, expectedStatus, assertions,
+        id: `${method} ${path}`, method, path, name, group: tags[0] ?? 'Other', params, body, needsBody, expectedStatuses, assertions,
         credential: pickCredential(op.security !== undefined ? op.security : root.security),
         write, health: HEALTH.test(path), deprecated: op.deprecated === true,
       })
@@ -391,7 +391,7 @@ export function monitorFor(op: Operation, base: string, values: Record<string, s
   const headers: RequestHeader[] = op.params.filter((p) => p.in === 'header').map((p) => ({ name: p.name, value: value(p) }))
 
   const input: MonitorInput = {
-    name: op.name, url, method: op.method, expected_status_code: op.expectedStatus, headers, assertions: op.method === 'HEAD' ? [] : op.assertions,
+    name: op.name, url, method: op.method, expected_status_codes: op.expectedStatuses.length > 0 ? op.expectedStatuses : null, headers, assertions: op.method === 'HEAD' ? [] : op.assertions,
     body: op.write && body.trim() !== '' ? body : null, auth: { type: 'none' }, tag_ids: tagIDs,
   }
   const cred = op.credential ? credentials.find((c) => c.key === op.credential) : undefined

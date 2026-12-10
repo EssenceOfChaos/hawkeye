@@ -215,7 +215,10 @@ export interface Monitor {
   name: string
   url: string
   method: HttpMethod
+  /** The one exact status accepted, when the list is just that; kept for older clients. */
   expected_status_code: number | null
+  /** Accepted statuses: exact codes such as "401" and classes such as "2xx". Empty: any status below 400. */
+  expected_status_codes: string[]
   headers: RequestHeader[]
   body: string | null
   auth: MonitorAuth
@@ -291,7 +294,10 @@ export interface WorkflowStep {
   headers: RequestHeader[]
   body: string | null
   auth: MonitorAuth
+  /** The one exact status accepted, when the list is just that; kept for older clients. */
   expected_status_code: number | null
+  /** Accepted statuses: exact codes such as "401" and classes such as "2xx". Empty: any status below 400. */
+  expected_status_codes: string[]
   assertions: Assertion[]
   extractions: Extraction[]
   timeout_seconds: number
@@ -928,7 +934,10 @@ export interface MonitorInput {
   name: string
   url: string
   method: HttpMethod
-  expected_status_code: number | null
+  /** Accepted statuses: exact codes such as "401" and classes such as "2xx". Null: any status below 400. */
+  expected_status_codes?: string[] | null
+  /** One accepted status; send expected_status_codes instead. */
+  expected_status_code?: number | null
   check_interval_seconds?: number
   headers?: RequestHeader[]
   body?: string | null
@@ -956,7 +965,10 @@ export interface WorkflowStepInput {
   headers: RequestHeader[]
   body: string | null
   auth: MonitorAuthInput
-  expected_status_code: number | null
+  /** Accepted statuses: exact codes such as "401" and classes such as "2xx". Null: any status below 400. */
+  expected_status_codes?: string[] | null
+  /** One accepted status; send expected_status_codes instead. */
+  expected_status_code?: number | null
   assertions: Assertion[]
   extractions: Extraction[]
   timeout_seconds: number

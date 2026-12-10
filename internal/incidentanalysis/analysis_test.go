@@ -62,8 +62,7 @@ func snapshot() incidents.Snapshot {
 }
 
 func TestFactsLeaveOutAddressesAndExpectedValues(t *testing.T) {
-	expected := 200
-	f := FactsFrom(monitors.TypeWorkflow, "http_status", "Received HTTP 502", &expected,
+	f := FactsFrom(monitors.TypeWorkflow, "http_status", "Received HTTP 502", checks.StatusCodes{"200"},
 		[]checks.Assertion{{Type: "contains", Value: "secret page text"}, {Type: "json", Path: "status", Operator: "eq", Value: "ok"}, {Type: "contains", Value: "x"}},
 		snapshot())
 	data, err := json.Marshal(f)
