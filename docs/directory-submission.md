@@ -229,6 +229,13 @@ To release a change to the plugins:
    ```
 3. The directory scans the new commit. Publish it in the portal once it passes; the live listing stays on the previous version until then.
 
+**When a version is refused.** `claude plugin validate plugins/hawkeye` covers only part of what the directory checks; the policy review runs only
+there. v0.4.1 was refused automatically in December 2026 for behavior the directory allows only after a person has looked at it. The
+plugin needs its API key and its connection to HawkEye, so that part is answered with an appeal, not a change. Each decision can be appealed
+once, and moving the tag replaces the version and ends its appeal: fix everything else first, then appeal, and leave the tag alone until it is
+decided. Two things to keep: the icon at `.claude-plugin/icon.png`, and no example in the skill that runs `curl` and then a program on the same
+line (it only pings, but can read as downloading and running code).
+
 Never move the tag for a commit whose plugin files you haven't checked: whatever the tag points at is what the directory publishes. A deploy of the
 app needs nothing here.
 

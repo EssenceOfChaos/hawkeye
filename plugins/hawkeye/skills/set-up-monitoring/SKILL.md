@@ -118,11 +118,8 @@ Shell (crontab, scripts, containers): report the command's exit status.
 0 3 * * * /usr/local/bin/backup.sh; s=$?; [ -n "$HAWKEYE_PING_NIGHTLY_BACKUP" ] && curl -fsS -m 10 --retry 3 -o /dev/null "$HAWKEYE_PING_NIGHTLY_BACKUP/$s"
 ```
 
-A longer job pings `/start` first (the same guard, and the job runs whatever the ping does):
-
-```sh
-0 3 * * * P="$HAWKEYE_PING_NIGHTLY_BACKUP"; [ -n "$P" ] && curl -fsS -m 10 --retry 3 -o /dev/null "$P/start"; /usr/local/bin/backup.sh; s=$?; [ -n "$P" ] && curl -fsS -m 10 --retry 3 -o /dev/null "$P/$s"
-```
+A longer job also requests the address with `/start` added just before its command, with the same guard and the same options. Join the two with `;`,
+not `&&`, so the job runs whatever the ping does.
 
 GitHub Actions: a last step that always runs, with the address in a repository secret.
 
