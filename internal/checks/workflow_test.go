@@ -87,7 +87,7 @@ func (a *api) login() Step {
 func (a *api) account() Step {
 	s := a.step("Get account", "GET", "/account")
 	s.Target.Auth = Auth{Type: AuthBearer, Secret: "{{token}}"}
-	s.Target.ExpectedStatus = intp(200)
+	s.Target.ExpectedStatus = StatusCodes{"200"}
 	s.Target.Assertions = []Assertion{{Type: AssertJSONPath, Path: "plan", Operator: OpEquals, Value: "pro"}}
 	s.Extractions = []Extraction{{Name: "id", From: ExtractJSONPath, Path: "id"}}
 	return s

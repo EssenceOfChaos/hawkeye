@@ -89,6 +89,12 @@ describe('MonitorFormPage', () => {
     expect([isOpen('request'), isOpen('checks'), isOpen('alerts'), isOpen('advanced')]).toEqual([true, false, true, false])
   })
 
+  it('shows a monitor’s accepted status codes and opens What counts as up for them', async () => {
+    renderEdit({ expected_status_codes: ['2xx', '401'] })
+    expect(await screen.findByLabelText('Accepted status codes (optional)')).toHaveValue('2xx, 401')
+    expect(isOpen('checks')).toBe(true)
+  })
+
   it('opens a section named in the address', async () => {
     renderEdit({}, '/monitors/m1/edit#checks')
     await screen.findByRole('button', { name: 'Save changes' })
@@ -173,6 +179,20 @@ describe('MonitorFormPage', () => {
     await fill('Sixth')
     await userEvent.click(screen.getByRole('button', { name: 'Add monitor' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/Pro includes 50 monitors/)
+  })
+
+  it('sends several accepted status codes, and shows the server’s error for them', async () => {
+    setup(() => json(400, { error: { code: 'VALIDATION_ERROR', message: 'bad', details: { fields: { expected_status_codes: 'must be a status code from 100 to 599, or a class such as 2xx' } } } }))
+    const fetchMock = vi.mocked(globalThis.fetch)
+    await fill('API')
+    await userEvent.click(screen.getByText('What counts as up'))
+    await userEvent.type(screen.getByLabelText('Accepted status codes (optional)'), '2XX, 401')
+    expect(document.querySelector('#checks summary')).toHaveTextContent('Status 2xx or 401')
+    await userEvent.click(screen.getByRole('button', { name: 'Add monitor' }))
+    expect(await screen.findByText('must be a status code from 100 to 599, or a class such as 2xx')).toBeInTheDocument()
+    const sent = JSON.parse(fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')![1]!.body as string)
+    expect(sent.expected_status_codes).toEqual(['2xx', '401'])
+    expect(sent).not.toHaveProperty('expected_status_code')
   })
 
   it('sends headers, body, auth and assertions for an API check', async () => {

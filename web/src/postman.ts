@@ -237,14 +237,14 @@ export function readPostman(root: Obj): SpecResult {
         if (hasVar(body)) hint = 'The body uses a variable with no value in the collection. Replace it before adding this check.'
       }
 
-      // Expected status from saved examples.
-      const codes = (Array.isArray(it.response) ? it.response : []).map((r) => (isObj(r) && typeof r.code === 'number' ? r.code : 0))
-        .filter((c) => c >= 200 && c < 300).sort((a, b) => a - b)
+      // Accepted statuses from saved examples.
+      const codes = [...new Set((Array.isArray(it.response) ? it.response : []).map((r) => (isObj(r) && typeof r.code === 'number' ? r.code : 0))
+        .filter((c) => c >= 200 && c < 300))].sort((a, b) => a - b).slice(0, 10)
 
       const finalPath = path + (literal.length > 0 ? `?${literal.join('&')}` : '')
       drafts.push({
         origin, rest: finalPath, method, name: (str(it.name)?.trim() || `${method} ${finalPath}`).replace(/\s+/g, ' ').slice(0, 100), group: group ?? 'Requests',
-        params, body, needsBody: false, expectedStatus: codes[0] ?? null, assertions: [], credential, write, health: HEALTH.test(path),
+        params, body, needsBody: false, expectedStatuses: codes.map(String), assertions: [], credential, write, health: HEALTH.test(path),
         deprecated: false, blocked, hint,
       })
     }

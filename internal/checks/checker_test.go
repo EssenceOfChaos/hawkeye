@@ -77,10 +77,10 @@ func TestHTTPErrorStatusIsAnHTTPFailure(t *testing.T) {
 func TestExpectedStatusCode(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(404) }))
 	defer srv.Close()
-	if r := check(t, loopbackCfg(), Target{URL: srv.URL, ExpectedStatus: intp(404)}); !r.Success {
+	if r := check(t, loopbackCfg(), Target{URL: srv.URL, ExpectedStatus: StatusCodes{"404"}}); !r.Success {
 		t.Fatalf("404 expected and received: %+v", r)
 	}
-	r := check(t, loopbackCfg(), Target{URL: srv.URL, ExpectedStatus: intp(200)})
+	r := check(t, loopbackCfg(), Target{URL: srv.URL, ExpectedStatus: StatusCodes{"200"}})
 	if r.Success || !strings.Contains(r.ErrorSummary, "expected 200") {
 		t.Fatalf("%+v", r)
 	}

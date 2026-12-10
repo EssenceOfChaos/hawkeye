@@ -103,6 +103,7 @@ type ExportMonitor struct {
 	URL                  string    `json:"url"`
 	Method               string    `json:"method"`
 	ExpectedStatusCode   *int      `json:"expected_status_code"`
+	ExpectedStatusCodes  []string  `json:"expected_status_codes"` // accepted codes and classes; null: the single code above, or any status below 400
 	CheckIntervalSeconds int       `json:"check_interval_seconds"`
 	TimeoutSeconds       int       `json:"timeout_seconds"`
 	Enabled              bool      `json:"enabled"`
@@ -270,7 +271,7 @@ func (s *Service) Export(ctx context.Context, userID uuid.UUID) (Export, error) 
 
 func (s *Service) fillOrg(ctx context.Context, o *ExportOrg) error {
 	o.Monitors, o.Incidents, o.AlertRecipients = []ExportMonitor{}, []ExportIncident{}, []ExportRecipient{}
-	rows, err := s.pool.Query(ctx, `SELECT id, name, url, method, expected_status_code, check_interval_seconds, timeout_seconds, enabled, current_status, created_at,
+	rows, err := s.pool.Query(ctx, `SELECT id, name, url, method, expected_status_code, expected_status_codes, check_interval_seconds, timeout_seconds, enabled, current_status, created_at,
 		request_headers, request_body, auth_type, COALESCE(auth_username, ''), COALESCE(auth_header_name, ''), assertions, regions,
 		slow_threshold_ms, slow_checks,
 		COALESCE((SELECT array_agg(t.name ORDER BY lower(t.name)) FROM monitor_tags mt JOIN tags t ON t.id = mt.tag_id WHERE mt.monitor_id = monitors.id), '{}'),
@@ -283,7 +284,7 @@ func (s *Service) fillOrg(ctx context.Context, o *ExportOrg) error {
 	for rows.Next() {
 		var m ExportMonitor
 		var quietStart, quietEnd, quietTZ *string
-		if err := rows.Scan(&m.ID, &m.Name, &m.URL, &m.Method, &m.ExpectedStatusCode, &m.CheckIntervalSeconds, &m.TimeoutSeconds, &m.Enabled, &m.CurrentStatus, &m.CreatedAt,
+		if err := rows.Scan(&m.ID, &m.Name, &m.URL, &m.Method, &m.ExpectedStatusCode, &m.ExpectedStatusCodes, &m.CheckIntervalSeconds, &m.TimeoutSeconds, &m.Enabled, &m.CurrentStatus, &m.CreatedAt,
 			&m.Headers, &m.Body, &m.Auth.Type, &m.Auth.Username, &m.Auth.HeaderName, &m.Assertions, &m.Regions,
 			&m.SlowThresholdMs, &m.SlowChecks, &m.Tags, &m.AlertDelayMinutes, &quietStart, &quietEnd, &quietTZ, &m.Type, &m.GraceSeconds, &m.DNSRecordType, &m.DNSExpected, &m.Schedule, &m.Timezone); err != nil {
 			rows.Close()

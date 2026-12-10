@@ -102,7 +102,7 @@ describe('OpenApiImportPage', () => {
     expect(posts[0].body).toEqual({ name: 'Orders API' })
     expect(posts[1].body).toMatchObject({ name: 'GET /health', url: 'https://api.example.com/v1/health', auth: { type: 'none' }, tag_ids: ['tag-new'] })
     expect(posts[2].body).toMatchObject({
-      name: 'List orders', url: 'https://api.example.com/v1/orders', expected_status_code: 200, auth: { type: 'bearer', secret: 'tok_1' },
+      name: 'List orders', url: 'https://api.example.com/v1/orders', expected_status_codes: ['200'], auth: { type: 'bearer', secret: 'tok_1' },
       assertions: [{ type: 'json_path', path: 'items', operator: 'exists' }],
     })
     expect(screen.getByText('url must be a publicly reachable address')).toBeInTheDocument()
@@ -171,7 +171,7 @@ describe('OpenApiImportPage', () => {
     await userEvent.type(screen.getByLabelText('API address'), 'https://api.example.com')
     await userEvent.click(screen.getByRole('button', { name: 'Add 1 check' }))
     await screen.findByText(/Added 1 check/)
-    expect(posts.at(-1)!.body).toMatchObject({ name: 'Health', url: 'https://api.example.com/health', expected_status_code: 200,
+    expect(posts.at(-1)!.body).toMatchObject({ name: 'Health', url: 'https://api.example.com/health', expected_status_codes: ['200'],
       auth: { type: 'header', header_name: 'X-API-Key', secret: 'k_123' } })
   })
 

@@ -46,7 +46,7 @@ const (
 type Target struct {
 	URL            string
 	Method         string
-	ExpectedStatus *int
+	ExpectedStatus StatusCodes // empty: any status below 400
 	Timeout        time.Duration
 	Headers        []Header
 	Body           string
@@ -137,7 +137,7 @@ func NewChecker(cfg safehttp.Config) *Checker {
 // Result with Success=false. The error is non-nil only when ctx itself was canceled, in which case the
 // check did not complete and must not be recorded.
 //
-// Success rule: with an expected status code, the final status (after redirects) must equal it;
+// Success rule: with expected statuses, the final status (after redirects) must be one of them (an exact code or its class, such as 2xx);
 // otherwise any final status below 400 is up. Transport failures (DNS, connect, TLS, timeout) always fail.
 // When the status passes, every assertion must hold on the response body (CatAssertion otherwise).
 func (c *Checker) Check(ctx context.Context, t Target) (Result, error) {
@@ -353,16 +353,12 @@ func (c *Checker) run(ctx context.Context, t Target, jar http.CookieJar, keep bo
 		kept = &response{header: resp.Header, cookies: resp.Cookies(), body: respBody, truncated: truncated}
 	}
 
-	if t.ExpectedStatus != nil {
-		res.Success = code == *t.ExpectedStatus
-	} else {
-		res.Success = code < 400
-	}
+	res.Success = t.ExpectedStatus.Match(code)
 	if !res.Success {
 		res.ErrorCategory = CatHTTPStatus
 		res.ErrorSummary = fmt.Sprintf("Received HTTP %d", code)
-		if t.ExpectedStatus != nil {
-			res.ErrorSummary = fmt.Sprintf("Received HTTP %d, expected %d", code, *t.ExpectedStatus)
+		if len(t.ExpectedStatus) > 0 {
+			res.ErrorSummary = fmt.Sprintf("Received HTTP %d, expected %s", code, t.ExpectedStatus.Words())
 		}
 		excerpt()
 		return finish()

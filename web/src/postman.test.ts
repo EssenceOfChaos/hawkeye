@@ -74,7 +74,7 @@ describe('Postman collections', () => {
 
   it('fills in known variables, keeps literal query values, and asks for the ones with no value', () => {
     const o = op(s, 'List orders')
-    expect(o).toMatchObject({ path: '/v1/orders?limit=10', group: 'Orders', expectedStatus: 200, assertions: [] })
+    expect(o).toMatchObject({ path: '/v1/orders?limit=10', group: 'Orders', expectedStatuses: ['200'], assertions: [] })
     expect(o.params).toEqual([{ name: 'cursor', in: 'query', value: '' }, { name: 'Accept', in: 'header', value: 'application/json' }])
   })
 
@@ -94,7 +94,7 @@ describe('Postman collections', () => {
   })
 
   it('keeps a write’s body, flags a variable left in it, and blocks form uploads', () => {
-    expect(op(s, 'Create order')).toMatchObject({ write: true, body: '{"sku":"A-1","coupon":"{{coupon}}"}', expectedStatus: 201 })
+    expect(op(s, 'Create order')).toMatchObject({ write: true, body: '{"sku":"A-1","coupon":"{{coupon}}"}', expectedStatuses: ['201'] })
     expect(op(s, 'Create order').hint).toMatch(/variable with no value/)
     expect(op(s, 'Upload receipt').blocked).toMatch(/form upload/)
     expect(ready(op(s, 'Upload receipt'), {}, '', s.credentials)).toBe(false)

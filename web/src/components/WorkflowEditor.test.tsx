@@ -177,11 +177,22 @@ describe('workflow drafts', () => {
     const d = draftsFrom({
       cookies: true, secrets: [{ name: 'password', set: true }, { name: 'old', set: true }],
       steps: [{ name: 'A', method: 'GET', url: 'https://a.example.com/', headers: [], body: null, auth: { type: 'bearer', secret_set: true },
-        expected_status_code: null, assertions: [], extractions: [], timeout_seconds: 10 }],
+        expected_status_code: null, expected_status_codes: [], assertions: [], extractions: [], timeout_seconds: 10 }],
     })
     d.secrets[1].removed = true
     expect(secretsInput(d.secrets)).toEqual({ old: null }) // password untouched: not sent, so it is kept
     expect(stepsInput(d.steps)[0].auth).toEqual({ type: 'bearer' }) // no secret sent: the stored one is kept
+    expect(stepsInput(d.steps)[0].expected_status_codes).toBeNull()
+  })
+
+  it('keep a step’s accepted status codes', () => {
+    const d = draftsFrom({
+      cookies: false, secrets: [],
+      steps: [{ name: 'Login', method: 'POST', url: 'https://a.example.com/login', headers: [], body: null, auth: { type: 'none', secret_set: false },
+        expected_status_code: null, expected_status_codes: ['2xx', '401'], assertions: [], extractions: [], timeout_seconds: 10 }],
+    })
+    expect(d.steps[0].expected).toBe('2xx, 401')
+    expect(stepsInput(d.steps)[0].expected_status_codes).toEqual(['2xx', '401'])
   })
 })
 

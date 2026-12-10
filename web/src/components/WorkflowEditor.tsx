@@ -307,8 +307,8 @@ function StepCard({ step: s, index: i, count, errors, onChange, onMove, onRemove
             placeholder={keeps ? '••••••••' : '{{token}}'}
             hint={keeps ? 'Saved and hidden. Leave empty to keep it.' : 'A value from an earlier step, such as {{token}}. For a fixed key, add it under Secrets and write {{secret.name}} here, so it stays hidden.'} />
         )}
-        <Field label="Expected status code (optional)" type="number" min={100} max={599} value={s.expected} onChange={(e) => onChange({ expected: e.target.value })}
-          error={err('expected_status_code')} hint="Leave empty to accept any status below 400." />
+        <Field label="Accepted status codes (optional)" placeholder="200, 401 or 2xx" value={s.expected} onChange={(e) => onChange({ expected: e.target.value })}
+          error={err('expected_status_codes') ?? err('expected_status_code')} hint="Separate codes with commas; 2xx accepts all of 200 to 299. Leave empty to accept any status below 400." />
         {s.method !== 'HEAD' && (
           <div className="field">
             <span>Response checks</span>

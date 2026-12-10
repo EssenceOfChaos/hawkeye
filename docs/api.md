@@ -225,8 +225,8 @@ malformed ID gives 404) or, if absent, the organization the caller **owns** (the
 | `GET /usage` | `{usage: {plan, monitors_used, monitor_limit, over_limit, next_plan}}` |
 | `GET /monitors` | filters `status` (unknown/up/down), `enabled`, `q` (name/URL substring), `tag` (a tag id); pagination `limit` (1–100, default 25) and `offset`; returns `{monitors, total, limit, offset}`, newest first. `enabled=false` also returns TCP monitors paused by the plan (`tcp.paused_for_plan`), whose own `enabled` stays true |
 | `GET /tcp-ports` | the ports a TCP port monitor may check: `{ports: [{port, label, group, warning?}]}`, on every plan |
-| `POST /monitors` | `{name, url, method?, expected_status_code?, check_interval_seconds?, timeout_seconds?, headers?, body?, auth?, assertions?, slow_threshold_ms?, slow_checks?, tag_ids?}` → 201. For a heartbeat (cron job) monitor: `{type: "heartbeat", name, check_interval_seconds?, schedule?, timezone?, grace_seconds?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *Heartbeat monitors*. For a DNS monitor: `{type: "dns", name, url, dns_record_type?, dns_expected?, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *DNS monitors*. For a TCP port monitor: `{type: "tcp", name, url, tcp_port, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?, recheck?, flap_suppression?, slow_threshold_ms?, slow_checks?}`; see *TCP port monitors* |
-| `GET/PATCH/DELETE /monitors/:id` | PATCH is partial; `expected_status_code: null`, `body: null` and `slow_threshold_ms: null` clear them, `headers`, `assertions` and `tag_ids` replace the whole list. DELETE is a soft delete (204) and frees a plan slot |
+| `POST /monitors` | `{name, url, method?, expected_status_codes?, check_interval_seconds?, timeout_seconds?, headers?, body?, auth?, assertions?, slow_threshold_ms?, slow_checks?, tag_ids?}` → 201. For a heartbeat (cron job) monitor: `{type: "heartbeat", name, check_interval_seconds?, schedule?, timezone?, grace_seconds?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *Heartbeat monitors*. For a DNS monitor: `{type: "dns", name, url, dns_record_type?, dns_expected?, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *DNS monitors*. For a TCP port monitor: `{type: "tcp", name, url, tcp_port, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?, recheck?, flap_suppression?, slow_threshold_ms?, slow_checks?}`; see *TCP port monitors* |
+| `GET/PATCH/DELETE /monitors/:id` | PATCH is partial; `expected_status_codes: null`, `body: null` and `slow_threshold_ms: null` clear them, `headers`, `assertions` and `tag_ids` replace the whole list. DELETE is a soft delete (204) and frees a plan slot |
 | `POST /monitors/:id/pause`, `/resume` | toggles `enabled`; allowed even when over the plan limit |
 | `POST /monitors/suggestions` | `{domain}` → `{domain, suggestions: [{kind, reason, recommended, already_monitored, monitor: {type, name, url, dns_record_type?}}]}`. Creates nothing; see *Set up from a domain* |
 | `POST /monitors/bulk` | `{monitor_ids, action, check_interval_seconds?, tag_ids?}` → `{updated}`. See *Tags and bulk actions* |
@@ -237,8 +237,11 @@ malformed ID gives 404) or, if absent, the organization the caller **owns** (the
 | `PATCH /tags/:id` | `{name?, color?}`; `color: null` clears it |
 | `DELETE /tags/:id` | 204; the tag's monitors are kept |
 
-**Monitor fields.** `type` is `http` (a website or API, the default), `heartbeat` or `dns`, set on create and fixed after that. Editable: `name` (1–100), `url`, `method` (`GET` default, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`), `expected_status_code`
-(100–599 or null; null means any response below 400 is up), `check_interval_seconds` (30–86400, at least the plan minimum: 300 on Free, 60 on Pro, 30 on Agency; default 60, or the plan minimum
+**Monitor fields.** `type` is `http` (a website or API, the default), `heartbeat` or `dns`, set on create and fixed after that. Editable: `name` (1–100), `url`, `method` (`GET` default, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`), `expected_status_codes`
+(up to 10 exact codes from 100 to 599 and classes such as `"2xx"`, or null; null means any response below 400 is up. Codes are normalized: lower-cased,
+classes first, then codes in order, dropping a code its class already covers. Responses always carry the list, `[]` for none. The older
+`expected_status_code` (one code or null) still works on create and PATCH and is returned when the list is exactly one code, null otherwise; send
+one or the other, or both when they agree, as a monitor read back and sent again does), `check_interval_seconds` (30–86400, at least the plan minimum: 300 on Free, 60 on Pro, 30 on Agency; default 60, or the plan minimum
 when that is longer, so 30 s is only ever chosen), `timeout_seconds` (1–30 and **at most half the interval**, so 15 at 30 s; default 10), `slow_threshold_ms` (100–60000 and below the timeout, or null = off; see *Slow-response alerts*) and `slow_checks` (2–10, default 3), `trace_context` (boolean, default false; see *Trace context*), `capture_failure_body` (boolean, default false; website, API and multi-step monitors only, a 400 otherwise; see *Failure snapshots*), `recheck` (`auto` default, `always` or `off`; see *Re-check before alerting*), `tag_ids`, `alert_delay_minutes` (0–1440, default 0), `quiet_hours` (`{start, end, timezone}` or null; see *Alert routing, alert delay and quiet hours*) and `flap_suppression` (boolean, default true; see *Grouped alerts and flapping*). Read-only and ignored if sent: `flapping_since`, `slow_since`, `current_status`, `consecutive_*`, `last_*`,
 `enabled` (use pause/resume), `organization_id`. `effective_check_interval_seconds` is what the scheduler will use: the stored
 interval raised to the plan minimum, so a downgrade takes effect without rewriting data.
@@ -272,7 +275,7 @@ Validation errors for list items name the item, for example `headers[0].name` or
 
 **Test request.** `POST /monitors/test-request` sends an unsaved website or API monitor's request once and returns the response, so checks can be
 written from it (the monitor form's *Send test request*, where clicking a field of a JSON response adds a check). The body is the request part of a
-monitor: `{url, method?, expected_status_code?, timeout_seconds?, headers?, body?, auth?, assertions?, monitor_id?}`, validated as on create, with the
+monitor: `{url, method?, expected_status_codes?, timeout_seconds?, headers?, body?, auth?, assertions?, monitor_id?}`, validated as on create, with the
 same field names. `monitor_id` (one of the organization's website or API monitors) lets an omitted `auth.secret` use that monitor's stored credential,
 as saving the form would; nothing else is read from it. The answer is
 `{"result": {success, status_code, response_time_ms, error_category, error_summary, content_type, final_url, timings}, "response": {body, truncated,
@@ -740,7 +743,7 @@ job at a fixed hour is expected once and a job whose hour is `*` in both copies 
 expected that day. A schedule must run within 400 days and never more than once a minute. `check_interval_seconds` is ignored on input when
 `schedule` is set, and returned as the shortest gap between runs (at most 30 days). On update, `schedule: null` goes back to the period and drops
 the time zone. Invalid values are 400 `VALIDATION_ERROR` on `schedule` or `timezone`; a schedule on another monitor type is 400. `url` is `""`, and the website-only fields (`url`, `regions`, `slow_threshold_ms`, `headers`, `body`,
-`auth`, `assertions`, `expected_status_code`) must be left out (400 otherwise); `grace_seconds` on a website monitor is a 400 too. Heartbeats carry
+`auth`, `assertions`, `expected_status_codes`) must be left out (400 otherwise); `grace_seconds` on a website monitor is a 400 too. Heartbeats carry
 `heartbeat: {ping_token, grace_seconds, last_ping_at, due_by, schedule, timezone, next_expected_at, max_run_seconds, running_since}` (null for
 website monitors; `next_expected_at` is the run the next ping is expected for, `due_by` without the grace time, null until the first ping and while a
 run is in progress). Create and update take `max_run_seconds` (heartbeats only; null on update goes back to the grace time).
@@ -793,7 +796,7 @@ case-sensitive, for `TXT`. CNAME is not offered, because the resolver reports on
 
 PATCH accepts the same fields. Changing `dns_record_type` without sending `dns_expected` clears the expected value, which was written for another kind of
 record; either change resets the monitor's state, as a changed website target does. Both fields are a 400 on other monitor types. The website fields
-(`slow_threshold_ms`, `headers`, `body`, `auth`, `assertions`, `expected_status_code`) must be left out (400 otherwise). DNS monitors carry
+(`slow_threshold_ms`, `headers`, `body`, `auth`, `assertions`, `expected_status_codes`) must be left out (400 otherwise). DNS monitors carry
 `dns: {record_type, expected, change_alerts, change_strict, changed_since}` (null for other monitors).
 
 **Change alerts** (`docs/plan-dns-change-alerts.md`). `dns_change_alerts` (default true) and `dns_change_strict` (default false; A and AAAA only, a 400
@@ -826,7 +829,7 @@ email address (403 `EMAIL_NOT_VERIFIED`). It counts toward the monitor limit, an
   disagrees with `tcp_port` is a 400.
 - `tcp_port` must be one of the ports `GET /tcp-ports` lists: 21, 22, 110, 143, 465, 587, 990, 993, 995, 1433, 1883, 2083, 2087, 2096, 3000, 3306,
   3389, 4200, 5000, 5432, 5672, 6379, 6443, 8000, 8080, 8081, 8443, 8883, 9200, 25565, 27015, 27017. Port 25 is refused with its own message.
-- The website and DNS fields (`method`, `expected_status_code`, `headers`, `body`, `auth`, `assertions`, `trace_context`, `capture_failure_body`,
+- The website and DNS fields (`method`, `expected_status_codes`, `headers`, `body`, `auth`, `assertions`, `trace_context`, `capture_failure_body`,
   `dns_*`, `grace_seconds`, `steps`, `secrets`, `cookies`) must be left out, even empty (400 otherwise).
 - TCP monitors carry `tcp: {port, label, paused_for_plan}` (null for other monitors). `response_time_ms` is DNS plus connect time, so slow alerts
   work as for websites. Failures are `dns`, `connect` ("Connection refused on port 5432"), `timeout` or `blocked`.
@@ -841,10 +844,10 @@ email address (403 `EMAIL_NOT_VERIFIED`). It counts toward the monitor limit, an
 A multi-step API check (`type: "workflow"`) runs a list of requests in order on each check and fails at the first step that fails
 (`internal/checks/workflow.go`; plan in `docs/plan-synthetic-api.md`). Each counts as a monitor, and the plan also limits how many there are and how many
 steps each may have (`plans.max_workflows`, `max_workflow_steps`: Free 1 of up to 3 steps, Pro 5 of 10, Agency 50 of 10; `PLAN_LIMIT_REACHED`
-otherwise). The monitor's own website fields (`url`, `headers`, `body`, `auth`, `assertions`, `expected_status_code`) must be left out: the monitor's
+otherwise). The monitor's own website fields (`url`, `headers`, `body`, `auth`, `assertions`, `expected_status_codes`) must be left out: the monitor's
 `url` becomes the first step's address.
 
-- `steps` (1 to 10): each has `name` (1 to 100 characters), `method`, `url`, `headers`, `body`, `auth`, `expected_status_code`, `assertions` and
+- `steps` (1 to 10): each has `name` (1 to 100 characters), `method`, `url`, `headers`, `body`, `auth`, `expected_status_codes`, `assertions` and
   `timeout_seconds` (1 to 30, default 10), validated as for a website monitor, plus `extractions`: up to 10 values to save from the response for later steps,
   each `{name, from, path}` where `from` is `json_path` (a path such as `data.token`), `header` (a header name) or `cookie` (a cookie name), and `name`
   is a letter or `_` followed by up to 39 letters, digits or `_`.

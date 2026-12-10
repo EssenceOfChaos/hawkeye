@@ -12,6 +12,7 @@ describe('monitor form summaries', () => {
     expect(checksSummary({ expected: '', pageChecks: 0, jsonChecks: 0 })).toBe('Any response below 400 · Also check the page shows the right content')
     expect(checksSummary({ expected: '200', pageChecks: 2, jsonChecks: 1 })).toBe('Status 200 · 2 page checks · 1 JSON check')
     expect(checksSummary({ expected: ' ', pageChecks: 1, jsonChecks: 0 })).toBe('Any response below 400 · 1 page check')
+    expect(checksSummary({ expected: '2xx, 401,403', pageChecks: 0, jsonChecks: 1 })).toBe('Status 2xx, 401 or 403 · 1 JSON check')
   })
 
   it('summarize alerts', () => {

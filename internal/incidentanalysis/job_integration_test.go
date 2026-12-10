@@ -148,7 +148,7 @@ func TestAConfirmedOutageIsAnalyzedOnceForAnOrganizationThatTurnedItOn(t *testin
 		t.Fatalf("used %d, calls %d", e.used(t), len(e.ai.calls))
 	}
 	f := e.ai.calls[0]
-	if f.Response.StatusCode != 503 || f.Category != checks.CatHTTPStatus || f.ExpectedStatus == nil || *f.ExpectedStatus != 200 {
+	if f.Response.StatusCode != 503 || f.Category != checks.CatHTTPStatus || len(f.ExpectedStatus) != 1 || f.ExpectedStatus[0] != "200" {
 		t.Fatalf("facts: %+v", f)
 	}
 
