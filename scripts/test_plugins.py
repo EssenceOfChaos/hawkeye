@@ -23,12 +23,12 @@ def load(path):
 
 
 def shared_files(plugin):
-    """Every file under skills/ and assets/, relative to the plugin folder."""
-    return sorted(p.relative_to(plugin) for d in ("skills", "assets") for p in (plugin / d).rglob("*") if p.is_file())
+    """Every file under skills/, relative to the plugin folder."""
+    return sorted(p.relative_to(plugin) for p in (plugin / "skills").rglob("*") if p.is_file())
 
 
 class PluginsInSyncTest(unittest.TestCase):
-    def test_skills_and_assets_match_the_claude_plugin(self):
+    def test_skills_match_the_claude_plugin(self):
         expected = shared_files(CLAUDE)
         self.assertIn(pathlib.Path("skills/set-up-monitoring/SKILL.md"), expected)
         for plugin in (CURSOR, CODEX):
@@ -37,6 +37,15 @@ class PluginsInSyncTest(unittest.TestCase):
                 for rel in expected:
                     self.assertTrue(filecmp.cmp(CLAUDE / rel, plugin / rel, shallow=False),
                                     f"{plugin.name}/{rel} differs from hawkeye/{rel}: copy it from plugins/hawkeye")
+
+    def test_every_plugin_ships_the_same_icon(self):
+        # Claude's directory wants the icon at .claude-plugin/icon.png; Cursor and Codex read theirs from assets/.
+        icon = CLAUDE / ".claude-plugin/icon.png"
+        self.assertEqual(load(CLAUDE / ".claude-plugin/plugin.json")["icon"], "./.claude-plugin/icon.png")
+        self.assertTrue(icon.is_file())
+        for plugin in (CURSOR, CODEX):
+            with self.subTest(plugin=plugin.name):
+                self.assertTrue(filecmp.cmp(icon, plugin / "assets/icon.png", shallow=False))
 
     def test_one_version_for_every_plugin(self):
         versions = {

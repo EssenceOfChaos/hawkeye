@@ -10,7 +10,8 @@ Set up [HawkEye](https://hawkeye.observer) monitoring from your codebase. Ask Cl
 5. adds a ping to the end of each job, reading the private ping address from an environment variable or CI secret (never committed), and tells you
    which ones to set.
 
-Nothing is created and no file is changed before you approve. Your code stays on your machine: HawkEye only receives the monitors you approve.
+Nothing is created and no file is changed before you approve. Your code stays on your machine: HawkEye only receives the monitors you approve
+and, once the pings are in place, a request each time a job starts or finishes, with its exit status.
 
 ## Install
 

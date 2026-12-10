@@ -6,7 +6,7 @@ Scope: this license covers only the files in this folder (plugins/hawkeye), the 
 application or any other part of the repository it is published in, which remain all rights reserved, and it grants no right to use the HawkEye
 service beyond its terms of service (https://hawkeye.observer/terms).
 
-Trademarks: the HawkEye name and logo, including assets/icon.png, are not licensed under these terms. They may be used only to refer to HawkEye,
+Trademarks: the HawkEye name and logo, including .claude-plugin/icon.png, are not licensed under these terms. They may be used only to refer to HawkEye,
 and not in a way that suggests endorsement by or affiliation with HawkEye.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
