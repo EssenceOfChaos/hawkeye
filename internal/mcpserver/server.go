@@ -72,8 +72,11 @@ func New(d Deps) *mcp.Server {
 	if d.Log == nil {
 		d.Log = slog.Default()
 	}
+	// The tools never change while the server runs, so don't offer to announce changes (the SDK does by default): clients would hold a request open
+	// waiting for one until the API's request timeout, then open another.
+	caps := &mcp.ServerCapabilities{Logging: &mcp.LoggingCapabilities{}, Tools: &mcp.ToolCapabilities{}}
 	s := mcp.NewServer(&mcp.Implementation{Name: "hawkeye", Title: "HawkEye", Version: d.Version, WebsiteURL: d.AppBaseURL},
-		&mcp.ServerOptions{Instructions: instructions})
+		&mcp.ServerOptions{Instructions: instructions, Capabilities: caps})
 	t := &tools{d: d}
 	t.register(s)
 	return s
