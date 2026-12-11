@@ -22,7 +22,7 @@ const pro = {
 }
 const agency = {
   code: 'agency', name: 'Agency', monthly_price_cents: 5900, annual_price_cents: 59000, max_monitors: 200, minimum_check_interval_seconds: 60, history_retention_days: 365,
-  max_domains: 100, max_team_members: 5, max_regions: 3, maintenance_enabled: true, tcp_enabled: true, reports_enabled: true, branded_reports_enabled: true, api_write_enabled: true, ai_drafts_enabled: true,
+  max_domains: 100, max_team_members: 5, max_regions: 5, maintenance_enabled: true, tcp_enabled: true, reports_enabled: true, branded_reports_enabled: true, api_write_enabled: true, ai_drafts_enabled: true,
   max_workflows: 50, max_workflow_steps: 10, max_status_page_domains: 50, max_ai_analyses: 1000, max_client_links: 50,
 }
 const plans = [free, pro, agency]
@@ -90,7 +90,7 @@ describe('pricing cards stay in sync', () => {
         'AI-drafted incident updates',
       ])
       expect(cards.Agency.slice(2)).toEqual([
-        '200 monitors', 'Checks every 1 minute', '365 days of history', 'Checks from up to 3 locations', '1,000 AI root cause analyses a month',
+        '200 monitors', 'Checks every 1 minute', '365 days of history', 'Checks from up to 5 locations', '1,000 AI root cause analyses a month',
         '5 team members, with two-factor sign-in you can require', 'Status pages on your clients’ own domains', 'Reports with your name and logo',
       ])
       // Features every plan has are said once, under the cards, not repeated on each.

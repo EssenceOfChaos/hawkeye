@@ -93,10 +93,12 @@ func (h *handlers) listPlans(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	// A plan cannot offer more locations than this installation has.
-	installed := max(1, len(h.regions.List()))
-	for i := range list {
-		list[i].MaxRegions = min(list[i].MaxRegions, installed)
+	// Plans advertise their own location limit, even above the locations running today (more are added as customers need them);
+	// monitors still use only the locations that exist (GET /regions). A single-location installation offers no multi-location checks.
+	if len(h.regions.List()) <= 1 {
+		for i := range list {
+			list[i].MaxRegions = 1
+		}
 	}
 	return c.JSON(http.StatusOK, map[string]any{"plans": list, "billing_enabled": h.billing != nil && h.billing.Enabled(),
 		"annual_billing_enabled": h.billing != nil && h.billing.AnnualEnabled()})
