@@ -527,7 +527,8 @@ extra time compared with the monitor's week before the slowdown, given at least 
 ## Plans and billing
 
 `GET /plans` (public) → `{plans, billing_enabled, annual_billing_enabled}`. Each plan has `monthly_price_cents` and `annual_price_cents` (the price of a year paid at once,
-or null when the plan is not sold yearly); `annual_billing_enabled` says whether yearly checkout is available on this server. Billing details and the Stripe setup are in `docs/billing.md`.
+or null when the plan is not sold yearly); `annual_billing_enabled` says whether yearly checkout is available on this server. `max_regions` is the
+plan's own limit, even above the locations running today (a single-location installation returns 1); `GET /regions` gives what a monitor can use now. Billing details and the Stripe setup are in `docs/billing.md`.
 
 | Method & path | Who | Notes |
 |---|---|---|

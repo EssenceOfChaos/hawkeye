@@ -226,7 +226,7 @@ This section explains how locations behave. On the hosted service they are confi
 
 1. The API, the scheduler and every worker share one `CHECK_REGIONS`, for example `primary:New York:US,eu-central:Amsterdam:NL` (`code:Name:CC`; the two-letter country code is optional and puts that country's flag beside the name in the app). The first entry is the primary: monitors that chose no location run there, so **do not rename or reorder it** once monitors exist (old results are labeled with its code).
 2. At least one worker runs per location, started with `WORKER_REGION=<code>` (default: the primary). Workers claim only the jobs queued for their location. Exactly one or two workers (any location) should run the scheduler; set `DISABLE_SCHEDULER=true` on the rest.
-3. Plans decide how many locations one monitor may use (`plans.max_regions`: Free 1, Pro 3, Agency 5), never more than you have configured. With one location configured nobody sees any multi-location options.
+3. Plans decide how many locations one monitor may use (`plans.max_regions`: Free 1, Pro 3, Agency 5), never more than you have configured. The pricing cards show each plan's own limit even when fewer locations run today (Agency's last two are added when Agency customers arrive); the monitor form offers only the locations that exist. With one location configured nobody sees any multi-location options.
 
 **How a decision is made.** Each location keeps its own failure streak (`FAILURE_THRESHOLD` / `RECOVERY_THRESHOLD` apply per location). A monitor is down while a **majority** of its locations are down (all of them if it has two), so one location's network trouble never opens an incident. Uptime figures count the checks from all locations.
 
