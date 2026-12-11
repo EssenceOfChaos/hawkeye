@@ -7,7 +7,7 @@ This is a self-review by the developer of the system, not an independent penetra
 
 | Finding | Fix |
 |---|---|
-| Go stdlib/x-net vulnerabilities in 1.25.x | moved to Go 1.26.10, then 1.26.11 (GO-2026-6859, 2026-11-11); `govulncheck` reports 0 affecting |
+| Go stdlib/x-net vulnerabilities in 1.25.x | moved to Go 1.26.10, then 1.26.11 (GO-2026-6859, 2026-11-11), then 1.26.12 (GO-2026-7037, 7039, 7049, 7051 and 7052, 2026-12-10) with golang.org/x/net 0.64.0; `govulncheck` reports 0 affecting |
 | Tokens (password reset/verify) could leak via Caddy logs and Referer | log redaction, `no-referrer`, SPA strips token from URL |
 | Sentry scrubber left the token in `Authorization: Bearer ...` | header pattern added + test |
 | A panic was reported twice (recover and error handler) | marker error; test asserts exact count |

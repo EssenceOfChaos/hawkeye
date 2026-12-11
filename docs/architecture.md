@@ -209,14 +209,14 @@ monitors.next_check_at ──► scheduler.Tick ──► check_jobs ──► w
 ## Decisions and assumptions
 
 - **Module name `hawkeye`**, matching the repository directory.
-- **Versions:** Go 1.26.11, Echo v5, pgx v5, golang-migrate v4, React 19, Vite 8 (exact versions in `go.mod` and `web/package.json`). Echo moved from v4 to v5
+- **Versions:** Go 1.26.12, Echo v5, pgx v5, golang-migrate v4, React 19, Vite 8 (exact versions in `go.mod` and `web/package.json`). Echo moved from v4 to v5
   because the Go vulnerability database listed `GO-2026-6872` and `GO-2026-6875` against every v4 release; v5 refuses a cross-site request marked
   `Sec-Fetch-Site: same-site` even with a valid CSRF token (`docs/security-review.md`).
 - **Data access:** pgx with explicit SQL in the service packages. `sqlc` was considered for Phase 2 and dropped: the queries are few and the extra code generator added more machinery than it saved. Revisit if query volume grows.
 - **Migrations tool:** golang-migrate as a library, wrapped by `cmd/migrate`, so containers need no extra tooling.
 - **Process layout:** the scheduler runs inside `cmd/worker` (separate package, `DISABLE_SCHEDULER=true` turns it off per instance); there is no `cmd/scheduler` binary.
 - **Job queue:** PostgreSQL-backed (`FOR UPDATE SKIP LOCKED`), durable across restarts; no Redis.
-- **Go toolchain:** Go 1.26.11 in `go.mod`, which the build images (`deploy/Dockerfile.api`, `deploy/Dockerfile.worker`) and CI follow. The earlier pins of
+- **Go toolchain:** Go 1.26.12 in `go.mod`, which the build images (`deploy/Dockerfile.api`, `deploy/Dockerfile.worker`) and CI follow. The earlier pins of
   `prometheus/client_golang` and `golang.org/x/*` that waited for Go 1.26 no longer apply.
 - **Auth:** server-side sessions in HTTP-only same-site cookies plus double-submit CSRF (see `docs/api.md`, `docs/security.md`).
 - **Entitlements** (`internal/plans`): handlers never compare limits; they call the service. Methods take a `DB` so checks run
@@ -234,7 +234,7 @@ monitors.next_check_at ──► scheduler.Tick ──► check_jobs ──► w
 - **Downgrades:** nothing is deleted. The stored check interval is kept; the scheduler uses `max(stored, plan minimum)`.
 - **Soft delete:** deleted monitors stop counting toward limits; their rows remain until retention (Phase 6) removes them.
 - **Organization selection:** monitor endpoints use `X-Organization-ID` (verified) or the oldest membership. Personal organizations are the only kind today.
-- **Go version:** Go 1.26.11 everywhere (go.mod, Docker, CI); earlier pins were raised whenever govulncheck flagged a stdlib issue (1.26.11 for GO-2026-6859).
+- **Go version:** Go 1.26.12 everywhere (go.mod, Docker, CI); earlier pins were raised whenever govulncheck flagged a stdlib issue (1.26.11 for GO-2026-6859, 1.26.12 for GO-2026-7037, 7039, 7049, 7051 and 7052).
 - **Migrations:** 000001 installs `set_updated_at()`; 000002 adds users, organizations, members, plans (seeded), sessions and the two token tables; 000007 adds `billing_webhook_events` and `subscriptions.last_synced_at`; 000006 adds indexes for retention; 000005 adds `incidents`, `notification_settings` (+ confirmation tokens) and `notification_deliveries`; 000004 adds `check_results`, `check_jobs` and `monitors.next_check_at`; 000003 adds subscriptions (every organization starts `active` on Free, created at registration) and monitors.
 - **Tests:** integration tests create a throwaway database per test (`testutil.NewDatabase`), so packages run in parallel safely.
 
