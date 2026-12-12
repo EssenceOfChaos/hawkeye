@@ -27,6 +27,7 @@ import {
   type TagSummary,
   type TcpInput,
   type TcpPort,
+  type Usage,
   type WorkflowInput,
 } from '../api'
 import { LocationName } from '../components/Flag'
@@ -43,6 +44,7 @@ import { WorkflowEditor } from '../components/WorkflowEditor'
 import { TestRequest, type SentTest } from '../components/TestRequest'
 import { FormSection } from '../components/FormSection'
 import type { Notice, NoticeState } from '../components/PageNotice'
+import { sharePromptSeen } from '../share'
 import { advancedSummary, alertsSummary, checksSummary, requestSummary } from '../monitorFormSummary'
 import { requestIsSet, SECTION_IDS, sectionsForErrors, sectionsInUse, type SectionID } from '../monitorFormSections'
 import { isNumberOperator, JSON_OPERATORS, needsValue } from '../jsonRules'
@@ -281,7 +283,13 @@ export function MonitorFormPage() {
     if (m?.workflow?.secrets.some((x) => !x.set)) notice = { tone: 'warning', text: `${done}, but it’s paused until its secrets are entered.` }
     else if (m?.tcp?.paused_for_plan) notice = { tone: 'warning', text: `${done}, but TCP monitors need a paid plan, so it isn’t being checked.` }
     else if (m && !m.enabled) notice = { tone: 'warning', text: `${done}, but it’s paused, so it isn’t being checked.` }
-    navigate(path, { state: { notice } satisfies NoticeState })
+    if (!created || sharePromptSeen()) {
+      navigate(path, { state: { notice } satisfies NoticeState })
+      return
+    }
+    // The organization's first monitor also brings up the one-time invitation to share HawkEye. If the count can't be read, the save still goes on.
+    api<{ usage: Usage }>('GET', '/usage').then((r) => r.usage.monitors_used === 1, () => false)
+      .then((firstMonitor) => navigate(path, { state: { notice, firstMonitor } satisfies NoticeState }))
   }
 
   async function onSubmitHeartbeat() {

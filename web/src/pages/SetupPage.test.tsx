@@ -20,7 +20,7 @@ function setup(opts: { suggestions: MonitorSuggestion[] | { status: number; body
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init?: RequestInit) => {
-      if (url.endsWith('/usage')) return json(200, { usage: { monitors_used: opts.used ?? 0, monitor_limit: opts.limit ?? 50, plan: {}, over_limit: false, next_plan: null } })
+      if (url.endsWith('/usage')) return json(200, { usage: { monitors_used: (opts.used ?? 0) + created.length, monitor_limit: opts.limit ?? 50, plan: {}, over_limit: false, next_plan: null } })
       if (url.endsWith('/monitors/suggestions')) {
         const sg = opts.suggestions
         return Array.isArray(sg) ? json(200, { domain: 'example.com', suggestions: sg }) : json(sg.status, sg.body)
@@ -69,6 +69,17 @@ describe('SetupPage', () => {
       { type: 'dns', name: 'example.com mail (MX)', url: 'example.com', dns_record_type: 'MX' },
     ])
     expect(screen.getByRole('link', { name: 'Go to your monitors' })).toHaveAttribute('href', '/monitors')
+    // These are the organization's first monitors, so it is invited to share HawkEye.
+    expect(await screen.findByRole('heading', { name: 'Your first monitor is live 🎉' })).toBeInTheDocument()
+    localStorage.clear()
+  })
+
+  it('doesn’t invite sharing when the organization already had monitors', async () => {
+    setup({ suggestions: [s('website', 'https://example.com/')], used: 3 })
+    await suggest()
+    await userEvent.click(await screen.findByRole('button', { name: 'Add 1 monitor' }))
+    expect(await screen.findByText('Added 1 monitor')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /first monitor/ })).not.toBeInTheDocument()
   })
 
   it('leaves out what is not recommended or already monitored', async () => {
