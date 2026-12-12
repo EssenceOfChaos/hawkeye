@@ -789,6 +789,16 @@ fieldset.monitor-kind legend { padding: 0; }
 @keyframes page-notice-in { from { opacity: 0; transform: translateY(-.25rem); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .page-notice { animation: none; } }
 
+/* The one-time invitation to share HawkEye after the first monitor (SharePrompt). */
+.share-prompt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; margin: 0 0 1rem;
+  padding: .9rem 1.1rem; border: 1px solid var(--line); border-left: 3px solid var(--gold); border-radius: .5rem; animation: page-notice-in .2s ease-out; }
+.share-prompt h2 { margin: 0 0 .25rem; font-size: 1.05rem; }
+.share-prompt p { margin: 0; }
+.share-prompt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.share-prompt .share-button { display: inline-flex; align-items: center; gap: .5rem; }
+.share-prompt .share-button svg { flex: none; }
+@media (prefers-reduced-motion: reduce) { .share-prompt { animation: none; } }
+
 /* The monitor page's one-line nudge toward a page check. */
 .page-check-hint { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem; margin: .5rem 0 1rem;
   padding: .6rem .9rem; border: 1px solid var(--line); border-left: 3px solid var(--gold); border-radius: .5rem; font-size: .92rem; }
