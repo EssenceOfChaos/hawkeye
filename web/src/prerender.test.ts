@@ -33,6 +33,7 @@ describe('renderPage', () => {
     expect(html).toContain('<link rel="canonical" href="https://hawkeye.observer/" />')
     expect(html).toContain('<meta property="og:url" content="https://hawkeye.observer/" />')
     expect(html).toContain('<meta name="twitter:card" content="summary_large_image" />')
+    expect(html).toContain('<meta name="twitter:site" content="@HawkEyeOnX" />')
     expect(html).toContain('<meta property="og:image" content="https://hawkeye.observer/share/home.jpg" />')
     expect(html).toContain('<meta name="twitter:image" content="https://hawkeye.observer/share/home.jpg" />')
     expect(html).toContain('<script type="application/ld+json">')

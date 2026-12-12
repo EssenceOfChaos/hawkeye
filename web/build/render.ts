@@ -1,4 +1,4 @@
-import { canonicalUrl, DEFAULT_SHARE_IMAGE, SHARE_IMAGE_ALT, SITE_NAME, SITE_URL, STATIC_PAGES, type PageMeta } from '../src/seo.ts'
+import { canonicalUrl, DEFAULT_SHARE_IMAGE, SHARE_IMAGE_ALT, SITE_NAME, SITE_URL, STATIC_PAGES, X_HANDLE, type PageMeta } from '../src/seo.ts'
 
 // Pure functions behind the prerender plugin: no file access, so tests can run them on a string.
 
@@ -44,6 +44,7 @@ export function renderPage(shell: string, page: PageMeta, body?: string): string
       `<meta property="og:image:height" content="630" />`,
       `<meta property="og:image:alt" content="${escapeAttr(SHARE_IMAGE_ALT)}" />`,
       `<meta name="twitter:card" content="summary_large_image" />`,
+      `<meta name="twitter:site" content="${escapeAttr(X_HANDLE)}" />`,
       `<meta name="twitter:title" content="${escapeAttr(page.title)}" />`,
       `<meta name="twitter:description" content="${escapeAttr(page.description)}" />`,
       `<meta name="twitter:image" content="${escapeAttr(image)}" />`,

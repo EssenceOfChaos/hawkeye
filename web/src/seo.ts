@@ -69,6 +69,9 @@ export const SOCIAL_PROFILES: readonly string[] = [
   'https://t.me/hawkeye_community',
 ]
 
+/** HawkEye's handle on X, from its profile above: link previews credit the page to it (twitter:site). */
+export const X_HANDLE = `@${SOCIAL_PROFILES.find((p) => p.startsWith('https://x.com/'))!.slice('https://x.com/'.length)}`
+
 const ORGANIZATION_ID = `${SITE_URL}/#organization`
 
 /** A plan's monthly price as schema.org states it: an offer whose price is per month. */
