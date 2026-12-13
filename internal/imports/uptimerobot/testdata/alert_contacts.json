@@ -1,0 +1,55 @@
+{
+  "data": [
+    {
+      "authType": true,
+      "config": null,
+      "customHeaders": null,
+      "customValue": null,
+      "enableNotificationsFor": "UpAndDown",
+      "friendlyName": null,
+      "httpPassword": null,
+      "httpUsername": null,
+      "id": 1001,
+      "mobileProviderId": null,
+      "orgAlertContactId": null,
+      "sslExpirationReminder": false,
+      "status": "Active",
+      "type": "Email",
+      "value": "owner@example.com"
+    },
+    {
+      "authType": true,
+      "config": null,
+      "customHeaders": null,
+      "customValue": null,
+      "enableNotificationsFor": "UpAndDown",
+      "friendlyName": null,
+      "httpPassword": null,
+      "httpUsername": null,
+      "id": 1002,
+      "mobileProviderId": null,
+      "orgAlertContactId": null,
+      "sslExpirationReminder": false,
+      "status": "NotActivated",
+      "type": "ProSms",
+      "value": "+15555550100"
+    },
+    {
+      "authType": true,
+      "config": null,
+      "customHeaders": null,
+      "customValue": null,
+      "enableNotificationsFor": "UpAndDown",
+      "friendlyName": null,
+      "httpPassword": null,
+      "httpUsername": null,
+      "id": 1003,
+      "mobileProviderId": null,
+      "orgAlertContactId": null,
+      "sslExpirationReminder": false,
+      "status": "NotActivated",
+      "type": "Voice",
+      "value": "+15555550100"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "activeSubscription": {
+    "monitorLimit": 50,
+    "plan": "FREE"
+  },
+  "dependencyMonitorLimit": 0,
+  "dependencyMonitorsCount": 0,
+  "email": "owner@example.com",
+  "fullName": "Example Owner",
+  "monitorLimit": 50,
+  "monitorsCount": 7,
+  "smsCredits": 0
+}

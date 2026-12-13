@@ -1,0 +1,35 @@
+{
+  "data": [
+    {
+      "customDomain": null,
+      "customSettings": {
+        "page": {
+          "density": "normal",
+          "showMonitorsUnderGroups": false,
+          "theme": "light"
+        }
+      },
+      "friendlyName": "Example 10",
+      "gaCode": null,
+      "hideUrlLinks": false,
+      "homepageLink": "https://example.com",
+      "icon": null,
+      "id": 1019,
+      "isPasswordSet": false,
+      "logo": null,
+      "monitorIds": [
+        0
+      ],
+      "monitorsCount": 7,
+      "noIndex": false,
+      "pinnedAnnouncementId": null,
+      "shareAnalyticsConsent": false,
+      "showCookieBar": false,
+      "status": "ENABLED",
+      "subscription": false,
+      "tagIds": [],
+      "urlKey": "abcd1",
+      "useSmallCookieConsentModal": false
+    }
+  ]
+}

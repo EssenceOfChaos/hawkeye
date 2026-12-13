@@ -1,9 +1,12 @@
 # Plan: import from UptimeRobot (in the app, and by asking Claude)
 
-Status: **proposed, not started** (2026-12-09). Nothing below is built. Start with *Step 0: confirm the API against a real account*: the field
-names and codes below come from UptimeRobot's published v3 OpenAPI spec (`https://cdn.uptimerobot.com/api/openapi.yaml`), read on 2026-12-09,
-and a few details conflict inside that spec. Two small gaps are worth closing first, and the import then counts what didn't move so the
-larger gaps are built in order of real demand: see *Gaps to close, and the order*.
+Status: **Step 0 done** (2026-12-13): checked against a real UptimeRobot Free account with a read-only key; see *Step 0 findings*.
+That account has HTTP monitors (with basic auth, bearer auth and none), a keyword, a port and a ping monitor, and email contacts.
+Heartbeat, DNS and API monitors, integrations and maintenance windows need a paid UptimeRobot plan: they are mapped from the spec.
+Sanitized responses are in `internal/imports/uptimerobot/testdata/`. Nothing else is built. The field names in the tables below come from
+UptimeRobot's published v3 OpenAPI spec (`https://cdn.uptimerobot.com/api/openapi.yaml`, read on 2026-12-09), corrected where the real API
+differs. Two small gaps are worth closing first, and the import then counts what didn't move so the larger gaps are built in order of real
+demand: see *Gaps to close, and the order*.
 
 Someone moving from UptimeRobot today has to recreate every monitor, contact, status page and maintenance window by hand. This plan lets them
 connect their UptimeRobot account once and get everything recreated in HawkEye, with a question for anything that doesn't move over exactly. It
@@ -32,7 +35,7 @@ Yes. It's about two weeks of work, and it turns our UptimeRobot comparison page 
 | Decision | Recommendation |
 |---|---|
 | Where the UptimeRobot key is entered | **Only on a HawkEye page, never in the chat.** A key typed into Claude is in the conversation's history. The MCP tool returns a link to the page instead |
-| Which key | **A read-only key** (UptimeRobot offers one: all `get*` endpoints, nothing else). The page says so and refuses a key that can write (Step 0: find out how to tell them apart; if we can't, say clearly that a read-only key is enough) |
+| Which key | **A read-only key** (UptimeRobot offers one: all `get*` endpoints, nothing else). The page says so and refuses a key that can write (a test write that can change nothing tells them apart: see *Step 0 findings*) |
 | Storing the key | **Never.** It is used for the read requests while the page waits, then dropped. It is never written to the database or the logs |
 | Credentials found in monitors | UptimeRobot returns check passwords (`httpPassword`). **Move them, encrypted like any check credential**, and never show them to Claude: the preview says "uses a password (moved, encrypted)" |
 | Which plans | **Every plan.** It creates ordinary monitors, so plan limits decide how many and which kinds. Over the limit, the person chooses which to bring |
@@ -98,9 +101,9 @@ Field names are UptimeRobot v3's. "Ask" means a question in the preview.
 | UptimeRobot | HawkEye | Notes |
 |---|---|---|
 | `HTTP` | `http` monitor | Method, headers (`customHttpHeaders`), body and timeout carry over |
-| `KEYWORD` | `http` monitor with a content check | **The names are opposite:** `ALERT_EXISTS` (alert when the text is there) becomes `body_not_contains`; `ALERT_NOT_EXISTS` becomes `body_contains`. HawkEye matches case-sensitively; a case-insensitive keyword moves with a note |
-| `PING` | nothing (HawkEye doesn't send ICMP) | Ask: an HTTP check of the host, a TCP check on 443, or leave out |
-| `PORT` | `tcp` monitor | Pro and Agency only, and only HawkEye's 32 supported ports. Otherwise ask. `portAlertCondition: OPEN` (alert when the port *is* open) can't move |
+| `KEYWORD` | `http` monitor with a content check | **The names are opposite:** `ALERT_EXISTS` (alert when the text is there) becomes `body_not_contains`; `ALERT_NOT_EXISTS` becomes `body_contains`. `keywordCaseType: 1` (not case sensitive) sets the assertion's `ignore_case`; `0` matches exactly |
+| `PING` | nothing (HawkEye doesn't send ICMP) | Ask: a website check of `https://` the host (443 isn't on the TCP list), or leave out. On Free a down host is reported as `No Response`, cause `444444` |
+| `PORT` | `tcp` monitor | Pro and Agency only, and only HawkEye's 32 supported ports. Otherwise ask. Ports 80 and 443 aren't on the TCP list (they are web ports): ask (a website check of `http://` or `https://` the host, or leave out). UptimeRobot offers port monitors on Free, so a Free HawkEye plan asks the same question. `portAlertCondition: OPEN` (alert when the port *is* open) can't move |
 | `HEARTBEAT` | `heartbeat` monitor | `interval` and `gracePeriod` carry over. **The ping address changes**: the summary lists each job's new address. The person updates their jobs; until then the new monitor alerts, so it is created paused with a note |
 | `DNS` | one `dns` monitor per record type | A, AAAA, MX, NS and TXT; values in `dnsRecords` become the expected value. One UptimeRobot DNS monitor may become several HawkEye monitors, each counting toward the plan limit (ask when over). Other record types (CNAME, SRV, SOA and the rest) can't move |
 | `API` | `http` monitor, or a multi-step check | Step 0: read what this type's config holds. Until then: the request moves, any assertions are listed as "check by hand" |
@@ -110,16 +113,16 @@ Field names are UptimeRobot v3's. "Ask" means a question in the preview.
 |---|---|---|
 | `interval` | `check_interval_seconds` | Faster than the plan allows: ask (the plan's fastest, or leave out) |
 | `timeout` | `timeout_seconds` | Capped at 30 s, with a note |
-| `httpMethodType` | `method` | `QUERY` isn't supported: ask (GET, or leave out) |
+| `httpMethodType` | `method` | `null` (UptimeRobot's default) becomes GET, with one line in the summary; an explicit `HEAD` stays HEAD. See *Step 0 findings*. `QUERY` isn't supported: ask (GET, or leave out) |
 | `postValueType` / `postValueData` | `body` and `Content-Type` | `RAW_JSON` becomes a JSON body; `KEY_VALUE` becomes a form-encoded body |
-| `authType` `HTTP_BASIC` / `BEARER` | `auth` basic / bearer | Encrypted; never in the preview Claude reads. Step 0: confirm where a bearer token comes back |
+| `authType` `HTTP_BASIC` / `BEARER` | `auth` basic / bearer | Encrypted; never in the preview Claude reads. A bearer token comes back in `httpPassword`, with `httpUsername` empty |
 | `authType` `DIGEST` | nothing | Ask: move without the password (the check will likely fail), or leave out |
 | `successHttpResponseCodes` | `expected_status_code` | The default (`2xx`, `3xx`) is HawkEye's default (below 400 is up). A single code moves as is. A list we can't express: ask, offering the closest |
 | `followRedirections: false` | none | HawkEye always follows redirects: moves with a note |
 | `checkSSLErrors: false` | none | HawkEye always verifies certificates: moves with a note that an invalid certificate will now fail the check |
 | `sslExpirationReminder`, `domainExpirationReminder` | automatic | HawkEye warns 30, 14, 7 and 1 days before for HTTPS monitors (domains up to the plan's limit). Custom `sslExpirationPeriodDays` don't carry over: noted |
 | `responseTimeThresholdMode: manual` | `slow_threshold_ms` | With HawkEye's default number of slow checks. `auto` moves as no limit, with a note |
-| `tagNames`, `groupId` | tags | A group becomes a tag named after it |
+| `tags`, `groupId` | tags | A group becomes a tag named after it |
 | `assignedAlertContacts` | the monitor's destinations | `threshold` (minutes before alerting) becomes `alert_delay_minutes`. `recurrence` (repeat reminders) is dropped with a note: HawkEye sends one alert per outage and one on recovery |
 | `customFields`, `regionalData` | nothing | Dropped with a note. Regions default to what the plan offers |
 | `status: PAUSED` | paused | See *Decisions* |
@@ -236,6 +239,59 @@ HawkEye's 32 (`port_not_supported`: that list is a deliberate safety choice).
 - Two people importing the same account into one organization: the unique index makes the second apply skip what exists.
 - A monitor that is in two UptimeRobot status pages: it is shown on both HawkEye pages.
 - The same UptimeRobot account imported into two organizations: allowed; the IDs are unique per organization.
+
+## Step 0 findings
+
+Checked on 2026-12-13 against a real Free account (9 HTTP monitors, one with basic auth and one with a bearer token, a keyword, a port and a ping monitor, an email contact, SMS and voice contacts not activated, one status page)
+with a read-only key. Responses, sanitized, are in `internal/imports/uptimerobot/testdata/`.
+
+**Confirmed:**
+
+- **Auth:** `Authorization: Bearer <key>` on `https://api.uptimerobot.com/v3`. Lists come back as `{"data": [...]}`.
+- **A read-only key can be recognized.** A write is refused with HTTP 401 and code `003-001` ("You do not have write rights for this action").
+  So the import sends `PATCH /monitors/1` with an empty body: a monitor id that can't exist, so nothing can change. `003-001` means
+  read-only; a 404 means the key can write, and the page refuses it and asks for the read-only key.
+- **Paging:** `?limit=` takes 1 to 200 (more is 400, code `000-012`). `nextLink` is a full URL on `api.uptimerobot.com` with `cursor` and
+  `limit`; follow it only after checking the host. Other lists page differently: `/tags` returns `nextCursorId`, `/monitor-groups`
+  `nextLink`.
+- **Rate limit:** 10 requests a minute on Free (`x-ratelimit-limit`, `-remaining`, `-reset` in seconds). An import makes about six
+  requests plus one per 200 monitors, so it fits in a minute on any account; on a 429, wait for `x-ratelimit-reset`.
+- **Endpoints:** `/monitors`, `/alert-contacts` (email, `ProSms`, `Voice`, each with `status` `Active` or `NotActivated`), `/integrations`
+  (Slack and the rest, separately), `/psps` (status pages), `/monitor-groups`, `/tags`, `/user/me` (plan and monitor limit).
+- **Maintenance windows on a Free account:** `/maintenance-windows` answers 403, code `003-008` ("User does not have an active
+  subscription"). The import treats that as "no maintenance windows", not an error.
+- **Monitor fields:** tags are `tags` (not `tagNames`); `customHttpHeaders` is present and empty when unused; `keywordCaseType` is an
+  integer (`0` here), not a string; `successHttpResponseCodes` defaults to `["2xx", "3xx"]`; `responseTimeThresholdMode` is lowercase
+  (`"off"`); `regionalData` names UptimeRobot's own regions and is dropped.
+- **`checkSSLErrors` is false on every monitor**, as UptimeRobot's default. A note on each imported monitor would be noise: the summary says
+  once that HawkEye always verifies certificates.
+- **Status pages:** `monitorIds: [0]` with `monitorsCount: 7` appears to mean "all monitors"; the import reads it that way.
+- **Alert contacts not activated** (`NotActivated`) are skipped, not listed as can't move.
+- **`PORT` monitors:** `port` (80 here) and `portAlertCondition` (`"CLOSED"`: alert when the port stops accepting connections, HawkEye's
+  only behavior). `url` holds a bare host name, not a URL; the HTTP fields are `null` or defaults. Fixture: `monitors_port.json`.
+- **`PING` monitors:** `url` holds a bare host name; `port` is `null` and the HTTP fields are defaults. Nothing else is ping-specific, so the
+  question in the mapping table needs only the host. Fixture: `monitors_ping.json`.
+- **Passwords come back in plain text.** A monitor with basic auth returns its real `httpUsername` and `httpPassword`, so *Credentials found
+  in monitors* stands: they move, encrypted, and never appear in the preview. Fixture: `monitors_basic_auth.json` (placeholders).
+- **Bearer tokens** come back the same way, in `httpPassword`, with `authType: "BEARER"` and an empty `httpUsername`. Fixture:
+  `monitors_bearer_auth.json`.
+- **`KEYWORD` monitors:** `keywordType` (`ALERT_EXISTS` or `ALERT_NOT_EXISTS`), `keywordValue`, and `keywordCaseType`: `1` means
+  *not* case sensitive (the box left unticked, as on this one), `0` case sensitive. They use GET even on Free, where plain HTTP monitors are limited to HEAD. Fixture: `monitors_keyword.json`.
+- **`authType: HTTP_BASIC` with an empty `httpUsername` and `httpPassword` means no authentication.** It is UptimeRobot's default value,
+  set even on port and ping monitors, and the account owner confirmed only one monitor uses a password. Saving a monitor in UptimeRobot's
+  app rewrites it as `authType: "NONE"`, so both forms occur. The import treats empty credentials as no auth, whatever `authType` says.
+- **HTTP method.** On Free, UptimeRobot's form allows only HEAD (GET asks to upgrade), yet its incident pages show the failed request as
+  `GET <url>`. Monitors never saved since they were made have `httpMethodType: null`; saving one in the app wrote `HEAD`, so `null`
+  means HEAD on Free. The import still makes `null` a GET: GET is HawkEye's default,
+  some servers answer HEAD with 405 or a different status, and content checks need a body. An explicit `HEAD` stays HEAD. The summary
+  says once which monitors changed to GET, so a person who chose HEAD on purpose can switch back.
+
+**Open:**
+
+- **Paid UptimeRobot plans only, so not on this account:** `HEARTBEAT`, `DNS`, the `API` type's `config`, maintenance windows, and
+  integrations (Slack, PagerDuty, Telegram and the rest, so the PagerDuty `value` is unseen). Digest auth is also unseen. Step 1 maps them
+  from the published spec, tests them with fixtures built from it, and logs (without values) any field it doesn't recognize, so the first
+  paid account to import shows where the spec was wrong.
 
 ## Order of work
 

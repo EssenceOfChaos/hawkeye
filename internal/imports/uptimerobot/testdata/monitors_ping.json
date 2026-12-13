@@ -1,0 +1,87 @@
+{
+  "data": [
+    {
+      "apiKey": "",
+      "assignedAlertContacts": [
+        {
+          "alertContactId": 1001,
+          "recurrence": 0,
+          "threshold": 0
+        },
+        {
+          "alertContactId": 1002,
+          "recurrence": 0,
+          "threshold": 0
+        },
+        {
+          "alertContactId": 1003,
+          "recurrence": 0,
+          "threshold": 0
+        }
+      ],
+      "authType": "HTTP_BASIC",
+      "autoThresholds": {},
+      "checkSSLErrors": false,
+      "config": null,
+      "createDateTime": "2026-12-13T22:32:22.000Z",
+      "currentStateDuration": 86,
+      "customFields": null,
+      "customHttpHeaders": {},
+      "domainExpirationReminder": false,
+      "domainExpireDate": null,
+      "followRedirections": true,
+      "friendlyName": "Example 12",
+      "gracePeriod": 30,
+      "groupId": 0,
+      "heartbeatUrl": null,
+      "httpMethodType": null,
+      "httpPassword": "",
+      "httpUsername": "",
+      "id": 1021,
+      "interval": 300,
+      "keywordCaseType": 0,
+      "keywordType": null,
+      "keywordValue": "",
+      "lastDayUptimes": {
+        "bucketSize": 0,
+        "histogram": []
+      },
+      "lastIncident": {
+        "cause": 444444,
+        "duration": null,
+        "id": "1022",
+        "reason": "Connection Timeout",
+        "startedAt": "2026-12-13T22:34:09.131Z",
+        "status": "Ongoing"
+      },
+      "lastIncidentId": "1022",
+      "maintenanceWindows": [],
+      "port": null,
+      "postValueData": null,
+      "postValueType": null,
+      "psps": [],
+      "regionalData": {
+        "INFRASTRUCTURE": "New",
+        "MANUAL_SELECTED": false,
+        "REGION": [
+          "na"
+        ]
+      },
+      "responseTimeThreshold": 0,
+      "responseTimeThresholdMode": "off",
+      "sslBrand": null,
+      "sslExpirationReminder": false,
+      "sslExpiryDateTime": null,
+      "status": "DOWN",
+      "successHttpResponseCodes": [
+        "2xx",
+        "3xx"
+      ],
+      "tags": [],
+      "timeout": 30,
+      "type": "PING",
+      "url": "example.com",
+      "userId": 1006
+    }
+  ]
+}
