@@ -15,8 +15,8 @@ Read with the root `CLAUDE.md`.
 - Integration tests use a real Postgres through `TEST_DATABASE_URL`: `testutil.NewDatabase` for a fresh migrated database, `testutil.NewPool`
   for a pool on one.
 - Test with the real code path (the real scheduler, worker and queries), not a model of it.
-- A migration that fills in data for existing rows gets a test that migrates down one step, inserts the old rows, and migrates up again
-  (`internal/milestones/backfill_integration_test.go`).
+- A migration that fills in data for existing rows gets a test that migrates down to the version before it (by number, not one step: later
+  migrations move the top), inserts the old rows, and migrates up again (`internal/milestones/backfill_integration_test.go`).
 
 ## Performance
 

@@ -234,6 +234,70 @@ func TestRechecksAreLeftOutOfEveryReader(t *testing.T) {
 	compare(t, without, f.answers(t))
 }
 
+// A stats reset makes every reader count a monitor from the reset, as if its history began there: the same with rollups as without, wherever the
+// reset falls in an hour, and only for that monitor.
+func TestEveryReaderCountsFromAStatsReset(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	job := rollups.NewJob(f.pool, rollups.JobConfig{Now: func() time.Time { return f.now }}, metrics.New(), quiet)
+	catchUp(t, job)
+	through, err := rollups.Through(ctx, f.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	odd := f.now.Add(-17 * time.Minute)
+	setReset := func(at *time.Time) {
+		t.Helper()
+		if _, err := f.pool.Exec(ctx, `UPDATE monitors SET stats_since = $2 WHERE id = $1`, f.monitors[0], at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	uptime := func(who *uuid.UUID, from time.Time) reports.Uptime {
+		t.Helper()
+		u, err := reports.ComputeUptime(ctx, f.pool, f.org, who, reports.Range{From: from, To: odd, RetentionDays: 365})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	month := odd.Add(-30 * 24 * time.Hour)
+	ten := f.now.Add(-10 * 24 * time.Hour).Truncate(time.Hour)
+	for _, c := range []struct {
+		name string
+		at   time.Time
+	}{{"mid-hour", ten.Add(23 * time.Minute)}, {"on the hour", ten}, {"in the last rolled-up hour", through.Add(-time.Hour).Add(41 * time.Minute)},
+		{"after the rollups", through.Add(odd.Sub(through) / 2)}} {
+		t.Run(c.name, func(t *testing.T) {
+			if !c.at.Before(odd.Add(-4 * time.Minute)) {
+				t.Skip("no raw results between the rollups and the end of the range at this minute of the hour")
+			}
+			setReset(nil)
+			want0, want1 := uptime(&f.monitors[0], c.at), uptime(&f.monitors[1], month)
+			setReset(&c.at)
+			got0, got1, all := uptime(&f.monitors[0], month), uptime(&f.monitors[1], month), uptime(nil, month)
+			if got0.TotalChecks != want0.TotalChecks || got0.SuccessfulChecks != want0.SuccessfulChecks || want0.TotalChecks == 0 {
+				t.Errorf("the reset monitor counts from the reset: got %d/%d, want %d/%d", got0.SuccessfulChecks, got0.TotalChecks,
+					want0.SuccessfulChecks, want0.TotalChecks)
+			}
+			if got1.TotalChecks != want1.TotalChecks {
+				t.Errorf("another monitor is untouched: got %d, want %d", got1.TotalChecks, want1.TotalChecks)
+			}
+			if all.TotalChecks != got0.TotalChecks+got1.TotalChecks {
+				t.Errorf("the organization adds each monitor from its own start: %d != %d + %d", all.TotalChecks, got0.TotalChecks, got1.TotalChecks)
+			}
+			withRollups := f.answers(t)
+			if _, err := f.pool.Exec(ctx, `UPDATE rollup_state SET through = NULL`); err != nil {
+				t.Fatal(err)
+			}
+			raw := f.answers(t)
+			if _, err := f.pool.Exec(ctx, `UPDATE rollup_state SET through = $1`, through); err != nil {
+				t.Fatal(err)
+			}
+			compare(t, raw, withRollups)
+		})
+	}
+}
+
 func TestStepsAreRepeatableAndOnlyAddClosedHours(t *testing.T) {
 	f := setup(t)
 	now := f.now

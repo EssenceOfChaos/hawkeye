@@ -81,17 +81,25 @@ func SpanFor(ctx context.Context, db DB, from, to time.Time) (a, b time.Time, er
 // a and b from Span. Use it as `FROM (<Source>) u`. Immediate re-checks are left out, as they are from the rollups: uptime and response times count
 // one result per interval.
 func Source(monitors, from, to, a, b string) string {
-	raw := func(lo, hi string) string {
-		return fmt.Sprintf(`SELECT monitor_id, checked_at AS t, in_maintenance, 1 AS checks, success::int AS successes,
+	// A monitor whose stats were reset (monitors.stats_since) counts from the reset: raw results before it are left out, and so are rollups of
+	// hours before the first whole hour at or after it. That hour's part after the reset, when it falls inside [a, b), is read from raw results
+	// (the boundary part), so a reset in the middle of an hour gives the same answer with rollups as without.
+	raw := func(lo, hi, extra string) string {
+		return fmt.Sprintf(`SELECT r.monitor_id, r.checked_at AS t, r.in_maintenance, 1 AS checks, success::int AS successes,
 			CASE WHEN success AND response_time_ms IS NOT NULL THEN response_time_ms ELSE 0 END::bigint AS ms_sum,
 			(success AND response_time_ms IS NOT NULL)::int AS ms_count, CASE WHEN success THEN response_time_ms END AS ms_max,
 			CASE WHEN success THEN COALESCE(dns_ms, 0) ELSE 0 END::bigint AS dns_ms_sum, CASE WHEN success THEN COALESCE(connect_ms, 0) ELSE 0 END::bigint AS connect_ms_sum,
 			CASE WHEN success THEN COALESCE(tls_ms, 0) ELSE 0 END::bigint AS tls_ms_sum, CASE WHEN success THEN COALESCE(wait_ms, 0) ELSE 0 END::bigint AS wait_ms_sum,
 			(success AND wait_ms IS NOT NULL)::int AS phase_count
-			FROM check_results WHERE monitor_id IN (%s) AND checked_at >= %s AND checked_at < %s AND NOT recheck`, monitors, lo, hi)
+			FROM check_results r JOIN monitors m ON m.id = r.monitor_id
+			WHERE r.monitor_id IN (%s) AND r.checked_at >= %s AND r.checked_at < %s AND NOT r.recheck
+				AND (m.stats_since IS NULL OR r.checked_at >= m.stats_since)%s`, monitors, lo, hi, extra)
 	}
-	return raw(from, a) + "\n\t\tUNION ALL " + raw(b, to) + fmt.Sprintf(`
-		UNION ALL SELECT monitor_id, hour, in_maintenance, checks, successes, ms_sum, ms_count, ms_max,
-			dns_ms_sum, connect_ms_sum, tls_ms_sum, wait_ms_sum, phase_count
-			FROM check_rollups WHERE monitor_id IN (%s) AND hour >= %s AND hour < %s`, monitors, a, b)
+	const statsHour = `date_trunc('hour', m.stats_since - interval '1 microsecond') + interval '1 hour'` // the first whole hour at or after the reset
+	boundary := raw(fmt.Sprintf("greatest(m.stats_since, %s)", a), fmt.Sprintf("least(%s, %s)", statsHour, b), " AND m.stats_since IS NOT NULL")
+	return raw(from, a, "") + "\n\t\tUNION ALL " + raw(b, to, "") + "\n\t\tUNION ALL " + boundary + fmt.Sprintf(`
+		UNION ALL SELECT c.monitor_id, c.hour, c.in_maintenance, c.checks, c.successes, c.ms_sum, c.ms_count, c.ms_max,
+			c.dns_ms_sum, c.connect_ms_sum, c.tls_ms_sum, c.wait_ms_sum, c.phase_count
+			FROM check_rollups c JOIN monitors m ON m.id = c.monitor_id
+			WHERE c.monitor_id IN (%s) AND c.hour >= %s AND c.hour < %s AND (m.stats_since IS NULL OR c.hour >= %s)`, monitors, a, b, statsHour)
 }
