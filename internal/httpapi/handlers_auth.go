@@ -33,6 +33,7 @@ import (
 	"hawkeye/internal/invitations"
 	"hawkeye/internal/lifecycle"
 	"hawkeye/internal/maintenance"
+	"hawkeye/internal/milestones"
 	"hawkeye/internal/monitors"
 	"hawkeye/internal/notifications"
 	"hawkeye/internal/oauth"
@@ -76,6 +77,7 @@ type handlers struct {
 	contact         *contact.Service
 	invitations     *invitations.Service
 	lifecycle       *lifecycle.Service
+	milestones      *milestones.Service
 	branding        *branding.Service
 	sslcheck        *sslcheck.Service
 	sitecheck       *sitecheck.Service

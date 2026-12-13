@@ -12,6 +12,7 @@ import { AvgResponseTile, StatTile, UptimeHero } from '../components/Uptime'
 import { availableRanges, formatDuration, RANGE_LABELS } from '../format'
 import { useApi } from '../hooks'
 import { IncidentStatus } from './IncidentsPage'
+import { MilestoneCard } from '../components/SharePrompt'
 
 export function DashboardPage() {
   const [range, setRange] = useState('24h')
@@ -26,6 +27,7 @@ export function DashboardPage() {
 
   return (
     <>
+      <MilestoneCard />
       <div className="row">
         <PageIcon src={brand.icons.dashboard} />
         <h1>Dashboard</h1>

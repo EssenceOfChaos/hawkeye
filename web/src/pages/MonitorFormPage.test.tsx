@@ -798,10 +798,10 @@ describe('MonitorFormPage: after saving', () => {
     effective_check_interval_seconds: 300, timeout_seconds: 10, enabled: true, current_status: 'up', last_checked_at: null, headers: [], body: null,
     auth: { type: 'none', secret_set: false }, assertions: [], slow_threshold_ms: null }
 
-  function renderSave(at: string, write: (method: string) => Promise<Response>, monitorsUsed?: number) {
+  function renderSave(at: string, write: (method: string) => Promise<Response>) {
     document.cookie = 'csrf_token=t; path=/'
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
-      if (url.endsWith('/usage')) return json(200, { usage: { monitors_used: monitorsUsed, plan: { minimum_check_interval_seconds: 300 } } })
+      if (url.endsWith('/usage')) return json(200, { usage: { plan: { minimum_check_interval_seconds: 300 } } })
       if (url.includes('/uptime')) return json(200, { uptime: { avg_response_ms: null } })
       if (init?.method === 'PATCH' || init?.method === 'POST') return write(init.method)
       if (url.endsWith('/monitors/m1')) return json(200, { monitor: saved })
@@ -837,27 +837,6 @@ describe('MonitorFormPage: after saving', () => {
     await fill('Home')
     await userEvent.click(screen.getByRole('button', { name: 'Add monitor' }))
     expect(await screen.findByRole('status')).toHaveTextContent('Home has been added.')
-  })
-
-  it('invites the person to share HawkEye after the organization’s first monitor, once per browser', async () => {
-    localStorage.clear()
-    renderSave('/monitors/new', () => json(201, { monitor: { ...saved, name: 'Home' } }), 1)
-    await fill('Home')
-    await userEvent.click(screen.getByRole('button', { name: 'Add monitor' }))
-    expect(await screen.findByRole('heading', { name: 'Your first monitor is live 🎉' })).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Home has been added.')
-    expect(screen.getByRole('link', { name: 'Share on X' })).toHaveAttribute('href', expect.stringMatching(/^https:\/\/x\.com\/intent\/post\?text=/))
-    expect(screen.getByRole('link', { name: 'Share on Telegram' })).toHaveAttribute('href', expect.stringMatching(/^https:\/\/t\.me\/share\/url\?url=/))
-    localStorage.clear()
-  })
-
-  it('doesn’t invite sharing after a later monitor, or once the invitation was shown', async () => {
-    localStorage.clear()
-    renderSave('/monitors/new', () => json(201, { monitor: { ...saved, name: 'Home' } }), 2)
-    await fill('Home')
-    await userEvent.click(screen.getByRole('button', { name: 'Add monitor' }))
-    expect(await screen.findByRole('status')).toHaveTextContent('Home has been added.')
-    expect(screen.queryByRole('heading', { name: 'Your first monitor is live 🎉' })).not.toBeInTheDocument()
   })
 
   it('shows a failed save above the save button and stays on the form', async () => {

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ClientLinkPage } from './ClientLinkPage'
 
@@ -39,7 +39,8 @@ describe('ClientLinkPage', () => {
     expect(await screen.findByRole('heading', { name: 'Acme Corp' })).toBeInTheDocument()
     expect(String(fetchMock.mock.calls[0][0])).toContain(`/public/client?token=${TOKEN}`)
     expect(screen.getByText('Monitoring by Northwind Agency')).toBeInTheDocument()
-    expect(document.title).toBe('Acme Corp: monitoring')
+    // The title is set in an effect that runs just after the heading appears, so wait for it rather than reading it at once.
+    await waitFor(() => expect(document.title).toBe('Acme Corp: monitoring'))
   })
 
   it('shows each monitor’s kind, state, uptime per period and average time in its own unit', async () => {

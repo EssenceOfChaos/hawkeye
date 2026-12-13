@@ -1,17 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { Alert } from './Alert'
-import { SharePrompt } from './SharePrompt'
-import { sharePromptSeen } from '../share'
 
 /** A message for the page a save leads to, such as "Shop has been updated successfully." */
 export type Notice = { tone: 'success' | 'warning' | 'info' | 'error'; text: string }
 
-/**
- * Navigation state that carries a Notice: `navigate(path, { state: { notice } satisfies NoticeState })`. `firstMonitor` marks the save that added
- * the organization's first monitor, which also brings up the one-time SharePrompt.
- */
-export type NoticeState = { notice?: Notice; firstMonitor?: boolean } | null
+/** Navigation state that carries a Notice: `navigate(path, { state: { notice } satisfies NoticeState })`. */
+export type NoticeState = { notice?: Notice } | null
 
 /** How long a notice stays on the page. */
 export const NOTICE_MS = 5000
@@ -25,8 +20,6 @@ export function PageNotice() {
   const navigate = useNavigate()
   const incoming = (location.state as NoticeState)?.notice ?? null
   const [shown, setShown] = useState<Notice | null>(incoming)
-  // Read once, before the state is cleared below; the prompt then stays until it is closed or the person leaves the page.
-  const [share] = useState(() => !!(location.state as NoticeState)?.firstMonitor && !sharePromptSeen())
 
   useEffect(() => {
     if (!incoming) return
@@ -41,10 +34,6 @@ export function PageNotice() {
     return () => clearTimeout(t)
   }, [shown])
 
-  return (
-    <>
-      {shown && <div className="page-notice"><Alert tone={shown.tone} role={shown.tone === 'error' ? 'alert' : 'status'}>{shown.text}</Alert></div>}
-      {share && <SharePrompt />}
-    </>
-  )
+  if (!shown) return null
+  return <div className="page-notice"><Alert tone={shown.tone} role={shown.tone === 'error' ? 'alert' : 'status'}>{shown.text}</Alert></div>
 }

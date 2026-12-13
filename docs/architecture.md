@@ -43,6 +43,7 @@ internal/branding      an organization's report branding (name and logo on PDF r
 internal/monthlyreport emails owners last month's PDF reports on the 1st, when they asked for it (worker)
 internal/weeklysummary the Monday summary email (uptime, incidents, slowest sites, expiring certificates and domains) (worker)
 internal/lifecycle     onboarding emails that nudge new accounts toward their first monitor (worker)
+internal/milestones    milestones worth sharing (first monitor, 30 and 100 days, uptime, first incident resolved) and which card each person sees (worker job, API)
 internal/badges        public uptime badges (SVG, opt-in per monitor, addressed by a random token)
 internal/incidentdraft AI-drafted incident updates with Claude, opt-in per organization on paid plans; never posts anything itself
 internal/incidentanalysis AI incident analysis: the likely cause of an outage from its failure snapshot, written by Claude in the worker; opt-in, monthly allowance per plan

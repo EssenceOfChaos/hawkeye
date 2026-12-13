@@ -1,8 +1,16 @@
 # Plan: shareable milestones
 
-Status: **proposed** (2026-12-12), waiting on the decisions at the end. It builds on the first-monitor share prompt
-(`web/src/components/SharePrompt.tsx`, `web/src/share.ts`), uptime from rollups (`internal/reports.ComputeUptime`) and incidents
-(`internal/incidents`).
+Status: **built** (2026-12-13) on branch `feat/share-milestones`, with the suggested answer to each decision below: every member sees the cards;
+the uptime post says 100% when no check failed and 99.99% (or the measured figure) only with at least 10,000 checks; the incident post gives the
+outage length; links carry campaign tags; the first-monitor card moved to the server. Two changes from the plan as written:
+
+- **Uptime is Pro and Agency only.** Free keeps 7 days of history, so a 30-day figure can't be checked against the reports. The job also requires
+  history from the start of the 30 days, so an organization that upgraded recently can't earn it on a short run.
+- **The first monitor is a milestone too** (`first_monitor`), recorded in the transaction that creates a monitor, so every way of adding one (the
+  app, the API, Claude) gets the card.
+
+It builds on the first-monitor share prompt (`web/src/components/SharePrompt.tsx`, `web/src/share.ts`), uptime from rollups
+(`internal/reports.ComputeUptime`) and incidents (`internal/incidents`). Code: `internal/milestones`, migration `000069`.
 
 ## Why
 
@@ -52,7 +60,7 @@ it. It is posted only if the person clicks share; the card says nothing about it
   length), with `UNIQUE (organization_id, kind)`.
 - `milestone_views`: `milestone_id`, `user_id`, `shown_at`, `action` (`shared_x`, `shared_telegram`, `dismissed`, or null if only shown), with
   primary key `(milestone_id, user_id)`.
-- `users.share_prompts boolean NOT NULL DEFAULT true`: the account setting.
+- `users.share_prompts_off_at timestamptz`: the account setting (null while the cards are on), like `weekly_summary_opt_out_at`.
 
 Regional workers never read these tables, so the migration is worker-safe without any special handling.
 
@@ -68,11 +76,11 @@ Regional workers never read these tables, so the migration is worker-safe withou
 
 ### API
 
-- `GET /api/v1/milestones/next`: the one milestone this person should see now, or nothing. It returns nothing when `share_prompts` is off, there's
+- `GET /api/v1/milestones/next`: the one milestone this person should see now, or nothing. It returns nothing when the person turned the cards off, there's
   an open incident in the organization, the person saw a share card in the last 7 days, or the milestone is more than 14 days old. When several
   are waiting, the newest wins.
 - `POST /api/v1/milestones/{id}/view` with `{ "action": ... }`: records that it was shown and what the person did.
-- The `share_prompts` flag goes on the existing account update endpoint.
+- The setting has its own pair, `GET` and `PUT /api/v1/account/share-prompts`.
 - Not offered over the public API or MCP: it's an in-app prompt.
 
 ### Web

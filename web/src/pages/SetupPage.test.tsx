@@ -21,6 +21,12 @@ function setup(opts: { suggestions: MonitorSuggestion[] | { status: number; body
     'fetch',
     vi.fn((url: string, init?: RequestInit) => {
       if (url.endsWith('/usage')) return json(200, { usage: { monitors_used: (opts.used ?? 0) + created.length, monitor_limit: opts.limit ?? 50, plan: {}, over_limit: false, next_plan: null } })
+      // The server offers the first-monitor card once the organization has monitors and had none before.
+      if (url.endsWith('/milestones/next')) {
+        const first = (opts.used ?? 0) === 0 && created.length > 0
+        return json(200, { milestone: first ? { id: 'ms1', kind: 'first_monitor', reached_at: '2026-12-13T00:00:00Z', detail: {} } : null })
+      }
+      if (url.endsWith('/view')) return Promise.resolve(new Response(null, { status: 204 }))
       if (url.endsWith('/monitors/suggestions')) {
         const sg = opts.suggestions
         return Array.isArray(sg) ? json(200, { domain: 'example.com', suggestions: sg }) : json(sg.status, sg.body)
@@ -71,7 +77,6 @@ describe('SetupPage', () => {
     expect(screen.getByRole('link', { name: 'Go to your monitors' })).toHaveAttribute('href', '/monitors')
     // These are the organization's first monitors, so it is invited to share HawkEye.
     expect(await screen.findByRole('heading', { name: 'Your first monitor is live 🎉' })).toBeInTheDocument()
-    localStorage.clear()
   })
 
   it('doesn’t invite sharing when the organization already had monitors', async () => {

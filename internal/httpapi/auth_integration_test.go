@@ -42,6 +42,7 @@ import (
 	"hawkeye/internal/lifecycle"
 	"hawkeye/internal/maintenance"
 	"hawkeye/internal/metrics"
+	"hawkeye/internal/milestones"
 	"hawkeye/internal/monitors"
 	"hawkeye/internal/notifications"
 	"hawkeye/internal/oauth"
@@ -138,6 +139,7 @@ func buildApp(t *testing.T, pool *pgxpool.Pool, mail *email.Memory, rateLimit in
 		Contact:     contact.NewService(mail, log, "support@test.example", "alerts@test.example", "https://app.example.com"),
 		Invitations: invitations.NewService(pool, planSvc, mail, log, "http://app.test"),
 		Lifecycle:   lifecycle.NewService(pool),
+		Milestones:  milestones.NewService(pool),
 		Branding:    branding.NewService(pool),
 		SSLCheck:    o.ssl,
 		SiteCheck:   o.site,
