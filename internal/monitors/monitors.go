@@ -121,10 +121,12 @@ type Monitor struct {
 	CurrentStatus                 string             `json:"current_status"`
 	Regions                       []string           `json:"regions"`        // where it is checked from; empty means the primary region only
 	InMaintenance                 bool               `json:"in_maintenance"` // a maintenance window covers it right now: checks run but raise no alerts
-	LastCheckedAt                 *time.Time         `json:"last_checked_at"`
-	LastSuccessAt                 *time.Time         `json:"last_success_at"`
-	ConsecutiveFailures           int                `json:"consecutive_failures"`
-	ConsecutiveSuccesses          int                `json:"consecutive_successes"`
+	// StatsSince is when its stats were last reset: uptime, charts, reports and public pages count from it. Null: from the start.
+	StatsSince           *time.Time `json:"stats_since"`
+	LastCheckedAt        *time.Time `json:"last_checked_at"`
+	LastSuccessAt        *time.Time `json:"last_success_at"`
+	ConsecutiveFailures  int        `json:"consecutive_failures"`
+	ConsecutiveSuccesses int        `json:"consecutive_successes"`
 	// Slow-response alerts: alert when successful checks stay above SlowThresholdMs (nil: off) for SlowChecks checks in a row.
 	SlowThresholdMs *int       `json:"slow_threshold_ms"`
 	SlowChecks      int        `json:"slow_checks"`
@@ -467,7 +469,8 @@ const cols = `id, organization_id, name, url, method, expected_status_code, expe
 	COALESCE(dns_record_type, ''), dns_expected, trace_context, recheck, dns_change_alerts, dns_change_strict,
 	(SELECT detected_at FROM dns_changes WHERE monitor_id = monitors.id AND status = 'open'),
 	flap_suppression, (SELECT started_at FROM flap_episodes WHERE monitor_id = monitors.id AND status = 'open'), capture_failure_body,
-	COALESCE(tcp_port, 0), plan_paused, heartbeat_schedule, heartbeat_timezone, heartbeat_max_run_seconds, run_started_at`
+	COALESCE(tcp_port, 0), plan_paused, heartbeat_schedule, heartbeat_timezone, heartbeat_max_run_seconds, run_started_at,
+	stats_since`
 
 func scan(row pgx.Row, minInterval int) (Monitor, error) {
 	var m Monitor
@@ -484,7 +487,8 @@ func scan(row pgx.Row, minInterval int) (Monitor, error) {
 		&m.Auth.HeaderName, &m.Auth.SecretSet, &m.Assertions, &sslExpires, &sslChecked, &m.InMaintenance, &m.Regions,
 		&m.SlowThresholdMs, &m.SlowChecks, &m.SlowSince, &m.SlowCause, &m.BadgeToken, &m.Tags, &m.AlertDelayMinutes, &quietStart, &quietEnd, &quietTZ,
 		&m.Type, &hb.PingToken, &hb.GraceSeconds, &hb.LastPingAt, &hb.DueBy, &dns.RecordType, &dns.Expected, &m.TraceContext, &m.Recheck, &dns.ChangeAlerts, &dns.ChangeStrict, &dns.ChangedSince,
-		&m.FlapSuppression, &m.FlappingSince, &m.CaptureFailureBody, &tcp.Port, &tcp.PausedForPlan, &hb.Schedule, &hb.Timezone, &hb.MaxRunSeconds, &hb.RunningSince)
+		&m.FlapSuppression, &m.FlappingSince, &m.CaptureFailureBody, &tcp.Port, &tcp.PausedForPlan, &hb.Schedule, &hb.Timezone, &hb.MaxRunSeconds, &hb.RunningSince,
+		&m.StatsSince)
 	m.ExpectedStatusCodes = checks.StatusCodesFrom(m.ExpectedStatusCode, codes)
 	m.ExpectedStatusCode = m.ExpectedStatusCodes.Single()
 	if quietStart != nil && quietEnd != nil && quietTZ != nil {

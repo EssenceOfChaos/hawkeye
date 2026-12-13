@@ -52,6 +52,8 @@ const (
 	MonitorDeleted          = "monitor.deleted"
 	MonitorPaused           = "monitor.paused"
 	MonitorResumed          = "monitor.resumed"
+	MonitorStatsReset       = "monitor.stats_reset"
+	MonitorStatsRestored    = "monitor.stats_restored"
 	BadgeEnabled            = "monitor.badge_enabled"
 	BadgeDisabled           = "monitor.badge_disabled"
 	PingAddressRotated      = "monitor.ping_address_rotated"
@@ -90,7 +92,7 @@ var (
 	OrganizationActions = []string{OrganizationRenamed, OwnershipTransferred, TwoFactorRequirement, AIDraftsSetting, AIAnalysisSetting, AlertGroupingSetting, SubscriptionCanceled, MemberInvited,
 		InvitationResent, InvitationRevoked, MemberJoined, MemberRemoved, MemberLeft, APIKeyCreated, APIKeyRevoked, AppConnected, AppDisconnected,
 		AlertDestinationAdded, AlertDestinationChanged, AlertDestinationRemoved, MonitorCreated, MonitorChanged, MonitorDeleted, MonitorPaused,
-		MonitorResumed, BadgeEnabled, BadgeDisabled, PingAddressRotated, DNSChangeAccepted, ClientLinkCreated, ClientLinkChanged, ClientLinkReplaced,
+		MonitorResumed, MonitorStatsReset, MonitorStatsRestored, BadgeEnabled, BadgeDisabled, PingAddressRotated, DNSChangeAccepted, ClientLinkCreated, ClientLinkChanged, ClientLinkReplaced,
 		ClientLinkRevoked, StatusPageCreated, StatusPageChanged, StatusPageDeleted, StatusPageDomainSet,
 		StatusPageDomainRemoved, StatusPageDomainVerified, StatusPageDomainFailing, StatusPageDomainDisabled, MaintenanceScheduled,
 		MaintenanceDeleted, DeployStarted, DeployFinished, DeployChecked, IncidentUpdatePosted, IncidentUpdateDeleted, DomainAdded, DomainRemoved}

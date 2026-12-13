@@ -467,6 +467,8 @@ func registerAPI(e *echo.Echo, o Options) {
 	api.DELETE("/monitors/:monitorID", h.deleteMonitor)
 	api.POST("/monitors/:monitorID/pause", h.pauseMonitor)
 	api.POST("/monitors/:monitorID/resume", h.resumeMonitor)
+	api.POST("/monitors/:monitorID/reset-stats", h.resetStats)
+	api.DELETE("/monitors/:monitorID/reset-stats", h.restoreStats)
 	if h.badges != nil {
 		api.POST("/monitors/:monitorID/badge", h.enableBadge, requireOwner)
 		api.DELETE("/monitors/:monitorID/badge", h.disableBadge, requireOwner)

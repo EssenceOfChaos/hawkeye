@@ -126,6 +126,8 @@ export const sentences: Record<string, (e: LogEvent) => string> = {
   'monitor.deleted': (e) => `Deleted the monitor ${name(e)}`,
   'monitor.paused': (e) => `Paused the monitor ${name(e)}`,
   'monitor.resumed': (e) => `Resumed the monitor ${name(e)}`,
+  'monitor.stats_reset': (e) => `Reset the stats of the monitor ${name(e)}`,
+  'monitor.stats_restored': (e) => `Restored the earlier stats of the monitor ${name(e)}`,
   'monitor.badge_enabled': (e) => `Turned on the public uptime badge for ${name(e)}`,
   'monitor.badge_disabled': (e) => `Turned off the public uptime badge for ${name(e)}`,
   'monitor.ping_address_rotated': (e) => `Made a new ping address for ${name(e)} (the old one stopped working)`,
