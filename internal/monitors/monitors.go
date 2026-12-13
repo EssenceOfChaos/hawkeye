@@ -23,6 +23,7 @@ import (
 
 	"hawkeye/internal/checks"
 	"hawkeye/internal/cronschedule"
+	"hawkeye/internal/milestones"
 	"hawkeye/internal/plans"
 	"hawkeye/internal/publichost"
 	"hawkeye/internal/regions"
@@ -1254,6 +1255,10 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 			if err := tx.QueryRow(ctx, `SELECT `+tagsCol+` FROM monitors WHERE id = $1`, id).Scan(&out.Tags); err != nil {
 				return err
 			}
+		}
+		// The organization's first monitor is a milestone worth sharing (internal/milestones); recorded here so its card shows at once.
+		if err := milestones.RecordFirstMonitor(ctx, tx, orgID); err != nil {
+			return err
 		}
 		return s.syncDomains(ctx, tx, orgID)
 	})

@@ -37,6 +37,7 @@ import (
 	"hawkeye/internal/lifecycle"
 	"hawkeye/internal/logging"
 	"hawkeye/internal/metrics"
+	"hawkeye/internal/milestones"
 	"hawkeye/internal/monthlyreport"
 	"hawkeye/internal/notifications"
 	"hawkeye/internal/oauth"
@@ -240,6 +241,13 @@ func run() error {
 		// Launch announcements to a feature's waitlist, queued from the staff page (docs/plan-admin-and-ai-feedback.md). One email a second.
 		announce := waitlist.NewAnnounceJob(pool, mailer, waitlist.AnnounceConfig{Pace: time.Second, AppBaseURL: cfg.AppBaseURL}, log)
 		spawn(func() { announce.Run(ctx) })
+		// Milestones worth sharing (30 and 100 days, uptime, first incident resolved), for the one-time share cards in the app.
+		if cfg.RunMilestones {
+			job := milestones.NewJob(pool, cfg.MilestonesInterval, log).WithReporter(reporter)
+			spawn(func() { job.Run(ctx) })
+		} else {
+			log.Info("milestones disabled on this worker (DISABLE_MILESTONES)")
+		}
 		// Monthly PDF reports, emailed on the first day of the month to organizations that turned that on.
 		if cfg.RunMonthlyReports {
 			job := monthlyreport.NewJob(pool, mailer, branding.NewService(pool), monthlyreport.Config{Interval: cfg.MonthlyReportInterval,

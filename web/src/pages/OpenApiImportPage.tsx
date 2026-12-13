@@ -6,8 +6,7 @@ import { brand } from '../brand'
 import { Alert } from '../components/Alert'
 import { PageIcon } from '../components/Brand'
 import { Field } from '../components/Field'
-import { SharePrompt } from '../components/SharePrompt'
-import { sharePromptSeen } from '../share'
+import { MilestoneCard } from '../components/SharePrompt'
 import { privateHostReason } from '../curl'
 import { MAX_SPEC_BYTES, monitorFor, needsBase, paramKey, ready, type EnteredCredential, type Operation, type SpecSummary } from '../openapi'
 import { readSpecInBackground } from '../openapiRead'
@@ -56,7 +55,8 @@ export function OpenApiImportPage() {
   const [tagOn, setTagOn] = useState(true)
   const [filter, setFilter] = useState('')
   const [usage, setUsage] = useState<Usage | null>(null)
-  const [share, setShare] = useState(false)
+  // Bumped after monitors are added here, so the milestone card asks again (the organization's first monitor may be among them).
+  const [addRuns, setAddRuns] = useState(0)
   const [busy, setBusy] = useState(false)
   const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({})
   const [tagNote, setTagNote] = useState<string | null>(null)
@@ -161,11 +161,8 @@ export function OpenApiImportPage() {
     trackEvent('import_openapi', { format: spec.format, offered: String(spec.operations.length), created: String(created.length),
       failed: String(chosen.length - created.length) })
     setBusy(false)
-    api<{ usage: Usage }>('GET', '/usage').then((r) => {
-      setUsage(r.usage)
-      // Every monitor the organization has came from this run: it just added its first, so invite it to share HawkEye (once per browser).
-      if (created.length > 0 && r.usage.monitors_used === created.length && !sharePromptSeen()) setShare(true)
-    }, () => {})
+    if (created.length > 0) setAddRuns((n) => n + 1)
+    api<{ usage: Usage }>('GET', '/usage').then((r) => setUsage(r.usage), () => {})
   }
 
   const toggle = (id: string, on: boolean) => setPicked((p) => (on ? [...p, id] : p.filter((x) => x !== id)))
@@ -334,7 +331,7 @@ export function OpenApiImportPage() {
               {failed > 0 && `${failed} couldn’t be added; the reason is under each. Fix it and add again.`} <Link to="/monitors">Go to your monitors</Link>
             </Alert>
           )}
-          {share && <SharePrompt />}
+          {addRuns > 0 && <MilestoneCard refresh={addRuns} />}
         </section>
       )}
     </>

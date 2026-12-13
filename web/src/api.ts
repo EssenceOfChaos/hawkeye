@@ -116,6 +116,15 @@ export interface Invitation {
   expires_at: string
 }
 
+/** A milestone worth sharing (GET /milestones/next; docs/plan-share-milestones.md). `detail` has `percent` and `checks` for uptime, and
+ * `incident_id` and `seconds` for the first resolved incident. */
+export interface Milestone {
+  id: string
+  kind: 'first_monitor' | 'days_30' | 'days_100' | 'uptime' | 'first_incident_resolved' | (string & {})
+  reached_at: string
+  detail: Record<string, unknown>
+}
+
 export interface Usage {
   plan: Plan
   monitors_used: number

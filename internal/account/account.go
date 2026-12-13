@@ -21,6 +21,7 @@ import (
 	"hawkeye/internal/checks"
 	"hawkeye/internal/database"
 	"hawkeye/internal/email"
+	"hawkeye/internal/milestones"
 	"hawkeye/internal/monitors"
 	"hawkeye/internal/validation"
 	"hawkeye/internal/waitlist"
@@ -60,6 +61,8 @@ type Export struct {
 	AdConversions []adconversions.Exported `json:"ad_conversions"`
 	// SignInMethods are the Google and GitHub accounts connected for signing in (provider, the address they gave, when connected and last used).
 	SignInMethods []auth.IdentityInfo `json:"sign_in_methods"`
+	// MilestoneCards are the share cards the person was shown for their organizations' milestones, and what they did with each (internal/milestones).
+	MilestoneCards []milestones.Exported `json:"milestone_cards"`
 }
 
 type ExportUser struct {
@@ -231,6 +234,9 @@ func (s *Service) Export(ctx context.Context, userID uuid.UUID) (Export, error) 
 		return out, err
 	}
 	if _, out.SignInMethods, err = s.auth.SignInMethods(ctx, userID); err != nil {
+		return out, err
+	}
+	if out.MilestoneCards, err = milestones.ForUser(ctx, s.pool, userID); err != nil {
 		return out, err
 	}
 	rows, err := s.pool.Query(ctx, `SELECT o.id, o.name, m.role, o.created_at,

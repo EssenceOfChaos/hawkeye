@@ -28,6 +28,7 @@ function setup(o: Setup = {}) {
   const posts: { url: string; body: any }[] = []
   let signedIn = true
   let prefs = { weekly_summary: true, onboarding: true }
+  let sharePrompts = true
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
     if (url.includes('/auth/me')) {
       return signedIn
@@ -38,6 +39,14 @@ function setup(o: Setup = {}) {
       return Promise.resolve(new Response(JSON.stringify({ events: [], next_before: null, categories: ['account'], retention_days: 365 }), { status: 200 }))
     }
     if (url.includes('/account/export')) return o.exportResponse ? o.exportResponse() : Promise.resolve(new Response('{"user":{}}', { status: 200 }))
+    if (url.includes('/account/share-prompts')) {
+      if (init?.method === 'PUT') {
+        const body = JSON.parse(init.body as string)
+        posts.push({ url: 'PUT ' + url, body })
+        sharePrompts = body.share_prompts
+      }
+      return json(200, { share_prompts: sharePrompts })
+    }
     if (url.includes('/account/email-preferences')) {
       if (init?.method === 'PUT') {
         const body = JSON.parse(init.body as string)
@@ -68,6 +77,18 @@ function setup(o: Setup = {}) {
 }
 
 describe('AccountPage', () => {
+  it('turns milestone sharing suggestions off and on again', async () => {
+    const posts = setup()
+    const box = await screen.findByLabelText('Suggest sharing milestones')
+    expect(box).toBeChecked()
+    await userEvent.click(box)
+    expect(await screen.findByText('Milestone suggestions are off.')).toBeInTheDocument()
+    expect(box).not.toBeChecked()
+    expect(posts.find((p) => p.url.includes('share-prompts'))?.body).toEqual({ share_prompts: false })
+    await userEvent.click(box)
+    expect(await screen.findByText('Milestone suggestions are on.')).toBeInTheDocument()
+  })
+
   it('turns the weekly summary off and on again', async () => {
     const posts = setup()
     const box = await screen.findByLabelText('Weekly summary')

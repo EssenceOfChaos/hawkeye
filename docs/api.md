@@ -203,8 +203,12 @@ role and plan and fails if the two ever disagree.
 | `POST /auth/change-password` | session | `{current_password, new_password}` → 204; signs out other sessions, emails a notice |
 | `GET /account/email-preferences` | session | `{email_preferences: {weekly_summary, onboarding}}`: the optional emails the person receives (both on by default). Alerts, account and security email are not optional |
 | `PUT /account/email-preferences` | session | `{weekly_summary?, onboarding?}` → the same; an omitted field is unchanged |
+| `GET /account/share-prompts` | session | `{share_prompts}`: whether the person is offered milestone share cards (on by default) |
+| `PUT /account/share-prompts` | session | `{share_prompts}` → the same |
+| `GET /milestones/next` | session | `{milestone}`: the milestone the person should be invited to share in this organization (`{id, kind, reached_at, detail}`), or null. `kind` is `first_monitor`, `days_30`, `days_100`, `uptime` (`detail`: `percent`, `checks`) or `first_incident_resolved` (`detail`: `incident_id`, `seconds`). Null when the person turned the cards off, during an open incident, within a week of their last card, or for a milestone more than 14 days old. In the app only: not offered to API keys |
+| `POST /milestones/{id}/view` | session | `{action?}` → 204: records that the card was shown and, with `action` (`shared_x`, `shared_telegram`, `dismissed`), what the person did. 404 for another organization's milestone |
 | `POST /lifecycle/unsubscribe?token=…&list=…` | – (no login, no CSRF) | The unsubscribe link in optional emails (and mail clients' one-click `List-Unsubscribe` POST). `list` is `onboarding` (the default) or `weekly_summary`; it stops only that list → 204, idempotent. 400 `INVALID_TOKEN` for an unknown token or list |
-| `GET /account/export` | session | the caller's own data as a JSON download. For a team they belong to as a member, only its name and their role are included: its data is its owner's |
+| `GET /account/export` | session | the caller's own data as a JSON download, including the milestone share cards they were shown and what they did with each. For a team they belong to as a member, only its name and their role are included: its data is its owner's |
 | `POST /account/delete` | session | `{password, confirm_email}` (typed email must match) → 204; cancels the Stripe subscription, deletes sole-member organizations; 409 `OWNS_SHARED_ORGANIZATION`; wrong password 403 `WRONG_PASSWORD` while the user owns an organization with other members |
 | `GET /auth/me` | session | `{user, organizations[]}` |
 | `GET /organizations` | session | organizations the caller belongs to, with their `role` |

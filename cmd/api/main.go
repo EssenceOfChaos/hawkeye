@@ -44,6 +44,7 @@ import (
 	"hawkeye/internal/logging"
 	"hawkeye/internal/maintenance"
 	"hawkeye/internal/metrics"
+	"hawkeye/internal/milestones"
 	"hawkeye/internal/monitors"
 	"hawkeye/internal/notifications"
 	"hawkeye/internal/oauth"
@@ -191,6 +192,7 @@ func run() error {
 		Version:         cfg.AppVersion,
 		Invitations:     invitations.NewService(pool, planSvc, mailer, log, cfg.AppBaseURL),
 		Lifecycle:       lifecycle.NewService(pool),
+		Milestones:      milestones.NewService(pool),
 		Branding:        branding.NewService(pool),
 		Contact:         contact.NewService(mailer, log, cfg.SupportAddress, cfg.EmailFromAddress, cfg.AppBaseURL),
 		Maintenance:     maintenance.NewService(pool, planSvc),

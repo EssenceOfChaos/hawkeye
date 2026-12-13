@@ -182,6 +182,10 @@ type Config struct {
 	RunWeeklySummary      bool
 	WeeklySummaryInterval time.Duration
 
+	// Finds the milestones organizations reach (30 and 100 days, uptime, first incident resolved) for the share cards (internal/milestones).
+	RunMilestones      bool
+	MilestonesInterval time.Duration
+
 	// Monthly PDF report emails to organizations that turned them on (internal/monthlyreport). They come from the normal sender, so nothing to set up.
 	RunMonthlyReports     bool
 	MonthlyReportInterval time.Duration
@@ -457,6 +461,8 @@ func load(get func(string) string) (Config, error) {
 		RunWeeklySummary:      !boolean("DISABLE_WEEKLY_SUMMARY"),
 		WeeklySummaryInterval: duration("WEEKLY_SUMMARY_INTERVAL", 15*time.Minute),
 		RunMonthlyReports:     !boolean("DISABLE_MONTHLY_REPORTS"),
+		RunMilestones:         !boolean("DISABLE_MILESTONES"),
+		MilestonesInterval:    duration("MILESTONES_INTERVAL", time.Hour),
 		RunAIAnalysis:         str("AI_ANALYSIS_ENABLED", "true") != "false",
 		MonthlyReportInterval: duration("MONTHLY_REPORT_INTERVAL", time.Hour),
 
@@ -646,7 +652,7 @@ func load(get func(string) string) (Config, error) {
 
 	if c.WorkerChecksOnly {
 		c.RunScheduler, c.RunRetention, c.RunDomainChecks, c.RunLifecycle, c.RunWeeklySummary, c.RunMonthlyReports = false, false, false, false, false, false
-		c.RunStatusPageDomains, c.RunAIAnalysis = false, false
+		c.RunStatusPageDomains, c.RunAIAnalysis, c.RunMilestones = false, false, false
 	}
 
 	// Production must never fall back to a development secret.

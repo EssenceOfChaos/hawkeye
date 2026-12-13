@@ -32,6 +32,7 @@ import (
 	"hawkeye/internal/lifecycle"
 	"hawkeye/internal/maintenance"
 	"hawkeye/internal/metrics"
+	"hawkeye/internal/milestones"
 	"hawkeye/internal/monitors"
 	"hawkeye/internal/notifications"
 	"hawkeye/internal/oauth"
@@ -82,6 +83,7 @@ type Options struct {
 	Contact       *contact.Service
 	Invitations   *invitations.Service   // team invitations; nil turns those endpoints off
 	Lifecycle     *lifecycle.Service     // unsubscribe from onboarding emails; nil turns the endpoint off
+	Milestones    *milestones.Service    // the one-time share cards for milestones; nil turns those endpoints off
 	Branding      *branding.Service      // report branding and PDF reports; nil turns those endpoints off
 	SSLCheck      *sslcheck.Service      // free SSL checker; nil turns the endpoint off
 	SiteCheck     *sitecheck.Service     // free website status checker; nil turns the endpoint off
@@ -216,7 +218,7 @@ func requestLogger(log *slog.Logger) echo.MiddlewareFunc {
 // tokens: the csrf_token cookie (readable by the frontend) must be echoed in X-CSRF-Token on
 // unsafe methods. Webhooks (Phase 7) are mounted outside this group because they use signatures.
 func registerAPI(e *echo.Echo, o Options) {
-	h := &handlers{auth: o.Auth, orgs: o.Orgs, plans: o.Plans, monitors: o.Monitors, pool: o.Pool, db: o.PgPool, notifications: o.Notifications, maintenance: o.Maintenance, deploys: o.Deploys, domains: o.Domains, regions: o.Regions, statusPages: o.StatusPages, clientLinks: o.ClientLinks, pageDomains: o.PageDomains, badges: o.Badges, heartbeats: o.Heartbeats, billing: o.Billing, adConversions: o.AdConversions, account: o.Account, contact: o.Contact, invitations: o.Invitations, lifecycle: o.Lifecycle, branding: o.Branding, sslcheck: o.SSLCheck, sitecheck: o.SiteCheck, discovery: o.Discovery, drafts: o.Drafts, aiAnalysis: o.AIAnalysis, log: o.Logger, secureCookies: o.SecureCookies,
+	h := &handlers{auth: o.Auth, orgs: o.Orgs, plans: o.Plans, monitors: o.Monitors, pool: o.Pool, db: o.PgPool, notifications: o.Notifications, maintenance: o.Maintenance, deploys: o.Deploys, domains: o.Domains, regions: o.Regions, statusPages: o.StatusPages, clientLinks: o.ClientLinks, pageDomains: o.PageDomains, badges: o.Badges, heartbeats: o.Heartbeats, billing: o.Billing, adConversions: o.AdConversions, account: o.Account, contact: o.Contact, invitations: o.Invitations, lifecycle: o.Lifecycle, milestones: o.Milestones, branding: o.Branding, sslcheck: o.SSLCheck, sitecheck: o.SiteCheck, discovery: o.Discovery, drafts: o.Drafts, aiAnalysis: o.AIAnalysis, log: o.Logger, secureCookies: o.SecureCookies,
 		apiTokens: o.APITokens, twoFactor: o.TwoFactor, admins: o.Admins, oauth: o.OAuth, waitlist: o.Waitlist, audit: o.Audit, workflowChecker: o.WorkflowChecker, box: o.SecretBox, social: o.SocialProviders, tokenRoutes: map[string]bool{}, appBaseURL: o.AppBaseURL}
 
 	csrf := middleware.CSRFWithConfig(middleware.CSRFConfig{
@@ -417,6 +419,10 @@ func registerAPI(e *echo.Echo, o Options) {
 		acct.GET("/email-preferences", h.emailPreferences)
 		acct.PUT("/email-preferences", h.putEmailPreferences)
 	}
+	if h.milestones != nil {
+		acct.GET("/share-prompts", h.sharePrompts)
+		acct.PUT("/share-prompts", h.putSharePrompts)
+	}
 
 	// Tenant-scoped routes take a session or an API key. Routes registered through api are open to keys; routes registered on scoped directly are
 	// session-only (billing changes, alert recipients, API key management), as is every other group.
@@ -483,6 +489,11 @@ func registerAPI(e *echo.Echo, o Options) {
 	// AI-drafted updates: session only (a draft is for a person to edit), the owner (as for posting), and a per-organization budget, since each draft
 	// is a paid model call.
 	scoped.GET("/ai-drafts", h.aiDrafts)
+	// The one-time cards inviting people to share a milestone: in the app only, so session only.
+	if h.milestones != nil {
+		scoped.GET("/milestones/next", h.nextMilestone)
+		scoped.POST("/milestones/:milestoneID/view", h.viewMilestone)
+	}
 	scoped.PUT("/ai-drafts", h.setAIDrafts, requireOwner)
 	draftLimits := []echo.MiddlewareFunc{requireOwner, limit("incident-draft")}
 	if h.limits.l != nil {

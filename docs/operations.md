@@ -426,6 +426,23 @@ FROM users WHERE email_verified_at IS NOT NULL;
 
 Links in the email carry `utm_campaign=weekly_summary`.
 
+### Milestone share cards
+
+The app offers each member a one-time card to share a milestone on X or Telegram (docs/plan-share-milestones.md): the organization's first
+monitor (recorded when it is created), 30 and 100 days of monitoring, high uptime over 30 days (Pro and Agency only, since Free keeps a week of
+history) and the first incident resolved. A worker job (`internal/milestones`) finds all but the first every `MILESTONES_INTERVAL` (1h);
+the uptime check reads 30 days of rollups per organization, so it runs at most once a day per worker. `DISABLE_MILESTONES=true` turns the job off
+on a worker; a failing pass is logged and reported like other jobs. People turn the cards off under Account → Sharing.
+
+**How the cards do:**
+
+```sql
+SELECT ms.kind, count(*) AS shown, count(*) FILTER (WHERE v.action LIKE 'shared_%') AS shared, count(*) FILTER (WHERE v.action = 'dismissed') AS dismissed
+FROM milestone_views v JOIN milestones ms ON ms.id = v.milestone_id WHERE v.shown_at > now() - interval '30 days' GROUP BY ms.kind;
+```
+
+Shared links carry `utm_source=x` or `telegram`, `utm_medium=social` and `utm_campaign=milestone_<kind>`.
+
 ### Status pages on customers' own domains
 
 Agency status pages can be served on a customer's subdomain (`docs/plan-status-page-domains.md`; customer guide at `/docs/status-page-domains`).

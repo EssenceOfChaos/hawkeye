@@ -202,6 +202,48 @@ function EmailPreferencesCard() {
   )
 }
 
+/** Whether the person is invited to share milestones (docs/plan-share-milestones.md): on by default, one card at a time, at most one a week. */
+function SharingCard() {
+  const [on, setOn] = useState<boolean | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [saved, setSaved] = useState<string | null>(null)
+
+  useEffect(() => {
+    api<{ share_prompts: boolean }>('GET', '/account/share-prompts').then((r) => setOn(r.share_prompts), (e: unknown) => setError(msg(e)))
+  }, [])
+
+  // The switch moves at once, and goes back if the server refuses.
+  async function change(next: boolean): Promise<boolean> {
+    setError(null)
+    setSaved(null)
+    setOn(next)
+    try {
+      const r = await api<{ share_prompts: boolean }>('PUT', '/account/share-prompts', { share_prompts: next })
+      setOn(r.share_prompts)
+      setSaved(next ? 'Milestone suggestions are on.' : 'Milestone suggestions are off.')
+      return true
+    } catch (e) {
+      setOn(!next)
+      setError(msg(e))
+      return false
+    }
+  }
+
+  return (
+    <section className="card narrow-left" aria-labelledby="sharing-h">
+      <h2 id="sharing-h">Sharing</h2>
+      {error && <Alert>{error}</Alert>}
+      {on !== null && (
+        <>
+          <Toggle checked={on} onToggle={change}>Suggest sharing milestones</Toggle>
+          <p className="hint">Now and then, such as after 30 days of monitoring, a card offers to share it on X or Telegram. Nothing is posted unless you post it.</p>
+          {saved && <Appear><p className="hint" role="status">{saved}</p></Appear>}
+        </>
+      )}
+    </section>
+  )
+}
+
 /**
  * What the provider's redirect back to this page says (read once, then taken out of the address bar): a provider connected or why not
  * (?connected=, ?social_error=), and a confirmation for a sensitive action (#confirmed=google, with ?for= naming the step that asked).
@@ -278,6 +320,7 @@ export function AccountPage() {
         <SignInMethodsCard info={methods} reauth={reauth} notice={back.notice} onChanged={loadMethods} />
       )}
       <EmailPreferencesCard />
+      <SharingCard />
       {reauth.hasPassword && <ChangePassword />}
       <TwoFactorCard reauth={reauth} resume={back.purpose} />
       <section className="card" aria-labelledby="activity-h">

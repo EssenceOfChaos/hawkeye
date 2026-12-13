@@ -5,8 +5,7 @@ import { Alert } from '../components/Alert'
 import { brand } from '../brand'
 import { PageIcon } from '../components/Brand'
 import { Field } from '../components/Field'
-import { SharePrompt } from '../components/SharePrompt'
-import { sharePromptSeen } from '../share'
+import { MilestoneCard } from '../components/SharePrompt'
 
 /** One monitor POST /monitors/suggestions proposes. `monitor` holds exactly the fields POST /monitors takes. */
 export interface MonitorSuggestion {
@@ -48,7 +47,8 @@ export function SetupPage() {
   const [params] = useSearchParams()
   const [domain, setDomain] = useState(params.get('domain') ?? '')
   const [usage, setUsage] = useState<Usage | null>(null)
-  const [share, setShare] = useState(false)
+  // Bumped after monitors are added here, so the milestone card asks again (the organization's first monitor may be among them).
+  const [addRuns, setAddRuns] = useState(0)
   const [suggestions, setSuggestions] = useState<MonitorSuggestion[] | null>(null)
   const [looked, setLooked] = useState('')
   const [picked, setPicked] = useState<number[]>([])
@@ -106,11 +106,8 @@ export function SetupPage() {
     setOutcomes(done)
     setSuggestions(null)
     setBusy(null)
-    api<{ usage: Usage }>('GET', '/usage').then((r) => {
-      setUsage(r.usage)
-      // Every monitor the organization has came from this run: it just added its first, so invite it to share HawkEye (once per browser).
-      if (done.filter((o) => o.id).length > 0 && r.usage.monitors_used === done.filter((o) => o.id).length && !sharePromptSeen()) setShare(true)
-    }, () => {})
+    if (done.filter((o) => o.id).length > 0) setAddRuns((n) => n + 1)
+    api<{ usage: Usage }>('GET', '/usage').then((r) => setUsage(r.usage), () => {})
   }
 
   const toggle = (i: number, on: boolean) => setPicked((p) => (on ? [...p, i] : p.filter((x) => x !== i)))
@@ -173,7 +170,7 @@ export function SetupPage() {
         </section>
       )}
 
-      {share && <SharePrompt />}
+      {addRuns > 0 && <MilestoneCard refresh={addRuns} />}
       {outcomes && (
         <section className="card" aria-labelledby="done-h" role="status">
           <h2 id="done-h">{added.length > 0 ? `Added ${added.length} monitor${added.length === 1 ? '' : 's'}` : 'No monitors were added'}</h2>

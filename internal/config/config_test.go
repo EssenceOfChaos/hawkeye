@@ -421,7 +421,7 @@ func TestChecksOnlyWorkerNeedsOnlyTheDatabaseAndTheSecretsKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a checks-only worker should not need email, session or URL settings: %v", err)
 	}
-	if c.RunScheduler || c.RunRetention || c.RunDomainChecks || c.RunLifecycle || c.RunWeeklySummary || c.RunMonthlyReports || c.RunStatusPageDomains {
+	if c.RunScheduler || c.RunRetention || c.RunDomainChecks || c.RunLifecycle || c.RunWeeklySummary || c.RunMonthlyReports || c.RunStatusPageDomains || c.RunMilestones {
 		t.Fatalf("every background job must be off on a checks-only worker: %+v", c)
 	}
 	if c.Region() != "eu-central" {
