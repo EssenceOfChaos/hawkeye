@@ -93,10 +93,20 @@ func (r *run) monitorTags(ctx context.Context, it Item) []uuid.UUID {
 			addID(id)
 		}
 	}
+	var dropped []string
 	for _, name := range it.Monitor.Tags {
-		if id, ok := r.tag(ctx, name); ok {
-			addID(id)
+		id, ok := r.tag(ctx, name)
+		switch {
+		case !ok || containsID(ids, id):
+		case len(ids) < monitors.MaxTagsPerMonitor:
+			ids = append(ids, id)
+		default:
+			dropped = append(dropped, name)
 		}
+	}
+	if len(dropped) > 0 {
+		r.res.ToDo = append(r.res.ToDo, fmt.Sprintf("%s: HawkEye takes up to %d tags a monitor, so %s weren't added.", it.Name,
+			monitors.MaxTagsPerMonitor, strings.Join(dropped, ", ")))
 	}
 	return ids
 }

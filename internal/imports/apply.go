@@ -70,15 +70,15 @@ func (s *Service) Apply(ctx context.Context, orgID uuid.UUID, actor Actor, id uu
 	// out: the result is always stored and the credentials always cleared, and a later GET shows what was made.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ApplyTimeout)
 	defer cancel()
-	sec := Secrets{}
-	if sealed != nil {
-		raw, err := s.box.Open(*sealed, id.String())
-		if err != nil {
-			return Result{}, err
+	sec, err := s.openSecrets(sealed, id)
+	if err != nil {
+		// Nothing is made without its credentials: the import ends here, saying how to start again, and the unreadable value is dropped.
+		res := Result{Created: []ResultItem{}, Existing: []ResultItem{}, Skipped: []ResultItem{}, Failed: []ResultItem{},
+			ToDo: []string{"The passwords and addresses read from UptimeRobot couldn't be opened, so nothing was imported. Read your UptimeRobot account again and apply the new preview."}}
+		if _, uerr := s.pool.Exec(ctx, `UPDATE imports SET result = $2, secrets = NULL WHERE id = $1`, id, res); uerr != nil {
+			return Result{}, uerr
 		}
-		if err := json.Unmarshal([]byte(raw), &sec); err != nil {
-			return Result{}, err
-		}
+		return Result{}, fmt.Errorf("%w: %w", ErrSecretsUnreadable, err)
 	}
 
 	r := &run{s: s, orgID: orgID, actor: actor, p: st.Preview, in: in, secrets: sec,
@@ -98,6 +98,22 @@ func (s *Service) Apply(ctx context.Context, orgID uuid.UUID, actor Actor, id uu
 	return r.res, err
 }
 
+// openSecrets opens the credentials sealed with a preview; a preview without any has none.
+func (s *Service) openSecrets(sealed *string, id uuid.UUID) (Secrets, error) {
+	sec := Secrets{}
+	if sealed == nil {
+		return sec, nil
+	}
+	raw, err := s.box.Open(*sealed, id.String())
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal([]byte(raw), &sec); err != nil {
+		return nil, err
+	}
+	return sec, nil
+}
+
 // ApplyTimeout bounds one apply once it is claimed: each destination sends a test message and each monitor checks its address, so a large
 // account can take longer than a request.
 const ApplyTimeout = 10 * time.Minute
@@ -108,8 +124,11 @@ func (s *Service) claim(ctx context.Context, orgID, id uuid.UUID) (*string, erro
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var applied *time.Time
 		var expires time.Time
-		err := tx.QueryRow(ctx, `SELECT applied_at, expires_at, secrets FROM imports WHERE id = $1 AND organization_id = $2 AND preview IS NOT NULL
-			FOR UPDATE`, id, orgID).Scan(&applied, &expires, &sealed)
+		// A claim older than any apply runs, with no result, is one that stopped partway: it may be claimed again (see Get).
+		err := tx.QueryRow(ctx, `SELECT CASE WHEN result IS NULL AND applied_at < now() - make_interval(secs => $3) THEN NULL ELSE applied_at END,
+				expires_at, secrets
+			FROM imports WHERE id = $1 AND organization_id = $2 AND preview IS NOT NULL FOR UPDATE`, id, orgID, ApplyTimeout.Seconds()).
+			Scan(&applied, &expires, &sealed)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			return ErrNotFound

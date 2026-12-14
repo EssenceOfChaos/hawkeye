@@ -122,6 +122,9 @@ func importError(err error) error {
 		return importNotFound
 	case errors.Is(err, imports.ErrApplied):
 		return &APIError{Status: http.StatusConflict, Code: "ALREADY_APPLIED", Message: "This preview was already applied."}
+	case errors.Is(err, imports.ErrSecretsUnreadable):
+		return &APIError{Status: http.StatusConflict, Code: "READ_AGAIN",
+			Message: "The passwords and addresses read from UptimeRobot couldn't be opened, so nothing was imported. Read your UptimeRobot account again."}
 	case errors.Is(err, imports.ErrExpired):
 		return &APIError{Status: http.StatusGone, Code: "EXPIRED", Message: "This preview has expired. Read the account again."}
 	}

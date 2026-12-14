@@ -295,3 +295,20 @@ func TestImportNotForAPIKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestImportWithUnreadableCredentialsSaysReadAgain(t *testing.T) {
+	e := newImportEnv(t, nil)
+	owner, _ := e.importOwner(t, "owner@example.com")
+	r := owner.call("POST", "/api/v1/imports/uptimerobot", map[string]string{"key": readOnlyKey})
+	if r.Status != 201 {
+		t.Fatalf("preview: %d %v", r.Status, r.Body)
+	}
+	id := r.Body["id"].(string)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE imports SET secrets = 'not-a-sealed-value' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	a := owner.call("POST", "/api/v1/imports/"+id+"/apply", map[string]any{"answers": moveAnswers(t, r.Body)})
+	if a.Status != 409 || errCode(a) != "READ_AGAIN" {
+		t.Fatalf("apply: %d %v", a.Status, a.Body)
+	}
+}

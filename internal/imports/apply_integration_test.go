@@ -279,3 +279,80 @@ func TestMissingAnswersChangeNothing(t *testing.T) {
 		t.Errorf("%d monitors made", n)
 	}
 }
+
+func TestApplyStoppedPartwayCanBeFinished(t *testing.T) {
+	e := newApplyEnv(t, "pro")
+	mons := fixtureMonitors(t, "monitors_basic_auth.json", "monitors_keyword.json")
+	st, answers := e.preview(t, &uptimerobot.Account{Monitors: mons})
+
+	// An apply claimed a moment ago with no result is still running: a second one waits its turn.
+	if _, err := e.pool.Exec(t.Context(), `UPDATE imports SET applied_at = now() WHERE id = $1`, st.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Apply(t.Context(), e.org, e.owner, st.ID, imports.ApplyInput{Answers: answers}); !errors.Is(err, imports.ErrApplied) {
+		t.Fatalf("an apply still running: %v", err)
+	}
+
+	// One claimed longer ago than any apply runs, with no result, stopped partway (a restart): it can be applied again, with its credentials.
+	if _, err := e.pool.Exec(t.Context(), `UPDATE imports SET applied_at = now() - interval '11 minutes' WHERE id = $1`, st.ID); err != nil {
+		t.Fatal(err)
+	}
+	if g, err := e.svc.Get(t.Context(), e.org, st.ID); err != nil || g.AppliedAt != nil {
+		t.Fatalf("a stopped apply should read as not applied: %v %v", g.AppliedAt, err)
+	}
+	res, err := e.svc.Apply(t.Context(), e.org, e.owner, st.ID, imports.ApplyInput{Answers: answers})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Created) != 2 || len(res.Failed) != 0 {
+		t.Fatalf("created %v, failed %+v", refs(res.Created), res.Failed)
+	}
+	if n := e.count(t, `SELECT count(*) FROM monitors WHERE organization_id = $1 AND auth_secret IS NOT NULL AND deleted_at IS NULL`, e.org); n != 1 {
+		t.Errorf("%d monitors have their password, want 1", n)
+	}
+}
+
+func TestUnreadableCredentialsEndTheImportClearly(t *testing.T) {
+	e := newApplyEnv(t, "pro")
+	st, answers := e.preview(t, &uptimerobot.Account{Monitors: fixtureMonitors(t, "monitors_basic_auth.json")})
+	if _, err := e.pool.Exec(t.Context(), `UPDATE imports SET secrets = 'not-a-sealed-value' WHERE id = $1`, st.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Apply(t.Context(), e.org, e.owner, st.ID, imports.ApplyInput{Answers: answers}); !errors.Is(err, imports.ErrSecretsUnreadable) {
+		t.Fatalf("want ErrSecretsUnreadable, got %v", err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM monitors WHERE organization_id = $1`, e.org); n != 0 {
+		t.Errorf("%d monitors were made without their credentials", n)
+	}
+	g, err := e.svc.Get(t.Context(), e.org, st.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Result == nil || len(g.Result.ToDo) != 1 || !strings.Contains(g.Result.ToDo[0], "Read your UptimeRobot account again") {
+		t.Fatalf("result %+v", g.Result)
+	}
+	if n := e.count(t, `SELECT count(*) FROM imports WHERE id = $1 AND secrets IS NULL`, st.ID); n != 1 {
+		t.Error("the unreadable value is still stored")
+	}
+}
+
+func TestTagsOverTheLimitAreListed(t *testing.T) {
+	e := newApplyEnv(t, "pro")
+	mons := fixtureMonitors(t, "monitors_keyword.json")
+	for i := range 12 {
+		mons[0].Tags = append(mons[0].Tags, uptimerobot.Tag{ID: int64(i + 1), Name: "team-" + string(rune('a'+i))})
+	}
+	res := e.apply(t, &uptimerobot.Account{Monitors: mons}, e.owner)
+	if len(res.Created) != 1 {
+		t.Fatalf("created %v", refs(res.Created))
+	}
+	found := false
+	for _, line := range res.ToDo {
+		if strings.Contains(line, "team-l") && strings.Contains(line, "team-k") && strings.Contains(line, "10 tags") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("no to-do line names the tags left off: %q", res.ToDo)
+	}
+}

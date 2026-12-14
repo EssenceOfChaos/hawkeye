@@ -9,8 +9,10 @@ import (
 
 	"github.com/google/uuid"
 
+	"hawkeye/internal/maintenance"
 	"hawkeye/internal/plans"
 	"hawkeye/internal/statuspage"
+	"hawkeye/internal/statuspagedomains"
 	"hawkeye/internal/validation"
 )
 
@@ -109,7 +111,10 @@ func (r *run) statusPages(ctx context.Context) {
 		text := ""
 		if d.CustomDomain != "" && r.s.deps.PageDomains != nil {
 			if _, err := r.s.deps.PageDomains.Claim(ctx, r.orgID, page.ID, d.CustomDomain); err != nil {
-				text = fmt.Sprintf("Its domain %s wasn't added: %s", d.CustomDomain, pageFailure(err))
+				text = fmt.Sprintf("Its domain %s wasn't added. %s", d.CustomDomain, pageFailure(err))
+				if msg := pageFailure(err); msg == couldNotCreate {
+					text = fmt.Sprintf("Its domain %s wasn't added; add it in the status page's settings.", d.CustomDomain)
+				}
 			} else {
 				r.res.ToDo = append(r.res.ToDo, fmt.Sprintf("Point %s at %s with a CNAME record.", d.CustomDomain, r.s.deps.PageDomains.Target()))
 			}
@@ -173,14 +178,21 @@ func (r *run) allMonitorIDs() []uuid.UUID {
 	return r.monitorIDs(refs)
 }
 
+// pageFailure explains why a maintenance window, status page or custom domain wasn't made, in words for the person: validation messages and
+// the services' known refusals, and never an internal error's text.
 func pageFailure(err error) string {
 	var bad *validation.Error
-	if errors.As(err, &bad) {
+	switch {
+	case errors.As(err, &bad):
 		return bad.Error()
+	case errors.Is(err, maintenance.ErrTooMany):
+		return fmt.Sprintf("You have %d maintenance windows, HawkEye's most.", maintenance.MaxWindowsPerOrganization)
+	case errors.Is(err, statuspagedomains.ErrHostnameInUse):
+		return "This domain is already in use by another HawkEye status page."
+	case errors.Is(err, statuspagedomains.ErrHostnameOnOtherPage):
+		return "This domain is already set on another of your status pages."
 	}
-	msg := err.Error()
-	if msg != "" && !strings.Contains(msg, "SQLSTATE") {
-		return msg
-	}
-	return "It couldn't be created."
+	return couldNotCreate
 }
+
+const couldNotCreate = "It couldn't be created."

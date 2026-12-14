@@ -28,6 +28,8 @@ var (
 	ErrNotFound = errors.New("import not found")
 	ErrExpired  = errors.New("this preview has expired")
 	ErrApplied  = errors.New("this preview was already applied")
+	// ErrSecretsUnreadable: the credentials stored with a preview could not be opened (the encryption key changed, or the value is damaged).
+	ErrSecretsUnreadable = errors.New("the credentials stored with this preview could not be read")
 )
 
 // Deps are the services an import creates things through, so every rule they enforce (URL checks, plan limits, encrypted credentials)
@@ -138,8 +140,10 @@ func (s *Service) Room(ctx context.Context, orgID uuid.UUID, p plans.Plan, monit
 // Get reads one of the organization's imports. One whose details were cleared is not found.
 func (s *Service) Get(ctx context.Context, orgID, id uuid.UUID) (Stored, error) {
 	var st Stored
-	err := s.pool.QueryRow(ctx, `SELECT id, source, preview, created_at, expires_at, applied_at, result FROM imports
-		WHERE id = $1 AND organization_id = $2 AND preview IS NOT NULL`, id, orgID).
+	// An apply claimed longer ago than one can run, with no result, stopped partway (a restart): it reads as not applied, so it can be finished.
+	err := s.pool.QueryRow(ctx, `SELECT id, source, preview, created_at, expires_at,
+			CASE WHEN result IS NULL AND applied_at < now() - make_interval(secs => $3) THEN NULL ELSE applied_at END, result
+		FROM imports WHERE id = $1 AND organization_id = $2 AND preview IS NOT NULL`, id, orgID, ApplyTimeout.Seconds()).
 		Scan(&st.ID, &st.Source, &st.Preview, &st.CreatedAt, &st.ExpiresAt, &st.AppliedAt, &st.Result)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Stored{}, ErrNotFound
