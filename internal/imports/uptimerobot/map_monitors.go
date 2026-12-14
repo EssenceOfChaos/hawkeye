@@ -449,6 +449,8 @@ func sameSet(a, b []string) bool {
 
 func seconds(s int) string {
 	switch {
+	case s%86400 == 0:
+		return plural(s/86400, "day")
 	case s%3600 == 0:
 		return plural(s/3600, "hour")
 	case s%60 == 0:

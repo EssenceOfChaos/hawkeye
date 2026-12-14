@@ -8,9 +8,12 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"hawkeye/internal/imports"
 )
 
 // accountServer serves the Step 0 account: each path answers with its fixture, and maintenance windows with the Free plan's 403. Responses
@@ -208,5 +211,31 @@ func TestSpecFixturesDecode(t *testing.T) {
 	}
 	if len(kinds) != 4 {
 		t.Errorf("window kinds: %v", kinds)
+	}
+}
+
+// A monitor whose fields have unexpected types is left out and named in a note, instead of failing the whole import.
+func TestAnUnreadableMonitorIsLeftOut(t *testing.T) {
+	var page struct{ Data []map[string]any }
+	if err := json.Unmarshal([]byte(fixture(t, "monitors.json")), &page); err != nil {
+		t.Fatal(err)
+	}
+	page.Data[1]["interval"] = "every five minutes"
+	bad := page.Data[1]["friendlyName"].(string)
+	body, _ := json.Marshal(map[string]any{"data": page.Data, "nextLink": nil})
+	srv := accountServer(t, map[string]func(http.ResponseWriter, *http.Request){
+		"/monitors": func(w http.ResponseWriter, _ *http.Request) { respond(w, 200, string(body)) },
+	})
+	c, _ := testClient(t, srv)
+	a, err := c.Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(a.Monitors) != len(page.Data)-1 || !slices.Equal(a.Unreadable, []string{bad}) {
+		t.Fatalf("monitors %d, unreadable %v", len(a.Monitors), a.Unreadable)
+	}
+	p, _ := Map(a, Target{Plan: freePlan})
+	if !slices.ContainsFunc(p.Notes, func(n imports.Note) bool { return strings.Contains(n.Text, bad) }) {
+		t.Errorf("notes: %+v", p.Notes)
 	}
 }

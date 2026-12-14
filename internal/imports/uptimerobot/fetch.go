@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -23,9 +24,7 @@ func (c *Client) Fetch(ctx context.Context) (*Account, error) {
 	if err != nil {
 		return nil, err
 	}
-	if a.Monitors, err = decodeMonitors(raw); err != nil {
-		return nil, err
-	}
+	a.Monitors, a.Unreadable = decodeMonitors(raw)
 	if a.Contacts, err = pages[Contact](ctx, c, "/alert-contacts"); err != nil {
 		return nil, err
 	}
@@ -96,14 +95,15 @@ func (c *Client) ours(link string) bool {
 
 // decodeMonitors decodes the monitors and logs, once and by name only, the fields this code doesn't know, so the first account with a type
 // we've only seen in the spec shows where the spec was wrong. Values are never logged: they can be passwords.
-func decodeMonitors(raw []json.RawMessage) ([]Monitor, error) {
+func decodeMonitors(raw []json.RawMessage) (ms []Monitor, unreadable []string) {
 	known := knownFields()
 	unknown := map[string]bool{}
 	out := make([]Monitor, 0, len(raw))
 	for _, r := range raw {
 		var m Monitor
 		if err := json.Unmarshal(r, &m); err != nil {
-			return nil, errors.New("uptimerobot: a monitor could not be read")
+			unreadable = append(unreadable, unreadableName(r))
+			continue
 		}
 		var fields map[string]json.RawMessage
 		_ = json.Unmarshal(r, &fields)
@@ -122,7 +122,26 @@ func decodeMonitors(raw []json.RawMessage) ([]Monitor, error) {
 		sort.Strings(names)
 		slog.Info("uptimerobot: unknown monitor fields", "fields", names)
 	}
-	return out, nil
+	if len(unreadable) > 0 {
+		slog.Info("uptimerobot: monitors left out, their fields had unexpected types", "count", len(unreadable))
+	}
+	return out, unreadable
+}
+
+// unreadableName names a monitor that couldn't be read, as far as its name or id can be.
+func unreadableName(r json.RawMessage) string {
+	var loose struct {
+		ID           any `json:"id"`
+		FriendlyName any `json:"friendlyName"`
+	}
+	_ = json.Unmarshal(r, &loose)
+	if n, ok := loose.FriendlyName.(string); ok && strings.TrimSpace(n) != "" {
+		return strings.TrimSpace(n)
+	}
+	if loose.ID != nil {
+		return fmt.Sprintf("monitor %v", loose.ID)
+	}
+	return "a monitor"
 }
 
 func knownFields() map[string]bool {

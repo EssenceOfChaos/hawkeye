@@ -2,6 +2,7 @@ package uptimerobot
 
 import (
 	"fmt"
+	"strings"
 
 	"hawkeye/internal/imports"
 	"hawkeye/internal/plans"
@@ -80,6 +81,14 @@ func (m *mapper) notes() {
 		m.p.Notes = append(m.p.Notes, imports.Note{About: m.madeGET, Text: fmt.Sprintf(
 			"%s had no request method set in UptimeRobot (HEAD on its Free plan) and will use GET. Switch any back to HEAD if you chose it on purpose.",
 			plural(n, "monitor"))})
+	}
+	if n := len(m.a.Unreadable); n > 0 {
+		verb, them := "aren't", "them"
+		if n == 1 {
+			verb, them = "isn't", "it"
+		}
+		m.p.Notes = append(m.p.Notes, imports.Note{Text: fmt.Sprintf("%s couldn't be read and %s listed: %s. Add %s in HawkEye by hand.",
+			plural(n, "monitor"), verb, strings.Join(m.a.Unreadable, ", "), them)})
 	}
 	if len(m.sslNoted) > 0 {
 		m.p.Notes = append(m.p.Notes, imports.Note{Reason: imports.ReasonSSLErrorsIgnored, About: m.sslNoted,

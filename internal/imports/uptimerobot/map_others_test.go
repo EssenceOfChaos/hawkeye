@@ -217,3 +217,21 @@ func TestPausedMaintenanceWindowDoesNotMove(t *testing.T) {
 		t.Errorf("%+v", it)
 	}
 }
+
+func TestIntegrationWithoutAnAddressDoesNotMove(t *testing.T) {
+	in := Integration{ID: 3100, Type: "Slack", Status: "Active", FriendlyName: "Empty", Value: "  "}
+	p, secrets := Map(&Account{Integrations: []Integration{in}}, Target{Plan: proPlan})
+	if it := item(t, p, "ur:integration:3100"); it.Outcome != imports.OutcomeCantMove || it.Destination != nil || len(secrets) != 0 {
+		t.Errorf("%+v, secrets %d", it, len(secrets))
+	}
+}
+
+func TestAContactAssignedTwiceIsLinkedOnce(t *testing.T) {
+	mon := baseMonitor(t, func(m *Monitor) {
+		m.AssignedAlertContacts = []AssignedContact{{AlertContactID: 1001}, {AlertContactID: 1001, Threshold: 2}}
+	})
+	p, _ := Map(&Account{Monitors: []Monitor{mon}, Contacts: decodeData[Contact](t, "alert_contacts.json")}, Target{Plan: proPlan})
+	if got := item(t, p, "ur:monitor:"+jsonInt(mon.ID)).Monitor.Destinations; !slices.Equal(got, []string{"ur:contact:1001"}) {
+		t.Errorf("destinations: %v", got)
+	}
+}

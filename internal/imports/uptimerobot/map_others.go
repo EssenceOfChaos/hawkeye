@@ -2,6 +2,7 @@ package uptimerobot
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -56,6 +57,10 @@ func (m *mapper) integration(in Integration) {
 		m.add(imports.Item{Ref: r, Kind: imports.KindDestination, Name: label, Outcome: imports.OutcomeCantMove,
 			Changes: []imports.Change{{Reason: reason, Text: text}}})
 	}
+	if _, chat := chatChannels[in.Type]; (chat || in.Type == "Mattermost") && strings.TrimSpace(in.Value) == "" {
+		cantMove("", "It has no address to send alerts to.")
+		return
+	}
 	draft := func(channel string) imports.Item {
 		m.s[r] = strings.TrimSpace(in.Value)
 		return imports.Item{Ref: r, Kind: imports.KindDestination, Name: label,
@@ -90,7 +95,7 @@ func (m *mapper) integration(in Integration) {
 func (m *mapper) alerts(mon Monitor, it *imports.Item) {
 	delay, repeats := 0, false
 	for _, ac := range mon.AssignedAlertContacts {
-		if r, ok := m.dest[ac.AlertContactID]; ok {
+		if r, ok := m.dest[ac.AlertContactID]; ok && !slices.Contains(it.Monitor.Destinations, r) {
 			it.Monitor.Destinations = append(it.Monitor.Destinations, r)
 		}
 		if ac.Threshold > 0 && (delay == 0 || ac.Threshold < delay) {

@@ -460,3 +460,11 @@ func TestHeartbeatPeriodAndGrace(t *testing.T) {
 		}
 	}
 }
+
+func TestSecondsSaysDays(t *testing.T) {
+	for s, want := range map[int]string{30 * 86400: "30 days", 86400: "1 day", 7200: "2 hours", 300: "5 minutes", 45: "45 seconds"} {
+		if got := seconds(s); got != want {
+			t.Errorf("seconds(%d) = %q, want %q", s, got, want)
+		}
+	}
+}

@@ -13,6 +13,8 @@ type Account struct {
 	StatusPages  []StatusPage
 	Groups       []Group
 	Tags         []Tag
+	// Unreadable names the monitors whose fields had unexpected types: they are left out, and the preview says so.
+	Unreadable []string
 }
 
 // User is the account's owner and plan (GET /user/me).
