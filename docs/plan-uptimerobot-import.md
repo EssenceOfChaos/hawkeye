@@ -190,7 +190,8 @@ Every import records why things didn't move 1:1, so the gaps worth closing are c
 
 ## Gaps to close, and the order
 
-**Before the import (about 2 to 3 days):** two small, cheap gaps that would otherwise affect common UptimeRobot setups.
+**Before the import:** two small, cheap gaps that would otherwise affect common UptimeRobot setups. Both are **built**, and the monitor menu
+(`docs/plan-monitor-actions.md`: clone, reset stats that can be undone, quick maintenance and quick tags) closes more of what switchers use every day.
 
 | Gap | Why now | Size |
 |---|---|---|

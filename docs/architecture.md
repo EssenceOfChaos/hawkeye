@@ -90,6 +90,10 @@ totals per monitor, and `rollups.Source` combines them with raw results for the 
 `rollup_state.through`, so answers are the same as adding up raw results (an equivalence test checks every reader). Only the check history list and
 incidents read raw results. Why: `docs/plan-sub-minute-checks.md`.
 
+A monitor's stats can be reset (`monitors.stats_since`): `rollups.Source`, `reports.scope` and the incident queries of the monitor's page, status
+pages and client links count from that instant, the rollup part from the first whole hour after it and raw results for the hour before. Nothing
+is deleted, so clearing the date restores the history. Why: `docs/plan-monitor-actions.md`.
+
 ```
 monitors.next_check_at ──► scheduler.Tick ──► check_jobs ──► worker.ProcessOne ──► check_results
    (due, enabled,           (SKIP LOCKED,      (UNIQUE per     (Claim w/ lease,     + monitors.current_status,

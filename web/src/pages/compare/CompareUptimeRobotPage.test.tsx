@@ -55,6 +55,11 @@ describe('CompareUptimeRobotPage', () => {
     expect(row('Maintenance windows')[0]).toHaveTextContent('IncludedIncluded')
   })
 
+  it('compares resetting a monitor’s stats, which HawkEye can undo', () => {
+    renderPage()
+    expect(row('Reset a monitor’s stats')[0]).toHaveTextContent('Can be undoneCan’t be undone')
+  })
+
   it('never says UptimeRobot lacks DNS change alerts, which its DNS page offers', () => {
     renderPage()
     expect(document.body.textContent).not.toMatch(/UptimeRobot[^.]*(no|without|lacks?)[^.]*DNS change/i)

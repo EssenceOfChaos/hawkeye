@@ -1,6 +1,6 @@
 # Plan: monitor actions (clone, reset stats, maintenance, quick tags)
 
-Status: **design agreed** (2026-12-13). Nothing is built. Comes before the UptimeRobot import (`docs/plan-uptimerobot-import.md`).
+Status: **built** (2026-12-13, branch `feat/monitor-actions`). Comes before the UptimeRobot import (`docs/plan-uptimerobot-import.md`).
 
 ## Why
 

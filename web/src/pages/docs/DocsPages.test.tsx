@@ -34,6 +34,18 @@ describe('docs', () => {
     for (const l of links) expect(l.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
   })
 
+  it('tells a new user about cloning a monitor and resetting its stats', () => {
+    page(<DocPage path="/docs/getting-started" />)
+    expect(screen.getByRole('heading', { name: 'Copying a monitor and starting fresh' })).toBeInTheDocument()
+    expect(screen.getByText(/Clone/)).toBeInTheDocument()
+    expect(screen.getByText(/Reset stats/)).toBeInTheDocument()
+  })
+
+  it('says maintenance can start from a monitor’s menu', () => {
+    page(<DocPage path="/docs/alerts" />)
+    expect(screen.getByText(/from the monitor’s ⋯ menu/)).toBeInTheDocument()
+  })
+
   it('names every record type a DNS monitor accepts', () => {
     page(<DocPage path="/docs/dns-monitoring" />)
     for (const t of DNS_RECORD_TYPES) expect(screen.getAllByText(new RegExp(`\\b${t}\\b`)).length).toBeGreaterThan(0)
