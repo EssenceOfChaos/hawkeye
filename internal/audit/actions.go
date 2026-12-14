@@ -74,6 +74,7 @@ const (
 	StatusPageDomainDisabled = "status_page.domain_disabled"
 	MaintenanceScheduled     = "maintenance.scheduled" // details: starts_at, ends_at, monitors
 	MaintenanceDeleted       = "maintenance.deleted"
+	MaintenanceEnded         = "maintenance.ended" // ended early from a monitor's menu
 	// Deploys a pipeline reports (internal/deploys): started (details: tag or monitors, minutes, note, extended), finished (details: verified, failed)
 	// and a check on its own (details: passed, failed).
 	DeployStarted         = "deploy.started"
@@ -95,7 +96,7 @@ var (
 		MonitorResumed, MonitorStatsReset, MonitorStatsRestored, BadgeEnabled, BadgeDisabled, PingAddressRotated, DNSChangeAccepted, ClientLinkCreated, ClientLinkChanged, ClientLinkReplaced,
 		ClientLinkRevoked, StatusPageCreated, StatusPageChanged, StatusPageDeleted, StatusPageDomainSet,
 		StatusPageDomainRemoved, StatusPageDomainVerified, StatusPageDomainFailing, StatusPageDomainDisabled, MaintenanceScheduled,
-		MaintenanceDeleted, DeployStarted, DeployFinished, DeployChecked, IncidentUpdatePosted, IncidentUpdateDeleted, DomainAdded, DomainRemoved}
+		MaintenanceDeleted, MaintenanceEnded, DeployStarted, DeployFinished, DeployChecked, IncidentUpdatePosted, IncidentUpdateDeleted, DomainAdded, DomainRemoved}
 )
 
 // The categories each log can be filtered by.

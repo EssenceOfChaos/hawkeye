@@ -149,6 +149,7 @@ export const sentences: Record<string, (e: LogEvent) => string> = {
   'status_page.domain_disabled': (e) => `Stopped serving the status page ${name(e)} on ${host(e)}, whose DNS records stayed wrong for 7 days`,
   'maintenance.scheduled': (e) => `Scheduled the maintenance window ${name(e)}`,
   'maintenance.deleted': (e) => `Deleted the maintenance window ${name(e)}`,
+  'maintenance.ended': (e) => `Ended the maintenance window ${name(e)} early`,
   'deploy.started': (e) => `${e.details.extended ? 'Extended' : 'Started'} a deploy${e.details.tag ? ` for ${quoted(String(e.details.tag))}` : ''}: alerts quiet for up to ${String(e.details.minutes ?? '')} minutes${e.details.note ? ` (${quoted(String(e.details.note))})` : ''}`,
   'deploy.finished': (e) => `Finished a deploy${e.details.verified === true ? ': every monitor passed its check' : e.details.verified === false ? `: ${String(e.details.failed ?? 'some')} monitor${e.details.failed === 1 ? '' : 's'} failed the check` : ''}`,
   'deploy.checked': (e) => e.details.passed ? 'Checked monitors after a deploy: every one passed' : `Checked monitors after a deploy: ${String(e.details.failed ?? 'some')} failed`,

@@ -485,6 +485,7 @@ func TestEveryRouteIsClassifiedForAPIKeys(t *testing.T) {
 		"POST /api/v1/monitors/:monitorID/pause", "POST /api/v1/monitors/:monitorID/resume",
 		"POST /api/v1/monitors/:monitorID/reset-stats", "DELETE /api/v1/monitors/:monitorID/reset-stats",
 		"POST /api/v1/monitors/:monitorID/clone",
+		"POST /api/v1/monitors/:monitorID/maintenance", "DELETE /api/v1/monitors/:monitorID/maintenance",
 		"POST /api/v1/monitors/:monitorID/badge", "DELETE /api/v1/monitors/:monitorID/badge",
 		"GET /api/v1/monitors/:monitorID/pings", "POST /api/v1/monitors/:monitorID/ping-token",
 		"GET /api/v1/monitors/:monitorID/incidents", "GET /api/v1/monitors/:monitorID/dns-changes", "POST /api/v1/monitors/:monitorID/dns-changes/:changeID/accept", "GET /api/v1/incidents", "GET /api/v1/incidents/:incidentID/updates", "GET /api/v1/incidents/:incidentID/snapshot", "GET /api/v1/incidents/:incidentID/related", "GET /api/v1/incidents/:incidentID/analysis",

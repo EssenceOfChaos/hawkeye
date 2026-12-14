@@ -185,3 +185,54 @@ func TestCloneOfAWriteRequestNeedsAVerifiedAddress(t *testing.T) {
 		t.Fatalf("unverified clone of a POST check: %d %v", r.Status, r.Body)
 	}
 }
+
+func TestQuickMaintenanceEndpoints(t *testing.T) {
+	e, owner, org := teamEnv(t) // Agency
+	id := newMonitorID(t, owner, "Shop front")
+	path := "/api/v1/monitors/" + id + "/maintenance"
+
+	member, _ := e.join(t, "member@example.com", e.invite(t, owner, org, "member@example.com"))
+	if r := member.callIn(org, "POST", path, map[string]any{"duration_minutes": 30}); r.Status != 403 {
+		t.Fatalf("a member can't start maintenance: %d %v", r.Status, r.Body)
+	}
+	r := owner.call("POST", path, map[string]any{"duration_minutes": 30})
+	if r.Status != 201 || r.Body["maintenance_window"].(map[string]any)["name"] != "Shop front maintenance" {
+		t.Fatalf("start: %d %v", r.Status, r.Body)
+	}
+	m := monitorOf(t, owner.call("GET", "/api/v1/monitors/"+id, nil), 200)
+	until, err := time.Parse(time.RFC3339Nano, m["maintenance_until"].(string))
+	if err != nil || until.Sub(time.Now().Add(30*time.Minute)).Abs() > 10*time.Second || m["in_maintenance"] != true || m["maintenance_endable"] != true {
+		t.Fatalf("monitor in maintenance: %v %v %v (%v)", m["in_maintenance"], m["maintenance_until"], m["maintenance_endable"], err)
+	}
+	if r := owner.call("POST", path, map[string]any{"duration_minutes": 45}); r.Status != 400 {
+		t.Fatalf("45 minutes: %d %v", r.Status, r.Body)
+	}
+
+	if r := owner.call("DELETE", path, nil); r.Status != 200 || r.Body["ended"] != float64(1) {
+		t.Fatalf("end: %d %v", r.Status, r.Body)
+	}
+	m = monitorOf(t, owner.call("GET", "/api/v1/monitors/"+id, nil), 200)
+	if m["in_maintenance"] != false || m["maintenance_until"] != nil || m["maintenance_endable"] != false {
+		t.Fatalf("after ending: %v %v %v", m["in_maintenance"], m["maintenance_until"], m["maintenance_endable"])
+	}
+	if r := owner.call("DELETE", path, nil); r.Status != 409 || errCode(r) != "NO_MAINTENANCE_TO_END" {
+		t.Fatalf("nothing to end: %d %v", r.Status, r.Body)
+	}
+	events := logOf(t, owner, "/api/v1/security-log")
+	if got := actions(events); got[0] != "maintenance.ended" || got[1] != "maintenance.scheduled" {
+		t.Fatalf("security log: %v", got)
+	}
+	if tg := find(t, events, "maintenance.ended")["target"].(map[string]any); tg["name"] != "Shop front maintenance" {
+		t.Fatalf("ended target: %v", tg)
+	}
+
+	other, otherOrg := e.register(t, "free@example.com")
+	_ = otherOrg
+	free := newMonitorID(t, other, "Blog")
+	if r := other.call("POST", "/api/v1/monitors/"+free+"/maintenance", map[string]any{"duration_minutes": 30}); r.Status != 403 || errCode(r) != "PLAN_LIMIT_REACHED" {
+		t.Fatalf("Free: %d %v", r.Status, r.Body)
+	}
+	if r := other.call("POST", path, map[string]any{"duration_minutes": 30}); r.Status != 404 && r.Status != 403 {
+		t.Fatalf("another organization's monitor: %d %v", r.Status, r.Body)
+	}
+}

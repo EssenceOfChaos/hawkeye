@@ -147,8 +147,10 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in Input) (Window
 			return err
 		}
 		var n int
-		// Deploys (internal/deploys) are windows too, but come and go with a pipeline: they don't use up the scheduled windows' limit.
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM maintenance_windows WHERE organization_id = $1 AND kind = 'scheduled'`, orgID).Scan(&n); err != nil {
+		// Deploys (internal/deploys) are windows too, but come and go with a pipeline: they don't use up the scheduled windows' limit. Nor do
+		// one-off windows that are over (they stay listed), so maintenance started from a monitor's menu can be used any number of times.
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM maintenance_windows WHERE organization_id = $1 AND kind = 'scheduled'
+			AND (repeat <> 'none' OR (ended_at IS NULL AND starts_at + make_interval(mins => duration_minutes) > now()))`, orgID).Scan(&n); err != nil {
 			return err
 		}
 		if n >= MaxWindowsPerOrganization {

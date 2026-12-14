@@ -74,3 +74,51 @@ func (h *handlers) cloneMonitor(c *echo.Context) error {
 	h.recordOrg(c, audit.MonitorCreated, monitorTarget(m), map[string]any{"type": m.Type, "cloned_from": src.ID.String()})
 	return c.JSON(http.StatusCreated, map[string]any{"monitor": m})
 }
+
+// startMonitorMaintenance puts one monitor in maintenance from now (POST /monitors/:monitorID/maintenance, {"duration_minutes": n}).
+func (h *handlers) startMonitorMaintenance(c *echo.Context) error {
+	id, err := monitorID(c)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		DurationMinutes int `json:"duration_minutes"`
+	}
+	if err := bind(c, &in); err != nil {
+		return err
+	}
+	ctx := c.Request().Context()
+	m, err := h.monitors.Get(ctx, currentOrg(c), id)
+	if err != nil {
+		return mapError(err)
+	}
+	w, err := h.maintenance.StartFor(ctx, currentOrg(c), m.ID, m.Name, in.DurationMinutes)
+	if err != nil {
+		return mapError(err)
+	}
+	h.recordOrg(c, audit.MaintenanceScheduled, target{"maintenance_window", w.ID.String(), w.Name}, w.LogDetails())
+	h.forgetPublicPages()
+	return c.JSON(http.StatusCreated, map[string]any{"maintenance_window": w})
+}
+
+// endMonitorMaintenance ends the monitor's own maintenance now (DELETE /monitors/:monitorID/maintenance); windows shared with other monitors
+// are left running.
+func (h *handlers) endMonitorMaintenance(c *echo.Context) error {
+	id, err := monitorID(c)
+	if err != nil {
+		return err
+	}
+	ctx := c.Request().Context()
+	if _, err := h.monitors.Get(ctx, currentOrg(c), id); err != nil {
+		return mapError(err)
+	}
+	ended, err := h.maintenance.EndFor(ctx, currentOrg(c), id)
+	if err != nil {
+		return mapError(err)
+	}
+	for _, w := range ended {
+		h.recordOrg(c, audit.MaintenanceEnded, target{"maintenance_window", w.ID.String(), w.Name}, nil)
+	}
+	h.forgetPublicPages()
+	return c.JSON(http.StatusOK, map[string]any{"ended": len(ended)})
+}

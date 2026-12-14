@@ -122,7 +122,11 @@ type Monitor struct {
 	Regions                       []string           `json:"regions"`        // where it is checked from; empty means the primary region only
 	InMaintenance                 bool               `json:"in_maintenance"` // a maintenance window covers it right now: checks run but raise no alerts
 	// StatsSince is when its stats were last reset: uptime, charts, reports and public pages count from it. Null: from the start.
-	StatsSince           *time.Time `json:"stats_since"`
+	StatsSince *time.Time `json:"stats_since"`
+	// MaintenanceUntil is when its maintenance ends (the latest end of the windows covering it now); null when not in maintenance.
+	MaintenanceUntil *time.Time `json:"maintenance_until"`
+	// MaintenanceEndable: a window covering only this monitor is active, so ending its maintenance (DELETE /monitors/:id/maintenance) would end it.
+	MaintenanceEndable   bool       `json:"maintenance_endable"`
 	LastCheckedAt        *time.Time `json:"last_checked_at"`
 	LastSuccessAt        *time.Time `json:"last_success_at"`
 	ConsecutiveFailures  int        `json:"consecutive_failures"`
@@ -472,7 +476,7 @@ const cols = `id, organization_id, name, url, method, expected_status_code, expe
 	(SELECT detected_at FROM dns_changes WHERE monitor_id = monitors.id AND status = 'open'),
 	flap_suppression, (SELECT started_at FROM flap_episodes WHERE monitor_id = monitors.id AND status = 'open'), capture_failure_body,
 	COALESCE(tcp_port, 0), plan_paused, heartbeat_schedule, heartbeat_timezone, heartbeat_max_run_seconds, run_started_at,
-	stats_since`
+	stats_since, monitor_maintenance_until(organization_id, id, now()), monitor_maintenance_endable(organization_id, id, now())`
 
 func scan(row pgx.Row, minInterval int) (Monitor, error) {
 	var m Monitor
@@ -490,7 +494,7 @@ func scan(row pgx.Row, minInterval int) (Monitor, error) {
 		&m.SlowThresholdMs, &m.SlowChecks, &m.SlowSince, &m.SlowCause, &m.BadgeToken, &m.Tags, &m.AlertDelayMinutes, &quietStart, &quietEnd, &quietTZ,
 		&m.Type, &hb.PingToken, &hb.GraceSeconds, &hb.LastPingAt, &hb.DueBy, &dns.RecordType, &dns.Expected, &m.TraceContext, &m.Recheck, &dns.ChangeAlerts, &dns.ChangeStrict, &dns.ChangedSince,
 		&m.FlapSuppression, &m.FlappingSince, &m.CaptureFailureBody, &tcp.Port, &tcp.PausedForPlan, &hb.Schedule, &hb.Timezone, &hb.MaxRunSeconds, &hb.RunningSince,
-		&m.StatsSince)
+		&m.StatsSince, &m.MaintenanceUntil, &m.MaintenanceEndable)
 	m.ExpectedStatusCodes = checks.StatusCodesFrom(m.ExpectedStatusCode, codes)
 	m.ExpectedStatusCode = m.ExpectedStatusCodes.Single()
 	if quietStart != nil && quietEnd != nil && quietTZ != nil {
