@@ -25,6 +25,8 @@ internal/audit         the security log: append-only events (who, with which key
 internal/apitokens     API keys: create (shown once, hashed), list, revoke, authenticate as a person in one organization with their current role; emails before and when keys expire (worker)
 internal/plans         plan catalog + the entitlement service (all limit decisions live here)
 internal/monitors      monitor CRUD, validation, soft delete, per-organization scoping
+internal/imports       importing from another monitoring service: the preview (items, questions, notes) and the reason codes that count gaps (docs/plan-uptimerobot-import.md)
+internal/imports/uptimerobot  UptimeRobot's v3 API: a read-only client (rate limits, its own next links only), reading a whole account, and mapping it to a preview (pure)
 cmd/worker             monitoring engine process: scheduler + check workers + metrics endpoint (:9090)
 internal/safehttp      SSRF-safe HTTP client (see docs/security.md)
 internal/checks        runs one check (`Check` for websites, `CheckDNS` for DNS records, `CheckTCP` for TCP ports (worker only, connect-only, results shared per `IP:port` for 10 s), `RunWorkflow` for multi-step API checks, in workflow.go: values passed between steps, redaction), classifies errors, applies results to monitor state (`Apply`, `Store.Record`)

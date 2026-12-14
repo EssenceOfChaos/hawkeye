@@ -1,9 +1,12 @@
 # Plan: import from UptimeRobot (in the app, and by asking Claude)
 
-Status: **Step 0 done** (2026-12-13): checked against a real UptimeRobot Free account with a read-only key; see *Step 0 findings*.
+Status: **Step 1 done** (2026-12-13): `internal/imports` (the preview and reason codes) and `internal/imports/uptimerobot` (the client,
+reading a whole account, and the mapping below) are built and tested; there is no endpoint, page or table yet (Steps 2 to 4). See
+*Step 1 decisions* for where the mapping settled something this plan left open.
+**Step 0 done** (2026-12-13): checked against a real UptimeRobot Free account with a read-only key; see *Step 0 findings*.
 That account has HTTP monitors (with basic auth, bearer auth and none), a keyword, a port and a ping monitor, and email contacts.
 Heartbeat, DNS and API monitors, integrations and maintenance windows need a paid UptimeRobot plan: they are mapped from the spec.
-Sanitized responses are in `internal/imports/uptimerobot/testdata/`. Nothing else is built. The field names in the tables below come from
+Sanitized responses are in `internal/imports/uptimerobot/testdata/`. The field names in the tables below come from
 UptimeRobot's published v3 OpenAPI spec (`https://cdn.uptimerobot.com/api/openapi.yaml`, read on 2026-12-09), corrected where the real API
 differs. Two small gaps are worth closing first, and the import then counts what didn't move so the larger gaps are built in order of real
 demand: see *Gaps to close, and the order*.
@@ -142,7 +145,7 @@ UptimeRobot keeps personal contacts (email, SMS, voice, its app) apart from inte
 | `Telegram` | nothing automatic | HawkEye connects Telegram through its own bot with a one-time link (`internal/notifications/telegram.go`). Listed with "connect Telegram in HawkEye" |
 | `Mattermost` | slack destination, if the person agrees | Mattermost accepts Slack-style webhooks. Ask |
 | `ProSms`, `Voice`, mobile app | nothing | HawkEye has no SMS, calls or app yet: listed with the email address on the account as the suggested replacement |
-| `Zapier`, `GoogleChat`, `Splunk`, `PushBullet`, `Pushover` | nothing | Ask: send these monitors' alerts to a webhook instead, or leave out |
+| `Zapier`, `GoogleChat`, `Splunk`, `PushBullet`, `Pushover` | nothing | Listed as can't move (`contact_integration`): their `value` isn't a URL HawkEye can post to |
 
 ### Maintenance windows
 
@@ -153,7 +156,7 @@ the same weekday). Maintenance windows need Pro or Agency; on Free they are list
 
 Each UptimeRobot status page becomes a HawkEye status page with the same monitors (those that moved) and name, **saved unpublished** so the
 person can check it first. Over the plan's page limit: ask which. `customDomain` moves on Agency, and the summary gives the DNS record to change.
-`isPasswordSet`: HawkEye status pages have no password, so ask (publish without one, or leave unpublished). The logo and the address
+`isPasswordSet`: HawkEye status pages have no password; the page is saved unpublished anyway, so this is a change on the item, not a question. The logo and the address
 (`urlKey`) don't move automatically in the first version: noted. A page with `subscription` turned on has subscribers HawkEye can't take
 over until status page subscriptions exist (on the landing page's Coming soon list): noted, and counted (below).
 
@@ -292,6 +295,20 @@ with a read-only key. Responses, sanitized, are in `internal/imports/uptimerobot
   integrations (Slack, PagerDuty, Telegram and the rest, so the PagerDuty `value` is unseen). Digest auth is also unseen. Step 1 maps them
   from the published spec, tests them with fixtures built from it, and logs (without values) any field it doesn't recognize, so the first
   paid account to import shows where the spec was wrong.
+
+## Step 1 decisions
+
+Made while building the mapping (2026-12-13), where this plan left a choice open:
+
+- **Ports:** a port in HawkEye's list moves as a TCP monitor on plans with TCP; on plans without it, it can't move (`port_needs_plan`),
+  since creating it would be refused. Ports 80 and 443 ask, offering a website check over `http://` or `https://`.
+- **DNS:** one HawkEye monitor per record type (refs `ur:monitor:<id>:a`, `…:mx`). MX answers keep only the host (UptimeRobot writes the
+  priority first). A type with several expected answers, or one HawkEye refuses, moves without an expected answer: change alerts still apply.
+- **API monitors** move as website checks; their response checks are a change (`api_assertions`) to re-add as assertions.
+- **Maintenance windows:** times are read as UTC (the API gives no time zone) and each window says so. A weekly or monthly window on several
+  days becomes one weekly HawkEye window per day (refs `ur:maintenance:<id>:<day>`, days 1 Monday to 7 Sunday).
+- **Mattermost** asks under `contact_integration`, which has no reason of its own.
+- **Alert delay:** the smallest non-zero `threshold` among a monitor's contacts, for every destination, with a change saying so.
 
 ## Order of work
 
