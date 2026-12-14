@@ -26,6 +26,7 @@ type applyEnv struct {
 	svc   *imports.Service
 	org   uuid.UUID
 	owner imports.Actor
+	deps  imports.Deps
 }
 
 func newApplyEnv(t *testing.T, plan string) *applyEnv {
@@ -34,7 +35,7 @@ func newApplyEnv(t *testing.T, plan string) *applyEnv {
 	p := plans.NewService("http://app.test")
 	box := testutil.SecretBox()
 	deps := imports.Deps{Monitors: monitors.NewService(pool, p, monitors.WithSecretBox(box)), AppBaseURL: "https://app.test"}
-	e := &applyEnv{pool: pool, svc: imports.NewService(pool, box, deps, metrics.New())}
+	e := &applyEnv{pool: pool, deps: deps, svc: imports.NewService(pool, box, deps, metrics.New())}
 	e.org = newOrg(t, pool)
 	if _, err := pool.Exec(t.Context(), `INSERT INTO subscriptions (organization_id, plan_id, status) SELECT $1, id, 'active' FROM plans WHERE code = $2`,
 		e.org, plan); err != nil {
