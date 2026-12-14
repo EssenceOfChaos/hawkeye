@@ -546,6 +546,8 @@ func (s *tools) register(srv *mcp.Server) {
 		"Deletes a maintenance window; if it is active, alerts resume at once. Needs the organization's owner and a read and write key on a paid plan.",
 		true, true),
 		owner, s.deleteWindow)
+
+	s.registerImports(srv)
 }
 
 // ---- Read tools.

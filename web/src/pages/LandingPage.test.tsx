@@ -262,6 +262,11 @@ describe('LandingPage', () => {
     expect(within(section).getByRole('link', { name: 'Set up with Codex' })).toHaveAttribute('href', '/docs/codex')
   })
 
+  it('says in the Claude FAQ answer that Claude can move an UptimeRobot account', () => {
+    renderLanding(() => json(200, { plans: [] }))
+    expect(screen.getByText(/move your monitors from UptimeRobot/)).toBeInTheDocument()
+  })
+
   it('leaves moving from UptimeRobot to the comparison page’s FAQ', () => {
     renderLanding(() => json(200, { plans: [] }))
     expect(screen.queryByText('Can I move my monitors from UptimeRobot?')).not.toBeInTheDocument()

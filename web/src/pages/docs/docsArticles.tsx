@@ -923,6 +923,10 @@ export function ClaudeDocs() {
         </li>
         <li><strong>Post updates on incidents</strong> and <strong>schedule maintenance</strong> (the organization’s owner only, as in the app), and delete them again.</li>
         <li>
+          <strong>Help you <Link to="/docs/move-from-uptimerobot">move from UptimeRobot</Link></strong>: Claude gives you the import page, where you paste your
+          read-only UptimeRobot key (never in the chat), then reads the preview with you, asks you each question, and applies your answers with a read and write key.
+        </li>
+        <li>
           <strong>Set up and test <Link to="/docs/api-workflows">multi-step API checks</Link></strong>. Claude never sees passwords or keys: it names the
           secrets a check needs, and the check stays paused until you enter them in HawkEye. Claude asks before saving one, because its steps call your API
           on every run.
@@ -930,14 +934,14 @@ export function ClaudeDocs() {
       </ul>
       <p>
         Claude acts as you, in the organization the key belongs to, with your permissions, and no more. It can’t see or change your password, billing, team,
-        alert destinations or API keys. It never sees monitor credentials, custom headers or request bodies. Every change Claude makes is in the
+        alert destinations or API keys; applying an UptimeRobot import adds the destinations it brings, as the import page does. It never sees monitor credentials, custom headers or request bodies. Every change Claude makes is in the
         organization’s security log, with the key or connected app it used.
       </p>
 
       <h2 id="confirm">Claude asks before public or destructive changes</h2>
       <p>
         Posting an incident update publishes it on your status pages at once, so it is marked as a change Claude must ask you about first, along with
-        deleting an update or a maintenance window. You see exactly what will be posted before it is. Reading never needs your approval; other changes
+        deleting an update or a maintenance window, and applying an import. You see exactly what will be posted before it is. Reading never needs your approval; other changes
         follow your Claude permission settings.
       </p>
 
@@ -996,7 +1000,8 @@ bearer_token_env_var = "HAWKEYE_API_KEY"`}</Code>
       <h2 id="tools">What Codex can do</h2>
       <p>
         The same as Claude: read your monitors, uptime, incidents, status pages and maintenance windows, suggest monitors for a domain, add monitors, and
-        with the right plan and role pause monitors, set up multi-step API checks, post incident updates and schedule maintenance. See{' '}
+        with the right plan and role pause monitors, set up multi-step API checks, post incident updates, schedule maintenance and move your account
+        from UptimeRobot. See{' '}
         <Link to="/docs/claude#tools">what an assistant can do</Link> for the details.
       </p>
       <p>
@@ -1211,6 +1216,14 @@ export function MoveFromUptimeRobot() {
       <p>
         Only the organization’s owner can add alert destinations, maintenance windows and status pages; a member’s import lists them as not imported,
         and the owner can import again later. Importing again never duplicates what is already in HawkEye.
+      </p>
+
+      <h2 id="claude">Or ask Claude</h2>
+      <p>
+        With HawkEye <Link to="/docs/claude">connected to Claude</Link>, ask “move my monitors from UptimeRobot”. Claude gives you the import page: you paste the
+        key there, never in the chat. Claude then reads the preview with you, asks you each question, and asks before applying your answers. It needs a read and
+        write connection and a verified email address, and it never sees passwords, webhook addresses or signing secrets: a webhook’s secret isn’t shown
+        through Claude, so the summary says how to get a new one.
       </p>
 
       <h2 id="not-yet">What doesn’t move yet</h2>

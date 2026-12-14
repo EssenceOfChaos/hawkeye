@@ -183,6 +183,7 @@ export function CompareUptimeRobotPage() {
               Paste a read-only UptimeRobot API key and HawkEye brings across your monitors, alert contacts, maintenance windows and status pages. You see
               what moves and answer a few questions before anything is created.
             </p>
+            <p data-reveal>Or ask Claude: it gives you the page, then goes through the questions with you.</p>
             <p data-reveal><Link to="/docs/move-from-uptimerobot">How moving from UptimeRobot works</Link></p>
           </Reveal>
         </section>

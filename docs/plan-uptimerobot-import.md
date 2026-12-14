@@ -1,9 +1,13 @@
 # Plan: import from UptimeRobot (in the app, and by asking Claude)
 
-Status: **Step 3 done** (2026-12-14): the page `/monitors/import/uptimerobot` (key, preview, questions, apply, summary; the import's ID in
+Status: **Step 4 done** (2026-12-14): the MCP tools `start_import` (read-only: it returns the page), `get_import_preview` (the newest open
+preview, or one by ID; at most 200 items, every question) and `apply_import` (destructive, so Claude asks first; a write key on any plan and a
+verified address; missing answers refused; webhook signing secrets never returned, the result says how to get a new one), and the Claude lines
+in the docs, the plugins and the Connectors Directory notes.
+**Step 3 done** (2026-12-14): the page `/monitors/import/uptimerobot` (key, preview, questions, apply, summary; the import's ID in
 the address so a reload resumes it, and a lost apply response read back instead of reported as failed), the "Move from UptimeRobot" guide
 (`/docs/move-from-uptimerobot`), the comparison page’s FAQ answer (it had said there was no importer) and its "Switch in a few minutes" section, the Privacy Policy, `llms.txt` and the
-README. The Claude tools and their docs lines are Step 4. `UPTIMEROBOT_API_URL` (development only) reads a recorded account.
+README. `UPTIMEROBOT_API_URL` (development only) reads a recorded account.
 **Step 2 done** (2026-12-14): the `imports` table (migration `000071`), preview storage with credentials sealed until applied (at most about two days), applying
 once (by `import_source_id`), retention, the gap counts (metrics and the staff page's *Import gaps*) and the three session-only endpoints
 (`docs/api.md`, *Imports from UptimeRobot*). See *Step 2 decisions*.

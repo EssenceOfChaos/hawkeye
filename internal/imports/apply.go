@@ -62,6 +62,9 @@ func (s *Service) Apply(ctx context.Context, orgID uuid.UUID, actor Actor, id uu
 	if err := CheckAnswers(st.Preview, in.Answers); err != nil {
 		return Result{}, err
 	}
+	if err := CheckLeave(st.Preview, in.Leave); err != nil {
+		return Result{}, err
+	}
 	sealed, err := s.claim(ctx, orgID, id)
 	if err != nil {
 		return Result{}, err
@@ -264,17 +267,8 @@ func (r *run) add(list *[]ResultItem, it Item, id *uuid.UUID, reason Reason, tex
 
 // finish stores the result (without the webhook signing secrets), drops the credentials and counts the person's choices.
 func (r *run) finish(ctx context.Context, id uuid.UUID) error {
-	// Signing secrets go only to the response. A summary read back later (the response was lost, or the page reloaded) can't show them,
-	// and HawkEye never shows a secret again, so the stored result says how to get a new one.
-	stored := r.res
-	stored.WebhookSecrets = nil
-	stored.ToDo = slices.Clone(r.res.ToDo)
-	for _, it := range r.res.Created {
-		if _, ok := r.res.WebhookSecrets[it.Ref]; ok {
-			stored.ToDo = append(stored.ToDo, fmt.Sprintf(
-				"%s: its signing secret was shown only on the page that ran the import. If it wasn't saved, remove this webhook on the Alerts page and add it again.", it.Name))
-		}
-	}
+	// Signing secrets go only to the response; what is stored is the result as read later, which says how to get a new one.
+	stored := r.res.ForReading()
 	gaps := CountGaps(r.p).WithChoices(r.p, r.in.Answers)
 	_, err := r.s.pool.Exec(ctx, `UPDATE imports SET result = $2, secrets = NULL, gaps = $3 WHERE id = $1`, id, stored, gaps)
 	if r.s.m != nil {

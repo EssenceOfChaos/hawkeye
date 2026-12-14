@@ -49,8 +49,8 @@ Add HawkEye's MCP server to `~/.cursor/mcp.json` (or a project's `.cursor/mcp.js
 
 ## What the MCP server's tools can do
 
-Reading (no changes): account overview, monitors, uptime, incidents, status pages, maintenance windows, and suggesting monitors for a domain
-(HawkEye looks at that site from outside to suggest them).
+Reading (no changes): account overview, monitors, uptime, incidents, status pages, maintenance windows, suggesting monitors for a domain
+(HawkEye looks at that site from outside to suggest them), and an UptimeRobot import's page and preview (`start_import`, `get_import_preview`).
 
 Changing things, with a **Read and write** key:
 
@@ -64,8 +64,11 @@ Changing things, with a **Read and write** key:
 - **Delete incident updates** (`delete_incident_update`): removes them from the status pages. The owner, on paid plans.
 - **Schedule and delete maintenance windows** (`schedule_maintenance`, `delete_maintenance_window`): quiets alerts for a time and shows the
   maintenance on status pages. The owner, on paid plans.
+- **Apply an UptimeRobot import** (`apply_import`): creates the monitors, alert destinations, maintenance windows and status pages (unpublished)
+  in a preview read on HawkEye's import page, with the answers you give to its questions. New alert destinations get HawkEye's usual test
+  message, and new email addresses a confirmation link. Every plan; the parts other than monitors need the organization's owner.
 
-No tool sends email or messages of its own, makes payments, or changes billing, API keys, team members or who has access. A **Read only** key
+Apart from those test messages and confirmation links, no tool sends email or messages of its own, makes payments, or changes billing, API keys, team members or who has access. A **Read only** key
 can only read.
 
 ## License
