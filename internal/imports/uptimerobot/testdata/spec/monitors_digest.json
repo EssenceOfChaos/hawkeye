@@ -1,0 +1,81 @@
+{
+  "data": [
+    {
+      "apiKey": "",
+      "assignedAlertContacts": [
+        {
+          "alertContactId": 1001,
+          "recurrence": 0,
+          "threshold": 0
+        },
+        {
+          "alertContactId": 1002,
+          "recurrence": 0,
+          "threshold": 0
+        },
+        {
+          "alertContactId": 1003,
+          "recurrence": 0,
+          "threshold": 0
+        }
+      ],
+      "authType": "DIGEST",
+      "autoThresholds": {},
+      "checkSSLErrors": false,
+      "config": null,
+      "createDateTime": "2026-12-13T22:41:43.000Z",
+      "currentStateDuration": 64,
+      "customFields": null,
+      "customHttpHeaders": {},
+      "domainExpirationReminder": false,
+      "domainExpireDate": null,
+      "followRedirections": true,
+      "friendlyName": "Legacy admin",
+      "gracePeriod": 30,
+      "groupId": 0,
+      "heartbeatUrl": null,
+      "httpMethodType": null,
+      "httpPassword": "example-digest-password",
+      "httpUsername": "example-user",
+      "id": 2004,
+      "interval": 300,
+      "keywordCaseType": 0,
+      "keywordType": null,
+      "keywordValue": "",
+      "lastDayUptimes": {
+        "bucketSize": 0,
+        "histogram": []
+      },
+      "lastIncident": null,
+      "lastIncidentId": null,
+      "maintenanceWindows": [],
+      "port": null,
+      "postValueData": null,
+      "postValueType": null,
+      "psps": [],
+      "regionalData": {
+        "INFRASTRUCTURE": "New",
+        "MANUAL_SELECTED": false,
+        "REGION": [
+          "na"
+        ]
+      },
+      "responseTimeThreshold": 0,
+      "responseTimeThresholdMode": "off",
+      "sslBrand": null,
+      "sslExpirationReminder": false,
+      "sslExpiryDateTime": null,
+      "status": "UP",
+      "successHttpResponseCodes": [
+        "2xx",
+        "3xx"
+      ],
+      "tags": [],
+      "timeout": 30,
+      "type": "HTTP",
+      "url": "https://legacy.example.com/admin",
+      "userId": 1006
+    }
+  ],
+  "nextLink": null
+}

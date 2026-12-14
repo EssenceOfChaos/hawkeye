@@ -1,0 +1,515 @@
+{
+  "data": [
+    {
+      "apiKey": "",
+      "assignedAlertContacts": [
+        {
+          "alertContactId": 1001,
+          "recurrence": 0,
+          "threshold": 0
+        }
+      ],
+      "authType": "HTTP_BASIC",
+      "autoThresholds": {},
+      "checkSSLErrors": false,
+      "config": null,
+      "createDateTime": "2026-10-18T20:02:48.000Z",
+      "currentStateDuration": 2159394,
+      "customFields": null,
+      "customHttpHeaders": {},
+      "domainExpirationReminder": false,
+      "domainExpireDate": null,
+      "followRedirections": true,
+      "friendlyName": "Example 1",
+      "gracePeriod": 30,
+      "groupId": 0,
+      "heartbeatUrl": null,
+      "httpMethodType": null,
+      "httpPassword": "",
+      "httpUsername": "",
+      "id": 1004,
+      "interval": 300,
+      "keywordCaseType": 0,
+      "keywordType": null,
+      "keywordValue": "",
+      "lastDayUptimes": {
+        "bucketSize": 0,
+        "histogram": []
+      },
+      "lastIncident": {
+        "cause": 333333,
+        "duration": 613,
+        "id": "1005",
+        "reason": "Connection Timeout",
+        "startedAt": "2026-11-18T22:20:15.520Z",
+        "status": "Resolved"
+      },
+      "lastIncidentId": "1005",
+      "maintenanceWindows": [],
+      "port": null,
+      "postValueData": null,
+      "postValueType": null,
+      "psps": [],
+      "regionalData": {
+        "INFRASTRUCTURE": "New",
+        "MANUAL_SELECTED": false,
+        "REGION": [
+          "na"
+        ]
+      },
+      "responseTimeThreshold": 0,
+      "responseTimeThresholdMode": "off",
+      "sslBrand": null,
+      "sslExpirationReminder": false,
+      "sslExpiryDateTime": null,
+      "status": "UP",
+      "successHttpResponseCodes": [
+        "2xx",
+        "3xx"
+      ],
+      "tags": [],
+      "timeout": 30,
+      "type": "HTTP",
+      "url": "https://example.com/check-1",
+      "userId": 1006
+    },
+    {
+      "apiKey": "",
+      "assignedAlertContacts": [
+        {
+          "alertContactId": 1001,
+          "recurrence": 0,
+          "threshold": 0
+        }
+      ],
+      "authType": "HTTP_BASIC",
+      "autoThresholds": {},
+      "checkSSLErrors": false,
+      "config": null,
+      "createDateTime": "2026-10-18T20:03:51.000Z",
+      "currentStateDuration": 2159562,
+      "customFields": null,
+      "customHttpHeaders": {},
+      "domainExpirationReminder": false,
+      "domainExpireDate": null,
+      "followRedirections": true,
+      "friendlyName": "Example 2",
+      "gracePeriod": 30,
+      "groupId": 0,
+      "heartbeatUrl": null,
+      "httpMethodType": null,
+      "httpPassword": "",
+      "httpUsername": "",
+      "id": 1007,
+      "interval": 300,
+      "keywordCaseType": 0,
+      "keywordType": null,
+      "keywordValue": "",
+      "lastDayUptimes": {
+        "bucketSize": 0,
+        "histogram": []
+      },
+      "lastIncident": {
+        "cause": 333333,
+        "duration": 304,
+        "id": "1008",
+        "reason": "Connection Timeout",
+        "startedAt": "2026-11-18T22:22:36.377Z",
+        "status": "Resolved"
+      },
+      "lastIncidentId": "1008",
+      "maintenanceWindows": [],
+      "port": null,
+      "postValueData": null,
+      "postValueType": null,
+      "psps": [],
+      "regionalData": {
+        "INFRASTRUCTURE": "New",
+        "MANUAL_SELECTED": false,
+        "REGION": [
+          "na"
+        ]
+      },
+      "responseTimeThreshold": 0,
+      "responseTimeThresholdMode": "off",
+      "sslBrand": null,
+      "sslExpirationReminder": false,
+      "sslExpiryDateTime": null,
+      "status": "UP",
+      "successHttpResponseCodes": [
+        "2xx",
+        "3xx"
+      ],
+      "tags": [],
+      "timeout": 30,
+      "type": "HTTP",
+      "url": "https://example.com/check-2",
+      "userId": 1006
+    },
+    {
+      "apiKey": "",
+      "assignedAlertContacts": [
+        {
+          "alertContactId": 1001,
+          "recurrence": 0,
+          "threshold": 0
+        }
+      ],
+      "authType": "HTTP_BASIC",
+      "autoThresholds": {},
+      "checkSSLErrors": false,
+      "config": null,
+      "createDateTime": "2026-10-18T20:03:51.000Z",
+      "currentStateDuration": 2159442,
+      "customFields": null,
+      "customHttpHeaders": {},
+      "domainExpirationReminder": false,
+      "domainExpireDate": null,
+      "followRedirections": true,
+      "friendlyName": "Example 3",
+      "gracePeriod": 30,
+      "groupId": 0,
+      "heartbeatUrl": null,
+      "httpMethodType": null,
+      "httpPassword": "",
+      "httpUsername": "",
+      "id": 1009,
+      "interval": 300,
+      "keywordCaseType": 0,
+      "keywordType": null,
+      "keywordValue": "",
+      "lastDayUptimes": {
+        "bucketSize": 0,
+        "histogram": []
+      },
+      "lastIncident": {
+        "cause": 333333,
+        "duration": 304,
+        "id": "1010",
+        "reason": "Connection Timeout",
+        "startedAt": "2026-11-18T22:24:36.382Z",
+        "status": "Resolved"
+      },
+      "lastIncidentId": "1010",
+      "maintenanceWindows": [],
+      "port": null,
+      "postValueData": null,
+      "postValueType": null,
+      "psps": [],
+      "regionalData": {
+        "INFRASTRUCTURE": "New",
+        "MANUAL_SELECTED": false,
+        "REGION": [
+          "na"
+        ]
+      },
+      "responseTimeThreshold": 0,
+      "responseTimeThresholdMode": "off",
+      "sslBrand": null,
+      "sslExpirationReminder": false,
+      "sslExpiryDateTime": null,
+      "status": "UP",
+      "successHttpResponseCodes": [
+        "2xx",
+        "3xx"
+      ],
+      "tags": [],
+      "timeout": 30,
+      "type": "HTTP",
+      "url": "https://example.com/check-3",
+      "userId": 1006
+    },
+    {
+      "apiKey": "",
+      "assignedAlertContacts": [
+        {
+          "alertContactId": 1001,
+          "recurrence": 0,
+          "threshold": 0
+        }
+      ],
+      "authType": "HTTP_BASIC",
+      "autoThresholds": {},
+      "checkSSLErrors": false,
+      "config": null,
+      "createDateTime": "2026-10-18T20:03:51.000Z",
+      "currentStateDuration": 2159458,
+      "customFields": null,
+      "customHttpHeaders": {},
+      "domainExpirationReminder": false,
+      "domainExpireDate": null,
+      "followRedirections": true,
+      "friendlyName": "Example 4",
+      "gracePeriod": 30,
+      "groupId": 0,
+      "heartbeatUrl": null,
+      "httpMethodType": null,
+      "httpPassword": "",
+      "httpUsername": "",
+      "id": 1011,
+      "interval": 300,
+      "keywordCaseType": 0,
+      "keywordType": null,
+      "keywordValue": "",
+      "lastDayUptimes": {
+        "bucketSize": 0,
+        "histogram": []
+      },
+      "lastIncident": {
+        "cause": 333333,
+        "duration": 305,
+        "id": "1012",
+        "reason": "Connection Timeout",
+        "startedAt": "2026-11-18T22:24:19.110Z",
+        "status": "Resolved"
+      },
+      "lastIncidentId": "1012",
+      "maintenanceWindows": [],
+      "port": null,
+      "postValueData": null,
+      "postValueType": null,
+      "psps": [],
+      "regionalData": {
+        "INFRASTRUCTURE": "New",
+        "MANUAL_SELECTED": false,
+        "REGION": [
+          "na"
+        ]
+      },
+      "responseTimeThreshold": 0,
+      "responseTimeThresholdMode": "off",
+      "sslBrand": null,
+      "sslExpirationReminder": false,
+      "sslExpiryDateTime": null,
+      "status": "UP",
+      "successHttpResponseCodes": [
+        "2xx",
+        "3xx"
+      ],
+      "tags": [],
+      "timeout": 30,
+      "type": "HTTP",
+      "url": "https://example.com/check-4",
+      "userId": 1006
+    },
+    {
+      "apiKey": "",
+      "assignedAlertContacts": [
+        {
+          "alertContactId": 1001,
+          "recurrence": 0,
+          "threshold": 0
+        }
+      ],
+      "authType": "HTTP_BASIC",
+      "autoThresholds": {},
+      "checkSSLErrors": false,
+      "config": null,
+      "createDateTime": "2026-10-18T20:03:51.000Z",
+      "currentStateDuration": 2159441,
+      "customFields": null,
+      "customHttpHeaders": {},
+      "domainExpirationReminder": false,
+      "domainExpireDate": null,
+      "followRedirections": true,
+      "friendlyName": "Example 5",
+      "gracePeriod": 30,
+      "groupId": 0,
+      "heartbeatUrl": null,
+      "httpMethodType": null,
+      "httpPassword": "",
+      "httpUsername": "",
+      "id": 1013,
+      "interval": 300,
+      "keywordCaseType": 0,
+      "keywordType": null,
+      "keywordValue": "",
+      "lastDayUptimes": {
+        "bucketSize": 0,
+        "histogram": []
+      },
+      "lastIncident": {
+        "cause": 333333,
+        "duration": 304,
+        "id": "1014",
+        "reason": "Connection Timeout",
+        "startedAt": "2026-11-18T22:24:37.131Z",
+        "status": "Resolved"
+      },
+      "lastIncidentId": "1014",
+      "maintenanceWindows": [],
+      "port": null,
+      "postValueData": null,
+      "postValueType": null,
+      "psps": [],
+      "regionalData": {
+        "INFRASTRUCTURE": "New",
+        "MANUAL_SELECTED": false,
+        "REGION": [
+          "na"
+        ]
+      },
+      "responseTimeThreshold": 0,
+      "responseTimeThresholdMode": "off",
+      "sslBrand": null,
+      "sslExpirationReminder": false,
+      "sslExpiryDateTime": null,
+      "status": "UP",
+      "successHttpResponseCodes": [
+        "2xx",
+        "3xx"
+      ],
+      "tags": [],
+      "timeout": 30,
+      "type": "HTTP",
+      "url": "https://example.com/check-5",
+      "userId": 1006
+    },
+    {
+      "apiKey": "",
+      "assignedAlertContacts": [
+        {
+          "alertContactId": 1001,
+          "recurrence": 0,
+          "threshold": 0
+        }
+      ],
+      "authType": "NONE",
+      "autoThresholds": {},
+      "checkSSLErrors": false,
+      "config": null,
+      "createDateTime": "2026-11-13T20:26:37.000Z",
+      "currentStateDuration": 2159571,
+      "customFields": {},
+      "customHttpHeaders": {},
+      "domainExpirationReminder": false,
+      "domainExpireDate": null,
+      "followRedirections": true,
+      "friendlyName": "Example 6",
+      "gracePeriod": 30,
+      "groupId": 0,
+      "heartbeatUrl": null,
+      "httpMethodType": "HEAD",
+      "httpPassword": "",
+      "httpUsername": "",
+      "id": 1015,
+      "interval": 300,
+      "keywordCaseType": 0,
+      "keywordType": null,
+      "keywordValue": "",
+      "lastDayUptimes": {
+        "bucketSize": 0,
+        "histogram": []
+      },
+      "lastIncident": {
+        "cause": 333333,
+        "duration": 306,
+        "id": "1016",
+        "reason": "Connection Timeout",
+        "startedAt": "2026-11-18T22:22:25.285Z",
+        "status": "Resolved"
+      },
+      "lastIncidentId": "1016",
+      "maintenanceWindows": [],
+      "port": null,
+      "postValueData": null,
+      "postValueType": null,
+      "psps": [],
+      "regionalData": {
+        "INFRASTRUCTURE": "New",
+        "MANUAL_SELECTED": false,
+        "REGION": [
+          "na"
+        ]
+      },
+      "responseTimeThreshold": 0,
+      "responseTimeThresholdMode": "off",
+      "sslBrand": null,
+      "sslExpirationReminder": false,
+      "sslExpiryDateTime": null,
+      "status": "UP",
+      "successHttpResponseCodes": [
+        "2xx",
+        "3xx"
+      ],
+      "tags": [],
+      "timeout": 30,
+      "type": "HTTP",
+      "url": "https://example.com/check-6",
+      "userId": 1006
+    },
+    {
+      "apiKey": "",
+      "assignedAlertContacts": [
+        {
+          "alertContactId": 1001,
+          "recurrence": 0,
+          "threshold": 0
+        }
+      ],
+      "authType": "NONE",
+      "autoThresholds": {},
+      "checkSSLErrors": false,
+      "config": null,
+      "createDateTime": "2026-11-13T20:27:43.000Z",
+      "currentStateDuration": 2159555,
+      "customFields": null,
+      "customHttpHeaders": {},
+      "domainExpirationReminder": false,
+      "domainExpireDate": null,
+      "followRedirections": true,
+      "friendlyName": "Example 7",
+      "gracePeriod": 30,
+      "groupId": 0,
+      "heartbeatUrl": null,
+      "httpMethodType": "HEAD",
+      "httpPassword": "",
+      "httpUsername": "",
+      "id": 1017,
+      "interval": 300,
+      "keywordCaseType": 0,
+      "keywordType": null,
+      "keywordValue": "",
+      "lastDayUptimes": {
+        "bucketSize": 0,
+        "histogram": []
+      },
+      "lastIncident": {
+        "cause": 333333,
+        "duration": 304,
+        "id": "1018",
+        "reason": "Connection Timeout",
+        "startedAt": "2026-11-18T22:22:43.253Z",
+        "status": "Resolved"
+      },
+      "lastIncidentId": "1018",
+      "maintenanceWindows": [],
+      "port": null,
+      "postValueData": null,
+      "postValueType": null,
+      "psps": [],
+      "regionalData": {
+        "INFRASTRUCTURE": "New",
+        "MANUAL_SELECTED": false,
+        "REGION": [
+          "na"
+        ]
+      },
+      "responseTimeThreshold": 0,
+      "responseTimeThresholdMode": "off",
+      "sslBrand": null,
+      "sslExpirationReminder": false,
+      "sslExpiryDateTime": null,
+      "status": "UP",
+      "successHttpResponseCodes": [
+        "2xx",
+        "3xx"
+      ],
+      "tags": [],
+      "timeout": 30,
+      "type": "HTTP",
+      "url": "https://example.com/check-7",
+      "userId": 1006
+    }
+  ]
+}

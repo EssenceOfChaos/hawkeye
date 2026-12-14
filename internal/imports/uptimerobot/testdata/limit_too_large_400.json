@@ -1,0 +1,6 @@
+{
+  "code": "000-012",
+  "error": "Bad Request",
+  "message": "Limit must be between 1 and 200. Received: 1000",
+  "statusCode": 400
+}
