@@ -22,11 +22,12 @@ import (
 
 // applyEnv is an organization on a plan, with the import service wired to the real services.
 type applyEnv struct {
-	pool  *pgxpool.Pool
-	svc   *imports.Service
-	org   uuid.UUID
-	owner imports.Actor
-	deps  imports.Deps
+	pool   *pgxpool.Pool
+	svc    *imports.Service
+	org    uuid.UUID
+	owner  imports.Actor
+	deps   imports.Deps
+	target plans.Plan // the plan the preview is mapped for; proLike when zero
 }
 
 func newApplyEnv(t *testing.T, plan string) *applyEnv {
@@ -73,7 +74,11 @@ var proLike = plans.Plan{MinimumCheckIntervalSeconds: 60, TCPEnabled: true, Main
 // preview maps an account and saves it, returning the stored import and answers that take every suggestion.
 func (e *applyEnv) preview(t *testing.T, a *uptimerobot.Account) (imports.Stored, imports.Answers) {
 	t.Helper()
-	p, sec := uptimerobot.Map(a, uptimerobot.Target{Plan: proLike})
+	plan := e.target
+	if plan.MinimumCheckIntervalSeconds == 0 {
+		plan = proLike
+	}
+	p, sec := uptimerobot.Map(a, uptimerobot.Target{Plan: plan})
 	st, err := e.svc.Save(t.Context(), e.org, e.owner.ID, p, sec)
 	if err != nil {
 		t.Fatal(err)
