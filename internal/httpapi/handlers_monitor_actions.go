@@ -28,5 +28,16 @@ func (h *handlers) statsSince(c *echo.Context, reset bool) error {
 		return mapError(err)
 	}
 	h.recordOrg(c, action, monitorTarget(m), nil)
+	h.forgetPublicPages()
 	return c.JSON(http.StatusOK, map[string]any{"monitor": m})
+}
+
+// forgetPublicPages drops the cached status pages and client link pages, so a change to what they count shows on their next request.
+func (h *handlers) forgetPublicPages() {
+	if h.statusPages != nil {
+		h.statusPages.Forget()
+	}
+	if h.clientLinks != nil {
+		h.clientLinks.Forget()
+	}
 }

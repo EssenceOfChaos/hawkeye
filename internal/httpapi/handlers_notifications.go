@@ -341,6 +341,7 @@ func (h *handlers) listMonitorIncidents(c *echo.Context) error {
 		return err
 	}
 	f.MonitorID = &id
+	f.AfterStatsReset = true
 	list, total, err := incidents.List(c.Request().Context(), h.db, currentOrg(c), f)
 	if err != nil {
 		return err

@@ -1,6 +1,8 @@
 package httpapi_test
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -65,5 +67,87 @@ func TestResetStatsIsScopedAndLogged(t *testing.T) {
 	}
 	if got := actions(events); got[0] != "monitor.stats_restored" || got[1] != "monitor.stats_reset" {
 		t.Fatalf("newest first: %v", got)
+	}
+}
+
+// incidentsIn returns the "incidents" list of a JSON body.
+func incidentsIn(t *testing.T, body map[string]any) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	for _, v := range body["incidents"].([]any) {
+		out = append(out, v.(map[string]any))
+	}
+	return out
+}
+
+// After a reset, an incident resolved before it leaves the monitor's page, its status page and its client link; an open one stays. The
+// organization's incident list keeps both and labels the earlier one.
+func TestResetHidesEarlierIncidentsFromTheMonitorAndPublicPages(t *testing.T) {
+	e, owner, _ := teamEnv(t) // Agency: status pages and client links
+	tag := owner.call("POST", "/api/v1/tags", map[string]any{"name": "Acme"}).Body["tag"].(map[string]any)["id"].(string)
+	mon := newMonitorID(t, owner, "Acme shop")
+	owner.call("POST", "/api/v1/monitors/bulk", map[string]any{"monitor_ids": []string{mon}, "action": "add_tags", "tag_ids": []string{tag}})
+	seedIncident(t, e, mon, 48*time.Hour, false)
+	seedIncident(t, e, mon, time.Hour, true)
+	if r := owner.call("POST", "/api/v1/status-pages", map[string]any{"slug": "acme", "title": "Acme", "published": true,
+		"monitors": []map[string]any{{"monitor_id": mon}}}); r.Status != 201 {
+		t.Fatalf("status page: %d %v", r.Status, r.Body)
+	}
+	link := owner.call("POST", "/api/v1/client-links", map[string]any{"name": "Acme", "tag_id": tag})
+	if link.Status != 201 {
+		t.Fatalf("client link: %d %v", link.Status, link.Body)
+	}
+	token := strings.TrimPrefix(link.Body["url"].(string), "http://app.test/client#")
+	anon := e.newClient(t)
+	counts := func() [4]int {
+		t.Helper()
+		ownList := owner.call("GET", "/api/v1/monitors/"+mon+"/incidents", nil)
+		code, _, body := e.publicGet(t, "/api/v1/public/client?token="+token)
+		var client map[string]any
+		if code != 200 || json.Unmarshal([]byte(body), &client) != nil {
+			t.Fatalf("client link: %d %s", code, body)
+		}
+		all := owner.call("GET", "/api/v1/incidents", nil)
+		return [4]int{len(incidentsIn(t, ownList.Body)), len(publicIncidents(t, anon, "acme")), len(incidentsIn(t, client["client_link"].(map[string]any))), len(incidentsIn(t, all.Body))}
+	}
+	if got := counts(); got != [4]int{2, 2, 2, 2} {
+		t.Fatalf("before the reset (monitor, status page, client link, all): %v", got)
+	}
+	monitorOf(t, owner.call("POST", "/api/v1/monitors/"+mon+"/reset-stats", nil), 200)
+	if got := counts(); got != [4]int{1, 1, 1, 2} {
+		t.Fatalf("after the reset (monitor, status page, client link, all): %v", got)
+	}
+	for _, inc := range incidentsIn(t, owner.call("GET", "/api/v1/incidents", nil).Body) {
+		if want := inc["status"] == "resolved"; inc["before_stats_reset"] != want {
+			t.Fatalf("before_stats_reset on the %s incident: %v", inc["status"], inc["before_stats_reset"])
+		}
+	}
+}
+
+func TestRestoreBringsHistoryBack(t *testing.T) {
+	e := newEnv(t, 1000)
+	c, _ := e.register(t, "owner@example.com")
+	m := newMonitorID(t, c, "Site")
+	seedResults(t, e, m, 100, 6*time.Minute, time.Minute, 10, 250)
+	seedIncident(t, e, m, 5*time.Hour, false)
+	total := func() (float64, int) {
+		t.Helper()
+		u := c.call("GET", "/api/v1/monitors/"+m+"/uptime?range=24h", nil)
+		if u.Status != 200 {
+			t.Fatalf("%d %v", u.Status, u.Body)
+		}
+		return u.Body["uptime"].(map[string]any)["total_checks"].(float64), len(incidentsIn(t, c.call("GET", "/api/v1/monitors/"+m+"/incidents", nil).Body))
+	}
+	checks, incidents := total()
+	if checks != 100 || incidents != 1 {
+		t.Fatalf("before: %v checks, %d incidents", checks, incidents)
+	}
+	monitorOf(t, c.call("POST", "/api/v1/monitors/"+m+"/reset-stats", nil), 200)
+	if checks, incidents := total(); checks != 0 || incidents != 0 {
+		t.Fatalf("after the reset: %v checks, %d incidents", checks, incidents)
+	}
+	monitorOf(t, c.call("DELETE", "/api/v1/monitors/"+m+"/reset-stats", nil), 200)
+	if checks, incidents := total(); checks != 100 || incidents != 1 {
+		t.Fatalf("restored: %v checks, %d incidents", checks, incidents)
 	}
 }

@@ -257,6 +257,15 @@ func TestUptimeIsOnlyClaimedOverAFullMonthOfHistoryOnAPlanThatKeepsIt(t *testing
 	upgraded := org(t, pool, "Upgraded") // Pro now, but only 10 days of history left from its Free days
 	setPlan(upgraded, "pro")
 	history(t, pool, monitor(t, pool, upgraded, 40*24*time.Hour, true), now, 10)
+	// Pro and perfect, but one of its two monitors had its stats reset 10 days ago: its uptime counts only from then, so not a full month yet.
+	reset := org(t, pool, "Reset")
+	setPlan(reset, "pro")
+	history(t, pool, monitor(t, pool, reset, 40*24*time.Hour, true), now, 31)
+	fresh := monitor(t, pool, reset, 40*24*time.Hour, true)
+	history(t, pool, fresh, now, 31)
+	if _, err := pool.Exec(ctx, `UPDATE monitors SET stats_since = $2 WHERE id = $1`, fresh, now.Add(-10*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
 	rollUp(t, pool, now.Add(30*time.Minute))
 
 	job := milestones.NewJob(pool, time.Hour, quiet).WithClock(func() time.Time { return now })
@@ -267,7 +276,7 @@ func TestUptimeIsOnlyClaimedOverAFullMonthOfHistoryOnAPlanThatKeepsIt(t *testing
 	if up == nil || up["percent"] != float64(100) || up["checks"].(float64) < milestones.UptimeMinChecksFor100 {
 		t.Fatalf("perfect: %v", up)
 	}
-	for name, id := range map[string]uuid.UUID{"flaky": flaky, "free": free, "upgraded": upgraded} {
+	for name, id := range map[string]uuid.UUID{"flaky": flaky, "free": free, "upgraded": upgraded, "reset": reset} {
 		if _, ok := kinds(t, pool, id)[milestones.KindUptime]; ok {
 			t.Errorf("%s got the uptime milestone", name)
 		}

@@ -163,9 +163,11 @@ func (j *Job) uptime(ctx context.Context, now time.Time) (int, error) {
 		from := now.Add(-UptimeWindow)
 		// The history has to reach back the whole 30 days: after an upgrade from a plan that kept less, the older days are gone, and a short run
 		// without failures must not read as a month.
+		// A monitor whose stats were reset within the 30 days counts only from the reset, so the month isn't whole yet either.
 		var covered bool
 		if err := j.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM check_rollups r JOIN monitors m ON m.id = r.monitor_id
-			WHERE m.organization_id = $1 AND r.hour >= $2 AND r.hour < $2::timestamptz + interval '1 day')`, org, from).Scan(&covered); err != nil {
+			WHERE m.organization_id = $1 AND r.hour >= $2 AND r.hour < $2::timestamptz + interval '1 day')
+			AND NOT EXISTS (SELECT 1 FROM monitors WHERE organization_id = $1 AND deleted_at IS NULL AND stats_since > $2)`, org, from).Scan(&covered); err != nil {
 			return n, fmt.Errorf("history of %s: %w", org, err)
 		}
 		if !covered {
