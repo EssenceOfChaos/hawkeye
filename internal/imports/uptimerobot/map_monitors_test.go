@@ -366,10 +366,9 @@ func TestMapOtherMonitorKinds(t *testing.T) {
 				{ref: "ur:monitor:2002:mx", outcome: imports.OutcomeAsIs, kind: "dns", url: "example.com"},
 				{ref: "ur:monitor:2002:cname", outcome: imports.OutcomeCantMove, reasons: []imports.Reason{imports.ReasonDNSRecordType}},
 			}},
-		{"an API monitor moves its request; its assertions are checked by hand", proPlan,
+		{"an API monitor moves its request and its response checks", proPlan,
 			func(t *testing.T) Monitor { return specMonitor(t, "monitors_api.json") },
-			[]want{{outcome: imports.OutcomeChanged, kind: "http", url: "https://api.example.com/health",
-				reasons: []imports.Reason{imports.ReasonAPIAssertions}}}},
+			[]want{{outcome: imports.OutcomeAsIs, kind: "http", url: "https://api.example.com/health"}}},
 		{"UDP can't move", proPlan, func(t *testing.T) Monitor { return baseMonitor(t, func(m *Monitor) { m.Type = "UDP" }) },
 			[]want{{outcome: imports.OutcomeCantMove, reasons: []imports.Reason{imports.ReasonMonitorTypeUDP}}}},
 		{"visual comparison can't move", proPlan, func(t *testing.T) Monitor { return baseMonitor(t, func(m *Monitor) { m.Type = "VISUAL_COMPARISON" }) },
@@ -466,5 +465,73 @@ func TestSecondsSaysDays(t *testing.T) {
 		if got := seconds(s); got != want {
 			t.Errorf("seconds(%d) = %q, want %q", s, got, want)
 		}
+	}
+}
+
+func TestAPIAssertions(t *testing.T) {
+	withChecks := func(cfg string) Monitor {
+		m := specMonitor(t, "monitors_api.json")
+		m.Config = json.RawMessage(`{"apiAssertions": ` + cfg + `}`)
+		return m
+	}
+	hasReason := func(it imports.Item) (string, bool) {
+		for _, c := range it.Changes {
+			if c.Reason == imports.ReasonAPIAssertions {
+				return c.Text, true
+			}
+		}
+		return "", false
+	}
+	for _, c := range []struct {
+		name     string
+		mon      Monitor
+		want     []checks.Assertion
+		mentions string // in the api_assertions change; empty: no such change
+	}{
+		{"the spec's check moves", specMonitor(t, "monitors_api.json"),
+			[]checks.Assertion{{Type: checks.AssertJSONPath, Path: "$.status", Operator: checks.OpEquals, Value: "ok"}}, ""},
+		{"is_not_null becomes exists", withChecks(`{"logic": "AND", "checks": [{"property": "$.data.id", "comparison": "is_not_null", "target": null}]}`),
+			[]checks.Assertion{{Type: checks.AssertJSONPath, Path: "$.data.id", Operator: checks.OpExists}}, ""},
+		{"every name that matches, numbers written out", withChecks(`{"logic": "AND", "checks": [
+				{"property": "$.a", "comparison": "not_equals", "target": "down"}, {"property": "$.b", "comparison": "contains", "target": "ok"},
+				{"property": "$.c", "comparison": "greater_than", "target": 5}, {"property": "$.d", "comparison": "less_than", "target": 2.5},
+				{"property": "$.e", "comparison": "is_null", "target": null}, {"property": "$.f", "comparison": "equals", "target": true}]}`),
+			[]checks.Assertion{
+				{Type: checks.AssertJSONPath, Path: "$.a", Operator: checks.OpNotEquals, Value: "down"},
+				{Type: checks.AssertJSONPath, Path: "$.b", Operator: checks.OpContains, Value: "ok"},
+				{Type: checks.AssertJSONPath, Path: "$.c", Operator: checks.OpGreaterThan, Value: "5"},
+				{Type: checks.AssertJSONPath, Path: "$.d", Operator: checks.OpLessThan, Value: "2.5"},
+				{Type: checks.AssertJSONPath, Path: "$.e", Operator: checks.OpNotExists},
+				{Type: checks.AssertJSONPath, Path: "$.f", Operator: checks.OpEquals, Value: "true"},
+			}, ""},
+		{"OR with two checks doesn't move", withChecks(`{"logic": "OR", "checks": [{"property": "$.a", "comparison": "equals", "target": "x"},
+				{"property": "$.b", "comparison": "equals", "target": "y"}]}`), nil, "OR"},
+		{"OR with one check moves", withChecks(`{"logic": "OR", "checks": [{"property": "$.a", "comparison": "equals", "target": "x"}]}`),
+			[]checks.Assertion{{Type: checks.AssertJSONPath, Path: "$.a", Operator: checks.OpEquals, Value: "x"}}, ""},
+		{"a comparison HawkEye lacks keeps every check back", withChecks(`{"logic": "AND", "checks": [{"property": "$.a", "comparison": "equals", "target": "x"},
+				{"property": "$.items", "comparison": "is_array", "target": null}]}`), nil, "is_array"},
+		{"a path HawkEye can't read keeps them back", withChecks(`{"logic": "AND", "checks": [{"property": "$.items[*].id", "comparison": "is_not_null", "target": null}]}`),
+			nil, "$.items[*].id"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p, _ := mapMonitors(proPlan, c.mon)
+			if len(p.Items) != 1 {
+				t.Fatalf("items %+v", p.Items)
+			}
+			it := p.Items[0]
+			if got := it.Monitor.Input.Assertions; !slices.Equal(got, c.want) {
+				t.Errorf("assertions %+v, want %+v", got, c.want)
+			}
+			text, ok := hasReason(it)
+			switch {
+			case c.mentions == "" && ok:
+				t.Errorf("an api_assertions change remains: %q", text)
+			case c.mentions != "" && (!ok || !strings.Contains(text, c.mentions)):
+				t.Errorf("the change %q (present %v) should mention %q", text, ok, c.mentions)
+			}
+			if c.name == "the spec's check moves" && it.Outcome != imports.OutcomeAsIs {
+				t.Errorf("outcome %q, changes %+v", it.Outcome, it.Changes)
+			}
+		})
 	}
 }

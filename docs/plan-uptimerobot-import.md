@@ -112,7 +112,7 @@ Field names are UptimeRobot v3's. "Ask" means a question in the preview.
 | `PORT` | `tcp` monitor | Pro and Agency only, and only HawkEye's 32 supported ports. Otherwise ask. Ports 80 and 443 aren't on the TCP list (they are web ports): ask (a website check of `http://` or `https://` the host, or leave out). UptimeRobot offers port monitors on Free, so a Free HawkEye plan asks the same question. `portAlertCondition: OPEN` (alert when the port *is* open) can't move |
 | `HEARTBEAT` | `heartbeat` monitor | `interval` and `gracePeriod` carry over. **The ping address changes**: the summary lists each job's new address. The person updates their jobs; until then the new monitor alerts, so it is created paused with a note |
 | `DNS` | one `dns` monitor per record type | A, AAAA, MX, NS and TXT; values in `dnsRecords` become the expected value. One UptimeRobot DNS monitor may become several HawkEye monitors, each counting toward the plan limit (ask when over). Other record types (CNAME, SRV, SOA and the rest) can't move |
-| `API` | `http` monitor, or a multi-step check | Step 0: read what this type's config holds. Until then: the request moves, any assertions are listed as "check by hand" |
+| `API` | `http` monitor with JSON path assertions | The request moves; `config.apiAssertions` checks become `json_path` assertions when all of them map (*Step 2 decisions*), otherwise they are listed as "check by hand" (`api_assertions`) |
 | `UDP`, `VISUAL_COMPARISON`, `THIRD_PARTY_SERVICE` | nothing | Listed as can't move. Visual comparison mentions browser checks on the roadmap only if it has shipped by then |
 
 | Setting | HawkEye | Notes |
@@ -307,7 +307,7 @@ Made while building the mapping (2026-12-13), where this plan left a choice open
   since creating it would be refused. Ports 80 and 443 ask, offering a website check over `http://` or `https://`.
 - **DNS:** one HawkEye monitor per record type (refs `ur:monitor:<id>:a`, `…:mx`). MX answers keep only the host (UptimeRobot writes the
   priority first). A type with several expected answers, or one HawkEye refuses, moves without an expected answer: change alerts still apply.
-- **API monitors** move as website checks; their response checks are a change (`api_assertions`) to re-add as assertions.
+- **API monitors** move as website checks; their response checks were a change (`api_assertions`) until Step 2 (see *Step 2 decisions*).
 - **Maintenance windows:** times are read as UTC (the API gives no time zone) and each window says so. A weekly or monthly window on several
   days becomes one weekly HawkEye window per day (refs `ur:maintenance:<id>:<day>`, days 1 Monday to 7 Sunday).
 - **Mattermost** asks under `contact_integration`, which has no reason of its own.
@@ -328,6 +328,9 @@ Made while building storage and apply (2026-12-14):
 - **Maintenance windows** with no monitor that moved are skipped.
 - **Plan limits:** the preview notes items over the plan's monitor, status page and destination limits (`over_monitor_limit`,
   `over_status_page_limit`, `over_destination_limit`); apply reports the ones refused as failed.
+- **API monitors' response checks** move as JSON path assertions (`is_not_null` becomes `exists`, `is_null` `not_exists`, the other
+  comparisons keep their names) when every check maps and all must pass (AND, or one check). Otherwise none move and the `api_assertions`
+  change names what kept them back (OR logic, a comparison such as `is_array`, or a path HawkEye can't read).
 
 ## Order of work
 
