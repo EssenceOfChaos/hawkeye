@@ -1,0 +1,275 @@
+package imports_test
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"hawkeye/internal/imports"
+	"hawkeye/internal/imports/uptimerobot"
+	"hawkeye/internal/metrics"
+	"hawkeye/internal/monitors"
+	"hawkeye/internal/plans"
+	"hawkeye/internal/testutil"
+	"hawkeye/internal/validation"
+)
+
+// applyEnv is an organization on a plan, with the import service wired to the real services.
+type applyEnv struct {
+	pool  *pgxpool.Pool
+	svc   *imports.Service
+	org   uuid.UUID
+	owner imports.Actor
+}
+
+func newApplyEnv(t *testing.T, plan string) *applyEnv {
+	t.Helper()
+	pool := testutil.NewPoolSize(t, 10)
+	p := plans.NewService("http://app.test")
+	box := testutil.SecretBox()
+	deps := imports.Deps{Monitors: monitors.NewService(pool, p, monitors.WithSecretBox(box)), AppBaseURL: "https://app.test"}
+	e := &applyEnv{pool: pool, svc: imports.NewService(pool, box, deps, metrics.New())}
+	e.org = newOrg(t, pool)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO subscriptions (organization_id, plan_id, status) SELECT $1, id, 'active' FROM plans WHERE code = $2`,
+		e.org, plan); err != nil {
+		t.Fatal(err)
+	}
+	var user uuid.UUID
+	if err := pool.QueryRow(t.Context(), `INSERT INTO users (email, password_hash, email_verified_at) VALUES ($1, 'x', now()) RETURNING id`,
+		uuid.NewString()+"@example.com").Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	e.owner = imports.Actor{ID: user, Email: "owner@example.com", Owner: true}
+	return e
+}
+
+// fixtureMonitors reads the Step 0 monitors from Step 1's fixtures.
+func fixtureMonitors(t *testing.T, names ...string) []uptimerobot.Monitor {
+	t.Helper()
+	var out []uptimerobot.Monitor
+	for _, n := range names {
+		raw, err := os.ReadFile("uptimerobot/testdata/" + n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var page struct{ Data []uptimerobot.Monitor }
+		if err := json.Unmarshal(raw, &page); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, page.Data...)
+	}
+	return out
+}
+
+var proLike = plans.Plan{MinimumCheckIntervalSeconds: 60, TCPEnabled: true, MaintenanceEnabled: true, MaxStatusPages: 3}
+
+// preview maps an account and saves it, returning the stored import and answers that take every suggestion.
+func (e *applyEnv) preview(t *testing.T, a *uptimerobot.Account) (imports.Stored, imports.Answers) {
+	t.Helper()
+	p, sec := uptimerobot.Map(a, uptimerobot.Target{Plan: proLike})
+	st, err := e.svc.Save(t.Context(), e.org, e.owner.ID, p, sec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answers := imports.Answers{}
+	for _, q := range p.Questions {
+		answers[q.ID] = imports.OptionMove
+	}
+	return st, answers
+}
+
+func (e *applyEnv) count(t *testing.T, sql string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := e.pool.QueryRow(t.Context(), sql, args...).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func refs(items []imports.ResultItem) []string {
+	out := []string{}
+	for _, it := range items {
+		out = append(out, it.Ref)
+	}
+	return out
+}
+
+func TestApplyCreatesMonitorsWithTagsAndSecrets(t *testing.T) {
+	e := newApplyEnv(t, "pro")
+	mons := fixtureMonitors(t, "monitors_basic_auth.json", "monitors.json")
+	mons[1].Status = "PAUSED"
+	st, answers := e.preview(t, &uptimerobot.Account{Monitors: mons})
+	res, err := e.svc.Apply(t.Context(), e.org, e.owner, st.ID, imports.ApplyInput{Answers: answers})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Created) != len(mons) || len(res.Failed) != 0 {
+		t.Fatalf("created %v, failed %+v", refs(res.Created), res.Failed)
+	}
+	if n := e.count(t, `SELECT count(*) FROM monitors WHERE organization_id = $1 AND auth_secret LIKE 'enc:v1:%' AND import_source_id = 'ur:monitor:1023'`, e.org); n != 1 {
+		t.Error("the basic-auth monitor's password was not stored, sealed")
+	}
+	if n := e.count(t, `SELECT count(*) FROM monitors m JOIN monitor_tags mt ON mt.monitor_id = m.id JOIN tags g ON g.id = mt.tag_id
+		WHERE m.organization_id = $1 AND g.name = 'uptimerobot'`, e.org); n != len(mons) {
+		t.Errorf("%d monitors carry the uptimerobot tag", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM monitors WHERE organization_id = $1 AND NOT enabled AND import_source_id = $2`, e.org,
+		"ur:monitor:"+jsonID(mons[1].ID)); n != 1 {
+		t.Error("the paused monitor wasn't created paused")
+	}
+}
+
+func jsonID(id int64) string { b, _ := json.Marshal(id); return string(b) }
+
+func TestApplyTwiceCreatesNothing(t *testing.T) {
+	e := newApplyEnv(t, "pro")
+	a := &uptimerobot.Account{Monitors: fixtureMonitors(t, "monitors.json")}
+	first, answers := e.preview(t, a)
+	if _, err := e.svc.Apply(t.Context(), e.org, e.owner, first.ID, imports.ApplyInput{Answers: answers}); err != nil {
+		t.Fatal(err)
+	}
+	second, answers := e.preview(t, a)
+	res, err := e.svc.Apply(t.Context(), e.org, e.owner, second.ID, imports.ApplyInput{Answers: answers})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Created) != 0 || len(res.Existing) != len(a.Monitors) {
+		t.Errorf("created %v, existing %v", refs(res.Created), refs(res.Existing))
+	}
+}
+
+func TestApplyRefusesAppliedOrExpired(t *testing.T) {
+	e := newApplyEnv(t, "pro")
+	a := &uptimerobot.Account{Monitors: fixtureMonitors(t, "monitors_keyword.json")}
+	st, answers := e.preview(t, a)
+	if _, err := e.svc.Apply(t.Context(), e.org, e.owner, st.ID, imports.ApplyInput{Answers: answers}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Apply(t.Context(), e.org, e.owner, st.ID, imports.ApplyInput{Answers: answers}); !errors.Is(err, imports.ErrApplied) {
+		t.Errorf("applied twice: %v", err)
+	}
+	old, answers := e.preview(t, a)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE imports SET expires_at = now() - interval '1 minute' WHERE id = $1`, old.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Apply(t.Context(), e.org, e.owner, old.ID, imports.ApplyInput{Answers: answers}); !errors.Is(err, imports.ErrExpired) {
+		t.Errorf("expired: %v", err)
+	}
+}
+
+func TestConcurrentApplies(t *testing.T) {
+	e := newApplyEnv(t, "pro")
+	a := &uptimerobot.Account{Monitors: fixtureMonitors(t, "monitors.json")}
+	one, answersOne := e.preview(t, a)
+	two, answersTwo := e.preview(t, a)
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i, job := range []struct {
+		id uuid.UUID
+		a  imports.Answers
+	}{{one.ID, answersOne}, {two.ID, answersTwo}} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, errs[i] = e.svc.Apply(t.Context(), e.org, e.owner, job.id, imports.ApplyInput{Answers: job.a})
+		}()
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := e.count(t, `SELECT count(*) FROM monitors WHERE organization_id = $1 AND deleted_at IS NULL`, e.org); n != len(a.Monitors) {
+		t.Errorf("%d monitors, want %d", n, len(a.Monitors))
+	}
+}
+
+func TestLeaveAndSkip(t *testing.T) {
+	e := newApplyEnv(t, "pro")
+	mons := fixtureMonitors(t, "monitors.json", "monitors_ping.json")
+	st, answers := e.preview(t, &uptimerobot.Account{Monitors: mons})
+	for id := range answers {
+		answers[id] = imports.OptionSkip // the ping question
+	}
+	leave := "ur:monitor:" + jsonID(mons[0].ID)
+	res, err := e.svc.Apply(t.Context(), e.org, e.owner, st.ID, imports.ApplyInput{Answers: answers, Leave: []string{leave}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	skipped := map[string]imports.Reason{}
+	for _, it := range res.Skipped {
+		skipped[it.Ref] = it.Reason
+	}
+	if _, ok := skipped[leave]; !ok || skipped["ur:monitor:1021"] != imports.ReasonPing || len(res.Created) != len(mons)-2 {
+		t.Errorf("skipped %v, created %v", skipped, refs(res.Created))
+	}
+}
+
+func TestPlanLimitHalfway(t *testing.T) {
+	e := newApplyEnv(t, "free")
+	max := e.count(t, `SELECT max_monitors FROM plans WHERE code = 'free'`)
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO monitors (organization_id, name, url, check_interval_seconds)
+		SELECT $1, 'Existing', 'https://example.com', 300 FROM generate_series(1, $2)`, e.org, max-2); err != nil {
+		t.Fatal(err)
+	}
+	a := &uptimerobot.Account{Monitors: fixtureMonitors(t, "monitors.json")}
+	st, answers := e.preview(t, a)
+	res, err := e.svc.Apply(t.Context(), e.org, e.owner, st.ID, imports.ApplyInput{Answers: answers})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Created) != 2 || len(res.Failed) != len(a.Monitors)-2 {
+		t.Fatalf("created %v, failed %+v", refs(res.Created), res.Failed)
+	}
+	for _, f := range res.Failed {
+		if f.Reason != imports.ReasonOverMonitorLimit {
+			t.Errorf("%s: %s %q", f.Ref, f.Reason, f.Text)
+		}
+	}
+}
+
+func TestSecretsClearedAfterApply(t *testing.T) {
+	e := newApplyEnv(t, "pro")
+	mons := fixtureMonitors(t, "monitors_basic_auth.json", "monitors_bearer_auth.json")
+	st, answers := e.preview(t, &uptimerobot.Account{Monitors: mons})
+	if _, err := e.svc.Apply(t.Context(), e.org, e.owner, st.ID, imports.ApplyInput{Answers: answers}); err != nil {
+		t.Fatal(err)
+	}
+	var secrets *string
+	var result string
+	if err := e.pool.QueryRow(t.Context(), `SELECT secrets, result::text FROM imports WHERE id = $1`, st.ID).Scan(&secrets, &result); err != nil {
+		t.Fatal(err)
+	}
+	if secrets != nil {
+		t.Error("secrets are still stored")
+	}
+	for _, m := range mons {
+		if m.HTTPPassword != "" && strings.Contains(result, m.HTTPPassword) {
+			t.Errorf("monitor %d: its secret is in the stored result", m.ID)
+		}
+	}
+}
+
+func TestMissingAnswersChangeNothing(t *testing.T) {
+	e := newApplyEnv(t, "pro")
+	st, _ := e.preview(t, &uptimerobot.Account{Monitors: fixtureMonitors(t, "monitors_ping.json")})
+	_, err := e.svc.Apply(t.Context(), e.org, e.owner, st.ID, imports.ApplyInput{Answers: imports.Answers{}})
+	var ve *validation.Error
+	if !errors.As(err, &ve) {
+		t.Fatalf("want a validation error, got %v", err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM imports WHERE id = $1 AND applied_at IS NULL`, st.ID); n != 1 {
+		t.Error("the import was claimed")
+	}
+	if n := e.count(t, `SELECT count(*) FROM monitors WHERE organization_id = $1`, e.org); n != 0 {
+		t.Errorf("%d monitors made", n)
+	}
+}
