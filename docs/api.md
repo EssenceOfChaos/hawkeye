@@ -309,7 +309,7 @@ dial-time validation) is in the checker (`internal/safehttp`). Editing the URL, 
 ### Re-check before alerting
 
 When a healthy monitor fails a check, the same location checks it again `RECHECK_DELAY` later (15 s by default) instead of waiting for the next
-scheduled check. A second failure confirms the outage at once (the incident's `summary` ends with "confirmed by an immediate re-check"); a success
+scheduled check. A second failure confirms the outage at once; a success
 clears the failure. `recheck` chooses when this happens:
 
 - `auto` (the default, for existing monitors too): only when every request is read-only, meaning `GET`, `HEAD` or `OPTIONS` for the monitor and

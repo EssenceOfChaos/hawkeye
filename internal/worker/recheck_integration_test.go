@@ -104,8 +104,8 @@ func TestARealOutageIsConfirmedByAnImmediateRecheck(t *testing.T) {
 	}
 	var summary string
 	e.pool.QueryRow(t.Context(), `SELECT summary FROM incidents WHERE monitor_id = $1`, id).Scan(&summary)
-	if !strings.Contains(summary, "confirmed by an immediate re-check") {
-		t.Fatalf("incident summary %q", summary)
+	if summary == "" || strings.Contains(summary, "re-check") {
+		t.Fatalf("incident summary %q: the cause alone, without how the outage was confirmed", summary)
 	}
 	if got := testutil.ToFloat64(e.m.Rechecks.WithLabelValues("failed")); got != 1 {
 		t.Fatalf("failed re-checks = %v", got)

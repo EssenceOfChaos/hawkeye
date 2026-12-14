@@ -207,9 +207,6 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 				summary = truncate(fmt.Sprintf("%s (offline from %d of %d locations)", summary, len(down), len(effective)), maxSummaryLen)
 			}
 		}
-		if out.Transition == WentDown && r.Recheck {
-			summary = truncate(summary+" (confirmed by an immediate re-check)", maxSummaryLen)
-		}
 		rf.failed, rf.fromRecheck, rf.counts = !r.Success, r.Recheck, counts
 		rf.locationFailures, rf.monitorDown = out.After.Failures, out.Before.Status == StatusDown
 		rf.untilNextCheck = time.Duration(untilNext * float64(time.Second))

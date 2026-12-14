@@ -271,7 +271,7 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
                 <li key={i.id}>
                   <IncidentStatus status={i.status} />{' '}
                   <span>{new Date(i.started_at).toLocaleString()}</span>
-                  <span className="hint"> · {formatDuration(i.duration_seconds)}{i.status === 'open' && ' so far'}{i.summary ? ` · ${i.summary}` : ''}{i.alerts_paused ? ' · no alert (flapping)' : ''}{i.stopped_reason === 'plan' ? ' · Monitoring stopped: TCP monitors need a paid plan' : ''}</span>
+                  <span className="hint"> · {formatDuration(i.duration_seconds)}{i.summary ? ` · ${i.summary}` : ''}{i.alerts_paused ? ' · no alert (flapping)' : ''}{i.stopped_reason === 'plan' ? ' · Monitoring stopped: TCP monitors need a paid plan' : ''}</span>
                   {/* While it lasts, the outage's snapshot is the first thing to look at; past ones are a click away on the Incidents page. */}
                   {i.status === 'open' && i.has_snapshot && <FailureSnapshot incidentID={i.id} monitorID={monitorID} />}
                 </li>

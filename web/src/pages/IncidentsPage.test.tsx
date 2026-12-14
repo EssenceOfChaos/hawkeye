@@ -79,7 +79,8 @@ describe('IncidentsPage', () => {
     const table = await screen.findByRole('table')
     expect(within(table).getByText('Ongoing')).toBeInTheDocument()
     expect(within(table).getByText('Resolved')).toBeInTheDocument()
-    expect(screen.getByText('1h 1m so far')).toBeInTheDocument()
+    expect(within(table).getByText('1h 1m')).toBeInTheDocument() // the Ongoing badge says it isn't over: no "so far"
+    expect(screen.queryByText(/so far/)).not.toBeInTheDocument()
     expect(screen.getByText('30m')).toBeInTheDocument()
     expect(screen.getByText('DNS lookup failed')).toBeInTheDocument()
   })

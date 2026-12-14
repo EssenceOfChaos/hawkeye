@@ -136,7 +136,7 @@ export function IncidentsPage() {
                         {i.before_stats_reset && <>{' '}<small className="hint" title="Its monitor's stats were reset after it ended, so the monitor's page and public pages leave it out">· Before stats reset</small></>}
                       </td>
                       <td><StartedAt iso={i.started_at} /></td>
-                      <td>{formatDuration(i.duration_seconds)}{i.status === 'open' && ' so far'}</td>
+                      <td>{formatDuration(i.duration_seconds)}</td>
                       <td>
                         {i.summary ?? (i.cause_category ? CAUSES[i.cause_category] ?? i.cause_category : '—')}
                         {i.has_snapshot && (
