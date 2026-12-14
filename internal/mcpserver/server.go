@@ -26,6 +26,7 @@ import (
 	"hawkeye/internal/audit"
 	"hawkeye/internal/checks"
 	"hawkeye/internal/discovery"
+	"hawkeye/internal/imports"
 	"hawkeye/internal/incidents"
 	"hawkeye/internal/maintenance"
 	"hawkeye/internal/metrics"
@@ -60,6 +61,8 @@ type Deps struct {
 	WorkflowChecker *checks.Checker
 	// Discovery proposes monitors for a domain (suggest_monitors); nil turns that tool's lookups off.
 	Discovery *discovery.Service
+	// Imports reads and applies imports from other services (start_import, get_import_preview, apply_import); nil turns them off.
+	Imports *imports.Service
 }
 
 // instructions describes the server to clients. It says what the data is and how much to trust it, nothing about how to behave otherwise.

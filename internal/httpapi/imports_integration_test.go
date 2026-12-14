@@ -31,7 +31,7 @@ func uptimeRobotStandIn(t *testing.T) *httptest.Server {
 		return b
 	}
 	var monitors []json.RawMessage
-	for _, f := range []string{"monitors.json", "monitors_basic_auth.json"} {
+	for _, f := range []string{"monitors.json", "monitors_basic_auth.json", "monitors_ping.json"} {
 		var page struct{ Data []json.RawMessage }
 		if err := json.Unmarshal(fixture(f), &page); err != nil {
 			t.Fatal(err)
@@ -181,8 +181,8 @@ func TestImportPreviewAndApply(t *testing.T) {
 	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM monitors WHERE organization_id = $1 AND import_source = 'uptimerobot' AND deleted_at IS NULL`, org).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
-	if n != 8 {
-		t.Fatalf("%d imported monitors, want the fixtures' 8", n)
+	if n != 9 { // 8 fixture monitors, and the ping monitor moved as a website check (the answer "move")
+		t.Fatalf("%d imported monitors, want the fixtures' 9", n)
 	}
 	var audits int
 	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE organization_id = $1 AND action = 'import.applied'`, org).Scan(&audits); err != nil {
