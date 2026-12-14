@@ -100,7 +100,6 @@ export function DashboardPage() {
                     <Link to={`/monitors/${i.monitor_id}`}>{i.monitor_name}</Link>
                     <span className="hint">
                       {' '}· {new Date(i.started_at).toLocaleString()} · {formatDuration(i.duration_seconds)}
-                      {i.status === 'open' && ' so far'}
                     </span>
                   </li>
                 ))}
