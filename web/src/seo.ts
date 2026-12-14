@@ -196,7 +196,7 @@ export const UPTIMEROBOT_FAQ: readonly { q: string; a: string }[] = [
   },
   {
     q: 'Can I move my monitors from UptimeRobot to HawkEye?',
-    a: 'There is no UptimeRobot importer. Enter your domain and HawkEye suggests monitors, or import API checks from an OpenAPI or Postman file.',
+    a: 'Yes, on every plan. On the Monitors page choose “Import from UptimeRobot” and paste a read-only UptimeRobot API key. HawkEye reads your monitors, alert contacts and integrations, maintenance windows and status pages, shows what will move, and asks about anything that doesn’t move exactly; nothing is created until you press Import. The key is used once and not kept, and your uptime history stays in UptimeRobot. The Move from UptimeRobot guide in our docs explains each step.',
   },
 ]
 
