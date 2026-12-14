@@ -224,6 +224,12 @@ describe('legal pages', () => {
     for (const word of ['Vultr', 'Stripe', 'Resend', 'Cloudflare', 'Google Analytics', 'Google Ads', '_ga', '_gcl_au', 'hawkeye_session', 'csrf_token', 'at least 18']) expect(text).toContain(word)
   })
 
+  it('the privacy policy explains imports from another service: a key not kept, credentials held briefly, counts kept 13 months', () => {
+    const { container } = render(<MemoryRouter><PrivacyPage /></MemoryRouter>)
+    const text = container.textContent ?? ''
+    for (const t of ['UptimeRobot', 'read-only key', 'we do not keep the key', '13 months']) expect(text).toContain(t)
+  })
+
   it('terms are complete, require authorization to monitor and disclaim guaranteed detection', () => {
     const { container } = render(<MemoryRouter><TermsPage /></MemoryRouter>)
     const text = container.textContent ?? ''

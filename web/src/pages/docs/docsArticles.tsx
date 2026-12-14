@@ -1163,3 +1163,72 @@ export function ClientLinksDocs() {
     </>
   )
 }
+
+export function MoveFromUptimeRobot() {
+  return (
+    <>
+      <p>
+        HawkEye reads your UptimeRobot account and brings across your monitors, alert contacts and integrations, maintenance windows and status pages.
+        You see what will move and answer a few questions first; nothing is created until you press Import. It works on every plan.
+      </p>
+
+      <h2 id="key">1. Get a read-only API key</h2>
+      <p>
+        In UptimeRobot, open <strong>Integrations &amp; API</strong>, then <strong>API</strong>, and copy the <strong>Read-only API key</strong>. HawkEye
+        refuses a key that can make changes. The key is used once, to read your account, and is not kept.
+      </p>
+
+      <h2 id="read">2. Read your account</h2>
+      <p>
+        On the <strong>Monitors</strong> page choose <Link to="/monitors/import/uptimerobot">Import from UptimeRobot</Link>, paste the read-only API key and
+        choose <strong>Read my account</strong>. The preview lists what moves as is, what moves with a change (and what the change is), and what can’t
+        move and why. Untick anything you don’t want. The preview is kept for 24 hours, and its address reopens it in another tab.
+      </p>
+
+      <h2 id="questions">3. Answer the questions</h2>
+      <p>Where something doesn’t move exactly, HawkEye asks, with the choice it recommends already picked. For example:</p>
+      <ul>
+        <li><strong>Ping monitors:</strong> HawkEye doesn’t send pings, so it offers a website check of the same address.</li>
+        <li><strong>Port monitors on 80 or 443:</strong> checked as websites, which also confirms the server answers.</li>
+        <li><strong>Monthly maintenance windows:</strong> repeat weekly on the same weekday, or leave them out.</li>
+        <li><strong>Checks faster than your plan allows:</strong> check at your plan’s fastest interval, or leave them out.</li>
+        <li><strong>Mattermost:</strong> HawkEye can send its Slack alerts there.</li>
+      </ul>
+
+      <h2 id="after">4. Import, then finish the switch</h2>
+      <p>
+        If your plan doesn’t have room for every monitor, the preview says how many fit: untick some, or upgrade first. Maintenance windows need the Pro or
+        Agency plan, and a status page on your own domain needs Agency; on other plans the preview lists them as can’t move, or moves the page to
+        HawkEye’s address.
+      </p>
+      <p>The summary lists what was created, what was already in HawkEye, what was left out, and what’s left for you to do:</p>
+      <ul>
+        <li><strong>Heartbeat monitors</strong> get a new ping address and arrive paused, so they don’t alert before the job moves. Point each job at it, then resume the monitor.</li>
+        <li><strong>Status pages</strong> arrive unpublished, so you can check them first. A custom domain needs its DNS record changed to HawkEye.</li>
+        <li><strong>Webhooks</strong> now receive HawkEye’s signed JSON. Each signing secret is shown once in the summary: store it where your receiver can read it.</li>
+        <li><strong>Telegram</strong> is connected through HawkEye’s own bot, from the Alerts page.</li>
+      </ul>
+      <p>
+        Only the organization’s owner can add alert destinations, maintenance windows and status pages; a member’s import lists them as not imported,
+        and the owner can import again later. Importing again never duplicates what is already in HawkEye.
+      </p>
+
+      <h2 id="not-yet">What doesn’t move yet</h2>
+      <ul>
+        <li>Your uptime history and response times: they stay in UptimeRobot, and uptime in HawkEye starts fresh.</li>
+        <li>Status page email subscribers, passwords and logos.</li>
+        <li>SMS, voice call and mobile app alerts: your email destinations get the alerts instead.</li>
+        <li>UDP, visual comparison and third-party service monitors, and DNS records other than A, AAAA, MX, NS and TXT.</li>
+      </ul>
+      <p>
+        UptimeRobot keeps checking until you turn its monitors off. Run both for a day if you like, then pause them in UptimeRobot.
+      </p>
+
+      <h2 id="privacy">Privacy</h2>
+      <p>
+        HawkEye reads your UptimeRobot account only when you ask, with a key it does not keep. Passwords and webhook addresses being moved are held
+        encrypted until you import (for up to about two days), and afterwards HawkEye keeps only counts of what couldn’t move, for 13 months.
+      </p>
+    </>
+  )
+}

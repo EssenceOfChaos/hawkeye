@@ -151,7 +151,10 @@ type Config struct {
 	CanaryInterval time.Duration
 	// StatusHeartbeatURL and StatusHeartbeatToken: the primary worker tells HawkEye's public status page (status/, internal/statusbeat) every
 	// minute that checks are running. Both or neither; empty sends nothing.
-	StatusHeartbeatURL   string
+	StatusHeartbeatURL string
+	// UptimeRobotAPIURL points UptimeRobot imports at a recorded account for local runs (UPTIMEROBOT_API_URL). Refused in production, where
+	// imports only ever read https://api.uptimerobot.com/v3.
+	UptimeRobotAPIURL    string
 	StatusHeartbeatToken string
 	RunRetention         bool
 	RetentionInterval    time.Duration
@@ -422,6 +425,7 @@ func load(get func(string) string) (Config, error) {
 		CanaryURLs:           str("CANARY_URLS", ""),
 		CanaryInterval:       duration("CANARY_INTERVAL", time.Minute),
 		StatusHeartbeatURL:   str("STATUS_HEARTBEAT_URL", ""),
+		UptimeRobotAPIURL:    str("UPTIMEROBOT_API_URL", ""),
 		StatusHeartbeatToken: str("STATUS_HEARTBEAT_TOKEN", ""),
 		WorkerRegion:         str("WORKER_REGION", ""),
 		WorkerConcurrency:    integer("WORKER_CONCURRENCY", 30),
@@ -657,6 +661,9 @@ func load(get func(string) string) (Config, error) {
 
 	// Production must never fall back to a development secret.
 	if c.IsProduction() {
+		if c.UptimeRobotAPIURL != "" {
+			errs = append(errs, errors.New("UPTIMEROBOT_API_URL: development only; production imports read UptimeRobot's own API"))
+		}
 		if c.SecretsKey == "" {
 			errs = append(errs, errors.New("SECRETS_ENCRYPTION_KEY: required in production (generate with: openssl rand -base64 32); it encrypts stored monitor credentials"))
 		}

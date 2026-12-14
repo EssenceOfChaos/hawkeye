@@ -305,7 +305,8 @@ run once per feature, and is recorded in the staff member's security log.
   key is only typed on a HawkEye page, and previews are limited to 10 an hour per organization so the endpoint can't hammer UptimeRobot.
 - **Requests go only to UptimeRobot's API** (`https://api.uptimerobot.com/v3`): next-page links pointing anywhere else are refused.
 - **Credentials an import moves** (monitor passwords and tokens, webhook and chat URLs) are never in the preview. They are sealed with
-  `SECRETS_ENCRYPTION_KEY`, bound to the import's ID, kept at most 24 hours, and cleared when the import is applied; once applied they are
+  `SECRETS_ENCRYPTION_KEY`, bound to the import's ID, and cleared when the import is applied or, if it never is, by retention a day after the 24-hour preview
+  expires (so at most about two days); once applied they are
   stored like any typed in. Retention clears a preview's details a day after it expires and keeps only the counts (reason codes and numbers)
   for 13 months.
 

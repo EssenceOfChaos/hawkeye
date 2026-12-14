@@ -356,3 +356,17 @@ func TestTagsOverTheLimitAreListed(t *testing.T) {
 		t.Errorf("no to-do line names the tags left off: %q", res.ToDo)
 	}
 }
+
+func TestHeartbeatToDoSaysToResume(t *testing.T) {
+	e := newApplyEnv(t, "pro")
+	mons := fixtureMonitors(t, "spec/monitors_heartbeat.json")
+	st, answers := e.preview(t, &uptimerobot.Account{Monitors: mons})
+	res, err := e.svc.Apply(t.Context(), e.org, e.owner, st.ID, imports.ApplyInput{Answers: answers})
+	if err != nil {
+		t.Fatal(err)
+	}
+	todo := strings.Join(res.ToDo, "\n")
+	if !strings.Contains(todo, "/ping/") || !strings.Contains(todo, "then resume the monitor") {
+		t.Errorf("the heartbeat to do doesn't say to resume the paused monitor: %q", res.ToDo)
+	}
+}

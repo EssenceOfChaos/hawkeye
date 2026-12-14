@@ -1403,3 +1403,18 @@ fieldset.heartbeat-timing legend { padding: 0; margin-bottom: .35rem; }
 .client-toggles { display: grid; gap: .6rem; margin: .25rem 0 1rem; justify-items: start; }
 .client-links td.actions { white-space: nowrap; }
 .client-links td.actions .linklike + .linklike { margin-left: .75rem; }
+
+/* Import from UptimeRobot (UptimeRobotImportPage, components/imports). */
+.import-counts { margin: 1rem 0 .5rem; }
+.import-notes { margin: 0 0 1rem; padding-left: 1.2rem; color: var(--muted); }
+.import-question { border: 1px solid var(--line); border-radius: .5rem; padding: .75rem 1rem .9rem; margin: 0 0 1rem; min-width: 0; }
+.import-question legend { float: left; width: 100%; font-weight: 600; padding: 0; margin: 0 0 .35rem; }
+.import-question legend + * { clear: both; }
+.import-question .hint { margin: 0 0 .5rem; overflow-wrap: anywhere; }
+.import-option { display: block; padding: .2rem 0; }
+.import-items { list-style: none; padding: 0; margin: 0; }
+.import-item { padding: .45rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.import-item:last-child { border-bottom: 0; }
+.import-changes { margin: .25rem 0 0; padding-left: 1.2rem; }
+.import-item .hint { margin: .2rem 0 0; }
+.import-summary .doc-code-wrap { margin-bottom: .75rem; }

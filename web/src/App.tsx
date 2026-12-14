@@ -53,6 +53,7 @@ const DashboardPage = lazyNamed(() => import('./pages/DashboardPage'), 'Dashboar
 const MonitorDetailPage = lazyNamed(() => import('./pages/MonitorDetailPage'), 'MonitorDetailPage')
 // Lazy: it brings a YAML parser that no other page needs.
 const OpenApiImportPage = lazyNamed(() => import('./pages/OpenApiImportPage'), 'OpenApiImportPage')
+const UptimeRobotImportPage = lazyNamed(() => import('./pages/UptimeRobotImportPage'), 'UptimeRobotImportPage')
 // A customer's public status page: never prerendered (its address has the page's slug), and it brings the status page view, which nothing else needs.
 const StatusPage = lazyNamed(() => import('./pages/StatusPage'), 'StatusPage')
 const ClientLinkPage = lazyNamed(() => import('./pages/ClientLinkPage'), 'ClientLinkPage')
@@ -133,6 +134,7 @@ export function AppRoutes() {
       <Route path="/tools/downtime-cost-calculator" element={<DowntimeCostCalculatorPage />} />
       <Route path="/docs" element={<DocsIndexPage />} />
       <Route path="/docs/getting-started" element={<DocPage path="/docs/getting-started" />} />
+      <Route path="/docs/move-from-uptimerobot" element={<DocPage path="/docs/move-from-uptimerobot" />} />
       <Route path="/docs/cron-job-monitoring" element={<DocPage path="/docs/cron-job-monitoring" />} />
       <Route path="/docs/api-workflows" element={<DocPage path="/docs/api-workflows" />} />
       <Route path="/docs/dns-monitoring" element={<DocPage path="/docs/dns-monitoring" />} />
@@ -189,6 +191,7 @@ export function AppRoutes() {
         <Route path="/monitors/new" element={<MonitorFormPage />} />
         <Route path="/monitors/setup" element={<SetupPage />} />
         <Route path="/monitors/import" element={<Lazy><OpenApiImportPage /></Lazy>} />
+        <Route path="/monitors/import/uptimerobot" element={<Lazy><UptimeRobotImportPage /></Lazy>} />
         <Route path="/monitors/:monitorID" element={<Lazy><MonitorDetailPage /></Lazy>} />
         <Route path="/monitors/:monitorID/edit" element={<MonitorFormPage />} />
       </Route>

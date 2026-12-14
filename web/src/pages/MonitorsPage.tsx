@@ -313,7 +313,8 @@ export function MonitorsPage() {
       </div>
       {canAdd && (
         <nav className="add-more hint" aria-label="Other ways to add monitors">
-          <Link to="/monitors/import">Import from OpenAPI or Postman</Link>
+          <Link to="/monitors/import/uptimerobot">Import from UptimeRobot</Link>
+          <span aria-hidden="true"> · </span><Link to="/monitors/import">Import from OpenAPI or Postman</Link>
           <span aria-hidden="true"> · </span><Link to="/monitors/new?type=heartbeat">Monitor a cron job</Link>
           <span aria-hidden="true"> · </span><Link to="/monitors/new?type=dns">Monitor a DNS record</Link>
           <span aria-hidden="true"> · </span><Link to="/monitors/new?type=workflow">Add a multi-step API check</Link>
