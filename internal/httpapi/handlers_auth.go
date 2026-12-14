@@ -28,6 +28,8 @@ import (
 	"hawkeye/internal/discovery"
 	"hawkeye/internal/domains"
 	"hawkeye/internal/heartbeats"
+	"hawkeye/internal/imports"
+	"hawkeye/internal/imports/uptimerobot"
 	"hawkeye/internal/incidentdraft"
 	"hawkeye/internal/incidents"
 	"hawkeye/internal/invitations"
@@ -52,6 +54,9 @@ import (
 )
 
 type handlers struct {
+	imports         *imports.Service
+	uptimeRobot     func(key string) *uptimerobot.Client
+	perOrg          func(scope string, n int, window time.Duration) echo.MiddlewareFunc
 	admins          []string // staff email addresses (ADMINS)
 	telegramBot     *notifications.TelegramBot
 	auth            *auth.Service

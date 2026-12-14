@@ -56,6 +56,9 @@ func New(key string) *Client {
 	return newClient(BaseURL, key, &http.Client{Timeout: 30 * time.Second})
 }
 
+// NewAt is New against another address and HTTP client: for tests that stand in for UptimeRobot.
+func NewAt(base, key string, hc *http.Client) *Client { return newClient(base, key, hc) }
+
 func newClient(base, key string, hc *http.Client) *Client {
 	return &Client{http: hc, base: strings.TrimSuffix(base, "/"), key: key, sleep: sleepCtx}
 }

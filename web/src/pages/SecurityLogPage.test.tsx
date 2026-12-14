@@ -97,6 +97,9 @@ describe('security log sentences', () => {
     expect(sentence(ev({ action: 'monitor.changed', details: { fields: ['check_interval_seconds', 'name'] } }))).toBe('Changed the monitor “Shop” (check interval seconds, name)')
     expect(sentence(ev({ action: 'account.password_changed', details: { other_sessions_ended: 2 } }))).toBe('Changed the password and signed out 2 other sessions')
     expect(sentence(ev({ action: 'monitor.deleted', target: { type: 'monitor', id: 'm', name: null } }))).toBe('Deleted the monitor (name not recorded)')
+    expect(sentence(ev({ action: 'import.applied', details: { source: 'uptimerobot', created: 1, existing: 2, skipped: 0, failed: 1 } }))).toBe(
+      'Imported from UptimeRobot: 1 item created, 2 already here, 0 skipped, 1 failed',
+    )
     expect(sentence(ev({ action: 'something.new' }))).toBe('something.new')
   })
 

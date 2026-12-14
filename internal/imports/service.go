@@ -15,6 +15,7 @@ import (
 	"hawkeye/internal/metrics"
 	"hawkeye/internal/monitors"
 	"hawkeye/internal/notifications"
+	"hawkeye/internal/plans"
 	"hawkeye/internal/secrets"
 	"hawkeye/internal/statuspage"
 	"hawkeye/internal/statuspagedomains"
@@ -114,6 +115,24 @@ func (s *Service) Save(ctx context.Context, orgID, userID uuid.UUID, p Preview, 
 		s.m.Imports.WithLabelValues(p.Source, "previewed").Inc()
 	}
 	return st, nil
+}
+
+// Started counts an account read beginning, whether or not it ends in a preview.
+func (s *Service) Started(source string) {
+	if s.m != nil {
+		s.m.Imports.WithLabelValues(source, "started").Inc()
+	}
+}
+
+// Room is how much the organization's plan has left for an import: monitors (from the plan's usage), status pages and alert destinations.
+func (s *Service) Room(ctx context.Context, orgID uuid.UUID, p plans.Plan, monitorsUsed int) (Usage, error) {
+	var pages, dests int
+	if err := s.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM status_pages WHERE organization_id = $1),
+		(SELECT count(*) FROM notification_settings WHERE organization_id = $1)`, orgID).Scan(&pages, &dests); err != nil {
+		return Usage{}, err
+	}
+	return Usage{MonitorsLeft: max(0, p.MaxMonitors-monitorsUsed), StatusPagesLeft: max(0, p.MaxStatusPages-pages),
+		DestinationsLeft: max(0, notifications.MaxSettingsPerOrganization-dests)}, nil
 }
 
 // Get reads one of the organization's imports. One whose details were cleared is not found.
