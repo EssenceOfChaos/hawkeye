@@ -135,3 +135,39 @@ func TestImportSourceIsUniquePerOrganization(t *testing.T) {
 		}
 	}
 }
+
+func TestLatestOpenImport(t *testing.T) {
+	e := newStoreEnv(t)
+	if _, err := e.svc.Latest(t.Context(), e.org); !errors.Is(err, imports.ErrNotFound) {
+		t.Fatalf("none yet: %v", err)
+	}
+	first, err := e.svc.Save(t.Context(), e.org, uuid.Nil, samplePreview(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := e.svc.Save(t.Context(), e.org, uuid.Nil, samplePreview(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE imports SET created_at = created_at - interval '1 hour' WHERE id = $1`, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Save(t.Context(), newOrg(t, e.pool), uuid.Nil, samplePreview(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.svc.Latest(t.Context(), e.org); err != nil || got.ID != second.ID {
+		t.Fatalf("newest: %v %v, want %v", got.ID, err, second.ID)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE imports SET applied_at = now() WHERE id = $1`, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.svc.Latest(t.Context(), e.org); err != nil || got.ID != first.ID {
+		t.Fatalf("after applying the newest: %v %v, want %v", got.ID, err, first.ID)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE imports SET expires_at = now() - interval '1 minute' WHERE id = $1`, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Latest(t.Context(), e.org); !errors.Is(err, imports.ErrNotFound) {
+		t.Errorf("only applied and expired left: %v", err)
+	}
+}

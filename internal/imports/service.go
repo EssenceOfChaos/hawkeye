@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -75,6 +76,21 @@ type Result struct {
 	ToDo     []string     `json:"to_do"`
 	// WebhookSecrets are the signing secrets of webhook destinations made by this apply, by ref. They are returned once and never stored.
 	WebhookSecrets map[string]string `json:"webhook_secrets,omitempty"`
+}
+
+// ForReading is the result as it is shown after the apply that made it: without webhook signing secrets, which go only to that apply's
+// response and are never shown again, and with a to-do line for each webhook saying how to get a new one. The receiver is not changed.
+func (r Result) ForReading() Result {
+	out := r
+	out.WebhookSecrets = nil
+	out.ToDo = slices.Clone(r.ToDo)
+	for _, it := range r.Created {
+		if _, ok := r.WebhookSecrets[it.Ref]; ok {
+			out.ToDo = append(out.ToDo, fmt.Sprintf(
+				"%s: its signing secret was shown only on the page that ran the import. If it wasn't saved, remove this webhook on the Alerts page and add it again.", it.Name))
+		}
+	}
+	return out
 }
 
 // ResultItem is one object in a result.
@@ -149,4 +165,21 @@ func (s *Service) Get(ctx context.Context, orgID, id uuid.UUID) (Stored, error) 
 		return Stored{}, ErrNotFound
 	}
 	return st, err
+}
+
+// Latest is the organization's newest import that can still be applied: not applied (an apply that stopped partway counts, as in Get), not
+// expired, and with its preview kept. ErrNotFound when there is none.
+func (s *Service) Latest(ctx context.Context, orgID uuid.UUID) (Stored, error) {
+	var id uuid.UUID
+	err := s.pool.QueryRow(ctx, `SELECT id FROM imports
+		WHERE organization_id = $1 AND preview IS NOT NULL AND expires_at > now()
+			AND (applied_at IS NULL OR (result IS NULL AND applied_at < now() - make_interval(secs => $2)))
+		ORDER BY created_at DESC LIMIT 1`, orgID, ApplyTimeout.Seconds()).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Stored{}, ErrNotFound
+	}
+	if err != nil {
+		return Stored{}, err
+	}
+	return s.Get(ctx, orgID, id)
 }
