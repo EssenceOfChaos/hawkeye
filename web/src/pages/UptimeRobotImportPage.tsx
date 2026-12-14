@@ -162,7 +162,8 @@ export function UptimeRobotImportPage({ pollMs = 3000 }: { pollMs?: number }) {
     if (!stored) return 0
     const skipped = new Set(stored.preview.questions.filter((q) => answers[q.id] === 'skip').flatMap((q) => q.about))
     const s = sections(stored.preview)
-    return [...s.asIs, ...s.changed].filter((i) => !leave.includes(i.ref) && !skipped.has(i.ref)).length
+    // A member's destinations, maintenance windows and status pages are refused (they need the owner), so only monitors count.
+    return [...s.asIs, ...s.changed].filter((i) => !leave.includes(i.ref) && !skipped.has(i.ref) && (isOwner || i.kind === 'monitor')).length
   })()
 
   return (

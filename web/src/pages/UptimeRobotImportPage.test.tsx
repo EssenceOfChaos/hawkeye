@@ -172,6 +172,15 @@ describe('UptimeRobotImportPage', () => {
     expect(screen.getByText(/Only the organization’s owner can add alert destinations, maintenance windows and status pages/)).toBeInTheDocument()
   })
 
+  it('counts only monitors on a member’s Import button, as the rest needs the owner', async () => {
+    const withPage = stored()
+    withPage.preview.items.push({ ref: 'ur:psp:1', kind: 'status_page', name: 'Status', outcome: 'as_is', changes: [], paused: false })
+    const handle = (url: string) => (url.endsWith('/imports/uptimerobot') ? json(201, withPage) : undefined)
+    setup({ role: 'member', handle })
+    await readAccount()
+    expect(screen.getByRole('button', { name: 'Import 3 items' })).toBeInTheDocument()
+  })
+
   it('needs a verified address to import', async () => {
     setup({ verified: false })
     await readAccount()

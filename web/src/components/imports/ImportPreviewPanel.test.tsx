@@ -65,6 +65,14 @@ describe('ImportPreviewPanel', () => {
     expect(screen.queryByRole('checkbox', { name: 'Game server' })).not.toBeInTheDocument()
   })
 
+  it('names at most 10 items under a question, folding the rest', () => {
+    const many = Array.from({ length: 30 }, (_, i) => item(`ur:monitor:${i}`, `Host ${i}`, 'ask'))
+    renderPanel({ ...preview, items: many, questions: [{ ...preview.questions[0], about: many.map((i) => i.ref) }] })
+    const group = screen.getByRole('group', { name: /checks every 30 seconds/ })
+    expect(within(group).getByText(/Host 0, .*Host 9 and 20 more/)).toBeInTheDocument()
+    expect(within(group).queryByText(/Host 10,/)).not.toBeVisible()
+  })
+
   it('folds a long section and still counts it', () => {
     const many = { ...preview, questions: [], items: Array.from({ length: 60 }, (_, i) => item(`ur:monitor:${i}`, `Site ${i}`, 'as_is')) }
     renderPanel(many)

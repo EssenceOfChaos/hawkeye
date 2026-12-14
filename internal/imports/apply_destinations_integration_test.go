@@ -190,6 +190,17 @@ func TestWebhookSecretReturnedNotStored(t *testing.T) {
 	if strings.Contains(stored, secret) || strings.Contains(stored, "placeholder") {
 		t.Errorf("the stored result holds a secret: %s", stored)
 	}
+	// The response shows the secret; a summary read back later (a lost response, a reload) can't, so it says how to get a new one.
+	if strings.Contains(strings.Join(res.ToDo, "\n"), "signing secret") {
+		t.Errorf("the response's to do repeats the secret it shows: %q", res.ToDo)
+	}
+	g, err := e.svc.Get(t.Context(), e.org, st.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if todo := strings.Join(g.Result.ToDo, "\n"); !strings.Contains(todo, "Webhook alerts: its signing secret") || !strings.Contains(todo, "add it again") {
+		t.Errorf("the stored to do doesn't explain the lost secret: %q", g.Result.ToDo)
+	}
 }
 
 // routed counts the monitors carrying the routing tag of the destination imported from ref, which must route by tag.

@@ -1201,7 +1201,7 @@ export function MoveFromUptimeRobot() {
       </p>
       <p>The summary lists what was created, what was already in HawkEye, what was left out, and what’s left for you to do:</p>
       <ul>
-        <li><strong>Heartbeat monitors</strong> get a new ping address. Point each job at it; until then the monitor stays paused.</li>
+        <li><strong>Heartbeat monitors</strong> get a new ping address and arrive paused, so they don’t alert before the job moves. Point each job at it, then resume the monitor.</li>
         <li><strong>Status pages</strong> arrive unpublished, so you can check them first. A custom domain needs its DNS record changed to HawkEye.</li>
         <li><strong>Webhooks</strong> now receive HawkEye’s signed JSON. Each signing secret is shown once in the summary: store it where your receiver can read it.</li>
         <li><strong>Telegram</strong> is connected through HawkEye’s own bot, from the Alerts page.</li>

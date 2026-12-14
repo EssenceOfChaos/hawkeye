@@ -55,9 +55,9 @@ export function ImportPreviewPanel({ preview, answers, onAnswer, leave, onLeave 
         <section className="card" aria-labelledby="import-questions-h">
           <h2 id="import-questions-h">Questions</h2>
           {preview.questions.map((q) => (
-            <fieldset key={q.id} className="import-question">
+            <fieldset key={q.id} className="import-question" aria-describedby={`import-about-${q.id}`}>
               <legend>{q.text}</legend>
-              <p className="hint">{namesFor(preview, q.about).join(', ')}</p>
+              <AboutNames id={`import-about-${q.id}`} names={namesFor(preview, q.about)} />
               {q.options.map((o) => (
                 <label key={o.value} className="import-option">
                   <input type="radio" name={`answer-${q.id}`} value={o.value} checked={answers[q.id] === o.value} onChange={() => onAnswer(q.id, o.value)} />{' '}
@@ -96,5 +96,19 @@ function Section({ id, title, items, hint, children }: { id: string; title: stri
         </details>
       ) : list}
     </section>
+  )
+}
+
+/** The items a question is about: up to 10 by name, the rest folded, so a large account's questions stay short. */
+function AboutNames({ id, names }: { id: string; names: string[] }) {
+  if (names.length <= 10) return <p id={id} className="hint">{names.join(', ')}</p>
+  return (
+    <div id={id}>
+      <p className="hint">{names.slice(0, 10).join(', ')} and {names.length - 10} more</p>
+      <details>
+        <summary>Show all {names.length}</summary>
+        <p className="hint">{names.join(', ')}</p>
+      </details>
+    </div>
   )
 }
