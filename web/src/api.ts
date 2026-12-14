@@ -543,6 +543,8 @@ export interface MaintenanceWindow {
   monitor_ids: string[]
   status: 'active' | 'upcoming' | 'ended'
   next_start: string | null
+  /** When a one-off window was ended early (from a monitor's menu); null when it ran, or runs, its full length. */
+  ended_at?: string | null
   created_at: string
 }
 

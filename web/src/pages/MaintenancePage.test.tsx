@@ -49,6 +49,14 @@ describe('MaintenancePage', () => {
     expect(screen.getByText(/Finished/)).toBeInTheDocument()
   })
 
+  it('says when a window ended early, beside the length it was planned for', async () => {
+    const endedAt = '2026-10-20T02:10:00Z'
+    setup({ windows: [win({ status: 'ended', next_start: null, ended_at: endedAt })] })
+    expect(await screen.findByText('Database upgrade')).toBeInTheDocument()
+    const time = new Date(endedAt).toLocaleTimeString([], { timeStyle: 'short' })
+    expect(screen.getByText(`· ended early at ${time}`)).toBeInTheDocument()
+  })
+
   it('sends the chosen monitors and a UTC start time', async () => {
     const calls = setup({ windows: [] })
     await screen.findByText('No maintenance windows yet.')

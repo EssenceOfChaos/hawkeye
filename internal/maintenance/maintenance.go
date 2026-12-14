@@ -53,6 +53,8 @@ type Window struct {
 	Status          string      `json:"status"`
 	// NextStart is when the window next begins; nil once a one-off window is over.
 	NextStart *time.Time `json:"next_start"`
+	// EndedAt is when a one-off window was ended early (from a monitor's menu); nil when it ran, or runs, its full length.
+	EndedAt   *time.Time `json:"ended_at"`
 	CreatedAt time.Time  `json:"created_at"`
 }
 
@@ -110,7 +112,7 @@ func (w *Window) finish(active bool, now time.Time) {
 
 func (s *Service) List(ctx context.Context, orgID uuid.UUID) ([]Window, error) {
 	rows, err := s.pool.Query(ctx, `SELECT w.id, w.name, w.starts_at, w.duration_minutes, w.repeat, w.all_monitors, w.created_at,
-			maintenance_window_active(w, now()),
+			maintenance_window_active(w, now()), w.ended_at,
 			COALESCE(array_agg(wm.monitor_id ORDER BY wm.monitor_id) FILTER (WHERE wm.monitor_id IS NOT NULL), '{}')
 		FROM maintenance_windows w LEFT JOIN maintenance_window_monitors wm ON wm.window_id = w.id
 		WHERE w.organization_id = $1 AND w.kind = 'scheduled' GROUP BY w.id ORDER BY w.starts_at, w.id`, orgID)
@@ -123,7 +125,7 @@ func (s *Service) List(ctx context.Context, orgID uuid.UUID) ([]Window, error) {
 	for rows.Next() {
 		var w Window
 		var active bool
-		if err := rows.Scan(&w.ID, &w.Name, &w.StartsAt, &w.DurationMinutes, &w.Repeat, &w.AllMonitors, &w.CreatedAt, &active, &w.MonitorIDs); err != nil {
+		if err := rows.Scan(&w.ID, &w.Name, &w.StartsAt, &w.DurationMinutes, &w.Repeat, &w.AllMonitors, &w.CreatedAt, &active, &w.EndedAt, &w.MonitorIDs); err != nil {
 			return nil, err
 		}
 		w.finish(active, now)

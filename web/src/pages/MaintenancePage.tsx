@@ -139,6 +139,7 @@ export function MaintenancePage() {
                   <td>
                     {when(w.status === 'upcoming' && w.next_start ? w.next_start : w.starts_at)} · {DURATIONS.find((d) => d.minutes === w.duration_minutes)?.label ?? `${w.duration_minutes} minutes`}
                     <span className="hint"> ({REPEAT_LABEL[w.repeat]})</span>
+                    {w.ended_at && <span className="hint"> · ended early at {new Date(w.ended_at).toLocaleTimeString([], { timeStyle: 'short' })}</span>}
                     {w.status === 'active' && w.repeat !== 'none' && w.next_start && <span className="hint"> · next {when(w.next_start)}</span>}
                   </td>
                   <td>{covers(w)}</td>

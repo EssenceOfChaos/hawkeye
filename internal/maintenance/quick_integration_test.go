@@ -93,6 +93,12 @@ func TestEndForEndsOnlyThisMonitorsOwnWindows(t *testing.T) {
 		if want := map[bool]string{true: maintenance.StatusEnded, false: maintenance.StatusActive}[w.ID == quick.ID]; w.Status != want {
 			t.Errorf("%s: %s, want %s", w.Name, w.Status, want)
 		}
+		// The page shows when a window ended early, not only the length it was planned for.
+		if ended := w.EndedAt != nil; ended != (w.ID == quick.ID) {
+			t.Errorf("%s: ended_at %v", w.Name, w.EndedAt)
+		} else if ended && time.Since(*w.EndedAt) > time.Minute {
+			t.Errorf("%s ended at %v, not just now", w.Name, *w.EndedAt)
+		}
 	}
 	if _, err := e.svc.EndFor(ctx, e.org, e.mon); !errors.Is(err, maintenance.ErrNothingToEnd) {
 		t.Fatalf("nothing of its own left to end: %v", err)
