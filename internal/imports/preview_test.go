@@ -16,9 +16,9 @@ func TestEveryReasonIsListed(t *testing.T) {
 		"monitor_type_visual", "monitor_type_third_party", "api_assertions", "digest_auth", "method_query", "status_code_list", "keyword_case",
 		"interval_below_plan", "timeout_capped", "redirects_off", "ssl_errors_ignored", "ssl_reminder_days", "alert_recurrence",
 		"contact_sms_voice_app", "contact_telegram", "contact_integration", "webhook_payload", "maintenance_monthly", "maintenance_needs_plan",
-		"status_page_password", "status_page_subscribers", "status_page_logo", "over_monitor_limit", "over_status_page_limit", "url_refused"}
-	if len(spec) != 31 {
-		t.Fatalf("the spec lists 31 codes, the test %d", len(spec))
+		"status_page_password", "status_page_subscribers", "status_page_logo", "over_monitor_limit", "over_status_page_limit", "url_refused", "over_destination_limit"}
+	if len(spec) != 32 {
+		t.Fatalf("the spec lists 32 codes, the test %d", len(spec))
 	}
 	for _, r := range spec {
 		if !imports.Reason(r).Valid() {

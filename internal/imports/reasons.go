@@ -36,6 +36,7 @@ const (
 	ReasonStatusPageLogo       Reason = "status_page_logo"
 	ReasonOverMonitorLimit     Reason = "over_monitor_limit"
 	ReasonOverStatusPageLimit  Reason = "over_status_page_limit"
+	ReasonOverDestinationLimit Reason = "over_destination_limit"
 	ReasonURLRefused           Reason = "url_refused"
 )
 
@@ -45,7 +46,8 @@ var Reasons = []Reason{ReasonPing, ReasonPortNotSupported, ReasonPortNeedsPlan, 
 	ReasonStatusCodeList, ReasonKeywordCase, ReasonIntervalBelowPlan, ReasonTimeoutCapped, ReasonRedirectsOff, ReasonSSLErrorsIgnored,
 	ReasonSSLReminderDays, ReasonAlertRecurrence, ReasonContactSMSVoiceApp, ReasonContactTelegram, ReasonContactIntegration,
 	ReasonWebhookPayload, ReasonMaintenanceMonthly, ReasonMaintenanceNeedsPlan, ReasonStatusPagePassword, ReasonStatusPageSubs,
-	ReasonStatusPageLogo, ReasonOverMonitorLimit, ReasonOverStatusPageLimit, ReasonURLRefused}
+	ReasonStatusPageLogo, ReasonOverMonitorLimit, ReasonOverStatusPageLimit, ReasonURLRefused,
+	ReasonOverDestinationLimit}
 
 // Valid reports whether r is one of Reasons. The empty reason, used on changes and notes that aren't gaps, is not.
 func (r Reason) Valid() bool {

@@ -182,8 +182,8 @@ Every import records why things didn't move 1:1, so the gaps worth closing are c
   `digest_auth`, `method_query`, `status_code_list`, `keyword_case`, `interval_below_plan`, `timeout_capped`, `redirects_off`,
   `ssl_errors_ignored`, `ssl_reminder_days`, `alert_recurrence`, `contact_sms_voice_app`, `contact_telegram`, `contact_integration`
   (Zapier, Google Chat, Splunk, Pushbullet, Pushover), `webhook_payload`, `maintenance_monthly`, `maintenance_needs_plan`,
-  `status_page_password`, `status_page_subscribers`, `status_page_logo`, `over_monitor_limit`, `over_status_page_limit`, `url_refused`.
-  A new reason is added in code with a test, never as free text.
+  `status_page_password`, `status_page_subscribers`, `status_page_logo`, `over_monitor_limit`, `over_status_page_limit`, `url_refused`,
+  `over_destination_limit` (HawkEye takes 10 alert destinations; added in Step 2). A new reason is added in code with a test, never as free text.
 - **Two numbers per reason:** how many items hit it, and how many imports hit it at least once. The second matters more: one account with 40
   ping monitors is one customer asking for ping.
 - **What the person chose:** for a question, whether they took the suggested alternative, left the item out, or (where offered) upgraded.
