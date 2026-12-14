@@ -151,3 +151,37 @@ func TestRestoreBringsHistoryBack(t *testing.T) {
 		t.Fatalf("restored: %v checks, %d incidents", checks, incidents)
 	}
 }
+
+func TestCloneEndpoint(t *testing.T) {
+	e := newEnv(t, 1000)
+	owner, _ := e.register(t, "owner@example.com")
+	id := newMonitorID(t, owner, "Shop front")
+	other, _ := e.register(t, "other@example.com")
+	if r := other.call("POST", "/api/v1/monitors/"+id+"/clone", nil); r.Status != 404 {
+		t.Fatalf("another organization's monitor: %d %v", r.Status, r.Body)
+	}
+	clone := monitorOf(t, owner.call("POST", "/api/v1/monitors/"+id+"/clone", nil), 201)
+	if clone["name"] != "Shop front (copy)" || clone["enabled"] != false || clone["id"] == id {
+		t.Fatalf("clone: %v", clone)
+	}
+	ev := find(t, logOf(t, owner, "/api/v1/security-log"), "monitor.created")
+	if tg := ev["target"].(map[string]any); tg["id"] != clone["id"] || ev["details"].(map[string]any)["cloned_from"] != id {
+		t.Fatalf("security log: %v", ev)
+	}
+}
+
+// A copy faces the checks creating it would: repeating a write request needs a verified address.
+func TestCloneOfAWriteRequestNeedsAVerifiedAddress(t *testing.T) {
+	e := newEnv(t, 1000)
+	owner, _ := e.register(t, "owner@example.com")
+	e.markVerified(t, "owner@example.com")
+	body := monitorBody("Webhook")
+	body["method"], body["check_interval_seconds"] = "POST", 300
+	id := monitorOf(t, owner.call("POST", "/api/v1/monitors", body), 201)["id"].(string)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE users SET email_verified_at = NULL WHERE email = 'owner@example.com'`); err != nil {
+		t.Fatal(err)
+	}
+	if r := owner.call("POST", "/api/v1/monitors/"+id+"/clone", nil); r.Status != 403 || errCode(r) != "EMAIL_NOT_VERIFIED" {
+		t.Fatalf("unverified clone of a POST check: %d %v", r.Status, r.Body)
+	}
+}

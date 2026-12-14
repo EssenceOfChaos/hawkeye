@@ -324,6 +324,8 @@ type CreateInput struct {
 	// SecretNames declares secrets without values: the workflow is created paused, and a person enters the values in the app. Only the MCP server
 	// sets it, so an assistant never handles a password; it is not part of the REST API.
 	SecretNames []string `json:"-"`
+	// Paused creates it paused (a clone). Not part of the REST API.
+	Paused bool `json:"-"`
 }
 
 type UpdateInput struct {
@@ -1234,6 +1236,11 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.schedule, f.timezone, f.maxRun, f.expectedColumn()), minInterval)
 		if err != nil {
 			return err
+		}
+		if in.Paused {
+			if err := tx.QueryRow(ctx, `UPDATE monitors SET enabled = false WHERE id = $1 RETURNING enabled`, id).Scan(&out.Enabled); err != nil {
+				return err
+			}
 		}
 		if f.kind == TypeWorkflow {
 			if err := s.saveWorkflow(ctx, tx, id, f.draft, nil); err != nil {

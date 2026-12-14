@@ -41,3 +41,36 @@ func (h *handlers) forgetPublicPages() {
 		h.clientLinks.Forget()
 	}
 }
+
+// cloneMonitor makes a paused copy of a monitor (POST /monitors/:monitorID/clone). The copy faces the same checks as creating it by hand: a
+// verified address for repeated write requests and TCP monitors.
+func (h *handlers) cloneMonitor(c *echo.Context) error {
+	id, err := monitorID(c)
+	if err != nil {
+		return err
+	}
+	ctx := c.Request().Context()
+	src, err := h.monitors.Get(ctx, currentOrg(c), id)
+	if err != nil {
+		return mapError(err)
+	}
+	if err := requireVerifiedForWriteMethod(c, &src.Method); err != nil {
+		return err
+	}
+	if err := requireVerifiedForTCP(c, src.Type); err != nil {
+		return err
+	}
+	if src.Workflow != nil {
+		for _, st := range src.Workflow.Steps {
+			if err := requireVerifiedForWriteMethod(c, &st.Method); err != nil {
+				return err
+			}
+		}
+	}
+	m, err := h.monitors.Clone(ctx, currentOrg(c), id)
+	if err != nil {
+		return mapError(err)
+	}
+	h.recordOrg(c, audit.MonitorCreated, monitorTarget(m), map[string]any{"type": m.Type, "cloned_from": src.ID.String()})
+	return c.JSON(http.StatusCreated, map[string]any{"monitor": m})
+}
