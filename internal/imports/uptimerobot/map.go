@@ -26,19 +26,33 @@ type mapper struct {
 	p        *imports.Preview
 	s        imports.Secrets
 	groups   map[int64]string
-	madeGET  []string // refs of monitors with no method set, moved as GET
-	sslNoted []string // refs of monitors that didn't verify certificates
+	dest     map[int64]string // UptimeRobot contact or integration id -> the ref of the destination it moves to
+	madeGET  []string         // refs of monitors with no method set, moved as GET
+	sslNoted []string         // refs of monitors that didn't verify certificates
 }
 
 // Map turns an account into a preview and the secrets to move with it. It is pure: it reads nothing and changes nothing.
 func Map(a *Account, t Target) (imports.Preview, imports.Secrets) {
 	p := imports.Preview{Source: Source, Items: []imports.Item{}, Questions: []imports.Question{}, Notes: []imports.Note{}}
-	m := &mapper{a: a, t: t, p: &p, s: imports.Secrets{}, groups: map[int64]string{}}
+	m := &mapper{a: a, t: t, p: &p, s: imports.Secrets{}, groups: map[int64]string{}, dest: map[int64]string{}}
 	for _, g := range a.Groups {
 		m.groups[g.ID] = g.Name
 	}
+	for _, c := range a.Contacts {
+		m.contact(c)
+	}
+	for _, in := range a.Integrations {
+		m.integration(in)
+	}
 	for _, mon := range a.Monitors {
 		m.monitor(mon)
+	}
+	moved := m.movedMonitors()
+	for _, w := range a.Maintenance {
+		m.maintenance(w, moved)
+	}
+	for _, sp := range a.StatusPages {
+		m.statusPage(sp, moved)
 	}
 	m.notes()
 	return p, m.s

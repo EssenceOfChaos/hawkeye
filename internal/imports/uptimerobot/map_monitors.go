@@ -53,6 +53,7 @@ func (m *mapper) base(mon Monitor, r string, ask *[]func()) imports.Item {
 		in.CheckIntervalSeconds = &interval
 	}
 	it.Monitor.Input = in
+	m.alerts(mon, &it)
 	return it
 }
 
