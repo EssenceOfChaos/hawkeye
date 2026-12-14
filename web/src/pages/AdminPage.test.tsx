@@ -20,8 +20,15 @@ const shadow = {
   lasted_half_hour: 9, with_outage: 4, new_normal: 1, under_two_a_month: 0.964, top: [{ org: 'beef0001', kind: 'http', count: 7 }],
 }
 
-const overview = (announcement: object | null = null, shadowData: object = shadow) => ({
+const imports = {
+  last_30_days: { previewed: 5, applied: 3, reasons: [{ reason: 'ping', imports: 2, items: 4, moved: 1, left: 3 }] },
+  last_90_days: { previewed: 9, applied: 6, reasons: [{ reason: 'ping', imports: 4, items: 7, moved: 2, left: 5 }, { reason: 'sms', imports: 1, items: 2, moved: 0, left: 2 }] },
+}
+const noImports = { last_30_days: { previewed: 0, applied: 0, reasons: [] }, last_90_days: { previewed: 0, applied: 0, reasons: [] } }
+
+const overview = (announcement: object | null = null, shadowData: object = shadow, importData: object = imports) => ({
   shadow: shadowData,
+  imports: importData,
   feedback: {
     last_30_days: tally(12, 3), all_time: tally(40, 9),
     by_category: { dns: tally(10, 1), cdn_or_proxy: tally(2, 2) }, by_confidence: { high: tally(9, 0), low: tally(3, 3) },
@@ -34,7 +41,7 @@ const overview = (announcement: object | null = null, shadowData: object = shado
   waitlist: [{ key: 'browser_checks', name: 'browser checks (a real browser clicking through your site)', confirmed: 3, pending: 1, customers: 2, announcement }],
 })
 
-function renderPage(o: { status?: number; announcement?: object | null; after?: object; shadow?: object } = {}) {
+function renderPage(o: { status?: number; announcement?: object | null; after?: object; shadow?: object; imports?: object } = {}) {
   const calls: { method: string; url: string; body?: unknown }[] = []
   let announced = false
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
@@ -42,7 +49,7 @@ function renderPage(o: { status?: number; announcement?: object | null; after?: 
     calls.push({ method, url, body: init?.body ? JSON.parse(init.body as string) : undefined })
     if (url.endsWith('/admin/overview')) {
       if (o.status && o.status !== 200) return json(o.status, { error: { code: 'NOT_FOUND', message: 'Not found.' } })
-      return json(200, overview(announced ? (o.after ?? null) : (o.announcement ?? null), o.shadow))
+      return json(200, overview(announced ? (o.after ?? null) : (o.announcement ?? null), o.shadow, o.imports))
     }
     if (url.endsWith('/announcement') && method === 'GET') return json(200, { recipients: 3, subject: 'Browser checks is now in HawkEye', text: 'It’s ready.' })
     if (url.endsWith('/announcement') && method === 'POST') {
@@ -79,6 +86,20 @@ describe('the staff page', () => {
     expect(screen.getByRole('row', { name: /tcp 4 1/i })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Feature waitlist' })).toBeInTheDocument()
     expect(screen.getByRole('row', { name: /browser checks.* 3 1 2/i })).toBeInTheDocument()
+  })
+
+  it('shows what imports could not take, by reason', async () => {
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'Import gaps' })).toBeInTheDocument()
+    expect(screen.getByText(/5 previewed, 3 applied in the last 30 days; 9 previewed, 6 applied in the last 90/)).toBeInTheDocument()
+    expect(screen.getByRole('row', { name: /^ping 2 4 1 3 4 7 2 5$/ })).toBeInTheDocument()
+    expect(screen.getByRole('row', { name: /^sms 0 0 0 0 1 2 0 2$/ })).toBeInTheDocument()
+  })
+
+  it('says when there are no imports yet', async () => {
+    renderPage({ imports: noImports })
+    expect(await screen.findByRole('heading', { name: 'Import gaps' })).toBeInTheDocument()
+    expect(screen.getByText('No imports yet.')).toBeInTheDocument()
   })
 
   it('shows shadow mode against the release bar', async () => {

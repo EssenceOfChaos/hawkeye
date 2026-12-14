@@ -65,8 +65,8 @@ func (c Config) withDefaults() Config {
 
 // Stats counts what one pass removed.
 type Stats struct {
-	CheckResults, Rollups, Incidents, Slowdowns, Monitors, Sessions, Tokens, BillingEvents, RateLimits, SentEmails, AuditEvents, Deploys, Excerpts, AIUsage, AIFeedback int
-	Skipped                                                                                                                                                             bool // another instance holds the lock
+	CheckResults, Rollups, Incidents, Slowdowns, Monitors, Sessions, Tokens, BillingEvents, RateLimits, SentEmails, AuditEvents, Deploys, Excerpts, AIUsage, AIFeedback, ImportDetails, Imports int
+	Skipped                                                                                                                                                                                     bool // another instance holds the lock
 }
 
 type Job struct {
@@ -284,6 +284,15 @@ func (j *Job) RunOnce(ctx context.Context) (Stats, error) {
 			SELECT id FROM ai_analysis_feedback WHERE created_at < $1 LIMIT $2)`, j.now().Add(-365*24*time.Hour))
 	note(err2)
 
+	// Imports from other services (docs/plan-uptimerobot-import.md): the preview, the credentials to move and the result are cleared a day
+	// after the preview expires; the row, with its gap counts (reason codes and numbers only), is kept 13 months.
+	st.Imports, err2 = j.batchesNoOrg(ctx, `DELETE FROM imports WHERE id IN (
+			SELECT id FROM imports WHERE created_at < $1 LIMIT $2)`, j.now().AddDate(0, -13, 0))
+	note(err2)
+	st.ImportDetails, err2 = j.batchesNoOrg(ctx, `UPDATE imports SET preview = NULL, secrets = NULL, result = NULL, details_cleared_at = now()
+			WHERE id IN (SELECT id FROM imports WHERE details_cleared_at IS NULL AND expires_at < $1 LIMIT $2)`, j.now().Add(-24*time.Hour))
+	note(err2)
+
 	j.m.RetentionDeleted.WithLabelValues("check_results").Add(float64(st.CheckResults))
 	j.m.RetentionDeleted.WithLabelValues("check_rollups").Add(float64(st.Rollups))
 	j.m.RetentionDeleted.WithLabelValues("incidents").Add(float64(st.Incidents))
@@ -298,6 +307,8 @@ func (j *Job) RunOnce(ctx context.Context) (Stats, error) {
 	j.m.RetentionDeleted.WithLabelValues("ai_analysis_feedback").Add(float64(st.AIFeedback))
 	j.m.RetentionDeleted.WithLabelValues("deploys").Add(float64(st.Deploys))
 	j.m.RetentionDeleted.WithLabelValues("snapshot_excerpts").Add(float64(st.Excerpts))
+	j.m.RetentionDeleted.WithLabelValues("import_details").Add(float64(st.ImportDetails))
+	j.m.RetentionDeleted.WithLabelValues("imports").Add(float64(st.Imports))
 	return st, firstErr
 }
 

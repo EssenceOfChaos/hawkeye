@@ -38,6 +38,7 @@ export const categoryNames: Record<string, string> = {
   deploy: 'Deploys',
   incident_update: 'Incident updates',
   domain: 'Domains',
+  import: 'Imports',
 }
 
 const quoted = (s: string | null | undefined) => (s ? `“${s}”` : '')
@@ -157,6 +158,8 @@ export const sentences: Record<string, (e: LogEvent) => string> = {
   'incident_update.deleted': () => 'Deleted a public incident update',
   'domain.added': (e) => `Added the domain ${plain(e)}`,
   'domain.removed': (e) => `Removed the domain ${plain(e)}`,
+  'import.applied': (e) =>
+    `Imported from UptimeRobot: ${plural(Number(e.details.created ?? 0), 'item')} created, ${String(e.details.existing ?? 0)} already here, ${String(e.details.skipped ?? 0)} skipped, ${String(e.details.failed ?? 0)} failed`,
 }
 
 export function describe(e: LogEvent): string {

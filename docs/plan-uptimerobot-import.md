@@ -1,8 +1,11 @@
 # Plan: import from UptimeRobot (in the app, and by asking Claude)
 
-Status: **Step 1 done** (2026-12-13): `internal/imports` (the preview and reason codes) and `internal/imports/uptimerobot` (the client,
-reading a whole account, and the mapping below) are built and tested; there is no endpoint, page or table yet (Steps 2 to 4). See
-*Step 1 decisions* for where the mapping settled something this plan left open.
+Status: **Step 2 done** (2026-12-14): the `imports` table (migration `000071`), preview storage with credentials sealed for 24 hours, applying
+once (by `import_source_id`), retention, the gap counts (metrics and the staff page's *Import gaps*) and the three session-only endpoints
+(`docs/api.md`, *Imports from UptimeRobot*). There is no page or MCP tool yet (Steps 3 and 4). See *Step 2 decisions*.
+**Step 1 done** (2026-12-13): `internal/imports` (the preview and reason codes) and `internal/imports/uptimerobot` (the client,
+reading a whole account, and the mapping below) are built and tested. See *Step 1 decisions* for where the mapping settled something this
+plan left open.
 **Step 0 done** (2026-12-13): checked against a real UptimeRobot Free account with a read-only key; see *Step 0 findings*.
 That account has HTTP monitors (with basic auth, bearer auth and none), a keyword, a port and a ping monitor, and email contacts.
 Heartbeat, DNS and API monitors, integrations and maintenance windows need a paid UptimeRobot plan: they are mapped from the spec.
@@ -109,7 +112,7 @@ Field names are UptimeRobot v3's. "Ask" means a question in the preview.
 | `PORT` | `tcp` monitor | Pro and Agency only, and only HawkEye's 32 supported ports. Otherwise ask. Ports 80 and 443 aren't on the TCP list (they are web ports): ask (a website check of `http://` or `https://` the host, or leave out). UptimeRobot offers port monitors on Free, so a Free HawkEye plan asks the same question. `portAlertCondition: OPEN` (alert when the port *is* open) can't move |
 | `HEARTBEAT` | `heartbeat` monitor | `interval` and `gracePeriod` carry over. **The ping address changes**: the summary lists each job's new address. The person updates their jobs; until then the new monitor alerts, so it is created paused with a note |
 | `DNS` | one `dns` monitor per record type | A, AAAA, MX, NS and TXT; values in `dnsRecords` become the expected value. One UptimeRobot DNS monitor may become several HawkEye monitors, each counting toward the plan limit (ask when over). Other record types (CNAME, SRV, SOA and the rest) can't move |
-| `API` | `http` monitor, or a multi-step check | Step 0: read what this type's config holds. Until then: the request moves, any assertions are listed as "check by hand" |
+| `API` | `http` monitor with JSON path assertions | The request moves; `config.apiAssertions` checks become `json_path` assertions when all of them map (*Step 2 decisions*), otherwise they are listed as "check by hand" (`api_assertions`) |
 | `UDP`, `VISUAL_COMPARISON`, `THIRD_PARTY_SERVICE` | nothing | Listed as can't move. Visual comparison mentions browser checks on the roadmap only if it has shipped by then |
 
 | Setting | HawkEye | Notes |
@@ -182,8 +185,8 @@ Every import records why things didn't move 1:1, so the gaps worth closing are c
   `digest_auth`, `method_query`, `status_code_list`, `keyword_case`, `interval_below_plan`, `timeout_capped`, `redirects_off`,
   `ssl_errors_ignored`, `ssl_reminder_days`, `alert_recurrence`, `contact_sms_voice_app`, `contact_telegram`, `contact_integration`
   (Zapier, Google Chat, Splunk, Pushbullet, Pushover), `webhook_payload`, `maintenance_monthly`, `maintenance_needs_plan`,
-  `status_page_password`, `status_page_subscribers`, `status_page_logo`, `over_monitor_limit`, `over_status_page_limit`, `url_refused`.
-  A new reason is added in code with a test, never as free text.
+  `status_page_password`, `status_page_subscribers`, `status_page_logo`, `over_monitor_limit`, `over_status_page_limit`, `url_refused`,
+  `over_destination_limit` (HawkEye takes 10 alert destinations; added in Step 2). A new reason is added in code with a test, never as free text.
 - **Two numbers per reason:** how many items hit it, and how many imports hit it at least once. The second matters more: one account with 40
   ping monitors is one customer asking for ping.
 - **What the person chose:** for a question, whether they took the suggested alternative, left the item out, or (where offered) upgraded.
@@ -304,11 +307,30 @@ Made while building the mapping (2026-12-13), where this plan left a choice open
   since creating it would be refused. Ports 80 and 443 ask, offering a website check over `http://` or `https://`.
 - **DNS:** one HawkEye monitor per record type (refs `ur:monitor:<id>:a`, `…:mx`). MX answers keep only the host (UptimeRobot writes the
   priority first). A type with several expected answers, or one HawkEye refuses, moves without an expected answer: change alerts still apply.
-- **API monitors** move as website checks; their response checks are a change (`api_assertions`) to re-add as assertions.
+- **API monitors** move as website checks; their response checks were a change (`api_assertions`) until Step 2 (see *Step 2 decisions*).
 - **Maintenance windows:** times are read as UTC (the API gives no time zone) and each window says so. A weekly or monthly window on several
   days becomes one weekly HawkEye window per day (refs `ur:maintenance:<id>:<day>`, days 1 Monday to 7 Sunday).
 - **Mattermost** asks under `contact_integration`, which has no reason of its own.
 - **Alert delay:** the smallest non-zero `threshold` among a monitor's contacts, for every destination, with a change saying so.
+
+## Step 2 decisions
+
+Made while building storage and apply (2026-12-14):
+
+- **Routing:** HawkEye routes a destination to all monitors or to monitors with chosen tags; there are no per-monitor links. A destination
+  every moving monitor used gets all monitors. Otherwise it gets a tag `alerts: <its name>` (cut to 40 characters), added to the monitors
+  that used it, and routes by that tag. A destination no moving monitor used still gets its tag, on no monitor, so it alerts nobody until
+  someone adds the tag.
+- **Who applies what:** any member may apply; tags and monitors are made for anyone, while destinations, maintenance windows and status pages
+  (owner-only elsewhere) are made only for the owner and listed as failed for a member, saying so.
+- **Status pages** are made unpublished, with the monitors this import made or found (UptimeRobot's "all monitors" means those); a slug that
+  is taken gets `-2` to `-20`. A custom domain is claimed and its CNAME added to the to-do list.
+- **Maintenance windows** with no monitor that moved are skipped.
+- **Plan limits:** the preview notes items over the plan's monitor, status page and destination limits (`over_monitor_limit`,
+  `over_status_page_limit`, `over_destination_limit`); apply reports the ones refused as failed.
+- **API monitors' response checks** move as JSON path assertions (`is_not_null` becomes `exists`, `is_null` `not_exists`, the other
+  comparisons keep their names) when every check maps and all must pass (AND, or one check). Otherwise none move and the `api_assertions`
+  change names what kept them back (OR logic, a comparison such as `is_array`, or a path HawkEye can't read).
 
 ## Order of work
 

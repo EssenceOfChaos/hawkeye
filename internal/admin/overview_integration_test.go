@@ -160,3 +160,35 @@ func TestWaitlistCountsConfirmedPendingAndCustomers(t *testing.T) {
 		t.Fatalf("every waitlist feature is listed, with or without sign-ups: %+v", o.Waitlist)
 	}
 }
+
+func TestOverviewImportCounts(t *testing.T) {
+	f := setup(t)
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO imports (organization_id, source, expires_at, applied_at, created_at, gaps) VALUES
+		($1, 'uptimerobot', now(), now(), now() - interval '1 day', '{"ping": {"items": 3, "moved": 1, "left": 2}, "keyword_case": {"items": 1}}'),
+		($1, 'uptimerobot', now(), now(), now() - interval '2 days', '{"ping": {"items": 1, "left": 1}}'),
+		($1, 'uptimerobot', now(), NULL, now() - interval '3 days', '{}'),
+		($1, 'uptimerobot', now(), now(), now() - interval '60 days', '{"sms": {"items": 2}}'),
+		($1, 'uptimerobot', now(), now(), now() - interval '120 days', '{"sms": {"items": 9}}')`, f.org); err != nil {
+		t.Fatal(err)
+	}
+	o, err := admin.Load(t.Context(), f.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := o.Imports.Last30
+	if l.Previewed != 3 || l.Applied != 2 {
+		t.Fatalf("last 30 days: previewed %d applied %d", l.Previewed, l.Applied)
+	}
+	want := []admin.ReasonCount{{Reason: "ping", Imports: 2, Items: 4, Moved: 1, Left: 3}, {Reason: "keyword_case", Imports: 1, Items: 1}}
+	if len(l.Reasons) != 2 || l.Reasons[0] != want[0] || l.Reasons[1] != want[1] {
+		t.Fatalf("last 30 days reasons %+v", l.Reasons)
+	}
+	n := o.Imports.Last90
+	if n.Previewed != 4 || n.Applied != 3 || len(n.Reasons) != 3 || n.Reasons[2] != (admin.ReasonCount{Reason: "sms", Imports: 1, Items: 2}) {
+		t.Fatalf("last 90 days %+v", n)
+	}
+	raw, _ := json.Marshal(o)
+	if !strings.Contains(string(raw), `"imports":{"last_30_days":{"previewed":3`) {
+		t.Fatalf("JSON shape: %s", raw)
+	}
+}

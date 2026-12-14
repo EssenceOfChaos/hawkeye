@@ -93,6 +93,8 @@ type envOpts struct {
 	social     *fakeSocial                // fake Google and GitHub for social sign-in (nil: newEnvOpts makes one)
 	reqTimeout time.Duration              // REQUEST_TIMEOUT (0: 10 s)
 	admins     []string                   // ADMINS: staff email addresses
+	logw       io.Writer                  // where the server logs (nil: discarded)
+	uptimeURL  string                     // a stand-in for UptimeRobot's API (empty: the real one)
 }
 
 func newEnv(t *testing.T, rateLimit int) *env { return newEnvOpts(t, rateLimit, envOpts{}) }
@@ -100,7 +102,11 @@ func newEnv(t *testing.T, rateLimit int) *env { return newEnvOpts(t, rateLimit, 
 // buildApp assembles the API against pool. It is called more than once on one pool to simulate several API processes.
 func buildApp(t *testing.T, pool *pgxpool.Pool, mail *email.Memory, rateLimit int, o envOpts) *echo.Echo {
 	t.Helper()
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	logw := io.Writer(io.Discard)
+	if o.logw != nil {
+		logw = o.logw
+	}
+	log := slog.New(slog.NewTextHandler(logw, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	tf := twofactor.NewService(pool, testutil.SecretBox(), mail, log, "http://app.test")
 	if o.clock != nil {
 		tf.WithClock(o.clock)
@@ -165,6 +171,7 @@ func buildApp(t *testing.T, pool *pgxpool.Pool, mail *email.Memory, rateLimit in
 	if o.social != nil {
 		opts.SocialProviders = o.social.providers()
 	}
+	opts.UptimeRobotBaseURL = o.uptimeURL
 	opts.AdConversions = adconversions.NewRecorder(pool, o.adConv)
 	if !o.noAPIKeys {
 		opts.OAuth = oauth.NewService(pool, planSvc, tf, mail, log, "http://app.test")

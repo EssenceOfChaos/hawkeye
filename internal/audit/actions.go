@@ -50,6 +50,7 @@ const (
 	MonitorCreated          = "monitor.created"
 	MonitorChanged          = "monitor.changed" // details: fields (the names of the settings that were sent)
 	MonitorDeleted          = "monitor.deleted"
+	ImportApplied           = "import.applied" // details: source, created, existing, skipped, failed (counts only)
 	MonitorPaused           = "monitor.paused"
 	MonitorResumed          = "monitor.resumed"
 	MonitorStatsReset       = "monitor.stats_reset"
@@ -92,7 +93,7 @@ var (
 		TwoFactorDisabled, RecoveryCodesRegenerated, DataExported, IdentityConnected, IdentityDisconnected, AdminViewed, WaitlistAnnounced}
 	OrganizationActions = []string{OrganizationRenamed, OwnershipTransferred, TwoFactorRequirement, AIDraftsSetting, AIAnalysisSetting, AlertGroupingSetting, SubscriptionCanceled, MemberInvited,
 		InvitationResent, InvitationRevoked, MemberJoined, MemberRemoved, MemberLeft, APIKeyCreated, APIKeyRevoked, AppConnected, AppDisconnected,
-		AlertDestinationAdded, AlertDestinationChanged, AlertDestinationRemoved, MonitorCreated, MonitorChanged, MonitorDeleted, MonitorPaused,
+		AlertDestinationAdded, AlertDestinationChanged, AlertDestinationRemoved, MonitorCreated, MonitorChanged, MonitorDeleted, ImportApplied, MonitorPaused,
 		MonitorResumed, MonitorStatsReset, MonitorStatsRestored, BadgeEnabled, BadgeDisabled, PingAddressRotated, DNSChangeAccepted, ClientLinkCreated, ClientLinkChanged, ClientLinkReplaced,
 		ClientLinkRevoked, StatusPageCreated, StatusPageChanged, StatusPageDeleted, StatusPageDomainSet,
 		StatusPageDomainRemoved, StatusPageDomainVerified, StatusPageDomainFailing, StatusPageDomainDisabled, MaintenanceScheduled,

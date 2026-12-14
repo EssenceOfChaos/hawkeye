@@ -27,6 +27,8 @@ import (
 	"hawkeye/internal/domains"
 	"hawkeye/internal/errtrack"
 	"hawkeye/internal/heartbeats"
+	"hawkeye/internal/imports"
+	"hawkeye/internal/imports/uptimerobot"
 	"hawkeye/internal/incidentdraft"
 	"hawkeye/internal/invitations"
 	"hawkeye/internal/lifecycle"
@@ -101,6 +103,9 @@ type Options struct {
 	WorkflowChecker *checks.Checker
 	// SecretBox opens failure snapshots' body excerpts (GET /incidents/:id/snapshot/body); nil turns that endpoint off.
 	SecretBox *secrets.Box
+	// UptimeRobotBaseURL and UptimeRobotHTTP point the UptimeRobot import elsewhere: for tests only. Empty: the real API.
+	UptimeRobotBaseURL string
+	UptimeRobotHTTP    *http.Client
 	// SocialProviders are the sign-in providers offered (google, github), by name; empty offers none. Email and password work either way.
 	SocialProviders map[string]socialauth.Provider
 	AppBaseURL      string   // public address of the app (status page and ping addresses in MCP tool results)
@@ -249,6 +254,24 @@ func registerAPI(e *echo.Echo, o Options) {
 	if perMin < 1 {
 		perMin = 10
 	}
+	var appMetrics *metrics.Metrics
+	if o.Metrics != nil {
+		appMetrics = o.Metrics.App
+	}
+	if o.PgPool != nil && o.Monitors != nil {
+		h.imports = imports.NewService(o.PgPool, o.SecretBox, imports.Deps{Monitors: o.Monitors, Destinations: o.Notifications, Maintenance: o.Maintenance,
+			StatusPages: o.StatusPages, PageDomains: o.PageDomains, AppBaseURL: o.AppBaseURL}, appMetrics)
+	}
+	h.uptimeRobot = func(key string) *uptimerobot.Client {
+		if o.UptimeRobotBaseURL != "" {
+			hc := o.UptimeRobotHTTP
+			if hc == nil {
+				hc = &http.Client{Timeout: 30 * time.Second}
+			}
+			return uptimerobot.NewAt(o.UptimeRobotBaseURL, key, hc)
+		}
+		return uptimerobot.New(key)
+	}
 	emailPerHour := o.EmailActionLimitPerHour
 	if emailPerHour < 1 {
 		emailPerHour = 3
@@ -260,6 +283,9 @@ func registerAPI(e *echo.Echo, o Options) {
 	if o.Limiter != nil {
 		deps := limiterDeps{l: o.Limiter, m: o.Metrics, log: o.Logger}
 		h.limits = deps
+		h.perOrg = func(scope string, n int, window time.Duration) echo.MiddlewareFunc {
+			return deps.by("org:"+scope, n, window, func(c *echo.Context) string { return currentOrg(c).String() })
+		}
 		limit = func(scope string) echo.MiddlewareFunc { return deps.byIP("route:"+scope, perMin, time.Minute) }
 	} else {
 		mem := middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
@@ -270,6 +296,15 @@ func registerAPI(e *echo.Echo, o Options) {
 			DenyHandler:         func(*echo.Context, string, error) error { return errRateLimited },
 		})
 		limit = func(string) echo.MiddlewareFunc { return mem }
+		h.perOrg = func(_ string, n int, window time.Duration) echo.MiddlewareFunc {
+			return middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
+				Store: middleware.NewRateLimiterMemoryStoreWithConfig(middleware.RateLimiterMemoryStoreConfig{
+					Rate: float64(n) / window.Seconds(), Burst: n, ExpiresIn: window,
+				}),
+				IdentifierExtractor: func(c *echo.Context) (string, error) { return currentOrg(c).String(), nil },
+				DenyHandler:         func(*echo.Context, string, error) error { return errRateLimited },
+			})
+		}
 	}
 	// A generous per-process, per-IP ceiling for the whole API absorbs floods before they reach handlers.
 	if o.GlobalRateLimitPerMin > 0 {
@@ -575,6 +610,12 @@ func registerAPI(e *echo.Echo, o Options) {
 	api.GET("/domains", h.listDomains)
 	api.POST("/domains", h.createDomain, requireOwner)
 	api.DELETE("/domains/:domainID", h.deleteDomain, requireOwner)
+	// Imports from other services: session-only, so a third-party key is only ever typed on a HawkEye page (docs/plan-uptimerobot-import.md).
+	if h.imports != nil {
+		scoped.POST("/imports/uptimerobot", h.previewUptimeRobot, h.perOrg("import-preview", importPreviewsPerHour, time.Hour))
+		scoped.GET("/imports/:importID", h.getImport)
+		scoped.POST("/imports/:importID/apply", h.applyImport, requireVerifiedEmail)
+	}
 	scoped.GET("/notification-settings", h.listSettings) // lists alert destinations, so it stays session-only
 	scoped.POST("/notification-settings", h.createSetting, requireOwner, requireVerifiedEmail, limit("create-alert"))
 	scoped.POST("/notification-settings/telegram-link", h.telegramLink, requireOwner, requireVerifiedEmail, limit("create-alert"))

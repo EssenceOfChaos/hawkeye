@@ -410,3 +410,37 @@ func TestAIAnalysisVotesOlderThanAYearAreRemoved(t *testing.T) {
 		t.Fatalf("left %d, removed %d", n, st.AIFeedback)
 	}
 }
+
+// An import's details (preview, credentials, result) are cleared a day after the preview expires; the row, with its gap counts, is kept 13
+// months.
+func TestImportDetailsClearedAndRowsKept(t *testing.T) {
+	e := newEnv(t)
+	org := e.org(t, "free", "active")
+	insert := func(age string) uuid.UUID {
+		var id uuid.UUID
+		if err := e.pool.QueryRow(t.Context(), `INSERT INTO imports (organization_id, source, preview, secrets, result, gaps, created_at, expires_at)
+			VALUES ($1, 'uptimerobot', '{"items": []}', 'enc:v1:x', '{"created": []}', '{"ping": {"items": 2}}', now() - $2::interval,
+			now() - $2::interval + interval '24 hours') RETURNING id`, org, age).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	fresh, old, ancient := insert("1 hour"), insert("49 hours"), insert("14 months")
+	st, err := e.job(1000).RunOnce(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM imports WHERE id = $1 AND preview IS NOT NULL AND secrets IS NOT NULL`, fresh); n != 1 {
+		t.Error("a fresh import lost its details")
+	}
+	if n := e.count(t, `SELECT count(*) FROM imports WHERE id = $1 AND preview IS NULL AND secrets IS NULL AND result IS NULL
+		AND details_cleared_at IS NOT NULL AND gaps->'ping'->>'items' = '2' AND source = 'uptimerobot'`, old); n != 1 {
+		t.Error("an import two days old should keep only its source, dates and gaps")
+	}
+	if n := e.count(t, `SELECT count(*) FROM imports WHERE id = $1`, ancient); n != 0 {
+		t.Error("an import over 13 months old should be gone")
+	}
+	if st.ImportDetails != 1 || st.Imports != 1 {
+		t.Errorf("stats: %+v", st)
+	}
+}

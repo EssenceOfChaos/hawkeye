@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"hawkeye/internal/checks"
 	"hawkeye/internal/imports"
@@ -71,10 +72,10 @@ func (m *mapper) base(mon Monitor, r string, ask *[]func()) imports.Item {
 }
 
 // website maps HTTP and KEYWORD monitors.
-func (m *mapper) website(mon Monitor) { m.websiteWith(mon, imports.Change{}) }
+func (m *mapper) website(mon Monitor) { m.websiteWith(mon, imports.Change{}, nil) }
 
-// websiteWith maps a website check, adding extra to its changes when it has text.
-func (m *mapper) websiteWith(mon Monitor, extra imports.Change) {
+// websiteWith maps a website check, adding extra to its changes when it has text, and checking the response with assertions when given.
+func (m *mapper) websiteWith(mon Monitor, extra imports.Change, assertions []checks.Assertion) {
 	r := ref("monitor", mon.ID)
 	var ask []func()
 	it := m.base(mon, r, &ask)
@@ -117,6 +118,9 @@ func (m *mapper) websiteWith(mon Monitor, extra imports.Change) {
 			kind = "body_not_contains"
 		}
 		in.Assertions = []checks.Assertion{{Type: kind, Value: mon.KeywordValue, IgnoreCase: mon.KeywordCaseType == 1}}
+	}
+	if len(assertions) > 0 {
+		in.Assertions = assertions
 	}
 
 	if codes := mon.SuccessHTTPResponseCodes; len(codes) > 0 && !sameSet(codes, defaultCodes) {
@@ -339,15 +343,81 @@ func dnsOrder(t string) int {
 	return len(checks.RecordTypes)
 }
 
-// api moves an API monitor's request as a website check; its assertions have no HawkEye equivalent to map to yet.
+// api moves an API monitor's request as a website check, and its response checks as JSON path assertions when all of them can move: every
+// comparison has a HawkEye operator, every path is one HawkEye reads, and all must pass (AND, or a single check). Otherwise none move, and a
+// change says which part didn't, so the person adds them by hand.
 func (m *mapper) api(mon Monitor) {
 	cfg, _ := mon.config()
-	extra := imports.Change{}
-	if cfg.APIAssertions != nil && len(cfg.APIAssertions.Checks) > 0 {
-		extra = imports.Change{Reason: imports.ReasonAPIAssertions,
-			Text: "Its response checks don't move; add them as assertions on the monitor."}
+	a := cfg.APIAssertions
+	if a == nil || len(a.Checks) == 0 {
+		m.websiteWith(mon, imports.Change{}, nil)
+		return
 	}
-	m.websiteWith(mon, extra)
+	as, why := apiAssertions(a)
+	if why != "" {
+		m.websiteWith(mon, imports.Change{Reason: imports.ReasonAPIAssertions,
+			Text: "Its response checks don't move (" + why + "); add them as assertions on the monitor."}, nil)
+		return
+	}
+	m.websiteWith(mon, imports.Change{}, as)
+}
+
+// apiOperators are the UptimeRobot comparisons HawkEye has, and the operator each becomes; the last two take no value.
+var apiOperators = map[string]string{
+	"equals": checks.OpEquals, "not_equals": checks.OpNotEquals, "contains": checks.OpContains,
+	"greater_than": checks.OpGreaterThan, "less_than": checks.OpLessThan,
+	"is_not_null": checks.OpExists, "is_null": checks.OpNotExists,
+}
+
+// apiAssertions maps every check, or returns why they can't all move.
+func apiAssertions(a *APIAssertions) ([]checks.Assertion, string) {
+	if len(a.Checks) > 1 && !strings.EqualFold(a.Logic, "AND") {
+		return nil, "HawkEye needs every check to pass; these use " + strings.ToUpper(a.Logic) + " logic"
+	}
+	if len(a.Checks) > monitors.MaxAssertions {
+		return nil, fmt.Sprintf("HawkEye takes up to %d", monitors.MaxAssertions)
+	}
+	var out []checks.Assertion
+	var missing []string
+	for _, c := range a.Checks {
+		op, ok := apiOperators[c.Comparison]
+		if !ok {
+			if !slices.Contains(missing, c.Comparison) {
+				missing = append(missing, c.Comparison)
+			}
+			continue
+		}
+		path := strings.TrimSpace(c.Property)
+		if checks.ValidatePath(path) != nil || len(path) > 200 {
+			return nil, fmt.Sprintf("HawkEye can't read the path %s", path)
+		}
+		as := checks.Assertion{Type: checks.AssertJSONPath, Path: path, Operator: op}
+		if op != checks.OpExists && op != checks.OpNotExists {
+			as.Value = targetText(c.Target)
+			if utf8.RuneCountInString(as.Value) > 1000 {
+				return nil, "a value is longer than HawkEye's 1000 characters"
+			}
+			if slices.Contains(checks.NumberOperators, op) {
+				if _, ok := checks.ParseNumber(as.Value); !ok {
+					return nil, fmt.Sprintf("%s compares with %q, which isn't a number", path, as.Value)
+				}
+			}
+		}
+		out = append(out, as)
+	}
+	if len(missing) > 0 {
+		return nil, "HawkEye has no " + strings.Join(missing, " or ") + " comparison"
+	}
+	return out, ""
+}
+
+// targetText writes a check's target the way HawkEye's rules hold values: strings as they are, anything else as JSON (5, 2.5, true).
+func targetText(v any) string {
+	if s, ok := v.(string); ok {
+		return s
+	}
+	b, _ := json.Marshal(v)
+	return string(b)
 }
 
 // host is a monitor's address without a scheme, path or trailing dot.
