@@ -57,7 +57,10 @@ func (m *mapper) base(mon Monitor, r string, ask *[]func()) imports.Item {
 }
 
 // website maps HTTP and KEYWORD monitors.
-func (m *mapper) website(mon Monitor) {
+func (m *mapper) website(mon Monitor) { m.websiteWith(mon, imports.Change{}) }
+
+// websiteWith maps a website check, adding extra to its changes when it has text.
+func (m *mapper) websiteWith(mon Monitor, extra imports.Change) {
 	r := ref("monitor", mon.ID)
 	var ask []func()
 	it := m.base(mon, r, &ask)
@@ -154,16 +157,192 @@ func (m *mapper) website(mon Monitor) {
 		it.Changes = append(it.Changes, imports.Change{Text: "UptimeRobot's automatic slow-response limit doesn't move; set one on the monitor if you want it."})
 	}
 
+	if extra.Text != "" {
+		it.Changes = append([]imports.Change{extra}, it.Changes...)
+	}
+	m.finish(it, ask)
+}
+
+// other maps every type that isn't a website check.
+func (m *mapper) other(mon Monitor) {
+	switch mon.Type {
+	case "PING":
+		m.ping(mon)
+	case "PORT":
+		m.port(mon)
+	case "HEARTBEAT":
+		m.heartbeat(mon)
+	case "DNS":
+		m.dns(mon)
+	case "API":
+		m.api(mon)
+	case "UDP":
+		m.cantMove(mon, imports.ReasonMonitorTypeUDP, "HawkEye doesn't check UDP ports.")
+	case "VISUAL_COMPARISON":
+		m.cantMove(mon, imports.ReasonMonitorTypeVisual, "HawkEye doesn't compare how pages look.")
+	case "THIRD_PARTY_SERVICE":
+		m.cantMove(mon, imports.ReasonMonitorTypeThirdPty, "HawkEye doesn't follow other services' status pages.")
+	default:
+		m.cantMove(mon, "", fmt.Sprintf("HawkEye has no %s monitors.", mon.Type))
+	}
+}
+
+func (m *mapper) cantMove(mon Monitor, reason imports.Reason, text string) {
+	m.add(imports.Item{Ref: ref("monitor", mon.ID), Kind: imports.KindMonitor, Name: mon.FriendlyName, Outcome: imports.OutcomeCantMove,
+		Changes: []imports.Change{{Reason: reason, Text: text}}})
+}
+
+// finish adds the item, then asks its queued questions (Ask changes only items already added).
+func (m *mapper) finish(it imports.Item, ask []func()) {
 	m.add(it)
 	for _, a := range ask {
 		a()
 	}
 }
 
-// other maps every other type; Task 6 of the build plan fills it in.
-func (m *mapper) other(mon Monitor) {
-	m.add(imports.Item{Ref: ref("monitor", mon.ID), Kind: imports.KindMonitor, Name: mon.FriendlyName, Outcome: imports.OutcomeCantMove,
-		Changes: []imports.Change{{Text: fmt.Sprintf("HawkEye has no %s monitors.", mon.Type)}}})
+// ping offers a website check of the host: HawkEye doesn't send pings.
+func (m *mapper) ping(mon Monitor) {
+	r := ref("monitor", mon.ID)
+	var ask []func()
+	it := m.base(mon, r, &ask)
+	it.Monitor.Input.URL = "https://" + host(mon.URL)
+	ask = append(ask, func() {
+		m.p.Ask(imports.ReasonPing, r, "HawkEye doesn't send pings. A website check of the same address tells you the server answers.",
+			"Check the website instead")
+	})
+	m.finish(it, ask)
+}
+
+// port maps a port check to a TCP monitor, or offers a website check for the web ports.
+func (m *mapper) port(mon Monitor) {
+	r := ref("monitor", mon.ID)
+	if mon.PortAlertCondition != nil && strings.EqualFold(*mon.PortAlertCondition, "OPEN") {
+		m.cantMove(mon, imports.ReasonPortAlertWhenOpen, "HawkEye alerts when a port stops accepting connections, not when it opens.")
+		return
+	}
+	port := 0
+	if mon.Port != nil {
+		port = *mon.Port
+	}
+	var ask []func()
+	switch {
+	case port == 80 || port == 443:
+		it := m.base(mon, r, &ask)
+		scheme := "http://"
+		if port == 443 {
+			scheme = "https://"
+		}
+		it.Monitor.Input.URL = scheme + host(mon.URL)
+		ask = append(ask, func() {
+			m.p.Ask(imports.ReasonPortNotSupported, r, "Some monitors watch a web port. HawkEye checks those as websites, which also confirms the server answers.",
+				"Check the website instead")
+		})
+		m.finish(it, ask)
+	case !checks.IsTCPPort(port):
+		m.cantMove(mon, imports.ReasonPortNotSupported, fmt.Sprintf("HawkEye doesn't check port %d.", port))
+	case !m.t.Plan.TCPEnabled:
+		// Create refuses TCP monitors on plans without them, so there is nothing to prepare.
+		m.cantMove(mon, imports.ReasonPortNeedsPlan, "Port checks come with a paid plan; move it after you upgrade.")
+	default:
+		it := m.base(mon, r, &ask)
+		in := &it.Monitor.Input
+		in.Type, in.URL, in.TCPPort = "tcp", host(mon.URL), &port
+		m.finish(it, ask)
+	}
+}
+
+// heartbeat moves a cron job check. It starts paused: the job pings UptimeRobot until someone gives it HawkEye's address.
+func (m *mapper) heartbeat(mon Monitor) {
+	r := ref("monitor", mon.ID)
+	var ask []func()
+	it := m.base(mon, r, &ask)
+	in := &it.Monitor.Input
+	in.Type, in.Paused, it.Paused = "heartbeat", true, true
+	if mon.GracePeriod > 0 {
+		grace := mon.GracePeriod
+		in.GraceSeconds = &grace
+	}
+	it.Changes = append(it.Changes, imports.Change{Text: "Your job needs HawkEye's ping address; the monitor starts paused until you change it."})
+	m.finish(it, ask)
+}
+
+// dns makes one HawkEye monitor per record type, since a HawkEye DNS monitor checks one record type.
+func (m *mapper) dns(mon Monitor) {
+	cfg, _ := mon.config()
+	types := make([]string, 0, len(cfg.DNSRecords))
+	for t := range cfg.DNSRecords {
+		types = append(types, t)
+	}
+	sort.Slice(types, func(i, j int) bool { return dnsOrder(types[i]) < dnsOrder(types[j]) })
+	if len(types) == 0 {
+		m.cantMove(mon, imports.ReasonDNSRecordType, "It doesn't name a record to check.")
+		return
+	}
+	for _, t := range types {
+		r := fmt.Sprintf("%s:%s", ref("monitor", mon.ID), strings.ToLower(t))
+		upper := strings.ToUpper(t)
+		if !slices.Contains(checks.RecordTypes, upper) {
+			m.add(imports.Item{Ref: r, Kind: imports.KindMonitor, Name: mon.FriendlyName + " (" + upper + ")", Outcome: imports.OutcomeCantMove,
+				Changes: []imports.Change{{Reason: imports.ReasonDNSRecordType, Text: fmt.Sprintf("HawkEye doesn't check %s records.", upper)}}})
+			continue
+		}
+		var ask []func()
+		it := m.base(mon, r, &ask)
+		it.Name = mon.FriendlyName + " (" + upper + ")"
+		in := &it.Monitor.Input
+		in.Name = truncate(in.Name, maxName-len(upper)-3) + " (" + upper + ")"
+		in.Type, in.URL, in.DNSRecordType = "dns", host(mon.URL), &upper
+		values := cfg.DNSRecords[t]
+		switch len(values) {
+		case 0:
+		case 1:
+			v := values[0]
+			if upper == "MX" { // UptimeRobot writes the priority first; HawkEye checks the host
+				f := strings.Fields(v)
+				if len(f) > 0 {
+					v = f[len(f)-1]
+				}
+			}
+			if norm, bad := checks.NormalizeDNSExpected(upper, v); bad == "" && norm != "" {
+				in.DNSExpected = &norm
+			} else {
+				it.Changes = append(it.Changes, imports.Change{Text: fmt.Sprintf("The expected answer %q doesn't move; HawkEye alerts when the answer changes.", values[0])})
+			}
+		default:
+			it.Changes = append(it.Changes, imports.Change{Text: "HawkEye checks one expected answer; it alerts when the set of answers changes."})
+		}
+		m.finish(it, ask)
+	}
+}
+
+func dnsOrder(t string) int {
+	if i := slices.Index(checks.RecordTypes, strings.ToUpper(t)); i >= 0 {
+		return i
+	}
+	return len(checks.RecordTypes)
+}
+
+// api moves an API monitor's request as a website check; its assertions have no HawkEye equivalent to map to yet.
+func (m *mapper) api(mon Monitor) {
+	cfg, _ := mon.config()
+	extra := imports.Change{}
+	if cfg.APIAssertions != nil && len(cfg.APIAssertions.Checks) > 0 {
+		extra = imports.Change{Reason: imports.ReasonAPIAssertions,
+			Text: "Its response checks don't move; add them as assertions on the monitor."}
+	}
+	m.websiteWith(mon, extra)
+}
+
+// host is a monitor's address without a scheme, path or trailing dot.
+func host(s string) string {
+	s = strings.TrimSpace(s)
+	if u, err := url.Parse(s); err == nil && u.Host != "" {
+		return u.Hostname()
+	}
+	if i := strings.IndexAny(s, "/:"); i >= 0 {
+		s = s[:i]
+	}
+	return strings.TrimSuffix(s, ".")
 }
 
 // secret keeps a check's password or token apart from the preview.
@@ -191,10 +370,15 @@ func name(mon Monitor) string {
 	if n == "" {
 		n = strings.TrimSpace(mon.URL)
 	}
-	if r := []rune(n); len(r) > maxName {
-		n = string(r[:maxName])
+	return truncate(n, maxName)
+}
+
+// truncate cuts s to at most n characters.
+func truncate(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
 	}
-	return n
+	return s
 }
 
 func headers(h map[string]string) []checks.Header {

@@ -288,3 +288,150 @@ func TestMethodAndCertificateNotesAreSaidOnce(t *testing.T) {
 		t.Errorf("certificate note: %+v", ssl)
 	}
 }
+
+// specMonitor is the first monitor of a spec fixture (testdata/spec).
+func specMonitor(t *testing.T, name string) Monitor {
+	t.Helper()
+	var page struct{ Data []Monitor }
+	if err := json.Unmarshal([]byte(fixture(t, "spec/"+name)), &page); err != nil {
+		t.Fatal(err)
+	}
+	return page.Data[0]
+}
+
+// stepZeroMonitor is the first monitor of a Step 0 fixture.
+func stepZeroMonitor(t *testing.T, name string, change func(m *Monitor)) Monitor {
+	t.Helper()
+	var page struct{ Data []Monitor }
+	if err := json.Unmarshal([]byte(fixture(t, name)), &page); err != nil {
+		t.Fatal(err)
+	}
+	m := page.Data[0]
+	if change != nil {
+		change(&m)
+	}
+	return m
+}
+
+func TestMapOtherMonitorKinds(t *testing.T) {
+	type want struct {
+		ref, outcome, kind, url string
+		port                    int
+		reasons, asks           []imports.Reason
+	}
+	cases := []struct {
+		name string
+		plan plans.Plan
+		mon  func(t *testing.T) Monitor
+		want []want
+	}{
+		{"a ping asks, with a website check of the host", freePlan,
+			func(t *testing.T) Monitor { return stepZeroMonitor(t, "monitors_ping.json", nil) },
+			[]want{{outcome: imports.OutcomeAsk, kind: "http", url: "https://example.com", asks: []imports.Reason{imports.ReasonPing}}}},
+		{"port 80 asks, with a website check over http", freePlan,
+			func(t *testing.T) Monitor { return stepZeroMonitor(t, "monitors_port.json", nil) },
+			[]want{{outcome: imports.OutcomeAsk, kind: "http", url: "http://example.com", asks: []imports.Reason{imports.ReasonPortNotSupported}}}},
+		{"port 443 asks, with a website check over https", proPlan,
+			func(t *testing.T) Monitor {
+				return stepZeroMonitor(t, "monitors_port.json", func(m *Monitor) { m.Port = ptr(443) })
+			},
+			[]want{{outcome: imports.OutcomeAsk, kind: "http", url: "https://example.com", asks: []imports.Reason{imports.ReasonPortNotSupported}}}},
+		{"a supported port moves on a plan with TCP", proPlan,
+			func(t *testing.T) Monitor {
+				return stepZeroMonitor(t, "monitors_port.json", func(m *Monitor) { m.Port = ptr(5432) })
+			},
+			[]want{{outcome: imports.OutcomeAsIs, kind: "tcp", url: "example.com", port: 5432}}},
+		{"a supported port can't move on a plan without TCP", freePlan,
+			func(t *testing.T) Monitor {
+				return stepZeroMonitor(t, "monitors_port.json", func(m *Monitor) { m.Port = ptr(5432) })
+			},
+			[]want{{outcome: imports.OutcomeCantMove, reasons: []imports.Reason{imports.ReasonPortNeedsPlan}}}},
+		{"a port HawkEye doesn't check can't move", proPlan,
+			func(t *testing.T) Monitor {
+				return stepZeroMonitor(t, "monitors_port.json", func(m *Monitor) { m.Port = ptr(25) })
+			},
+			[]want{{outcome: imports.OutcomeCantMove, reasons: []imports.Reason{imports.ReasonPortNotSupported}}}},
+		{"alerting when a port is open can't move", proPlan,
+			func(t *testing.T) Monitor {
+				return stepZeroMonitor(t, "monitors_port.json", func(m *Monitor) { m.Port, m.PortAlertCondition = ptr(5432), ptr("OPEN") })
+			},
+			[]want{{outcome: imports.OutcomeCantMove, reasons: []imports.Reason{imports.ReasonPortAlertWhenOpen}}}},
+		{"a heartbeat moves paused, with its new address", freePlan,
+			func(t *testing.T) Monitor { return specMonitor(t, "monitors_heartbeat.json") },
+			[]want{{outcome: imports.OutcomeChanged, kind: "heartbeat"}}},
+		{"a DNS monitor becomes one per record type", proPlan,
+			func(t *testing.T) Monitor { return specMonitor(t, "monitors_dns.json") },
+			[]want{
+				{ref: "ur:monitor:2002:a", outcome: imports.OutcomeAsIs, kind: "dns", url: "example.com"},
+				{ref: "ur:monitor:2002:mx", outcome: imports.OutcomeAsIs, kind: "dns", url: "example.com"},
+				{ref: "ur:monitor:2002:cname", outcome: imports.OutcomeCantMove, reasons: []imports.Reason{imports.ReasonDNSRecordType}},
+			}},
+		{"an API monitor moves its request; its assertions are checked by hand", proPlan,
+			func(t *testing.T) Monitor { return specMonitor(t, "monitors_api.json") },
+			[]want{{outcome: imports.OutcomeChanged, kind: "http", url: "https://api.example.com/health",
+				reasons: []imports.Reason{imports.ReasonAPIAssertions}}}},
+		{"UDP can't move", proPlan, func(t *testing.T) Monitor { return baseMonitor(t, func(m *Monitor) { m.Type = "UDP" }) },
+			[]want{{outcome: imports.OutcomeCantMove, reasons: []imports.Reason{imports.ReasonMonitorTypeUDP}}}},
+		{"visual comparison can't move", proPlan, func(t *testing.T) Monitor { return baseMonitor(t, func(m *Monitor) { m.Type = "VISUAL_COMPARISON" }) },
+			[]want{{outcome: imports.OutcomeCantMove, reasons: []imports.Reason{imports.ReasonMonitorTypeVisual}}}},
+		{"third-party service status can't move", proPlan, func(t *testing.T) Monitor { return baseMonitor(t, func(m *Monitor) { m.Type = "THIRD_PARTY_SERVICE" }) },
+			[]want{{outcome: imports.OutcomeCantMove, reasons: []imports.Reason{imports.ReasonMonitorTypeThirdPty}}}},
+		{"an unknown type can't move, and nothing breaks", proPlan, func(t *testing.T) Monitor { return baseMonitor(t, func(m *Monitor) { m.Type = "SOMETHING_NEW" }) },
+			[]want{{outcome: imports.OutcomeCantMove}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mon := tc.mon(t)
+			p, _ := mapMonitors(tc.plan, mon)
+			if len(p.Items) != len(tc.want) {
+				t.Fatalf("items: %+v", p.Items)
+			}
+			for i, w := range tc.want {
+				it := p.Items[i]
+				if w.ref == "" {
+					w.ref = "ur:monitor:" + jsonInt(mon.ID)
+				}
+				if it.Ref != w.ref || it.Outcome != w.outcome || !slices.Equal(reasons(it), w.reasons) || !slices.Equal(asked(p, it.Ref), w.asks) {
+					t.Errorf("item %d: ref %s, outcome %s, changes %+v, asks %v", i, it.Ref, it.Outcome, it.Changes, asked(p, it.Ref))
+				}
+				if w.outcome == imports.OutcomeCantMove {
+					if it.Monitor != nil || len(it.Changes) == 0 {
+						t.Errorf("item %d: a can't-move item has no draft and says why: %+v", i, it)
+					}
+					continue
+				}
+				in := it.Monitor.Input
+				kind := in.Type
+				if kind == "" {
+					kind = "http"
+				}
+				if kind != w.kind || (w.url != "" && in.URL != w.url) || (w.port != 0 && (in.TCPPort == nil || *in.TCPPort != w.port)) {
+					t.Errorf("item %d: %s %s %v", i, kind, in.URL, in.TCPPort)
+				}
+			}
+		})
+	}
+}
+
+func TestHeartbeatDetails(t *testing.T) {
+	p, _ := mapMonitors(agencyPlan, specMonitor(t, "monitors_heartbeat.json"))
+	it := p.Items[0]
+	in := it.Monitor.Input
+	if !it.Paused || !in.Paused || *in.CheckIntervalSeconds != 86400 || in.GraceSeconds == nil || *in.GraceSeconds != 3600 || in.URL != "" {
+		t.Fatalf("heartbeat: %+v", in)
+	}
+	if len(it.Changes) != 1 || !strings.Contains(it.Changes[0].Text, "ping address") {
+		t.Errorf("changes: %+v", it.Changes)
+	}
+}
+
+func TestDNSDetails(t *testing.T) {
+	p, _ := mapMonitors(proPlan, specMonitor(t, "monitors_dns.json"))
+	a, mx := p.Items[0].Monitor.Input, p.Items[1].Monitor.Input
+	if *a.DNSRecordType != "A" || *a.DNSExpected != "93.184.215.14" || *mx.DNSRecordType != "MX" || *mx.DNSExpected != "mail.example.com" {
+		t.Fatalf("a %+v, mx %+v", a, mx)
+	}
+	if !strings.HasSuffix(p.Items[0].Name, "(A)") || !strings.HasSuffix(a.Name, "(A)") {
+		t.Errorf("names: %q %q", p.Items[0].Name, a.Name)
+	}
+}
