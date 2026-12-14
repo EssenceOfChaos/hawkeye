@@ -1408,7 +1408,8 @@ fieldset.heartbeat-timing legend { padding: 0; margin-bottom: .35rem; }
 .import-counts { margin: 1rem 0 .5rem; }
 .import-notes { margin: 0 0 1rem; padding-left: 1.2rem; color: var(--muted); }
 .import-question { border: 1px solid var(--line); border-radius: .5rem; padding: .75rem 1rem .9rem; margin: 0 0 1rem; min-width: 0; }
-.import-question legend { font-weight: 600; padding: 0 .35rem; }
+.import-question legend { float: left; width: 100%; font-weight: 600; padding: 0; margin: 0 0 .35rem; }
+.import-question legend + * { clear: both; }
 .import-question .hint { margin: 0 0 .5rem; overflow-wrap: anywhere; }
 .import-option { display: block; padding: .2rem 0; }
 .import-items { list-style: none; padding: 0; margin: 0; }
