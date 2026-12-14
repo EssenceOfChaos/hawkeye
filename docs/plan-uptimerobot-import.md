@@ -117,7 +117,7 @@ Field names are UptimeRobot v3's. "Ask" means a question in the preview.
 | `postValueType` / `postValueData` | `body` and `Content-Type` | `RAW_JSON` becomes a JSON body; `KEY_VALUE` becomes a form-encoded body |
 | `authType` `HTTP_BASIC` / `BEARER` | `auth` basic / bearer | Encrypted; never in the preview Claude reads. A bearer token comes back in `httpPassword`, with `httpUsername` empty |
 | `authType` `DIGEST` | nothing | Ask: move without the password (the check will likely fail), or leave out |
-| `successHttpResponseCodes` | `expected_status_code` | The default (`2xx`, `3xx`) is HawkEye's default (below 400 is up). A single code moves as is. A list we can't express: ask, offering the closest |
+| `successHttpResponseCodes` | `expected_status_codes` | The default (`2xx`, `3xx`) is HawkEye's default (below 400 is up). Other lists move as is (up to 10 codes and classes such as `2xx`); a longer list is a `status_code_list` gap: ask, offering the closest |
 | `followRedirections: false` | none | HawkEye always follows redirects: moves with a note |
 | `checkSSLErrors: false` | none | HawkEye always verifies certificates: moves with a note that an invalid certificate will now fail the check |
 | `sslExpirationReminder`, `domainExpirationReminder` | automatic | HawkEye warns 30, 14, 7 and 1 days before for HTTPS monitors (domains up to the plan's limit). Custom `sslExpirationPeriodDays` don't carry over: noted |
@@ -196,10 +196,10 @@ Every import records why things didn't move 1:1, so the gaps worth closing are c
 **Before the import:** two small, cheap gaps that would otherwise affect common UptimeRobot setups. Both are **built**, and the monitor menu
 (`docs/plan-monitor-actions.md`: clone, reset stats that can be undone, quick maintenance and quick tags) closes more of what switchers use every day.
 
-| Gap | Why now | Size |
+| Gap | Why | Built as |
 |---|---|---|
-| Case-insensitive content checks | Every UptimeRobot keyword monitor carries a case setting; HawkEye only matches exact text (`bytes.Contains` in `internal/checks/request.go`). An option on `body_contains` and `body_not_contains`, default off for existing checks | About a day |
-| Several accepted status codes | UptimeRobot takes a list (for example 200 and 401); HawkEye takes one `expected_status_code` | 1 to 2 days |
+| Case-insensitive content checks | Every UptimeRobot keyword monitor carries a case setting | `ignore_case` on `body_contains` and `body_not_contains`, off by default |
+| Several accepted status codes | UptimeRobot takes a list (for example 200 and 401) | `expected_status_codes`: up to 10 exact codes and classes such as `2xx` |
 
 With both built, `keyword_case` and most `status_code_list` cases become "moves as is" in the mapping tables.
 
