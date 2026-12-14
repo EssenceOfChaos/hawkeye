@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { availableRanges, formatMoney, formatShortDateTime, formatMs, formatPeriod, formatUptime, reportMonths, reportPdfPath, shortInterval, statusUptime, timeAgo } from './format'
+import { availableRanges, formatMoney, formatShortDateTime, formatMs, formatUntil, formatPeriod, formatUptime, reportMonths, reportPdfPath, shortInterval, statusUptime, timeAgo } from './format'
 
 describe('format', () => {
   it('formats uptime without false precision or rounding up', () => {
@@ -107,5 +107,17 @@ describe('formatShortDateTime', () => {
     expect(thisYear).toMatch(/13:37/)
     expect(thisYear).not.toMatch(/2026/)
     expect(formatShortDateTime('2025-12-31T23:59:59', now)).toMatch(/2025/)
+  })
+})
+
+describe('formatUntil', () => {
+  const now = new Date(2026, 11, 13, 17, 0)
+  it('gives only the time, without seconds, for later today', () => {
+    expect(formatUntil(new Date(2026, 11, 13, 19, 54, 55).toISOString(), now)).toBe(new Date(2026, 11, 13, 19, 54).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))
+  })
+  it('adds the day when it ends on another day', () => {
+    const s = formatUntil(new Date(2026, 11, 14, 1, 30).toISOString(), now)
+    expect(s).toContain('14')
+    expect(s).not.toMatch(/:\d\d:\d\d/)
   })
 })

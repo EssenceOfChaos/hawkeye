@@ -67,7 +67,7 @@ describe('MonitorFormPage', () => {
   // Sections open by themselves when something inside needs to be seen: a setting a saved monitor uses, an error, or a pasted command.
   const isOpen = (id: string) => (document.getElementById(id) as HTMLDetailsElement).open
 
-  function renderEdit(monitor: object, at = '/monitors/m1/edit') {
+  function renderEdit(monitor: object, at: string | { pathname: string; state: unknown } = '/monitors/m1/edit') {
     document.cookie = 'csrf_token=t; path=/'
     vi.stubGlobal('fetch', vi.fn((url: string) => {
       if (url.endsWith('/usage')) return json(200, { usage: { plan: { minimum_check_interval_seconds: 300 } } })
@@ -93,6 +93,11 @@ describe('MonitorFormPage', () => {
     renderEdit({ expected_status_codes: ['2xx', '401'] })
     expect(await screen.findByLabelText('Accepted status codes (optional)')).toHaveValue('2xx, 401')
     expect(isOpen('checks')).toBe(true)
+  })
+
+  it('shows the notice it was sent with, such as the one after a clone', async () => {
+    renderEdit({ name: 'Shop (copy)', enabled: false }, { pathname: '/monitors/m1/edit', state: { notice: { tone: 'success', text: 'Copied as paused. Change what you need, then resume it.' } } })
+    expect(await screen.findByText('Copied as paused. Change what you need, then resume it.')).toBeInTheDocument()
   })
 
   it('opens a section named in the address', async () => {

@@ -42,7 +42,7 @@ import { CurlImport } from '../components/CurlImport'
 import { WorkflowEditor } from '../components/WorkflowEditor'
 import { TestRequest, type SentTest } from '../components/TestRequest'
 import { FormSection } from '../components/FormSection'
-import type { Notice, NoticeState } from '../components/PageNotice'
+import { PageNotice, type Notice, type NoticeState } from '../components/PageNotice'
 import { advancedSummary, alertsSummary, checksSummary, requestSummary } from '../monitorFormSummary'
 import { requestIsSet, SECTION_IDS, sectionsForErrors, sectionsInUse, type SectionID } from '../monitorFormSections'
 import { isNumberOperator, JSON_OPERATORS, needsValue } from '../jsonRules'
@@ -560,6 +560,7 @@ export function MonitorFormPage() {
     <section className="card narrow">
       <h1>{editing ? 'Edit monitor' : kind === 'heartbeat' ? 'Monitor a cron job or scheduled task' : kind === 'dns' ? 'Monitor a DNS record' : kind === 'tcp' ? 'Monitor a TCP port'
         : kind === 'workflow' ? 'Add a multi-step API check' : 'Add a website or API to monitor'}</h1>
+      <PageNotice />
       {!editing && (
         <fieldset className="field monitor-kind">
           <legend>What do you want to monitor?</legend>
