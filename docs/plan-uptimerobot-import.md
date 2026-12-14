@@ -1,6 +1,10 @@
 # Plan: import from UptimeRobot (in the app, and by asking Claude)
 
-Status: **Step 4 done** (2026-12-14): the MCP tools `start_import` (read-only: it returns the page), `get_import_preview` (the newest open
+Status: **Step 5 done** (2026-12-14): every surface in *Every feature also updates* checked against what was built; nothing was missing, so
+this step only brought the plan in line. The landing page's FAQ entry was moved to the comparison page at the owner's request (the landing page's
+Claude answer mentions moving from UptimeRobot instead). Still to do before calling the import released: the hand check against a real account
+(*Testing*, last line), and reading the gap counts after the first 50 applied imports or 6 weeks (*Gaps to close, and the order*).
+**Step 4 done** (2026-12-14): the MCP tools `start_import` (read-only: it returns the page), `get_import_preview` (the newest open
 preview, or one by ID; at most 200 items, every question) and `apply_import` (destructive, so Claude asks first; a write key on any plan and a
 verified address; missing answers refused; webhook signing secrets never returned, the result says how to get a new one), and the Claude lines
 in the docs, the plugins and the Connectors Directory notes.
@@ -357,8 +361,9 @@ JSON shape is fixed.
 ## Every feature also updates
 
 - **Pricing cards:** no change (it's on every plan and is not something people shop for).
-- **Landing page:** an FAQ entry, "Can I move my monitors from UptimeRobot?". No new card.
-- **`/compare/uptimerobot`:** a "Switch in a few minutes" call to action and a line about asking Claude.
+- **Landing page:** no new card or FAQ entry (the owner moved it to the comparison page); the Claude answer mentions moving from UptimeRobot.
+- **`/compare/uptimerobot`:** the FAQ entry "Can I move my monitors from UptimeRobot?", a "Switch in a few minutes" call to action and a line
+  about asking Claude.
 - **Public docs:** a "Move from UptimeRobot" article (a route in `web/src/App.tsx`, `web/src/seo.ts`, the `@app` regex in `deploy/Caddyfile`),
   and the three tools in `/docs/claude` and `/docs/codex`.
 - **`web/public/llms.txt` and `README.md`:** one line each.
@@ -367,6 +372,8 @@ JSON shape is fixed.
 - **Legal:** the Privacy Policy says we read a third-party account at the customer's request with a key we don't keep, and hold imported
   credentials encrypted for up to 24 hours before they become ordinary check credentials.
 - **Emails and alert wording:** no change.
+- **Also changed** (found while building): `docs/directory-submission.md` (the tool count and a test prompt), the three plugin READMEs, and
+  the staff page's *Import gaps* (`docs/operations.md`).
 
 ## Testing
 
