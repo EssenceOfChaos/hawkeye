@@ -14,6 +14,9 @@ import { StatusBadge } from '../components/StatusBadge'
 import { TagList } from '../components/Tags'
 import { BulkAlertTiming, type AlertTimingChange } from '../components/AlertTiming'
 import { useConfirm } from '../components/useConfirm'
+import { MaintenanceUntil, MonitorActions } from '../components/MonitorActions'
+import { maintenanceAllowed } from '../monitorActions'
+import { useAuth } from '../auth'
 import { formatPeriod, shortInterval } from '../format'
 import { zoneName } from '../heartbeatSchedule'
 
@@ -198,6 +201,7 @@ export function MonitorsPage() {
   const [tag, setTag] = useState('')
   const [selected, setSelected] = useState<string[]>([])
   const { confirm, dialog } = useConfirm()
+  const { organization } = useAuth()
 
   // A new filter starts from the first page with nothing selected; these updates are batched, so the list loads once.
   const restart = () => {
@@ -248,20 +252,6 @@ export function MonitorsPage() {
     void load()
   }, [load])
 
-  async function act(fn: () => Promise<unknown>) {
-    try {
-      await fn()
-      await load()
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'That did not work. Try again.')
-    }
-  }
-
-  async function remove(m: Monitor) {
-    const ok = await confirm({ title: `Delete “${m.name}”?`, message: 'Its monitoring stops and this cannot be undone.', confirmLabel: 'Delete monitor', danger: true })
-    if (ok) void act(() => api('DELETE', `/monitors/${m.id}`))
-  }
-
   async function bulk(action: BulkAction, extra: BulkExtra = {}) {
     const n = selected.length
     if (action === 'delete') {
@@ -290,6 +280,8 @@ export function MonitorsPage() {
   }
 
   const canAdd = usage ? usage.monitors_used < usage.monitor_limit : true
+  const cloneable = { ok: canAdd, reason: 'Your plan has no monitors left: see the usage box above.' }
+  const maintenance = maintenanceAllowed(usage?.plan, organization?.role)
   const filtered = search !== '' || status !== '' || tag !== ''
   // "3 minutes ago" has to keep moving while the page is open.
   const [now, setNow] = useState(() => Date.now())
@@ -402,7 +394,7 @@ export function MonitorsPage() {
                       : <div className="hint mono">{m.dns ? `${m.dns.record_type} ${m.url}` : m.tcp ? `${m.url}:${m.tcp.port}` : m.url}</div>}
                     <TagList tags={m.tags ?? []} />
                   </td>
-                  <td><StatusBadge monitor={m} /></td>
+                  <td><StatusBadge monitor={m} /> <MaintenanceUntil monitor={m} /></td>
                   <td>{m.type === 'dns' || m.type === 'tcp' ? <span className="hint">—</span> : <CertBadge monitor={m} />}</td>
                   <td title={m.heartbeat?.schedule ? `Runs on the schedule ${m.heartbeat.schedule} (${zoneName(m.heartbeat.timezone)})`
                     : m.type === 'heartbeat' ? `A ping is expected every ${formatPeriod(m.effective_check_interval_seconds)}` : `Checked every ${formatPeriod(m.effective_check_interval_seconds)}`}>
@@ -412,11 +404,7 @@ export function MonitorsPage() {
                     ? m.heartbeat.last_ping_at ? <Ago iso={m.heartbeat.last_ping_at} now={now} what="Last ping" /> : 'No ping yet'
                     : m.last_checked_at ? <Ago iso={m.last_checked_at} now={now} what="Last check" /> : 'Not yet'}</td>
                   <td className="actions">
-                    <button onClick={() => void act(() => api('POST', `/monitors/${m.id}/${m.enabled ? 'pause' : 'resume'}`))}>
-                      {m.enabled ? 'Pause' : 'Resume'}
-                    </button>
-                    <Link className="button" to={`/monitors/${m.id}/edit`}>Edit</Link>
-                    <button className="danger" onClick={() => void remove(m)} aria-label={`Delete ${m.name}`}>Delete</button>
+                    <MonitorActions monitor={m} canAdd={cloneable} maintenance={maintenance} onChanged={() => void load()} />
                   </td>
                 </tr>
               ))}

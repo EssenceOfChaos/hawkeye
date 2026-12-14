@@ -232,6 +232,9 @@ malformed ID gives 404) or, if absent, the organization the caller **owns** (the
 | `POST /monitors` | `{name, url, method?, expected_status_codes?, check_interval_seconds?, timeout_seconds?, headers?, body?, auth?, assertions?, slow_threshold_ms?, slow_checks?, tag_ids?}` → 201. For a heartbeat (cron job) monitor: `{type: "heartbeat", name, check_interval_seconds?, schedule?, timezone?, grace_seconds?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *Heartbeat monitors*. For a DNS monitor: `{type: "dns", name, url, dns_record_type?, dns_expected?, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *DNS monitors*. For a TCP port monitor: `{type: "tcp", name, url, tcp_port, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?, recheck?, flap_suppression?, slow_threshold_ms?, slow_checks?}`; see *TCP port monitors* |
 | `GET/PATCH/DELETE /monitors/:id` | PATCH is partial; `expected_status_codes: null`, `body: null` and `slow_threshold_ms: null` clear them, `headers`, `assertions` and `tag_ids` replace the whole list. DELETE is a soft delete (204) and frees a plan slot |
 | `POST /monitors/:id/pause`, `/resume` | toggles `enabled`; allowed even when over the plan limit |
+| `POST /monitors/:id/clone` | → 201 `{monitor}`: a paused copy named "<name> (copy)" with every check setting, its secrets (sealed again for the copy), tags and alert settings; not its history, incidents, badge, status pages, client links or maintenance windows. Counts toward the plan limit (403 `PLAN_LIMIT_REACHED`) and faces the same checks as creating it (a verified address for write methods and TCP monitors). Logged as `monitor.created` with `cloned_from` |
+| `POST /monitors/:id/reset-stats` | → `{monitor}` with `stats_since` set to now: uptime, charts, reports, badges, status pages and client links count from then, and incidents resolved before it leave the monitor's page and public pages. Nothing is deleted. `DELETE` the same path to count the earlier history again (`stats_since: null`). Logged as `monitor.stats_reset` / `monitor.stats_restored` |
+| `POST /monitors/:id/maintenance`, `DELETE` | owner only: start maintenance for this monitor now, or end its own maintenance early. See *Maintenance windows* |
 | `POST /monitors/suggestions` | `{domain}` → `{domain, suggestions: [{kind, reason, recommended, already_monitored, monitor: {type, name, url, dns_record_type?}}]}`. Creates nothing; see *Set up from a domain* |
 | `POST /monitors/bulk` | `{monitor_ids, action, check_interval_seconds?, tag_ids?}` → `{updated}`. See *Tags and bulk actions* |
 | `GET /monitors/:id/pings` | heartbeats only: the latest pings, newest first (`?limit=` 1–100, default 50) → `{pings: [{id, received_at, kind, exit_status, method, source_ip, user_agent, body, ignored, run_ms}]}` (`kind`: `start`, `success` or `fail`); 404 for a website monitor |
@@ -247,7 +250,9 @@ classes first, then codes in order, dropping a code its class already covers. Re
 `expected_status_code` (one code or null) still works on create and PATCH and is returned when the list is exactly one code, null otherwise; send
 one or the other, or both when they agree, as a monitor read back and sent again does), `check_interval_seconds` (30–86400, at least the plan minimum: 300 on Free, 60 on Pro, 30 on Agency; default 60, or the plan minimum
 when that is longer, so 30 s is only ever chosen), `timeout_seconds` (1–30 and **at most half the interval**, so 15 at 30 s; default 10), `slow_threshold_ms` (100–60000 and below the timeout, or null = off; see *Slow-response alerts*) and `slow_checks` (2–10, default 3), `trace_context` (boolean, default false; see *Trace context*), `capture_failure_body` (boolean, default false; website, API and multi-step monitors only, a 400 otherwise; see *Failure snapshots*), `recheck` (`auto` default, `always` or `off`; see *Re-check before alerting*), `tag_ids`, `alert_delay_minutes` (0–1440, default 0), `quiet_hours` (`{start, end, timezone}` or null; see *Alert routing, alert delay and quiet hours*) and `flap_suppression` (boolean, default true; see *Grouped alerts and flapping*). Read-only and ignored if sent: `flapping_since`, `slow_since`, `current_status`, `consecutive_*`, `last_*`,
-`enabled` (use pause/resume), `organization_id`. `effective_check_interval_seconds` is what the scheduler will use: the stored
+`enabled` (use pause/resume), `organization_id`, `stats_since` (use reset-stats; null when the stats were never reset), `maintenance_until` (when the
+maintenance covering it ends; null when none does) and `maintenance_endable` (a window covering only this monitor is active, so
+`DELETE /monitors/:id/maintenance` would end it). `effective_check_interval_seconds` is what the scheduler will use: the stored
 interval raised to the plan minimum, so a downgrade takes effect without rewriting data.
 
 **API check fields.**
@@ -390,10 +395,11 @@ database index). Deleting a monitor closes its open incident silently.
 | `GET /incidents/:id/related` | the organization's other outages that share a cause with this one, grouped by what they share (below); 404 when it belongs to another organization. Open to API keys |
 | `GET /incidents/:id/snapshot/body` | the opt-in body excerpt, `{body: {text, truncated}}`, `Cache-Control: no-store`; 404 when none was kept or it was cleared. **Session only** (`SESSION_REQUIRED` for API keys and connected apps) |
 
-Incident: `{id, monitor_id, monitor_name, started_at, resolved_at, status, cause_category, summary, duration_seconds, update_count, flapping, alerts_paused, has_snapshot, has_analysis, related_count}`
+Incident: `{id, monitor_id, monitor_name, started_at, resolved_at, status, cause_category, summary, duration_seconds, update_count, flapping, alerts_paused, has_snapshot, has_analysis, related_count, before_stats_reset}`
 (`duration_seconds` is the elapsed time so far while open; `update_count` is how many updates have been posted on it; `flapping`: the monitor was
 flapping when it began; `alerts_paused`: so no outage or recovery alert was sent for it, see *Grouped alerts and flapping*; `has_snapshot`: see
-*Failure snapshots*; `has_analysis`: see *AI incident analysis*; `related_count`: see *Related outages*).
+*Failure snapshots*; `has_analysis`: see *AI incident analysis*; `related_count`: see *Related outages*; `before_stats_reset`: it was resolved before its
+monitor's stats were reset, so `GET /monitors/:id/incidents`, status pages and client links leave it out).
 
 ### Related outages
 
@@ -694,11 +700,17 @@ Planned periods during which a monitor's checks keep running and are recorded (`
 
 | Method & path | Who | Notes |
 |---|---|---|
-| `GET /maintenance-windows` | any member | `{maintenance_windows: [{id, name, starts_at, duration_minutes, repeat, all_monitors, monitor_ids, status, next_start, created_at}], max}`. `status` is `active`, `upcoming` or `ended` (a finished one-off); `next_start` is the next occurrence, `null` once a one-off is over |
+| `GET /maintenance-windows` | any member | `{maintenance_windows: [{id, name, starts_at, duration_minutes, repeat, all_monitors, monitor_ids, status, next_start, ended_at, created_at}], max}`. `status` is `active`, `upcoming` or `ended` (a finished one-off); `next_start` is the next occurrence, `null` once a one-off is over; `ended_at` is when a one-off was ended early, `null` otherwise |
 | `POST /maintenance-windows` | owner | `{name, starts_at, duration_minutes, repeat?, all_monitors?, monitor_ids?}` → 201. `starts_at` is an RFC 3339 instant (a start in the past begins now, but a one-off that has already ended is refused). `duration_minutes` 1–10080; for `repeat` `daily`/`weekly` it must be shorter than the period. Repeats are exact multiples of 24 h / 7 d after `starts_at` (UTC; they do not follow daylight saving). Either `all_monitors: true` (includes monitors added later) or a non-empty `monitor_ids` of your own monitors. 403 `MAINTENANCE_WINDOWS_LIMIT` (max 50) |
 | `DELETE /maintenance-windows/:id` | owner | 204 |
 
 To change a window, delete it and create a new one. Deploys (below) are windows too, but are listed and limited separately.
+
+**One monitor, from now** (the ⋯ menu in the app). `POST /monitors/:id/maintenance` `{duration_minutes}` (15, 30, 60, 120 or 240; a 400 otherwise),
+owner only, paid plans, → 201 `{maintenance_window}`: a one-off window named "<monitor name> maintenance" covering only that monitor, starting now; it
+counts toward the 50 like any window until it ends. `DELETE /monitors/:id/maintenance` ends now every active one-off window that covers only this
+monitor → `{ended}`; 409 `NO_MAINTENANCE_TO_END` when the maintenance covering it is shared with other monitors (end that on the Maintenance page).
+Logged as `maintenance.scheduled` and `maintenance.ended`.
 
 ## Deploys
 

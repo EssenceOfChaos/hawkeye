@@ -208,6 +208,9 @@ func mapError(err error) error {
 	case errors.Is(err, deploys.ErrTooMany):
 		return &APIError{Status: http.StatusTooManyRequests, Code: "RATE_LIMITED",
 			Message: "At most 30 deploys can be started in an hour. Starting one again for the same monitors extends it instead."}
+	case errors.Is(err, maintenance.ErrNothingToEnd):
+		return &APIError{Status: http.StatusConflict, Code: "NO_MAINTENANCE_TO_END",
+			Message: "This monitor's maintenance also covers other monitors: end it on the Maintenance page."}
 	case errors.Is(err, maintenance.ErrNotFound):
 		return &APIError{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "Maintenance window not found."}
 	case errors.Is(err, maintenance.ErrTooMany):

@@ -91,6 +91,15 @@ export function formatShortDateTime(iso: string, now: Date = new Date()): string
   })
 }
 
+/** When something ends: "7:54 PM" later today, "Dec 14, 1:30 AM" on another day, to the minute. */
+export function formatUntil(iso: string, now: Date = new Date()): string {
+  const d = new Date(iso)
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return d.toLocaleString(undefined, {
+    month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+  })
+}
+
 /** How long ago something happened, short enough for a table cell: "just now", "3 minutes ago", "2 hours ago", "4 days ago". */
 export function timeAgo(iso: string, now: number = Date.now()): string {
   const seconds = Math.floor((now - Date.parse(iso)) / 1000)

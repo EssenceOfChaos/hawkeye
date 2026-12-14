@@ -659,8 +659,11 @@ func (s *Service) build(ctx context.Context, slug string, now time.Time) (Public
 	}
 	p.Overall = overall(states)
 
-	ir, err := s.pool.Query(ctx, `SELECT id, monitor_id, started_at, resolved_at FROM incidents
-		WHERE monitor_id = ANY($1) AND (resolved_at IS NULL OR resolved_at >= $2) ORDER BY started_at DESC LIMIT $3`,
+	// Incidents resolved before a monitor's stats reset are left out: the page counts that monitor from the reset.
+	ir, err := s.pool.Query(ctx, `SELECT i.id, i.monitor_id, i.started_at, i.resolved_at FROM incidents i JOIN monitors m ON m.id = i.monitor_id
+		WHERE i.monitor_id = ANY($1) AND (i.resolved_at IS NULL OR i.resolved_at >= $2)
+			AND (m.stats_since IS NULL OR i.resolved_at IS NULL OR i.resolved_at >= m.stats_since)
+		ORDER BY i.started_at DESC LIMIT $3`,
 		ids, now.AddDate(0, 0, -IncidentDays), maxIncidents)
 	if err != nil {
 		return Public{}, err

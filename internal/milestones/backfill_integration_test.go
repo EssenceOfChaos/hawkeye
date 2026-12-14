@@ -15,8 +15,18 @@ import (
 // leaves organizations that hadn't reached them alone.
 func TestTheMigrationQuietlyRecordsMilestonesAlreadyReached(t *testing.T) {
 	url := testutil.NewDatabase(t)
-	if err := database.MigrateDown(url, migrations.FS); err != nil {
-		t.Fatal(err)
+	// Back to just before 000069_share_milestones, however many migrations came after it.
+	for {
+		v, _, err := database.Version(url, migrations.FS)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v < 69 {
+			break
+		}
+		if err := database.MigrateDown(url, migrations.FS); err != nil {
+			t.Fatal(err)
+		}
 	}
 	pool, err := database.Connect(context.Background(), url, 2, 10*time.Second, database.DefaultLimits)
 	if err != nil {

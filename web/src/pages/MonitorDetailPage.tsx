@@ -2,8 +2,12 @@ import { PageCheckHint } from '../components/PageCheckHint'
 import { PageNotice } from '../components/PageNotice'
 import { MilestoneCard } from '../components/SharePrompt'
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
-import { api, type CheckResult, type Incident, type Monitor, type Plan, type RangeInfo, type RegionStatus, type SeriesPoint, type Uptime, type Usage } from '../api'
+import { Link, useNavigate, useParams } from 'react-router'
+import { MaintenanceUntil, MonitorActions } from '../components/MonitorActions'
+import { maintenanceAllowed } from '../monitorActions'
+import type { NoticeState } from '../components/PageNotice'
+import { useConfirm } from '../components/useConfirm'
+import { api, ApiError, type CheckResult, type Incident, type Monitor, type Plan, type RangeInfo, type RegionStatus, type SeriesPoint, type Uptime, type Usage } from '../api'
 import { LocationName } from '../components/Flag'
 import { Alert } from '../components/Alert'
 import { useAuth } from '../auth'
@@ -47,9 +51,21 @@ function ReportDownload({ monitorID, plan }: { monitorID: string; plan: Plan | u
   )
 }
 
+/**
+ * A monitor's page. Resetting or restoring its stats changes every figure on it, so the page starts again (a new key) and fetches them anew;
+ * other changes from the ⋯ menu only replace the monitor itself.
+ */
 export function MonitorDetailPage() {
   const { monitorID = '' } = useParams()
+  const [round, setRound] = useState(0)
+  return <MonitorDetail key={`${monitorID}/${round}`} monitorID={monitorID} reload={() => setRound((r) => r + 1)} />
+}
+
+function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () => void }) {
   const { organization } = useAuth()
+  const navigate = useNavigate()
+  const { confirm, dialog } = useConfirm()
+  const [restoreError, setRestoreError] = useState<string | null>(null)
   const [range, setRange] = useState('24h')
   const [offset, setOffset] = useState(0)
   const [changed, setChanged] = useState<Monitor | null>(null) // after "Get a new ping address"
@@ -80,6 +96,22 @@ export function MonitorDetailPage() {
   const timed = Boolean(hb) && (results.data?.results ?? []).some((r) => r.response_time_ms != null)
   const options = availableRanges(usage.data?.usage.plan.history_retention_days ?? 7)
   const loading = uptime.loading || series.loading
+  const u = usage.data?.usage
+  const onChanged = (next?: Monitor) => {
+    if (!next) return
+    if (next.stats_since !== m?.stats_since) reload()
+    else setChanged(next)
+  }
+  async function restore(since: string) {
+    const ok = await confirm({ title: 'Restore earlier history?', message: `Count this monitor's history from before ${formatDateTime(since)} again?`, confirmLabel: 'Restore' })
+    if (!ok) return
+    try {
+      await api('DELETE', `/monitors/${monitorID}/reset-stats`)
+      reload()
+    } catch (e) {
+      setRestoreError(e instanceof ApiError ? e.message : 'That did not work. Try again.')
+    }
+  }
   const changeRange = (r: string) => {
     setRange(r)
     setOffset(0)
@@ -97,9 +129,22 @@ export function MonitorDetailPage() {
           <div className="row">
             <h1>{m.name}</h1>
             <StatusBadge monitor={m} />
+            <MaintenanceUntil monitor={m} />
             <span className="spacer" />
             <Link className="button" to={`/monitors/${m.id}/edit`}>Edit</Link>
+            <MonitorActions monitor={m}
+              canAdd={{ ok: !u || u.monitors_used < u.monitor_limit, reason: 'Your plan has no monitors left.' }}
+              maintenance={maintenanceAllowed(u?.plan, organization?.role)}
+              onChanged={onChanged}
+              onDeleted={() => navigate('/monitors', { state: { notice: { tone: 'success', text: `Deleted ${m.name}.` } } satisfies NoticeState })} />
           </div>
+          {m.stats_since && (
+            <p className="hint stats-since">
+              Stats since {formatDateTime(m.stats_since)}.{' '}
+              <button type="button" className="linklike" onClick={() => void restore(m.stats_since!)}>Restore earlier history</button>
+            </p>
+          )}
+          {restoreError && <Alert>{restoreError}</Alert>}
           {hb ? (
             <p className="hint">
               Cron job heartbeat ·{' '}
@@ -324,6 +369,7 @@ export function MonitorDetailPage() {
           </section>
         </>
       )}
+      {dialog}
     </>
   )
 }

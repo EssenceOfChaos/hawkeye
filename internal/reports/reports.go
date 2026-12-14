@@ -73,7 +73,8 @@ func Percent(successful, total int) (pct *float64, insufficient bool) {
 
 // scope restricts queries to an organization's live monitors, optionally to one monitor.
 func scope(orgID uuid.UUID, monitorID *uuid.UUID, r Range) (string, []any) {
-	where := `m.organization_id = $1 AND r.checked_at >= $2 AND r.checked_at < $3`
+	// A monitor's stats reset (monitors.stats_since) starts its history, as it does in rollups.Source.
+	where := `m.organization_id = $1 AND r.checked_at >= $2 AND r.checked_at < $3 AND (m.stats_since IS NULL OR r.checked_at >= m.stats_since)`
 	args := []any{orgID, r.From, r.To}
 	if monitorID != nil {
 		args = append(args, *monitorID)

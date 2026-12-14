@@ -32,6 +32,7 @@ const FREE_ROWS = [
   { feature: 'Slack, Teams and Telegram alerts', hawkeye: 'Included', them: 'Paid plans' },
   { feature: 'Webhooks and PagerDuty', hawkeye: 'Included', them: `From Team ($${UPTIMEROBOT.team.price})` },
   { feature: 'Status pages', hawkeye: `${free.max_status_pages}`, them: `${UPTIMEROBOT.free.statusPages}` },
+  { feature: 'Reset a monitor’s stats', hawkeye: 'Can be undone', them: 'Can’t be undone' },
   { feature: 'Commercial use', hawkeye: 'Allowed', them: 'Allowed' },
 ]
 

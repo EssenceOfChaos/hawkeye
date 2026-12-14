@@ -72,6 +72,12 @@ export function GettingStarted() {
         <li><strong>Uptime badges</strong> put a live uptime figure on a website or in a README. Turn one on from a monitor’s page.</li>
         <li><strong>Monthly PDF reports</strong> (Pro and Agency) summarize each site’s uptime for clients or managers.</li>
       </ul>
+      <h2 id="monitor-menu">Copying a monitor and starting fresh</h2>
+      <p>
+        Each monitor’s ⋯ menu has the everyday changes. <strong>Clone</strong> copies a monitor, secrets included, as a paused copy to adjust before
+        you resume it. <strong>Reset stats</strong> starts its uptime, charts, reports and public pages from now, after you point it at a new site.
+        Nothing is deleted, and <strong>Restore earlier history</strong> on the monitor’s page brings the old figures back.
+      </p>
       <h2 id="json-checks">Checking what an API returns</h2>
       <p>
         An API can answer 200 and still be unhealthy. Under <strong>Response checks</strong>, a JSON check reads a value at a path such as{' '}
@@ -674,6 +680,10 @@ export function Alerts() {
       <p>
         On Pro and Agency, schedule one-off, daily or weekly maintenance windows. During a window, monitors are still checked but raise no incidents
         or alerts, and the time does not count against uptime.
+      </p>
+      <p>
+        For a quick fix, the owner can start maintenance for one monitor from the monitor’s ⋯ menu, for 15 minutes up to 4 hours, and end it early
+        from the same menu.
       </p>
     </>
   )

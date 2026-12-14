@@ -239,6 +239,12 @@ export interface Monitor {
   current_status: MonitorStatus
   /** A maintenance window covers this monitor right now: checks run but raise no alerts. */
   in_maintenance: boolean
+  /** When its maintenance ends (the latest end of the windows covering it now); null when it isn't in maintenance. */
+  maintenance_until?: string | null
+  /** A window covering only this monitor is active, so DELETE /monitors/:id/maintenance would end it early. */
+  maintenance_endable?: boolean
+  /** When its stats were last reset: uptime, charts, reports and public pages count from it. Null: from the start. */
+  stats_since?: string | null
   /** Where it is checked from; empty means the primary location only. */
   regions: string[]
   last_checked_at: string | null
@@ -537,6 +543,8 @@ export interface MaintenanceWindow {
   monitor_ids: string[]
   status: 'active' | 'upcoming' | 'ended'
   next_start: string | null
+  /** When a one-off window was ended early (from a monitor's menu); null when it ran, or runs, its full length. */
+  ended_at?: string | null
   created_at: string
 }
 
@@ -718,6 +726,8 @@ export interface Incident {
   stopped_reason?: 'plan' | null
   /** How many of the organization's other outages share a cause with it and started within 30 minutes (GET /incidents/:id/related). */
   related_count?: number
+  /** It was over before its monitor's stats were last reset: the monitor's page, status pages and client links leave it out. */
+  before_stats_reset?: boolean
 }
 
 /** Related outages that share one cause key with an incident (GET /incidents/:id/related), strongest first. */

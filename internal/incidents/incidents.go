@@ -218,4 +218,7 @@ type Incident struct {
 	// RelatedCount is how many of the organization's other outages share a cause with it and started within 30 minutes of it
 	// (GET /incidents/:id/related).
 	RelatedCount int `json:"related_count"`
+	// BeforeStatsReset: it was resolved before its monitor's stats were reset, so the monitor's page, status pages and client links no longer
+	// count it. The organization's incident list keeps it.
+	BeforeStatsReset bool `json:"before_stats_reset"`
 }
