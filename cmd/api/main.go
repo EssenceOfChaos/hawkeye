@@ -167,7 +167,7 @@ func run() error {
 	e := httpapi.New(httpapi.Options{
 		Logger: log, DB: pool, RequestTimeout: cfg.RequestTimeout, BodyLimit: cfg.BodyLimit,
 		Auth: authSvc, Orgs: organizations.NewService(pool), Plans: planSvc, Monitors: monitorSvc, Pool: pool, PgPool: pool,
-		Billing: billingSvc,
+		Billing: billingSvc, UptimeRobotBaseURL: cfg.UptimeRobotAPIURL,
 		// Sign-ups and checkouts for OpenAI Ads' Conversions API, sent by the worker. Off (nothing recorded) without OPENAI_ADS_API_KEY.
 		AdConversions: adconversions.NewRecorder(pool, cfg.OpenAIAdsAPIKey != ""),
 		Account:       account.NewService(pool, authSvc, provider, mailer, log, cfg.AppBaseURL),
