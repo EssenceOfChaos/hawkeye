@@ -120,6 +120,12 @@ func (m *mapper) maintenance(w MaintenanceWindow, moved map[int64][]string) {
 			Changes: []imports.Change{{Reason: imports.ReasonMaintenanceNeedsPlan, Text: "Maintenance windows come with the Pro and Agency plans."}}})
 		return
 	}
+	if strings.EqualFold(w.Status, "paused") {
+		// HawkEye has no paused windows: moving it would start silencing alerts.
+		m.add(imports.Item{Ref: r, Kind: imports.KindMaintenance, Name: name, Outcome: imports.OutcomeCantMove,
+			Changes: []imports.Change{{Text: "It is paused in UptimeRobot; add it in HawkEye when you need it."}}})
+		return
+	}
 	start, err := windowStart(w)
 	if err != nil {
 		m.add(imports.Item{Ref: r, Kind: imports.KindMaintenance, Name: name, Outcome: imports.OutcomeCantMove,

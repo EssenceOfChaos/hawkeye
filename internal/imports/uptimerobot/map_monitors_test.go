@@ -435,3 +435,28 @@ func TestDNSDetails(t *testing.T) {
 		t.Errorf("names: %q %q", p.Items[0].Name, a.Name)
 	}
 }
+
+// Heartbeats keep their period: they are exempt from the plan's minimum and may expect a ping up to every 30 days.
+func TestHeartbeatPeriodAndGrace(t *testing.T) {
+	cases := []struct {
+		interval, grace, wantInterval, wantGrace int
+	}{
+		{604800, 3600, 604800, 3600}, // weekly stays weekly, not daily
+		{60, 3600, 60, 3600},         // a minute on Free: no plan minimum, no question
+		{30, 10, 60, 60},             // HawkEye's shortest period and grace
+		{40 * 86400, 8 * 86400, 30 * 86400, 7 * 86400},
+	}
+	for _, c := range cases {
+		mon := specMonitor(t, "monitors_heartbeat.json")
+		mon.Interval, mon.GracePeriod = c.interval, c.grace
+		p, _ := mapMonitors(freePlan, mon)
+		it := p.Items[0]
+		in := it.Monitor.Input
+		if *in.CheckIntervalSeconds != c.wantInterval || *in.GraceSeconds != c.wantGrace || len(p.Questions) != 0 {
+			t.Errorf("%d/%d: interval %d grace %d questions %+v", c.interval, c.grace, *in.CheckIntervalSeconds, *in.GraceSeconds, p.Questions)
+		}
+		if changed := c.interval != c.wantInterval || c.grace != c.wantGrace; changed != (len(it.Changes) > 1) {
+			t.Errorf("%d/%d: changes %+v", c.interval, c.grace, it.Changes)
+		}
+	}
+}

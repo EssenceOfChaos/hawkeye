@@ -38,6 +38,19 @@ func (m *mapper) base(mon Monitor, r string, ask *[]func()) imports.Item {
 	it := imports.Item{Ref: r, Kind: imports.KindMonitor, Name: mon.FriendlyName, Paused: in.Paused,
 		Monitor: &imports.MonitorDraft{Tags: m.tags(mon), Destinations: []string{}}}
 	interval := mon.Interval
+	if mon.Type == "HEARTBEAT" {
+		// A heartbeat's interval is the time between pings: exempt from the plan's minimum, and up to 30 days.
+		if p := min(max(interval, monitors.MinPeriodSeconds), monitors.MaxPeriodSeconds); interval > 0 && p != interval {
+			interval = p
+			it.Changes = append(it.Changes, imports.Change{Text: fmt.Sprintf("Expects a ping every %s, the closest HawkEye allows.", seconds(p))})
+		}
+		if interval > 0 {
+			in.CheckIntervalSeconds = &interval
+		}
+		it.Monitor.Input = in
+		m.alerts(mon, &it)
+		return it
+	}
 	if interval > maxInterval {
 		interval = maxInterval
 		it.Changes = append(it.Changes, imports.Change{Text: "Checked once a day, HawkEye's longest interval."})
@@ -260,7 +273,10 @@ func (m *mapper) heartbeat(mon Monitor) {
 	in := &it.Monitor.Input
 	in.Type, in.Paused, it.Paused = "heartbeat", true, true
 	if mon.GracePeriod > 0 {
-		grace := mon.GracePeriod
+		grace := min(max(mon.GracePeriod, monitors.MinGraceSeconds), monitors.MaxGraceSeconds)
+		if grace != mon.GracePeriod {
+			it.Changes = append(it.Changes, imports.Change{Text: fmt.Sprintf("Allows %s late, the closest HawkEye allows.", seconds(grace))})
+		}
 		in.GraceSeconds = &grace
 	}
 	it.Changes = append(it.Changes, imports.Change{Text: "Your job needs HawkEye's ping address; the monitor starts paused until you change it."})

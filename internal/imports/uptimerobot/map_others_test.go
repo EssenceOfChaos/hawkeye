@@ -207,3 +207,13 @@ func TestMapStatusPages(t *testing.T) {
 		t.Errorf("pro keeps no domain and says so: %+v %+v", it.Changes, it.StatusPage)
 	}
 }
+
+// A paused UptimeRobot window isn't in effect; moving it as an active window would silence alerts.
+func TestPausedMaintenanceWindowDoesNotMove(t *testing.T) {
+	w := MaintenanceWindow{ID: 6, Name: "Paused", Interval: "daily", Date: ptr("2026-12-20"), Time: "03:00:00", Duration: 30,
+		AutoAddMonitors: true, Status: "paused"}
+	p, _ := Map(&Account{Maintenance: []MaintenanceWindow{w}}, Target{Plan: proPlan})
+	if it := item(t, p, "ur:maintenance:6"); it.Outcome != imports.OutcomeCantMove || it.Maintenance != nil || len(it.Changes) != 1 {
+		t.Errorf("%+v", it)
+	}
+}
