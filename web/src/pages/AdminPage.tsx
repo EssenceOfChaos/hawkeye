@@ -59,11 +59,13 @@ export default function AdminPage() {
         <a href="#shadow">Slower than usual</a>
         <a href="#feedback">AI feedback</a>
         <a href="#waitlist">Waitlist</a>
+        <a href="#imports">Import gaps</a>
       </nav>
       <Glance data={data.glance} />
       <Shadow data={data.shadow} />
       <Feedback data={data.feedback} />
       <Waitlist data={data.waitlist} onChange={load} />
+      <ImportGaps data={data.imports} />
     </main>
   )
 }
@@ -228,6 +230,51 @@ function Shadow({ data }: { data: AdminShadow }) {
             </tbody>
           </table>
         </div>
+      )}
+    </section>
+  )
+}
+
+// ImportGaps shows what other services had that HawkEye couldn't take, by reason: the list of what to build next for people switching.
+function ImportGaps({ data }: { data: AdminOverview['imports'] }) {
+  const recent = data.last_30_days
+  const wider = data.last_90_days
+  const byReason = new Map(recent.reasons.map((r) => [r.reason, r]))
+  const zero = { imports: 0, items: 0, moved: 0, left: 0 }
+  return (
+    <section id="imports" className="admin-section">
+      <h2>Import gaps</h2>
+      {wider.previewed === 0 ? (
+        <p className="hint">No imports yet.</p>
+      ) : (
+        <>
+          <p className="hint">
+            {recent.previewed} previewed, {recent.applied} applied in the last 30 days; {wider.previewed} previewed, {wider.applied} applied in the last 90.
+            Each row counts the imports a reason came up in, its items, and how many of those moved anyway or were left behind.
+          </p>
+          <div className="table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr><td /><th scope="colgroup" colSpan={4}>Last 30 days</th><th scope="colgroup" colSpan={4}>Last 90 days</th></tr>
+                <tr>
+                  <th scope="col">Reason</th>
+                  {[30, 90].flatMap((d) => ['Imports', 'Items', 'Moved', 'Left'].map((h) => <th key={`${d}${h}`} scope="col" className="num">{h}</th>))}
+                </tr>
+              </thead>
+              <tbody>
+                {wider.reasons.map((r) => {
+                  const last = byReason.get(r.reason) ?? zero
+                  return (
+                    <tr key={r.reason}>
+                      <th scope="row"><code>{r.reason}</code></th>
+                      {[last, r].flatMap((c, i) => [c.imports, c.items, c.moved, c.left].map((n, j) => <td key={`${i}${j}`} className="num">{n}</td>))}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </section>
   )

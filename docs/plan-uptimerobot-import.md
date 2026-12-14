@@ -1,8 +1,11 @@
 # Plan: import from UptimeRobot (in the app, and by asking Claude)
 
-Status: **Step 1 done** (2026-12-13): `internal/imports` (the preview and reason codes) and `internal/imports/uptimerobot` (the client,
-reading a whole account, and the mapping below) are built and tested; there is no endpoint, page or table yet (Steps 2 to 4). See
-*Step 1 decisions* for where the mapping settled something this plan left open.
+Status: **Step 2 done** (2026-12-14): the `imports` table (migration `000071`), preview storage with credentials sealed for 24 hours, applying
+once (by `import_source_id`), retention, the gap counts (metrics and the staff page's *Import gaps*) and the three session-only endpoints
+(`docs/api.md`, *Imports from UptimeRobot*). There is no page or MCP tool yet (Steps 3 and 4). See *Step 2 decisions*.
+**Step 1 done** (2026-12-13): `internal/imports` (the preview and reason codes) and `internal/imports/uptimerobot` (the client,
+reading a whole account, and the mapping below) are built and tested. See *Step 1 decisions* for where the mapping settled something this
+plan left open.
 **Step 0 done** (2026-12-13): checked against a real UptimeRobot Free account with a read-only key; see *Step 0 findings*.
 That account has HTTP monitors (with basic auth, bearer auth and none), a keyword, a port and a ping monitor, and email contacts.
 Heartbeat, DNS and API monitors, integrations and maintenance windows need a paid UptimeRobot plan: they are mapped from the spec.
@@ -309,6 +312,22 @@ Made while building the mapping (2026-12-13), where this plan left a choice open
   days becomes one weekly HawkEye window per day (refs `ur:maintenance:<id>:<day>`, days 1 Monday to 7 Sunday).
 - **Mattermost** asks under `contact_integration`, which has no reason of its own.
 - **Alert delay:** the smallest non-zero `threshold` among a monitor's contacts, for every destination, with a change saying so.
+
+## Step 2 decisions
+
+Made while building storage and apply (2026-12-14):
+
+- **Routing:** HawkEye routes a destination to all monitors or to monitors with chosen tags; there are no per-monitor links. A destination
+  every moving monitor used gets all monitors. Otherwise it gets a tag `alerts: <its name>` (cut to 40 characters), added to the monitors
+  that used it, and routes by that tag. A destination no moving monitor used still gets its tag, on no monitor, so it alerts nobody until
+  someone adds the tag.
+- **Who applies what:** any member may apply; tags and monitors are made for anyone, while destinations, maintenance windows and status pages
+  (owner-only elsewhere) are made only for the owner and listed as failed for a member, saying so.
+- **Status pages** are made unpublished, with the monitors this import made or found (UptimeRobot's "all monitors" means those); a slug that
+  is taken gets `-2` to `-20`. A custom domain is claimed and its CNAME added to the to-do list.
+- **Maintenance windows** with no monitor that moved are skipped.
+- **Plan limits:** the preview notes items over the plan's monitor, status page and destination limits (`over_monitor_limit`,
+  `over_status_page_limit`, `over_destination_limit`); apply reports the ones refused as failed.
 
 ## Order of work
 

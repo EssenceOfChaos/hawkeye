@@ -50,6 +50,7 @@ internal/badges        public uptime badges (SVG, opt-in per monitor, addressed 
 internal/incidentdraft AI-drafted incident updates with Claude, opt-in per organization on paid plans; never posts anything itself
 internal/incidentanalysis AI incident analysis: the likely cause of an outage from its failure snapshot, written by Claude in the worker; opt-in, monthly allowance per plan
 internal/waitlist      "Get notified" sign-ups for coming-soon features
+internal/imports       imports from other services (docs/plan-uptimerobot-import.md): the preview, its questions and gap counts, storage in `imports` (migration `000071`, credentials sealed for 24 hours) and applying through the monitor, destination, maintenance and status page services, once; `import_source`/`import_source_id` on those tables stop anything being made twice. `internal/imports/uptimerobot` reads an account with a read-only key and maps it
 internal/retention     batched per-plan data retention + credential housekeeping (runs inside cmd/worker)
 internal/rollups       hourly totals of check results (check_rollups, with a response-time histogram) built by a job beside the scheduler, and rollups.Source, which readers use to combine them with raw results
 internal/baselines     what each monitor's response times usually are at each UTC hour (monitor_baselines), learned from the rollups' histograms by a job, for "slower than usual" alerts
@@ -183,7 +184,8 @@ monitors.next_check_at ──► scheduler.Tick ──► check_jobs ──► w
 - **Retention policy** (`internal/retention`, hourly, `DISABLE_RETENTION` to turn off per instance; one pass at a time via a PostgreSQL advisory lock):
   check results and *resolved* incidents older than the plan's history window are deleted in batches of `RETENTION_BATCH` with a short pause between
   statements; live monitors and open incidents are never deleted (a downgrade only shrinks the history window); monitors the user deleted are purged
-  after 30 days; expired sessions and spent/expired one-time tokens are removed. Deletion is irreversible — upgrading later does not bring history back.
+  after 30 days; expired sessions and spent/expired one-time tokens are removed; an import's preview, credentials and result are cleared a day after
+  it expires and the row (gap counts only) is deleted after 13 months. Deletion is irreversible — upgrading later does not bring history back.
   The window is resolved through `plans.EffectivePlan`, the same function that governs every other entitlement.
 - **Code splitting** (`web/src/App.tsx`): the public site loads only what it shows (≈ 214 kB of JavaScript gzipped on the home page, of which the
   main chunk is ≈ 122 kB). The signed-in pages share one lazy chunk (`web/src/pages/signedIn.ts`), which `RequireAuth` starts fetching while the

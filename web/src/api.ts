@@ -1260,4 +1260,10 @@ export interface AdminOverview {
   feedback: { last_30_days: AdminTally; all_time: AdminTally; by_category: Record<string, AdminTally>; by_confidence: Record<string, AdminTally>; misses: AdminMiss[] }
   glance: { organizations: number; paying_by_plan: Record<string, number>; monitors: Record<string, { active: number; paused: number }>; incidents_last_7_days: number; analyses_last_30_days: number }
   waitlist: { key: string; name: string; confirmed: number; pending: number; customers: number; announcement: WaitlistAnnouncement | null }[]
+  imports: { last_30_days: AdminImportPeriod; last_90_days: AdminImportPeriod }
+}
+export interface AdminImportPeriod {
+  previewed: number
+  applied: number
+  reasons: { reason: string; imports: number; items: number; moved: number; left: number }[]
 }

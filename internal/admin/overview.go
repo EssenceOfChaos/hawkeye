@@ -27,6 +27,29 @@ type Overview struct {
 	Glance   Glance            `json:"glance"`
 	Shadow   Shadow            `json:"shadow"`
 	Waitlist []WaitlistFeature `json:"waitlist"`
+	Imports  ImportCounts      `json:"imports"`
+}
+
+// ImportCounts is how often people previewed and applied imports from other services, and what those services had that HawkEye couldn't
+// take: reason codes and numbers only (docs/plan-uptimerobot-import.md).
+type ImportCounts struct {
+	Last30 ImportPeriod `json:"last_30_days"`
+	Last90 ImportPeriod `json:"last_90_days"`
+}
+
+type ImportPeriod struct {
+	Previewed int           `json:"previewed"`
+	Applied   int           `json:"applied"`
+	Reasons   []ReasonCount `json:"reasons"` // most imports first, then by reason
+}
+
+// ReasonCount is one gap: in how many imports it came up, for how many items, and how many of those moved anyway or were left behind.
+type ReasonCount struct {
+	Reason  string `json:"reason"`
+	Imports int    `json:"imports"`
+	Items   int    `json:"items"`
+	Moved   int    `json:"moved"`
+	Left    int    `json:"left"`
 }
 
 // Feedback is what members said about AI analyses.
@@ -102,9 +125,42 @@ func Load(ctx context.Context, db DB) (Overview, error) {
 	if err := loadShadow(ctx, db, &o.Shadow); err != nil {
 		return o, err
 	}
+	for _, p := range []struct {
+		days int
+		out  *ImportPeriod
+	}{{30, &o.Imports.Last30}, {90, &o.Imports.Last90}} {
+		if err := loadImports(ctx, db, p.days, p.out); err != nil {
+			return o, err
+		}
+	}
 	w, err := loadWaitlist(ctx, db)
 	o.Waitlist = w
 	return o, err
+}
+
+func loadImports(ctx context.Context, db DB, days int, p *ImportPeriod) error {
+	since := time.Now().AddDate(0, 0, -days)
+	if err := db.QueryRow(ctx, `SELECT count(*), count(applied_at) FROM imports WHERE created_at >= $1`, since).Scan(&p.Previewed, &p.Applied); err != nil {
+		return err
+	}
+	rows, err := db.Query(ctx, `
+		SELECT g.key, count(*), sum(coalesce((g.value->>'items')::int, 0)), sum(coalesce((g.value->>'moved')::int, 0)),
+		       sum(coalesce((g.value->>'left')::int, 0))
+		FROM imports i, jsonb_each(i.gaps) g
+		WHERE i.created_at >= $1
+		GROUP BY g.key
+		ORDER BY count(*) DESC, g.key`, since)
+	if err != nil {
+		return err
+	}
+	p.Reasons, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (ReasonCount, error) {
+		var c ReasonCount
+		return c, r.Scan(&c.Reason, &c.Imports, &c.Items, &c.Moved, &c.Left)
+	})
+	if p.Reasons == nil {
+		p.Reasons = []ReasonCount{} // the page reads a list, never null
+	}
+	return err
 }
 
 func loadFeedback(ctx context.Context, db DB, f *Feedback) error {

@@ -294,8 +294,20 @@ checked again on every request (`requireStaff`). Anyone else, including a listed
 path, byte for byte: the staff routes are registered outside the `/api/v1` group with the staff check before CSRF, so no CSRF cookie, `Vary`
 header or CSRF error gives them away, and Caddy serves `/admin` with HTTP 404, so neither the API nor the page tells a stranger it exists. The page shows feedback on AI analyses with the facts each analysis was given (which can include step names customers chose and text
 from monitored sites), service counts and waitlist counts. It never shows monitor names, monitor addresses, organization names (only the first 8
-characters of an ID) or waitlist email addresses. Its one action, announcing a feature's launch, needs the recipient count from the preview, can
+characters of an ID), waitlist email addresses, or anything from an import but its reason codes and counts. Its one action, announcing a feature's launch, needs the recipient count from the preview, can
 run once per feature, and is recorded in the staff member's security log.
+
+## Imports from other services
+
+- **The other service's key** (`POST /imports/uptimerobot`) must be read-only: before reading, HawkEye asks UptimeRobot to change a monitor that
+  can't exist, and refuses a key that isn't told "no write rights". The key is used for the reads in that one request and dropped; it is never
+  stored, logged, sent to analytics or returned (a test sends keys and checks the log and every response). The endpoints are session-only, so a
+  key is only typed on a HawkEye page, and previews are limited to 10 an hour per organization so the endpoint can't hammer UptimeRobot.
+- **Requests go only to UptimeRobot's API** (`https://api.uptimerobot.com/v3`): next-page links pointing anywhere else are refused.
+- **Credentials an import moves** (monitor passwords and tokens, webhook and chat URLs) are never in the preview. They are sealed with
+  `SECRETS_ENCRYPTION_KEY`, bound to the import's ID, kept at most 24 hours, and cleared when the import is applied; once applied they are
+  stored like any typed in. Retention clears a preview's details a day after it expires and keeps only the counts (reason codes and numbers)
+  for 13 months.
 
 ## Security log
 

@@ -61,6 +61,8 @@ The API serves its metrics on a **separate port that is never published or proxi
 | `hawkeye_email_actions_suppressed_total{action}` | emails not sent because an address hit its hourly cap (mail-bombing attempts) |
 | `hawkeye_db_pool_*` | connection pool usage (`acquired`, `idle`, `total`, `max`, `empty_acquires_total`, `acquire_wait_seconds_total`); also exposed by the worker |
 | `hawkeye_billing_webhook_events_total{result}`, `hawkeye_billing_risk_events_total{type}` | billing intake (the API receives webhooks) |
+| `hawkeye_imports_total{source,stage}` | imports from other services by stage: `started` (a key was sent), `previewed`, `applied`. Many `started` and few `previewed` means reads are failing (look for "reading the account failed" in the API log) |
+| `hawkeye_import_gaps_total{source,reason,choice}` | what an import's account had that HawkEye couldn't take exactly, by reason code: `noted` at preview, `moved` or `left` at apply. The staff page shows the same counts per import (*Import gaps*) |
 
 ## Alerting and external monitoring
 
@@ -483,8 +485,9 @@ address is deleted and counted as failed. Unconfirmed sign-ups are deleted witho
 ### Staff page
 
 `/admin` shows feedback on AI analyses (helpful or not, by category and confidence, with the latest misses and the facts each was given), a few
-numbers about the service (organizations, paying ones by plan, monitors by kind, incidents this week, analyses this month), and the feature
-waitlist, with **Announce launch** (above). It is linked from nowhere and answers like a missing page to anyone else: the server returns exactly
+numbers about the service (organizations, paying ones by plan, monitors by kind, incidents this week, analyses this month), the feature
+waitlist, with **Announce launch** (above), and **Import gaps**: imports previewed and applied in the last 30 and 90 days, and per reason code
+in how many imports it came up, for how many items, and how many moved anyway or were left (the order to close gaps in). It is linked from nowhere and answers like a missing page to anyone else: the server returns exactly
 the 404 of an unknown path (same body, no CSRF cookie, because the staff check runs before CSRF), and Caddy serves `/admin` with HTTP 404 (it
 isn't in the `@app` list), so only staff see it render.
 
