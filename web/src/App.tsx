@@ -53,6 +53,7 @@ const DashboardPage = lazyNamed(() => import('./pages/DashboardPage'), 'Dashboar
 const MonitorDetailPage = lazyNamed(() => import('./pages/MonitorDetailPage'), 'MonitorDetailPage')
 // Lazy: it brings a YAML parser that no other page needs.
 const OpenApiImportPage = lazyNamed(() => import('./pages/OpenApiImportPage'), 'OpenApiImportPage')
+const UptimeRobotImportPage = lazyNamed(() => import('./pages/UptimeRobotImportPage'), 'UptimeRobotImportPage')
 // A customer's public status page: never prerendered (its address has the page's slug), and it brings the status page view, which nothing else needs.
 const StatusPage = lazyNamed(() => import('./pages/StatusPage'), 'StatusPage')
 const ClientLinkPage = lazyNamed(() => import('./pages/ClientLinkPage'), 'ClientLinkPage')
@@ -189,6 +190,7 @@ export function AppRoutes() {
         <Route path="/monitors/new" element={<MonitorFormPage />} />
         <Route path="/monitors/setup" element={<SetupPage />} />
         <Route path="/monitors/import" element={<Lazy><OpenApiImportPage /></Lazy>} />
+        <Route path="/monitors/import/uptimerobot" element={<Lazy><UptimeRobotImportPage /></Lazy>} />
         <Route path="/monitors/:monitorID" element={<Lazy><MonitorDetailPage /></Lazy>} />
         <Route path="/monitors/:monitorID/edit" element={<MonitorFormPage />} />
       </Route>

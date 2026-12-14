@@ -184,6 +184,7 @@ export function OpenApiImportPage() {
         ticked: health endpoints first, then endpoints that read data. Each check tests the status code, and for OpenAPI that the fields your spec marks as
         required are in the response. The file is read here in your browser; only the checks you add are sent to HawkEye.
       </p>
+      <p className="hint">Moving from UptimeRobot? <Link to="/monitors/import/uptimerobot">Import your account</Link>.</p>
 
       <section className="card narrow-left" aria-labelledby="spec-h">
         <h2 id="spec-h" className="sr-only">Your spec</h2>
