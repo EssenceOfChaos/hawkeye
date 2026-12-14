@@ -99,6 +99,15 @@ describe('UptimeRobotImportPage', () => {
     expect(await screen.findByText(/uptime history stays in UptimeRobot/i)).toBeInTheDocument()
   })
 
+  it('keeps password managers away from the key: a plain field they are told to ignore', async () => {
+    setup()
+    const field = await screen.findByLabelText('UptimeRobot read-only API key')
+    expect(field).toHaveAttribute('type', 'text')
+    expect(field).toHaveAttribute('autocomplete', 'off')
+    for (const a of ['data-1p-ignore', 'data-lpignore', 'data-bwignore']) expect(field).toHaveAttribute(a)
+    expect(field).toHaveAttribute('data-form-type', 'other')
+  })
+
   it('shows key errors under the field', async () => {
     setup({ handle: (url) => url.endsWith('/imports/uptimerobot')
       ? json(400, { error: { code: 'VALIDATION_ERROR', message: 'One or more fields are invalid.', details: { fields: { key: 'UptimeRobot didn’t accept this key.' } } } })
@@ -142,6 +151,41 @@ describe('UptimeRobotImportPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /Import/ }))
     expect(await screen.findByText(/Still importing/)).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: /Imported 1 item/ })).toBeInTheDocument()
+  })
+
+  it('stops waiting and says to sign in when the session ends', async () => {
+    let gets = 0
+    setup({ handle: (url, init) => {
+      if (url.endsWith('/apply')) return json(503, { error: { code: 'BUSY', message: 'busy' } })
+      if (url.endsWith('/imports/imp-1') && (init?.method ?? 'GET') === 'GET') {
+        gets++
+        return gets === 1 ? json(200, stored({ applied_at: '2026-12-14T10:05:00Z' })) : json(401, { error: { code: 'UNAUTHENTICATED', message: 'Sign in.' } })
+      }
+      return undefined
+    } })
+    await readAccount()
+    await userEvent.click(screen.getByRole('button', { name: /Import/ }))
+    expect(await screen.findByText(/Your session has ended/)).toBeInTheDocument()
+    const seen = gets
+    await new Promise((r) => setTimeout(r, 60))
+    expect(gets).toBe(seen)
+  })
+
+  it('goes back to the preview when an apply that stopped can run again', async () => {
+    let gets = 0
+    setup({ handle: (url, init) => {
+      if (url.endsWith('/apply')) return json(503, { error: { code: 'BUSY', message: 'busy' } })
+      if (url.endsWith('/imports/imp-1') && (init?.method ?? 'GET') === 'GET') {
+        gets++
+        return json(200, gets === 1 ? stored({ applied_at: '2026-12-14T10:05:00Z' }) : stored())
+      }
+      return undefined
+    } })
+    await readAccount()
+    await userEvent.click(screen.getByRole('button', { name: /Import/ }))
+    expect(await screen.findByText(/Still importing/)).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Import 3 items' })).toBeEnabled()
+    expect(screen.queryByText(/Still importing/)).not.toBeInTheDocument()
   })
 
   it('reopens an import from the address', async () => {

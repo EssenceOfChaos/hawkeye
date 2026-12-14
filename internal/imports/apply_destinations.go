@@ -119,7 +119,7 @@ func (r *run) route(ctx context.Context, it Item, id uuid.UUID, label string) {
 			return
 		}
 	}
-	r.res.ToDo = append(r.res.ToDo, fmt.Sprintf("%s alerts for every monitor: choose its monitors on the Notifications page.", it.Name))
+	r.res.ToDo = append(r.res.ToDo, fmt.Sprintf("%s alerts for every monitor: choose its monitors on the Alerts page.", it.Name))
 }
 
 // loadRouting finds the routing tag of a destination an earlier apply made, so monitors this apply makes or finds alert it too. A destination

@@ -1197,7 +1197,9 @@ export function MoveFromUptimeRobot() {
 
       <h2 id="after">4. Import, then finish the switch</h2>
       <p>
-        If your plan doesn’t have room for every monitor, the preview says how many fit: untick some, or upgrade first.
+        If your plan doesn’t have room for every monitor, the preview says how many fit: untick some, or upgrade first. Maintenance windows need the Pro or
+        Agency plan, and a status page on your own domain needs Agency; on other plans the preview lists them as can’t move, or moves the page to
+        HawkEye’s address.
       </p>
       <p>The summary lists what was created, what was already in HawkEye, what was left out, and what’s left for you to do:</p>
       <ul>

@@ -34,7 +34,7 @@ describe('ImportSummary', () => {
     renderSummary(result({ webhook_secrets: { 'ur:integration:3005': 'whsec_x' } }))
     expect(screen.getByRole('heading', { name: 'Webhook signing secrets' })).toBeInTheDocument()
     expect(screen.getByText('whsec_x')).toBeInTheDocument()
-    expect(screen.getByText(/Shown only now: store it where your webhook receiver can read it\./)).toBeInTheDocument()
+    expect(screen.getByText(/Shown only now, and never again: store each secret where its webhook receiver can read it\./)).toBeInTheDocument()
     expect(screen.getAllByText('Webhook alerts').length).toBeGreaterThan(1)
   })
 

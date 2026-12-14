@@ -24,6 +24,8 @@ const errorMessage = (e: unknown) => (e instanceof ApiError ? e.message : 'Somet
  * ID is kept in the address, so a reload, a second tab or a link from Claude reopens it. If an apply's response is lost, the page reads the
  * import and waits for its result rather than saying it failed: the server finishes an apply that has started.
  */
+const TOO_LONG = 'It’s taking longer than expected. Reload this page to check again.'
+
 export function UptimeRobotImportPage({ pollMs = 3000 }: { pollMs?: number }) {
   const { user, organization } = useAuth()
   const isOwner = organization?.role === 'owner'
@@ -85,12 +87,16 @@ export function UptimeRobotImportPage({ pollMs = 3000 }: { pollMs?: number }) {
       api<StoredImport>('GET', `/imports/${stored.id}`).then(
         (st) => {
           if (stopped) return
-          if (st.result) return show(st)
-          if (Date.now() >= until) return setError('It’s taking longer than expected. Reload this page to check again.')
+          // A result, or an apply that stopped partway and can run again (the server reads it as not applied): show it as it stands.
+          if (st.result || !st.applied_at) return show(st)
+          if (Date.now() >= until) return setError(TOO_LONG)
           timer = setTimeout(check, pollMs)
         },
-        () => {
-          if (!stopped) timer = setTimeout(check, pollMs)
+        (err) => {
+          if (stopped) return
+          if (err instanceof ApiError && err.status === 401) return setError('Your session has ended. Sign in again, then reopen this page to see the import.')
+          if (Date.now() >= until) return setError(TOO_LONG)
+          timer = setTimeout(check, pollMs)
         },
       )
     }
@@ -180,8 +186,10 @@ export function UptimeRobotImportPage({ pollMs = 3000 }: { pollMs?: number }) {
             anything that doesn’t move exactly. Nothing is created until you press Import. Your uptime history stays in UptimeRobot.
           </p>
           {notice && <Alert tone="info">{notice}</Alert>}
+          {/* A plain field, not a password one: browsers and password managers would offer to save the key as the HawkEye password. */}
           <form className="card narrow-left" onSubmit={(e) => void read(e)}>
-            <Field label="UptimeRobot read-only API key" type="password" autoComplete="off" spellCheck={false} required value={key}
+            <Field label="UptimeRobot read-only API key" type="text" autoComplete="off" spellCheck={false} autoCapitalize="off"
+              data-1p-ignore="" data-lpignore="true" data-bwignore="" data-form-type="other" required value={key}
               onChange={(e) => setKey(e.target.value)} error={keyError}
               hint="In UptimeRobot: Integrations & API → API → Read-only API key. HawkEye uses it once to read your account and doesn’t keep it." />
             {error && <Alert>{error}</Alert>}

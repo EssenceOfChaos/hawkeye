@@ -31,7 +31,7 @@ export function ImportSummary({ result }: { result: ImportResult }) {
       {secrets.length > 0 && (
         <section className="card" aria-labelledby="import-secrets-h">
           <h2 id="import-secrets-h">Webhook signing secrets</h2>
-          <p className="hint">Shown only now: store it where your webhook receiver can read it. HawkEye signs each webhook with it.</p>
+          <p className="hint">Shown only now, and never again: store each secret where its webhook receiver can read it. HawkEye signs each webhook’s requests with its secret.</p>
           {secrets.map(([ref, secret]) => (
             <div key={ref}>
               <p><strong>{nameOf(ref)}</strong></p>

@@ -63,6 +63,7 @@ describe('docs', () => {
     expect(screen.getAllByText(/read-only API key/).length).toBeGreaterThan(0)
     expect(screen.getByRole('link', { name: 'Import from UptimeRobot' })).toHaveAttribute('href', '/monitors/import/uptimerobot')
     expect(screen.getByText(/then resume the monitor/)).toBeInTheDocument()
+    expect(screen.getByText(/Maintenance windows need the Pro or Agency plan, and a status page on your own domain needs Agency/)).toBeInTheDocument()
     for (const t of [/ping address/, /unpublished/, /subscribers/, /uptime history/i, /24 hours/]) expect(screen.getAllByText(t).length).toBeGreaterThan(0)
   })
 

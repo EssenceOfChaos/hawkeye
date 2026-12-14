@@ -4,7 +4,7 @@ Status: **Step 3 done** (2026-12-14): the page `/monitors/import/uptimerobot` (k
 the address so a reload resumes it, and a lost apply response read back instead of reported as failed), the "Move from UptimeRobot" guide
 (`/docs/move-from-uptimerobot`), the comparison page’s FAQ answer (it had said there was no importer) and its "Switch in a few minutes" section, the Privacy Policy, `llms.txt` and the
 README. The Claude tools and their docs lines are Step 4. `UPTIMEROBOT_API_URL` (development only) reads a recorded account.
-**Step 2 done** (2026-12-14): the `imports` table (migration `000071`), preview storage with credentials sealed for 24 hours, applying
+**Step 2 done** (2026-12-14): the `imports` table (migration `000071`), preview storage with credentials sealed until applied (at most about two days), applying
 once (by `import_source_id`), retention, the gap counts (metrics and the staff page's *Import gaps*) and the three session-only endpoints
 (`docs/api.md`, *Imports from UptimeRobot*). See *Step 2 decisions*.
 **Step 1 done** (2026-12-13): `internal/imports` (the preview and reason codes) and `internal/imports/uptimerobot` (the client,
