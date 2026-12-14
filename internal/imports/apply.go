@@ -66,6 +66,10 @@ func (s *Service) Apply(ctx context.Context, orgID uuid.UUID, actor Actor, id uu
 	if err != nil {
 		return Result{}, err
 	}
+	// The import is claimed and can't be applied again, so the work runs to the end even if the person closes the tab or the request times
+	// out: the result is always stored and the credentials always cleared, and a later GET shows what was made.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ApplyTimeout)
+	defer cancel()
 	sec := Secrets{}
 	if sealed != nil {
 		raw, err := s.box.Open(*sealed, id.String())
@@ -93,6 +97,10 @@ func (s *Service) Apply(ctx context.Context, orgID uuid.UUID, actor Actor, id uu
 	}
 	return r.res, err
 }
+
+// ApplyTimeout bounds one apply once it is claimed: each destination sends a test message and each monitor checks its address, so a large
+// account can take longer than a request.
+const ApplyTimeout = 10 * time.Minute
 
 // claim marks the import applied in one short transaction, so two applies of it can't both run, and returns its sealed secrets.
 func (s *Service) claim(ctx context.Context, orgID, id uuid.UUID) (*string, error) {

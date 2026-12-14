@@ -107,6 +107,8 @@ func (h *handlers) applyImport(c *echo.Context) error {
 	if err != nil {
 		return importError(err)
 	}
+	// Apply finishes even when the request is gone (the tab closed, or it ran past the request timeout); so does its log entry.
+	c.SetRequest(c.Request().WithContext(context.WithoutCancel(c.Request().Context())))
 	h.recordOrg(c, audit.ImportApplied, target{"import", id.String(), uptimerobot.Source}, map[string]any{"source": uptimerobot.Source,
 		"created": len(res.Created), "existing": len(res.Existing), "skipped": len(res.Skipped), "failed": len(res.Failed)})
 	return c.JSON(http.StatusOK, res)

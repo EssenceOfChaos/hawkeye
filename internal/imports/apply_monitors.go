@@ -25,6 +25,7 @@ func (r *run) monitors(ctx context.Context) {
 		}
 		if id, ok := r.existing(ctx, "monitors", it.Ref); ok {
 			r.add(&r.res.Existing, it, &id, "", "")
+			r.addRouting(ctx, it, id)
 			continue
 		}
 		in := it.Monitor.Input
@@ -56,6 +57,23 @@ func (r *run) monitors(ctx context.Context) {
 			r.res.ToDo = append(r.res.ToDo, fmt.Sprintf("%s: point the job at %s/ping/%s", m.Name,
 				strings.TrimSuffix(r.s.deps.AppBaseURL, "/"), m.Heartbeat.PingToken))
 		}
+	}
+}
+
+// addRouting gives a monitor an earlier apply made the routing tags of the destinations it alerts, so a destination made now (or found)
+// alerts for it. Tags it already has are kept; if they would pass HawkEye's 10 a monitor, the person is told.
+func (r *run) addRouting(ctx context.Context, it Item, id uuid.UUID) {
+	var tags []uuid.UUID
+	for _, d := range it.Monitor.Destinations {
+		if t, ok := r.routingTags[d]; ok && !containsID(tags, t) {
+			tags = append(tags, t)
+		}
+	}
+	if len(tags) == 0 {
+		return
+	}
+	if _, err := r.s.deps.Monitors.Bulk(ctx, r.orgID, monitors.BulkInput{MonitorIDs: []uuid.UUID{id}, Action: monitors.BulkAddTags, TagIDs: tags}); err != nil {
+		r.res.ToDo = append(r.res.ToDo, fmt.Sprintf("%s: add its alert tags on the monitor, so its alert destinations reach it.", it.Name))
 	}
 }
 

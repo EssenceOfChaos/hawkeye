@@ -35,6 +35,7 @@ func (r *run) destinations(ctx context.Context) {
 		}
 		if id, ok := r.existing(ctx, "notification_settings", it.Ref); ok {
 			r.add(&r.res.Existing, it, &id, "", "")
+			r.loadRouting(ctx, it.Ref, id)
 			continue
 		}
 
@@ -71,6 +72,7 @@ func (r *run) destinations(ctx context.Context) {
 			_ = r.s.deps.Destinations.Delete(ctx, r.orgID, st.ID, nil)
 			if id, ok := r.existing(ctx, "notification_settings", it.Ref); ok {
 				r.add(&r.res.Existing, it, &id, "", "")
+				r.loadRouting(ctx, it.Ref, id)
 			}
 			continue
 		}
@@ -118,6 +120,18 @@ func (r *run) route(ctx context.Context, it Item, id uuid.UUID, label string) {
 		}
 	}
 	r.res.ToDo = append(r.res.ToDo, fmt.Sprintf("%s alerts for every monitor: choose its monitors on the Notifications page.", it.Name))
+}
+
+// loadRouting finds the routing tag of a destination an earlier apply made, so monitors this apply makes or finds alert it too. A destination
+// that alerts for every monitor, or that someone has since routed by several tags, is left as it is.
+func (r *run) loadRouting(ctx context.Context, ref string, id uuid.UUID) {
+	var tags []uuid.UUID
+	err := r.s.pool.QueryRow(ctx, `SELECT coalesce(array_agg(t.tag_id), '{}') FROM notification_settings s
+		JOIN notification_setting_tags t ON t.setting_id = s.id
+		WHERE s.id = $1 AND s.organization_id = $2 AND s.monitor_scope = 'tags'`, id, r.orgID).Scan(&tags)
+	if err == nil && len(tags) == 1 {
+		r.routingTags[ref] = tags[0]
+	}
 }
 
 // emailDestinations are the organization's email destinations by address.
