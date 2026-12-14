@@ -90,7 +90,7 @@ describe('UptimeRobotImportPage', () => {
     const calls = setup()
     await readAccount()
     expect(calls.find((c) => c.url.endsWith('/imports/uptimerobot'))?.body).toEqual({ key: KEY })
-    expect(where.current).toBe('/monitors/import/uptimerobot?import=imp-1')
+    await waitFor(() => expect(where.current).toBe('/monitors/import/uptimerobot?import=imp-1'))
     expect(document.body.innerHTML).not.toContain(KEY)
   })
 
