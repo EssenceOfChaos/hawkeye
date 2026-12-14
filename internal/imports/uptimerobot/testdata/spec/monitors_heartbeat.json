@@ -1,0 +1,78 @@
+{
+  "data": [
+    {
+      "apiKey": "",
+      "assignedAlertContacts": [
+        {
+          "alertContactId": 1001,
+          "recurrence": 0,
+          "threshold": 0
+        },
+        {
+          "alertContactId": 1002,
+          "recurrence": 0,
+          "threshold": 0
+        },
+        {
+          "alertContactId": 1003,
+          "recurrence": 0,
+          "threshold": 0
+        }
+      ],
+      "authType": "NONE",
+      "autoThresholds": {},
+      "checkSSLErrors": false,
+      "config": null,
+      "createDateTime": "2026-12-13T22:41:43.000Z",
+      "currentStateDuration": 64,
+      "customFields": null,
+      "customHttpHeaders": {},
+      "domainExpirationReminder": false,
+      "domainExpireDate": null,
+      "followRedirections": true,
+      "friendlyName": "Nightly backup",
+      "gracePeriod": 3600,
+      "groupId": 0,
+      "heartbeatUrl": "https://heartbeat.uptimerobot.com/m2001-placeholder",
+      "httpMethodType": null,
+      "httpPassword": "",
+      "httpUsername": "",
+      "id": 2001,
+      "interval": 86400,
+      "keywordCaseType": 0,
+      "keywordType": null,
+      "keywordValue": "",
+      "lastDayUptimes": {
+        "bucketSize": 0,
+        "histogram": []
+      },
+      "lastIncident": null,
+      "lastIncidentId": null,
+      "maintenanceWindows": [],
+      "port": null,
+      "postValueData": null,
+      "postValueType": null,
+      "psps": [],
+      "regionalData": {
+        "INFRASTRUCTURE": "New",
+        "MANUAL_SELECTED": false,
+        "REGION": [
+          "na"
+        ]
+      },
+      "responseTimeThreshold": 0,
+      "responseTimeThresholdMode": "off",
+      "sslBrand": null,
+      "sslExpirationReminder": false,
+      "sslExpiryDateTime": null,
+      "status": "UP",
+      "successHttpResponseCodes": [],
+      "tags": [],
+      "timeout": 30,
+      "type": "HEARTBEAT",
+      "url": "",
+      "userId": 1006
+    }
+  ],
+  "nextLink": null
+}

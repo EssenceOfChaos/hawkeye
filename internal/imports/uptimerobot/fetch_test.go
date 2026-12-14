@@ -3,6 +3,7 @@ package uptimerobot
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -146,5 +147,66 @@ func TestUnknownFieldsAreLoggedWithoutValues(t *testing.T) {
 	}
 	if strings.Count(out, "unknown monitor fields") != 1 {
 		t.Fatalf("logged more than once: %s", out)
+	}
+}
+
+// The paid-plan objects, from fixtures built from UptimeRobot's published spec (testdata/spec/README.md).
+func TestSpecFixturesDecode(t *testing.T) {
+	read := func(name string, out any) {
+		t.Helper()
+		var page struct{ Data json.RawMessage }
+		if err := json.Unmarshal([]byte(fixture(t, "spec/"+name)), &page); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(page.Data, out); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	var hb, dns, api, digest []Monitor
+	read("monitors_heartbeat.json", &hb)
+	read("monitors_dns.json", &dns)
+	read("monitors_api.json", &api)
+	read("monitors_digest.json", &digest)
+	if m := hb[0]; m.Type != "HEARTBEAT" || m.Interval == 0 || m.GracePeriod == 0 || m.HeartbeatURL == nil {
+		t.Errorf("heartbeat: %+v", m)
+	}
+	cfg, err := dns[0].config()
+	if err != nil || len(cfg.DNSRecords["A"]) == 0 || len(cfg.DNSRecords["MX"]) == 0 || len(cfg.DNSRecords["CNAME"]) == 0 {
+		t.Errorf("dns records: %+v %v", cfg, err)
+	}
+	cfg, err = api[0].config()
+	if err != nil || cfg.APIAssertions == nil || len(cfg.APIAssertions.Checks) == 0 || len(cfg.SSLExpirationPeriodDays) == 0 {
+		t.Errorf("api config: %+v %v", cfg, err)
+	}
+	if digest[0].AuthType != "DIGEST" || digest[0].HTTPPassword == "" {
+		t.Errorf("digest: %+v", digest[0])
+	}
+
+	var ints []Integration
+	read("integrations.json", &ints)
+	types := map[string]bool{}
+	for _, i := range ints {
+		types[i.Type] = true
+		if i.Value == "" {
+			t.Errorf("%s has no value", i.Type)
+		}
+	}
+	for _, want := range []string{"Slack", "MSTeams", "Discord", "Pagerduty", "Webhook", "Telegram", "Mattermost", "Zapier", "GoogleChat", "Splunk", "PushBullet", "Pushover"} {
+		if !types[want] {
+			t.Errorf("no %s integration in the fixture", want)
+		}
+	}
+
+	var windows []MaintenanceWindow
+	read("maintenance_windows.json", &windows)
+	kinds := map[string]bool{}
+	for _, w := range windows {
+		kinds[w.Interval] = true
+		if w.Time == "" || w.Duration == 0 {
+			t.Errorf("window %d: %+v", w.ID, w)
+		}
+	}
+	if len(kinds) != 4 {
+		t.Errorf("window kinds: %v", kinds)
 	}
 }

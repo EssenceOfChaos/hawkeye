@@ -41,7 +41,6 @@ type Monitor struct {
 	FollowRedirections        bool              `json:"followRedirections"`
 	CheckSSLErrors            bool              `json:"checkSSLErrors"`
 	SSLExpirationReminder     bool              `json:"sslExpirationReminder"`
-	SSLExpirationPeriodDays   []int             `json:"sslExpirationPeriodDays"`
 	DomainExpirationReminder  bool              `json:"domainExpirationReminder"`
 	KeywordType               *string           `json:"keywordType"` // ALERT_EXISTS or ALERT_NOT_EXISTS
 	KeywordValue              string            `json:"keywordValue"`
@@ -54,8 +53,34 @@ type Monitor struct {
 	Tags                      []Tag             `json:"tags"`
 	AssignedAlertContacts     []AssignedContact `json:"assignedAlertContacts"`
 	HeartbeatURL              *string           `json:"heartbeatUrl"`
-	Config                    json.RawMessage   `json:"config"` // DNS records, API assertions
+	Config                    json.RawMessage   `json:"config"` // DNS records, API assertions, SSL reminder days: read with config()
 	CustomFields              json.RawMessage   `json:"customFields"`
+}
+
+// Config is what a monitor's config holds, by type (the spec's DnsMonitorConfigDto, ApiMonitorConfigDto, HttpKeywordMonitorConfigDto).
+type Config struct {
+	DNSRecords              map[string][]string `json:"dnsRecords"` // record type -> expected values
+	APIAssertions           *APIAssertions      `json:"apiAssertions"`
+	SSLExpirationPeriodDays []int               `json:"sslExpirationPeriodDays"`
+}
+
+type APIAssertions struct {
+	Logic  string `json:"logic"` // AND or OR
+	Checks []struct {
+		Property   string `json:"property"`
+		Comparison string `json:"comparison"`
+		Target     any    `json:"target"`
+	} `json:"checks"`
+}
+
+// config reads the monitor's config; null is an empty one.
+func (m Monitor) config() (Config, error) {
+	var c Config
+	if len(m.Config) == 0 || string(m.Config) == "null" {
+		return c, nil
+	}
+	err := json.Unmarshal(m.Config, &c)
+	return c, err
 }
 
 // AssignedContact is an alert contact on a monitor: threshold is minutes before alerting, recurrence minutes between repeats (0: none).
@@ -78,19 +103,31 @@ type Contact struct {
 	FriendlyName *string `json:"friendlyName"`
 }
 
-// Integration is Slack, Teams, a webhook and the rest (GET /integrations). Task 4 of the build plan fills it from the published spec.
+// Integration is Slack, Teams, a webhook and the rest (GET /integrations, the spec's IntegrationDto). Value is the webhook address or, for
+// PagerDuty, the integration key.
 type Integration struct {
-	ID           int64  `json:"id"`
-	Type         string `json:"type"`
-	FriendlyName string `json:"friendlyName"`
-	Value        string `json:"value"`
+	ID            int64             `json:"id"`
+	Type          string            `json:"type"` // Slack, MSTeams, Discord, Pagerduty, Webhook, Telegram, Mattermost, Zapier, ...
+	Status        string            `json:"status"`
+	FriendlyName  string            `json:"friendlyName"`
+	Value         string            `json:"value"`
+	CustomHeaders map[string]string `json:"customHeaders"`
 }
 
-// MaintenanceWindow is a planned window (GET /maintenance-windows, paid UptimeRobot plans only).
+// MaintenanceWindow is a planned window (GET /maintenance-windows, paid UptimeRobot plans only; the spec's MaintenanceWindowDto). Date is
+// YYYY-MM-DD and Time HH:mm:ss, in a time zone the API doesn't state. Days: 1 (Monday) to 7 for weekly windows, days of the month for
+// monthly ones.
 type MaintenanceWindow struct {
-	ID           int64  `json:"id"`
-	FriendlyName string `json:"friendlyName"`
-	Type         string `json:"type"`
+	ID              int64   `json:"id"`
+	Name            string  `json:"name"`
+	Interval        string  `json:"interval"` // once, daily, weekly, monthly
+	Date            *string `json:"date"`
+	Time            string  `json:"time"`
+	Duration        int     `json:"duration"` // minutes
+	AutoAddMonitors bool    `json:"autoAddMonitors"`
+	MonitorIDs      []int64 `json:"monitorIds"`
+	Days            []int   `json:"days"`
+	Status          string  `json:"status"` // active or paused
 }
 
 // StatusPage is a public status page (GET /psps). MonitorIDs [0] means every monitor.
@@ -111,6 +148,7 @@ type Group struct {
 }
 
 type Tag struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Color string `json:"color"`
 }

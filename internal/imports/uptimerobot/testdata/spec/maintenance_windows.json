@@ -1,0 +1,102 @@
+{
+  "data": [
+    {
+      "id": 4001,
+      "userId": 1006,
+      "name": "Database upgrade",
+      "interval": "once",
+      "date": "2026-12-20",
+      "time": "02:00:00",
+      "duration": 60,
+      "autoAddMonitors": false,
+      "monitorIds": [
+        1023
+      ],
+      "days": [],
+      "status": "active",
+      "created": "2026-12-01T00:00:00.000Z",
+      "repeatEvery": 1,
+      "startDate": "2026-12-20",
+      "endDate": null,
+      "monthlyMode": "days",
+      "monthWeekOrdinal": 0,
+      "monthWeekday": 0,
+      "nextMaintenanceStart": null
+    },
+    {
+      "id": 4002,
+      "userId": 1006,
+      "name": "Nightly backups",
+      "interval": "daily",
+      "date": "2026-12-20",
+      "time": "02:00:00",
+      "duration": 60,
+      "autoAddMonitors": false,
+      "monitorIds": [
+        1023
+      ],
+      "days": [],
+      "status": "active",
+      "created": "2026-12-01T00:00:00.000Z",
+      "repeatEvery": 1,
+      "startDate": "2026-12-20",
+      "endDate": null,
+      "monthlyMode": "days",
+      "monthWeekOrdinal": 0,
+      "monthWeekday": 0,
+      "nextMaintenanceStart": null
+    },
+    {
+      "id": 4003,
+      "userId": 1006,
+      "name": "Weekly deploys",
+      "interval": "weekly",
+      "date": "2026-12-20",
+      "time": "02:00:00",
+      "duration": 60,
+      "autoAddMonitors": false,
+      "monitorIds": [
+        1023
+      ],
+      "days": [
+        2,
+        4
+      ],
+      "status": "active",
+      "created": "2026-12-01T00:00:00.000Z",
+      "repeatEvery": 1,
+      "startDate": "2026-12-20",
+      "endDate": null,
+      "monthlyMode": "days",
+      "monthWeekOrdinal": 0,
+      "monthWeekday": 0,
+      "nextMaintenanceStart": null
+    },
+    {
+      "id": 4004,
+      "userId": 1006,
+      "name": "Monthly patching",
+      "interval": "monthly",
+      "date": "2026-12-20",
+      "time": "02:00:00",
+      "duration": 60,
+      "autoAddMonitors": false,
+      "monitorIds": [
+        1023
+      ],
+      "days": [
+        10
+      ],
+      "status": "active",
+      "created": "2026-12-01T00:00:00.000Z",
+      "repeatEvery": 1,
+      "startDate": "2026-12-20",
+      "endDate": null,
+      "monthlyMode": "days",
+      "monthWeekOrdinal": 0,
+      "monthWeekday": 0,
+      "nextMaintenanceStart": null
+    }
+  ],
+  "nextLink": null
+}
