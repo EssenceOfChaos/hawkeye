@@ -253,6 +253,10 @@ An addition to email and password (`internal/socialauth`, `internal/auth/social.
 - **Confirmation:** posting and deleting incident updates and deleting maintenance windows are marked destructive, so Claude asks before running
   them. That is a request to the client: other clients may not ask, which is why the description of `post_incident_update` says it is public.
 - **No conversation data:** the server stores nothing about the conversation; logs and metrics record the tool, outcome and duration only.
+- **Imports through an assistant:** no MCP tool takes another service's key; `start_import` returns HawkEye's import page, where the key is
+  pasted (the import endpoints are session-only). `get_import_preview` and `apply_import` never return check credentials, webhook or chat
+  addresses, or webhook signing secrets (tests check the fixture password and the result shape), and a missing answer is refused rather than
+  defaulted. `apply_import` needs a write key and a verified address; owner-only items are refused per item as on the page.
 
 ## Failure snapshots
 

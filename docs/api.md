@@ -175,6 +175,14 @@ that are not browsers send none. It is stateless (no MCP sessions; `GET` and `DE
 | `delete_maintenance_window` | write, destructive | write key, paid plan, owner | `DELETE /maintenance-windows/:id` |
 | `create_workflow` | write, destructive, open world | write key (any plan) | `POST /monitors` with `type: "workflow"`, with secret *names* only (see below) |
 | `test_workflow` | write, open world | write key, paid plan | `POST /monitors/test-workflow`, or a run of a saved workflow by `monitor_id` |
+| `start_import` | read | – | none: returns the import page's address (`/monitors/import/uptimerobot`), where the person pastes the key |
+| `get_import_preview` | read | – | `GET /imports/:id`, or the organization's newest open preview without an ID; at most 200 items, every question |
+| `apply_import` | write, destructive | write key (any plan), verified email | `POST /imports/:id/apply`; owner-only items as there |
+
+**Imports over MCP.** The other service's key never passes through an assistant: no tool takes one, and `start_import` returns the page where
+the person pastes it (the import endpoints stay session-only). `get_import_preview` and `apply_import` work on what that page read. A missing
+answer is refused, never defaulted. Results never carry credentials or webhook signing secrets: `apply_import` returns the result as `GET` would
+(a `to_do` line per webhook says how to get a new secret). Logged as `import.applied` with `via: "mcp"`.
 
 **Multi-step API checks over MCP.** Secret values never pass through an assistant. `create_workflow` takes the names of the secrets its steps use;
 they are stored as declared but not entered (`monitor_secrets.value` NULL), the workflow is saved **paused**, and the result lists `secrets_to_enter` and

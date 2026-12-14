@@ -67,6 +67,17 @@ describe('docs', () => {
     for (const t of [/ping address/, /unpublished/, /subscribers/, /uptime history/i, /24 hours/]) expect(screen.getAllByText(t).length).toBeGreaterThan(0)
   })
 
+  it('tells Claude users they can move from UptimeRobot, with the key pasted on HawkEye’s page', () => {
+    page(<DocPage path="/docs/claude" />)
+    expect(screen.getAllByRole('link', { name: 'move from UptimeRobot' })[0]).toHaveAttribute('href', '/docs/move-from-uptimerobot')
+  })
+
+  it('explains asking Claude to move from UptimeRobot', () => {
+    page(<DocPage path="/docs/move-from-uptimerobot" />)
+    expect(screen.getByRole('heading', { name: 'Or ask Claude' })).toBeInTheDocument()
+    expect(screen.getByText(/never in the chat/)).toBeInTheDocument()
+  })
+
   it('shows the heartbeat ping forms the API accepts', () => {
     page(<DocPage path="/docs/cron-job-monitoring" />)
     expect(screen.getAllByText(/\/fail/).length).toBeGreaterThan(0)

@@ -78,6 +78,8 @@ Metadata Documents later would let Claude Code and custom connectors connect by 
    - "List incidents" and "show the invoice export incident" (`list_incidents`, `get_incident`), "List my status pages and maintenance windows"
    - "Pause and resume the Acme Bakery monitors" (`pause_monitors`, `resume_monitors`), "Add a website monitor for https://example.com"
      (`create_monitor`), "Schedule maintenance tonight at 2am for 30 minutes" (`schedule_maintenance`)
+   - "Move my monitors from UptimeRobot" (`start_import`; on the page, paste a read-only key from a test UptimeRobot account), then "show me the
+     preview" (`get_import_preview`) and answer its questions to apply it (`apply_import`, Claude asks first); delete what it made afterward
    - "Post an update on that incident" (`post_incident_update`, Claude asks first), then delete it and the maintenance window
      (`delete_incident_update`, `delete_maintenance_window`, Claude asks first)
 
@@ -96,7 +98,7 @@ Metadata Documents later would let Claude Code and custom connectors connect by 
 
 ### 2. Tools
 
-Synced from the server. Expect 18 tools, 9 read-only and 9 writes (`create_workflow` and `test_workflow` were added 2026-11-11 and declare `openWorldHint: true`, because their steps call other services; `suggest_monitors` is read-only and open world, because it looks at the site), with no warnings about missing titles or annotations.
+Synced from the server. Expect 21 tools, 11 read-only and 10 writes (`start_import`, `get_import_preview` and `apply_import` were added 2026-12-14; `apply_import` is marked destructive, so Claude asks first; `create_workflow` and `test_workflow` were added 2026-11-11 and declare `openWorldHint: true`, because their steps call other services; `suggest_monitors` is read-only and open world, because it looks at the site), with no warnings about missing titles or annotations.
 
 ### 3. Listing
 

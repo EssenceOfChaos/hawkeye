@@ -55,6 +55,7 @@ describe('CompareUptimeRobotPage', () => {
     renderPage()
     const section = screen.getByRole('heading', { name: 'Switch in a few minutes.' }).closest('section')!
     expect(section.querySelector('a[href="/docs/move-from-uptimerobot"]')).not.toBeNull()
+    expect(section.textContent).toMatch(/ask Claude/)
   })
 
   it('gives UptimeRobot’s larger free plan its due, in the table and in its own card', () => {
