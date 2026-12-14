@@ -83,12 +83,13 @@ type ImportPreview struct {
 	PageURL    string           `json:"page_url" jsonschema:"the same preview on HawkEye's page, with every item"`
 	ExpiresAt  time.Time        `json:"expires_at" jsonschema:"after this it can't be applied; the person reads their account again"`
 	Applied    bool             `json:"applied"`
+	Applying   bool             `json:"applying" jsonschema:"the apply is still running (a large account takes minutes); check again in a minute for the result"`
 	Counts     ImportCounts     `json:"counts"`
 	Questions  []ImportQuestion `json:"questions" jsonschema:"every decision the person has to make before applying"`
 	Notes      []string         `json:"notes"`
 	Items      []ImportItem     `json:"items"`
 	ItemsTotal int              `json:"items_total"`
-	ItemsShown int              `json:"items_shown" jsonschema:"items lists at most 200; page_url shows them all"`
+	ItemsShown int              `json:"items_shown" jsonschema:"items lists at most 200; page_url shows them all, and is where to leave out items not listed here"`
 	Result     *ImportResult    `json:"result,omitempty" jsonschema:"once applied: what it did"`
 }
 
@@ -116,7 +117,9 @@ func (s *tools) registerImports(srv *mcp.Server) {
 			"and returns what was created, found already, left out and couldn't be created, and what the person still has to do. Each answer must be "+
 			"the person's own choice: show them every question and its options first, including which is recommended. A missing answer is refused, "+
 			"never defaulted. A preview is applied once. Alert destinations, maintenance windows and status pages need the organization's owner; "+
-			"a member's are listed as not created. Webhook signing secrets aren't returned; the result says how to get a new one. Needs a read and "+
+			"a member's are listed as not created. Webhook signing secrets aren't returned; the result says how to get a new one. A large account "+
+			"takes a few minutes: if this call times out, the import still finishes, and get_import_preview with the import_id shows the result. "+
+			"leave takes item refs from get_import_preview; anything else is refused. Needs a read and "+
 			"write key (on any plan) and a verified email address.", true, false),
 		access{write: true, create: true}, s.applyImport)
 }
@@ -144,7 +147,7 @@ func (s *tools) getImportPreview(ctx context.Context, c Caller, in ImportPreview
 	if in.ImportID == "" {
 		st, err = s.d.Imports.Latest(ctx, c.OrganizationID)
 		if errors.Is(err, imports.ErrNotFound) {
-			return ImportPreview{}, refuse("There's no open UptimeRobot preview. Use start_import to get the page where the person pastes their key.")
+			return ImportPreview{}, refuse("There's no UptimeRobot preview waiting to be applied. If one was just applied, get_import_preview with its import_id shows how it went. Otherwise use start_import to get the page where the person pastes their key.")
 		}
 	} else {
 		id, perr := uuid.Parse(in.ImportID)
@@ -188,7 +191,7 @@ func importRefusal(err error) error {
 	case errors.Is(err, imports.ErrNotFound):
 		return refuse("That import wasn't found. Use get_import_preview without an ID to find the open one.")
 	case errors.Is(err, imports.ErrApplied):
-		return refuse("That import was already applied. get_import_preview with its ID shows the result.")
+		return refuse("That import was already applied, or is still running (a large account takes a few minutes). get_import_preview with its ID shows the result, or applying: true while it runs.")
 	case errors.Is(err, imports.ErrExpired):
 		return refuse("That preview has expired. Use start_import so the person can read their account again.")
 	case errors.Is(err, imports.ErrSecretsUnreadable):
@@ -202,6 +205,7 @@ func previewOut(st imports.Stored, pageURL string, limit int) ImportPreview {
 	p := st.Preview
 	names := make(map[string]string, len(p.Items))
 	out := ImportPreview{ImportID: st.ID.String(), Source: st.Source, PageURL: pageURL, ExpiresAt: st.ExpiresAt, Applied: st.AppliedAt != nil,
+		Applying:  st.AppliedAt != nil && st.Result == nil,
 		Questions: []ImportQuestion{}, Notes: []string{}, Items: []ImportItem{}, ItemsTotal: len(p.Items)}
 	for _, it := range p.Items {
 		names[it.Ref] = it.Name

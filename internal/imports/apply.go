@@ -62,6 +62,9 @@ func (s *Service) Apply(ctx context.Context, orgID uuid.UUID, actor Actor, id uu
 	if err := CheckAnswers(st.Preview, in.Answers); err != nil {
 		return Result{}, err
 	}
+	if err := CheckLeave(st.Preview, in.Leave); err != nil {
+		return Result{}, err
+	}
 	sealed, err := s.claim(ctx, orgID, id)
 	if err != nil {
 		return Result{}, err

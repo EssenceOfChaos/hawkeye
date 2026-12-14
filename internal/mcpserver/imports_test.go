@@ -2,9 +2,11 @@ package mcpserver
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -53,5 +55,45 @@ func TestResultOutHasNoSecrets(t *testing.T) {
 	raw, _ := json.Marshal(resultOut(r))
 	if strings.Contains(string(raw), "whsec-test") || strings.Contains(string(raw), "webhook_secrets") || !strings.Contains(string(raw), "add it again") {
 		t.Errorf("result for Claude: %s", raw)
+	}
+}
+
+func TestPreviewOutSaysWhenStillApplying(t *testing.T) {
+	now := time.Now()
+	running := previewOut(imports.Stored{ID: uuid.New(), AppliedAt: &now}, "u", 200)
+	if !running.Applied || !running.Applying || running.Result != nil {
+		t.Errorf("an apply still running: applied %v applying %v", running.Applied, running.Applying)
+	}
+	done := previewOut(imports.Stored{ID: uuid.New(), AppliedAt: &now, Result: &imports.Result{}}, "u", 200)
+	if !done.Applied || done.Applying || done.Result == nil {
+		t.Errorf("a finished apply: applied %v applying %v", done.Applied, done.Applying)
+	}
+}
+
+func TestImportRefusalSaysWhatToDoNext(t *testing.T) {
+	cases := []struct {
+		err  error
+		want []string
+	}{
+		{imports.ErrNotFound, []string{"wasn't found", "get_import_preview"}},
+		{imports.ErrApplied, []string{"still running", "get_import_preview"}},
+		{imports.ErrExpired, []string{"expired", "start_import"}},
+		{fmt.Errorf("%w: %w", imports.ErrSecretsUnreadable, errors.New("bad seal")), []string{"nothing was imported", "start_import"}},
+	}
+	for _, c := range cases {
+		msg, ok := asRefusal(importRefusal(c.err))
+		if !ok {
+			t.Errorf("%v: not a refusal", c.err)
+			continue
+		}
+		for _, w := range c.want {
+			if !strings.Contains(msg, w) {
+				t.Errorf("%v: %q lacks %q", c.err, msg, w)
+			}
+		}
+	}
+	other := errors.New("database down")
+	if importRefusal(other) != other {
+		t.Error("an unexpected error should pass through, to be logged")
 	}
 }

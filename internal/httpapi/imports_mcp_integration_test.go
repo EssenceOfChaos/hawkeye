@@ -129,3 +129,63 @@ func TestMCPApplyImportRefusals(t *testing.T) {
 		t.Errorf("the import was claimed: %v %v", applied, err)
 	}
 }
+
+func TestMCPApplyImportRefusesWhatItCantFind(t *testing.T) {
+	e := newImportEnv(t, nil)
+	_, id, token, stored := importForMCP(t, e, "write")
+	s := e.mcpSession(t, token)
+	answers := moveAnswers(t, stored)
+	if r := callTool(t, s, "apply_import", map[string]any{"import_id": id, "answers": answers, "leave": []string{"Example 1"}}); !r.IsError || !strings.Contains(r.Text, "leave.Example 1") {
+		t.Errorf("a name in leave: %+v", r)
+	}
+	var applied bool
+	if err := e.pool.QueryRow(t.Context(), `SELECT applied_at IS NOT NULL FROM imports WHERE id = $1`, id).Scan(&applied); err != nil || applied {
+		t.Fatalf("the import was claimed: %v %v", applied, err)
+	}
+	if r := callTool(t, s, "apply_import", map[string]any{"import_id": "00000000-0000-0000-0000-000000000001", "answers": answers}); !r.IsError || !strings.Contains(r.Text, "wasn't found") {
+		t.Errorf("an unknown import: %+v", r)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE imports SET expires_at = now() - interval '1 minute' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if r := callTool(t, s, "apply_import", map[string]any{"import_id": id, "answers": answers}); !r.IsError || !strings.Contains(r.Text, "expired") {
+		t.Errorf("an expired import: %+v", r)
+	}
+}
+
+func TestMCPMemberApplyListsOwnerOnlyItemsAsFailed(t *testing.T) {
+	e := newImportEnv(t, nil)
+	_, org := e.importOwner(t, "owner@example.com")
+	member, _ := e.register(t, "member@example.com")
+	e.markVerified(t, "member@example.com")
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO organization_members (organization_id, user_id, role) SELECT $1, id, 'member' FROM users WHERE email = 'member@example.com'`, org); err != nil {
+		t.Fatal(err)
+	}
+	r := member.callIn(org, "POST", "/api/v1/imports/uptimerobot", map[string]string{"key": readOnlyKey})
+	if r.Status != 201 {
+		t.Fatalf("preview: %d %v", r.Status, r.Body)
+	}
+	k := member.callIn(org, "POST", "/api/v1/api-keys", map[string]any{"name": "Member Claude", "scope": "write"})
+	if k.Status != 201 {
+		t.Fatalf("key: %d %v", k.Status, k.Body)
+	}
+	out := mustOK(t, callTool(t, e.mcpSession(t, k.Body["token"].(string)), "apply_import",
+		map[string]any{"import_id": r.Body["id"].(string), "answers": moveAnswers(t, r.Body)}), "apply_import")
+	kinds := map[string]bool{}
+	for _, f := range out["failed"].([]any) {
+		item := f.(map[string]any)
+		if strings.Contains(item["text"].(string), "owner") {
+			kinds[item["kind"].(string)] = true
+		}
+	}
+	for _, k := range []string{"destination", "status_page"} { // the stand-in account has no maintenance windows
+		if !kinds[k] {
+			t.Errorf("no %s listed as needing the owner: %v", k, out["failed"])
+		}
+	}
+	for _, c := range out["created"].([]any) {
+		if kind := c.(map[string]any)["kind"]; kind != "monitor" {
+			t.Errorf("a member created a %v", kind)
+		}
+	}
+}

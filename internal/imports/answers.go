@@ -35,3 +35,22 @@ func CheckAnswers(p Preview, a Answers) error {
 	}
 	return nil
 }
+
+// CheckLeave refuses a leave list naming something that isn't an item in the preview (a name instead of a ref, or a mistyped ref): left
+// unchecked, the item the person wanted left out would be created.
+func CheckLeave(p Preview, leave []string) error {
+	refs := make(map[string]bool, len(p.Items))
+	for _, it := range p.Items {
+		refs[it.Ref] = true
+	}
+	bad := map[string]string{}
+	for _, ref := range leave {
+		if !refs[ref] {
+			bad["leave."+ref] = "is not an item in this preview; use the item's ref"
+		}
+	}
+	if len(bad) > 0 {
+		return &validation.Error{Fields: bad}
+	}
+	return nil
+}
