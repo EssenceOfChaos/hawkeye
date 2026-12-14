@@ -37,6 +37,8 @@ type Metrics struct {
 	StatusPageDomainChecks *prometheus.CounterVec // result=ok|problem|no_answer|error: re-checks of status pages' custom domains
 	AIAnalyses             *prometheus.CounterVec // status=done|declined|failed|retry|over_limit|off: AI incident analysis runs
 	AIAnalysisTokens       *prometheus.CounterVec // direction=input|output: tokens the analyses used
+	ImportGaps             *prometheus.CounterVec // source, reason, choice=noted|moved|left: why things didn't move 1:1 in imports from other services
+	Imports                *prometheus.CounterVec // source, stage=started|previewed|applied
 	// AIAnalysisModel is how long the model took to answer, by result=done|declined|unavailable; AIAnalysisLatency is from the analysis being
 	// asked for (the outage confirmed, or "Analyze again") to it being stored, for runs done on the first attempt: queue wait plus the model.
 	// Together they decide whether an outage alert can wait for its analysis (docs/plan-ai-incident-analysis.md, phase 2).
@@ -109,6 +111,10 @@ func newOn(r *prometheus.Registry) *Metrics {
 			Help: "Checks of status pages' custom domains by result (ok, problem, no_answer, error)."}, []string{"result"}),
 		AIAnalyses: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_ai_analyses_total",
 			Help: "AI incident analysis runs by status (done, declined, failed, retry, over_limit, off)."}, []string{"status"}),
+		ImportGaps: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_import_gaps_total",
+			Help: "Items in imports from other services that didn't move 1:1, by reason, and by what the person chose for questions."}, []string{"source", "reason", "choice"}),
+		Imports: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_imports_total",
+			Help: "Imports from other services by stage: started (an account read began), previewed, applied."}, []string{"source", "stage"}),
 		AIAnalysisTokens: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_ai_analysis_tokens_total",
 			Help: "Model tokens used by AI incident analyses, by direction (input, output)."}, []string{"direction"}),
 		AIAnalysisModel: prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "hawkeye_ai_analysis_model_seconds",
@@ -140,7 +146,7 @@ func newOn(r *prometheus.Registry) *Metrics {
 		LastPollUnix: prometheus.NewGauge(prometheus.GaugeOpts{Name: "hawkeye_worker_last_poll_timestamp_seconds", Help: "Unix time of the last queue poll."}),
 	}
 	for _, c := range []prometheus.Collector{m.ChecksTotal, m.CheckDuration, m.Rechecks, m.Scheduled, m.Skipped, m.Missed, m.Backpressure,
-		m.SchedulerLag, m.QueueDepth, m.OldestQueuedAge, m.JobsReclaimed, m.JobsDropped, m.WorkerErrors, m.LastPollUnix, m.CanaryUp, m.NotificationsTotal, m.NotificationGroups, m.NotificationsPending, m.NotificationsOldest, m.DomainLookups, m.StatusPageDomainChecks, m.AIAnalyses, m.AIAnalysisTokens, m.AIAnalysisModel, m.AIAnalysisLatency, m.LifecycleEmails, m.MonthlyReportEmails, m.RetentionDeleted, m.RetentionRuns, m.RetentionErrors, m.RetentionLastSuccess, m.RetentionDuration, m.RollupLag, m.Baselines, m.ShadowSlowdowns, m.BillingEvents, m.BillingRisk, m.BillingPending, m.BillingOldest, m.BillingFailed, m.BillingPriceMismatch, m.AdConversions} {
+		m.SchedulerLag, m.QueueDepth, m.OldestQueuedAge, m.JobsReclaimed, m.JobsDropped, m.WorkerErrors, m.LastPollUnix, m.CanaryUp, m.NotificationsTotal, m.NotificationGroups, m.NotificationsPending, m.NotificationsOldest, m.DomainLookups, m.StatusPageDomainChecks, m.AIAnalyses, m.AIAnalysisTokens, m.ImportGaps, m.Imports, m.AIAnalysisModel, m.AIAnalysisLatency, m.LifecycleEmails, m.MonthlyReportEmails, m.RetentionDeleted, m.RetentionRuns, m.RetentionErrors, m.RetentionLastSuccess, m.RetentionDuration, m.RollupLag, m.Baselines, m.ShadowSlowdowns, m.BillingEvents, m.BillingRisk, m.BillingPending, m.BillingOldest, m.BillingFailed, m.BillingPriceMismatch, m.AdConversions} {
 		f(c)
 	}
 	for _, status := range []string{"done", "declined", "failed", "retry", "over_limit", "off"} { // exported from the start, for HawkEyeAIAnalysisFailing
