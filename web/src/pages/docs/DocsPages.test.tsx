@@ -57,6 +57,14 @@ describe('docs', () => {
     expect(screen.getByText(/Port 25 is not offered/)).toBeInTheDocument()
   })
 
+  it('explains moving from UptimeRobot: the read-only key, what is left to do, and what does not move', () => {
+    page(<DocPage path="/docs/move-from-uptimerobot" />)
+    expect(screen.getByRole('heading', { level: 1, name: 'Move from UptimeRobot' })).toBeInTheDocument()
+    expect(screen.getAllByText(/read-only API key/).length).toBeGreaterThan(0)
+    expect(screen.getByRole('link', { name: 'Import from UptimeRobot' })).toHaveAttribute('href', '/monitors/import/uptimerobot')
+    for (const t of [/ping address/, /unpublished/, /subscribers/, /uptime history/i, /24 hours/]) expect(screen.getAllByText(t).length).toBeGreaterThan(0)
+  })
+
   it('shows the heartbeat ping forms the API accepts', () => {
     page(<DocPage path="/docs/cron-job-monitoring" />)
     expect(screen.getAllByText(/\/fail/).length).toBeGreaterThan(0)

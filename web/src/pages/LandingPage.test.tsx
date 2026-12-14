@@ -262,6 +262,12 @@ describe('LandingPage', () => {
     expect(within(section).getByRole('link', { name: 'Set up with Codex' })).toHaveAttribute('href', '/docs/codex')
   })
 
+  it('answers in the FAQ how to move from UptimeRobot, linking to the guide', () => {
+    renderLanding(() => json(200, { plans: [] }))
+    expect(screen.getByText('Can I move my monitors from UptimeRobot?')).toBeInTheDocument()
+    expect(screen.getByText(/paste a read-only UptimeRobot API key/)).toBeInTheDocument()
+  })
+
   it('says in the FAQ that page text matches exactly unless the check ignores capital letters', () => {
     renderLanding(() => json(200, { plans: [] }))
     expect(screen.getByText(/Text matches exactly, capital letters included, unless you tick “Ignore case” beside it/)).toBeInTheDocument()

@@ -94,6 +94,11 @@ describe('UptimeRobotImportPage', () => {
     expect(document.body.innerHTML).not.toContain(KEY)
   })
 
+  it('says uptime history does not move', async () => {
+    setup()
+    expect(await screen.findByText(/uptime history stays in UptimeRobot/i)).toBeInTheDocument()
+  })
+
   it('shows key errors under the field', async () => {
     setup({ handle: (url) => url.endsWith('/imports/uptimerobot')
       ? json(400, { error: { code: 'VALIDATION_ERROR', message: 'One or more fields are invalid.', details: { fields: { key: 'UptimeRobot didn’t accept this key.' } } } })

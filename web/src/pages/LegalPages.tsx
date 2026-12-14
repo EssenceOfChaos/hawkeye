@@ -28,7 +28,7 @@ const SUPPORT = 'customer_support@hawkeye.observer'
 export function PrivacyPage() {
   return (
     <Shell title="HawkEye Privacy Policy" draft={false}>
-      <p><strong>Effective date:</strong> October 14, 2026<br /><strong>Last updated:</strong> December 6, 2026</p>
+      <p><strong>Effective date:</strong> October 14, 2026<br /><strong>Last updated:</strong> December 14, 2026</p>
       <p>
         HawkEye Observer (“HawkEye,” “we,” “us,” or “our”) respects your privacy. This Privacy Policy explains how we collect, use, disclose, and retain information when you
         visit our website, create an account, or use our website-monitoring service (together, the “Service”).
@@ -85,6 +85,7 @@ export function PrivacyPage() {
         <li>API keys you create: the name you give each key, its access (read only, or read and write), the first few characters of the key, a one-way fingerprint of the key (we never store the key itself), when it was created and last used, and when it expires.</li>
         <li>If you connect an app such as Claude to your account: which app, the organization and access you chose, when you connected it and when it last used HawkEye, and one-way fingerprints of the temporary credentials it uses.</li>
         <li>If you turn on two-factor sign-in: the key your authenticator app uses (stored encrypted), when you turned it on, a one-way fingerprint of each recovery code, and, for up to 10 minutes while you sign in, a one-way fingerprint of the sign-in step. We never see or store the codes your app shows.</li>
+        <li>If you import from another monitoring service (currently UptimeRobot): you give us a read-only key for your account there, and we use it once to read your monitors, alert contacts, maintenance windows and status pages; we do not keep the key. The preview of what will move is kept for 24 hours. Passwords, tokens and webhook addresses being moved are kept encrypted until you import or the preview’s details are deleted (within about two days), and are then stored like any you type in. We keep counts of what couldn’t move (the reason and a number, never names or addresses) for 13 months, to decide what to build next.</li>
         <li>Usage counts needed to enforce your plan’s limits.</li>
       </ul>
       <p>
@@ -292,6 +293,7 @@ export function PrivacyPage() {
         <li><strong>Two-factor sign-in</strong> data is deleted when you turn it off or close your account; the sign-in step expires after 10 minutes.</li>
         <li><strong>Copies of Stripe event notifications</strong> are deleted after 90 days (180 days if processing failed).</li>
         <li><strong>Rate-limit counters</strong> are deleted within 24 hours.</li>
+        <li><strong>Imports from another service</strong> (Section 2B): the preview, and the encrypted credentials not yet imported, are deleted about a day after the preview expires; the counts of what couldn’t move are deleted after 13 months.</li>
         <li><strong>How you found us</strong> (Section 2C): kept in your browser for up to 90 days or until you create an account; once you sign up, kept with your account until you delete it.</li>
         <li><strong>Security log</strong> entries are deleted after one year. Your own entries are deleted at once when you close your account; a workspace’s entries are deleted with the workspace, and entries about changes you made in someone else’s workspace (with your email address) stay in that workspace’s log until they are a year old.</li>
         <li><strong>Report name and logo</strong> are deleted when you remove them or close your account. Reports themselves are generated when you ask for them or on the 1st of the month, are not stored by us, and, once emailed, are in your mailbox.</li>

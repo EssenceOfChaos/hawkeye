@@ -36,9 +36,16 @@ describe('CompareUptimeRobotPage', () => {
       'What HawkEye adds.',
       'When UptimeRobot is the better fit.',
       'HawkEye Pro and UptimeRobot Solo.',
+      'Switch in a few minutes.',
       'Questions about HawkEye and UptimeRobot',
       'Try it on your own sites.The free plan isn’t a trial.',
     ])
+  })
+
+  it('links switchers to the import guide', () => {
+    renderPage()
+    const section = screen.getByRole('heading', { name: 'Switch in a few minutes.' }).closest('section')!
+    expect(section.querySelector('a[href="/docs/move-from-uptimerobot"]')).not.toBeNull()
   })
 
   it('gives UptimeRobot’s larger free plan its due, in the table and in its own card', () => {

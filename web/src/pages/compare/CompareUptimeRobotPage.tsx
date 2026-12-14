@@ -175,6 +175,18 @@ export function CompareUptimeRobotPage() {
           </p>
         </section>
 
+        <section className="section" aria-labelledby="switch-h">
+          <p className="eyebrow">Moving over</p>
+          <h2 id="switch-h">Switch in a few minutes.</h2>
+          <Reveal>
+            <p data-reveal>
+              Paste a read-only UptimeRobot API key and HawkEye brings across your monitors, alert contacts, maintenance windows and status pages. You see
+              what moves and answer a few questions before anything is created.
+            </p>
+            <p data-reveal><Link to="/docs/move-from-uptimerobot">How moving from UptimeRobot works</Link></p>
+          </Reveal>
+        </section>
+
         <CompareFaq id="compare-faq-h" title="Questions about HawkEye and UptimeRobot" faq={UPTIMEROBOT_FAQ} />
         <CompareFinal id="compare-final-h" />
       </main>

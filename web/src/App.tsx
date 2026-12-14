@@ -134,6 +134,7 @@ export function AppRoutes() {
       <Route path="/tools/downtime-cost-calculator" element={<DowntimeCostCalculatorPage />} />
       <Route path="/docs" element={<DocsIndexPage />} />
       <Route path="/docs/getting-started" element={<DocPage path="/docs/getting-started" />} />
+      <Route path="/docs/move-from-uptimerobot" element={<DocPage path="/docs/move-from-uptimerobot" />} />
       <Route path="/docs/cron-job-monitoring" element={<DocPage path="/docs/cron-job-monitoring" />} />
       <Route path="/docs/api-workflows" element={<DocPage path="/docs/api-workflows" />} />
       <Route path="/docs/dns-monitoring" element={<DocPage path="/docs/dns-monitoring" />} />

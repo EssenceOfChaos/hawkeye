@@ -176,7 +176,7 @@ export function UptimeRobotImportPage({ pollMs = 3000 }: { pollMs?: number }) {
         <>
           <p>
             HawkEye reads your UptimeRobot monitors, alert contacts, maintenance windows and status pages, shows what will move and asks about
-            anything that doesn’t move exactly. Nothing is created until you press Import.
+            anything that doesn’t move exactly. Nothing is created until you press Import. Your uptime history stays in UptimeRobot.
           </p>
           {notice && <Alert tone="info">{notice}</Alert>}
           <form className="card narrow-left" onSubmit={(e) => void read(e)}>

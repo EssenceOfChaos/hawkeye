@@ -386,6 +386,7 @@ export const PAGES: readonly PageMeta[] = [
   tool('/tools/uptime-sla-calculator', 'Uptime SLA Calculator: Allowed Downtime | HawkEye', 'Turn an uptime percentage like 99.9% into allowed downtime per day, week, month, quarter and year. Or work out the uptime you delivered.', 'Uptime SLA Calculator'),
   tool('/tools/downtime-cost-calculator', 'Downtime Cost Calculator | HawkEye', 'Estimate the revenue a website outage puts at risk from your daily revenue, trading hours and how long the site is down. Free.', 'Downtime Cost Calculator'),
   { path: '/docs', title: 'Documentation | HawkEye', description: 'How to monitor websites, APIs, cron jobs, DNS records and TCP ports with HawkEye, and how to route alerts, delay them and set quiet hours.', index: true },
+  { path: '/docs/move-from-uptimerobot', title: 'Move from UptimeRobot | HawkEye Docs', description: 'Import your UptimeRobot monitors, alert contacts, maintenance windows and status pages into HawkEye with a read-only API key: what moves, what to check after.', index: true },
   { path: '/docs/getting-started', title: 'Getting Started with HawkEye | Docs', description: 'Set up HawkEye in minutes: add a website, API, cron job or DNS monitor, choose where alerts go, and share uptime with a status page.', index: true },
   {
     path: '/docs/cron-job-monitoring',
