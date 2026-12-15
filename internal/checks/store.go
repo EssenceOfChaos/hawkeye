@@ -59,15 +59,36 @@ type Incidents interface {
 	// CertificateExpiring is called once per certificate and warning bucket (30, 14, 7, 1 days, or 0 when expired) as the monitor's certificate
 	// approaches its expiry. It queues the warning emails.
 	CertificateExpiring(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, expiresAt time.Time, bucket int) error
-	// SlowStarted is called when successful checks have stayed above the monitor's response-time threshold for the required number of checks.
-	// timings is the confirming check's breakdown (nil when it has none), for explaining what got slower.
-	SlowStarted(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, thresholdMs, responseMs int, timings *Timings, at time.Time) error
-	// SlowEnded is called when they have then stayed at or under it for as long.
-	SlowEnded(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, at time.Time) error
+	// SlowStarted is called when successful checks have stayed above the monitor's response-time limit for the required number of checks.
+	SlowStarted(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, s SlowStart) error
+	// SlowEnded is called when they have then stayed at or under it for as long (reason SlowEndRecovered), or when a "slower than usual" slowdown
+	// has lasted NewNormalAfter (SlowEndNewNormal).
+	SlowEnded(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, at time.Time, reason string) error
 	// DNSChanged is called when most of a DNS monitor's locations have confirmed a change of its record (before and after, normalized).
 	DNSChanged(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, recordType string, before, after []string, at time.Time) error
 	// DNSChangeReverted is called when, with a change open, every location sees its old answers again.
 	DNSChangeReverted(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, at time.Time) error
+}
+
+// The modes a slowdown can be opened in (slowdowns.kind): over the monitor's own threshold, or over the limit its baseline learned for the hour.
+const (
+	SlowKindThreshold = "threshold"
+	SlowKindUsual     = "usual"
+)
+
+// How a slowdown ended (slowdowns.ended_reason): back under the limit, or still slower than usual after a week, so that is now usual.
+const (
+	SlowEndRecovered = "recovered"
+	SlowEndNewNormal = "new_normal"
+)
+
+// SlowStart is what opening a slowdown records.
+type SlowStart struct {
+	Kind                    string   // SlowKindThreshold or SlowKindUsual
+	ThresholdMs, ResponseMs int      // the limit that applied, and the confirming check's response time
+	UsualP50Ms, UsualP90Ms  int      // the hour's usual range; 0 for SlowKindThreshold
+	Timings                 *Timings // the confirming check's breakdown (nil when it has none), for explaining what got slower
+	At                      time.Time
 }
 
 // speedSettings is a monitor's slow-response configuration and state, read with the monitor row.
@@ -262,11 +283,12 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 		if s.incidents != nil {
 			switch out.Speed {
 			case BecameSlow:
-				if err := s.incidents.SlowStarted(ctx, tx, monitorID, *speed.thresholdMs, *r.ResponseTimeMs, r.Timings, r.FinishedAt); err != nil {
+				if err := s.incidents.SlowStarted(ctx, tx, monitorID, SlowStart{Kind: SlowKindThreshold, ThresholdMs: *speed.thresholdMs,
+					ResponseMs: *r.ResponseTimeMs, Timings: r.Timings, At: r.FinishedAt}); err != nil {
 					return err
 				}
 			case BackToNormal:
-				if err := s.incidents.SlowEnded(ctx, tx, monitorID, r.FinishedAt); err != nil {
+				if err := s.incidents.SlowEnded(ctx, tx, monitorID, r.FinishedAt, SlowEndRecovered); err != nil {
 					return err
 				}
 			}

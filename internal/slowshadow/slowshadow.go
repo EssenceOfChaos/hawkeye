@@ -28,8 +28,8 @@ import (
 )
 
 const (
-	// NewNormalAfter is how long a slowdown stays open before responses are taken as the new normal: it closes and the baseline learns again.
-	NewNormalAfter = 7 * 24 * time.Hour
+	// NewNormalAfter is how long a slowdown stays open before responses are taken as the new normal, as for the alerts.
+	NewNormalAfter = baselines.NewNormalAfter
 	// Keep is how long ended shadow slowdowns are kept.
 	Keep = 30 * 24 * time.Hour
 )

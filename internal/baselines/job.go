@@ -257,6 +257,37 @@ func Relearn(ctx context.Context, db Execer, monitorID uuid.UUID, at time.Time) 
 	return err
 }
 
+// Querier is satisfied by *pgxpool.Pool and pgx.Tx.
+type Querier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+// NewNormalAfter is how long a "slower than usual" slowdown stays open before its responses are taken as the new normal: it closes and the
+// baseline learns again (Relearn).
+const NewNormalAfter = 7 * 24 * time.Hour
+
+// Recent is the usual range (p50 and p90) of the monitor's successful response times in the hours from from to to, outside maintenance, read
+// from the hourly histograms: what a slowdown that became the new normal now treats as usual. ok is false when those hours have none.
+func Recent(ctx context.Context, db Querier, monitorID uuid.UUID, from, to time.Time) (p50, p90 int, ok bool, err error) {
+	rows, err := db.Query(ctx, `SELECT ms_hist FROM check_rollups
+		WHERE monitor_id = $1 AND hour >= $2 AND hour < $3 AND NOT in_maintenance AND ms_hist IS NOT NULL`, monitorID, from, to)
+	if err != nil {
+		return 0, 0, false, err
+	}
+	var h Hist
+	var counts []int32
+	if _, err := pgx.ForEachRow(rows, []any{&counts}, func() error {
+		h.Add(counts)
+		return nil
+	}); err != nil {
+		return 0, 0, false, err
+	}
+	if h.Total() == 0 {
+		return 0, 0, false, nil
+	}
+	return h.Quantile(0.5), h.Quantile(0.9), true, nil
+}
+
 // Baseline is a monitor's stored baseline.
 type Baseline struct {
 	Status          string // learning, ready or frozen
