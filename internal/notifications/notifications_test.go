@@ -537,6 +537,10 @@ func TestRenderSlowerThanUsualAlerts(t *testing.T) {
 	back := base
 	back.Event, back.ResolvedAt, back.SlowEndedReason = EventSlowRecovery, &end, "recovered"
 	m = Render(back)
+	// Sent later, at another hour: the range is the one when it started. And recovering means under the limit, not within p50 to p90.
+	if strings.Contains(m.Text, "Usual at this hour") || !strings.Contains(m.Text, "Usual when it started") || strings.Contains(m.Text, "within its usual") {
+		t.Errorf("recovery copy:\n%s", m.Text)
+	}
 	if m.Subject != "HawkEye: Shop is back to its usual speed" || !strings.Contains(m.Text, "back within what's usual for it") ||
 		!strings.Contains(m.Text, "25m") {
 		t.Fatalf("%q\n%s", m.Subject, m.Text)
@@ -548,6 +552,9 @@ func TestRenderSlowerThanUsualAlerts(t *testing.T) {
 	if m.Subject != "HawkEye: Shop has been slower for a week" || !strings.Contains(m.Text,
 		"Shop has been slower than usual for a week, so HawkEye now treats 1,800 to 2,600 ms as usual and has closed this alert.") {
 		t.Fatalf("%q\n%s", m.Subject, m.Text)
+	}
+	if strings.Contains(m.Text, "Usual at this hour") {
+		t.Errorf("new normal copy:\n%s", m.Text)
 	}
 	week.SlowNewP50Ms, week.SlowNewP90Ms = 0, 0
 	if m = Render(week); !strings.Contains(m.Text, "now treats its current response times as usual") {

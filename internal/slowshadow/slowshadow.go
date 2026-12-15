@@ -176,6 +176,14 @@ func (j *Job) sweep(ctx context.Context, tx pgx.Tx, now time.Time, events map[st
 	}
 	if len(stopped) > 0 {
 		events["stopped"] += len(stopped)
+		// A baseline shadow mode froze is unfrozen when its monitor now has the alerts on and no alert slowdown of theirs is open: the baseline
+		// job never computes a frozen baseline, so it would otherwise go stale for good.
+		if _, err := tx.Exec(ctx, `UPDATE monitor_baselines b SET status = 'ready', computed_at = 'epoch'
+			WHERE b.monitor_id = ANY($1) AND b.status = 'frozen'
+				AND EXISTS (SELECT 1 FROM monitors m WHERE m.id = b.monitor_id AND m.slow_usual)
+				AND NOT EXISTS (SELECT 1 FROM slowdowns sd WHERE sd.monitor_id = b.monitor_id AND sd.status = 'open')`, stopped); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM slowdown_shadow_speed WHERE monitor_id = ANY($1)`, stopped); err != nil {
 			return err
 		}
@@ -220,8 +228,8 @@ func (j *Job) replay(ctx context.Context, tx pgx.Tx, lo, hi int64, events map[st
 		if m == nil || m.relearned || !slices.Contains(m.effective, r.region) {
 			continue // no usable baseline, or a location the monitor no longer uses
 		}
-		if m.open != nil && r.at.Sub(m.open.started) >= NewNormalAfter {
-			// Still slower after a week: that is the new normal. The baseline learns the last few days, and the streaks start over.
+		if m.open != nil && r.at.Sub(m.open.started) >= NewNormalAfter && r.ms > m.limit[r.at.UTC().Hour()] {
+			// Still slower after a week (a quicker response is a recovery under way): that is the new normal. The baseline learns the last few days, and the streaks start over.
 			if err := end(ctx, tx, m.open, r.at, "new_normal"); err != nil {
 				return err
 			}

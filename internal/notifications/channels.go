@@ -686,7 +686,7 @@ func slowUsualChat(m *chatMessage, a Alert, name string) {
 		m.Lines = []string{"HawkEye now treats " + now + " as usual"}
 	case a.Event == EventSlowRecovery:
 		m.Title, m.Tone = "✅ "+name+" is back to its usual speed", toneGood
-		m.Lines = []string{"Back within its usual range"}
+		m.Lines = []string{"Back to its usual speed"}
 		if a.ResolvedAt != nil {
 			m.Lines[0] += " after " + Duration(a.ResolvedAt.Sub(a.StartedAt)) + " (slowest " + Milliseconds(a.SlowPeakMs) + ")"
 		}

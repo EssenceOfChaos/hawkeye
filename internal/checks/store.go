@@ -129,9 +129,11 @@ func (sp *speedSettings) usualSpeed(on bool, status *string, limit, p50, p90 *in
 	sp.thresholdMs, sp.usual, sp.p50, sp.p90 = limit, true, *p50, *p90
 }
 
-// newNormal reports whether an open "slower than usual" slowdown has lasted baselines.NewNormalAfter at the time of a result.
-func (sp *speedSettings) newNormal(at time.Time) bool {
-	return sp.usual && sp.openKind != nil && *sp.openKind == SlowKindUsual && sp.openSince != nil && at.Sub(*sp.openSince) >= baselines.NewNormalAfter
+// newNormal reports whether a result shows an open "slower than usual" slowdown still slower after baselines.NewNormalAfter. A quicker response
+// is a recovery under way (or the first success after the monitor was down or paused), not the new normal: it is counted as usual.
+func (sp *speedSettings) newNormal(at time.Time, responseMs int) bool {
+	return sp.usual && sp.openKind != nil && *sp.openKind == SlowKindUsual && sp.openSince != nil && at.Sub(*sp.openSince) >= baselines.NewNormalAfter &&
+		responseMs > *sp.thresholdMs
 }
 
 type Store struct {
@@ -283,7 +285,7 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 		// A re-check is an extra sample, not one more interval: it doesn't move the slow-response streaks.
 		var streaks *SlowState // the monitor's own new streaks (one location); nil leaves them as they are
 		switch speedCounts := counts && !r.Recheck && r.Success && r.ResponseTimeMs != nil; {
-		case speedCounts && speed.newNormal(r.FinishedAt):
+		case speedCounts && speed.newNormal(r.FinishedAt, *r.ResponseTimeMs):
 			// Still slower than usual after a week: that is the new normal. The slowdown closes, the baseline learns again (SlowEnded), and the
 			// streaks start over, here and at every location.
 			out.Speed, streaks = NewNormal, &SlowState{}

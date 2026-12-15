@@ -307,7 +307,7 @@ func TestStepsReadBatchesAndDeleteOldShadows(t *testing.T) {
 }
 
 // A monitor with "slower than usual" alerts on is the alerts' to judge: shadow mode neither opens shadow slowdowns for it nor freezes its baseline,
-// and one open when the alerts are turned on ends as stopped, with the baseline left alone.
+// and one open when the alerts are turned on ends as stopped, its baseline unfrozen (no alert slowdown is open to keep it frozen).
 func TestShadowModeLeavesMonitorsWithTheAlertAlone(t *testing.T) {
 	f := setup(t)
 	f.pool.Exec(t.Context(), `UPDATE monitors SET slow_usual = true WHERE id = $1`, f.mon)
@@ -331,13 +331,29 @@ func TestShadowModeLeavesMonitorsWithTheAlertAlone(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 	g.pool.Exec(t.Context(), `UPDATE monitors SET slow_usual = true WHERE id = $1`, g.mon)
-	g.pool.Exec(t.Context(), `UPDATE monitor_baselines SET status = 'ready' WHERE monitor_id = $1`, g.mon) // as monitors.resetSpeed leaves it
+	if got := g.status(t); got != "frozen" {
+		t.Fatalf("baseline %s: shadow mode froze it", got)
+	}
 	g.result(t, 200, opt{})
 	g.step(t)
 	if s := g.shadows(t); s[0].status != "resolved" || s[0].reason != "stopped" {
 		t.Fatalf("%+v", s)
 	}
 	if got := g.status(t); got != "ready" {
-		t.Fatalf("baseline %s: stopping a shadow slowdown doesn't touch it", got)
+		t.Fatalf("baseline %s: the frozen baseline shadow mode left behind learns again (no alert slowdown is open)", got)
+	}
+}
+
+// A week after a shadow slowdown opened, a quick response is a recovery under way, not the new normal, as for the alerts.
+func TestAQuickResponseAfterAWeekIsNotTheNewNormal(t *testing.T) {
+	f := setup(t)
+	f.at = time.Now().UTC().Add(-8 * 24 * time.Hour)
+	f.results(t, 5, 900, opt{})
+	f.step(t)
+	f.at = f.at.Add(slowshadow.NewNormalAfter)
+	f.results(t, 5, 150, opt{})
+	f.step(t)
+	if s := f.shadows(t); len(s) != 1 || s[0].status != "resolved" || s[0].reason != "recovered" {
+		t.Fatalf("%+v", s)
 	}
 }

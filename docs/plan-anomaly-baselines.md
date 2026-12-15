@@ -157,6 +157,10 @@ ALTER TABLE slowdowns ADD COLUMN kind text NOT NULL DEFAULT 'threshold' CHECK (k
 - Shadow mode skips monitors with `slow_usual` on, and ends an open shadow slowdown as `stopped` when the alert is turned on: the alerts own
   that baseline from then.
 - `slow_checks` is used as stored. Step 5 sets it to `baselines.SlowChecks` (5) when the API turns `slow_usual` on without a value.
+- **For step 5:** a change of `slow_usual` must be part of `speedReset` in `monitors.Update`, so switching modes closes the open slowdown quietly
+  and unfreezes the baseline (`resetSpeed`).
+- The new normal needs a response still over the limit after the week: a quicker first success (after an outage or a pause) counts as usual
+  and the slowdown recovers. Shadow mode does the same.
 
 ### 5. Where it's shown
 

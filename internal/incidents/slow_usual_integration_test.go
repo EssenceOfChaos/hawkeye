@@ -330,3 +330,26 @@ func TestAWeekSlowerBecomesTheNewNormal(t *testing.T) {
 		t.Fatalf("learning again: %v", o.Speed)
 	}
 }
+
+// A week after a usual slowdown opened, a quick response is a recovery under way, not the new normal: "still slower" is what makes it usual.
+func TestAQuickResponseAfterAWeekIsNotTheNewNormal(t *testing.T) {
+	e := newEnv(t, 5)
+	e.recipient(t, "ops@example.com", true, true)
+	e.usualOn(t, e.monitor)
+	for range 5 {
+		e.timed(t, e.store, e.monitor, "", 900)
+	}
+	e.pool.Exec(t.Context(), `UPDATE slowdowns SET started_at = started_at - interval '8 days'`)
+	for i := range 5 {
+		o := e.timed(t, e.store, e.monitor, "", 150)
+		if want := map[bool]checks.SpeedTransition{false: checks.NoSpeedChange, true: checks.BackToNormal}[i == 4]; o.Speed != want {
+			t.Fatalf("quick check %d: %v", i, o.Speed)
+		}
+	}
+	if n := e.count(t, `SELECT count(*) FROM slowdowns WHERE ended_reason = 'recovered'`); n != 1 {
+		t.Fatal("it recovers, it doesn't become the new normal")
+	}
+	if st, _, _ := e.baselineState(t, e.monitor); st != "ready" {
+		t.Fatalf("baseline %s: unfrozen, not relearned", st)
+	}
+}

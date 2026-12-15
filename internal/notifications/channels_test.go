@@ -304,3 +304,12 @@ func mustUnmarshal(t *testing.T, b []byte, v any) {
 		t.Fatalf("%s: %v", b, err)
 	}
 }
+
+func TestUsualRecoveryChatDoesNotClaimTheUsualRange(t *testing.T) {
+	now := time.Date(2026, 10, 12, 15, 0, 0, 0, time.UTC)
+	m := chatContent(Alert{Event: EventSlowRecovery, MonitorID: "m1", MonitorName: "Shop", SlowKind: "usual", SlowEndedReason: "recovered", SlowPeakMs: 2400,
+		StartedAt: now.Add(-25 * time.Minute), ResolvedAt: &now, AppBaseURL: "https://app"}, now)
+	if strings.Contains(m.Lines[0], "within") || !strings.Contains(m.Lines[0], "after 25m (slowest 2,400 ms)") {
+		t.Fatalf("%q: recovering means under the limit, not within the usual range", m.Lines[0])
+	}
+}

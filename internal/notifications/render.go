@@ -447,7 +447,13 @@ func renderSlowUsual(a Alert, name, url string) email.Message {
 	c := email.Content{
 		ButtonLabel: "View response times", ButtonURL: a.AppBaseURL + "/monitors/" + a.MonitorID, AppBaseURL: a.AppBaseURL,
 		Note:  "Turn these alerts off in the monitor's settings. Manage who receives alerts: " + a.AppBaseURL + "/notifications",
-		Facts: []email.Fact{{Label: "Website", Value: url}, {Label: "Usual at this hour", Value: usual}},
+		Facts: []email.Fact{{Label: "Website", Value: url}},
+	}
+	// The opening alert goes out at the hour the range is for; the closing ones later, so they say when it was.
+	if a.Event == EventSlow {
+		c.Facts = append(c.Facts, email.Fact{Label: "Usual at this hour", Value: usual})
+	} else {
+		c.Facts = append(c.Facts, email.Fact{Label: "Usual when it started", Value: usual})
 	}
 	var subject string
 	switch {
@@ -465,7 +471,7 @@ func renderSlowUsual(a Alert, name, url string) email.Message {
 	case a.Event == EventSlowRecovery:
 		subject = "HawkEye: " + name + " is back to its usual speed"
 		c.Tone = email.ToneSuccess
-		c.Preheader = name + " is responding within its usual " + usual + " again."
+		c.Preheader = name + " is responding at its usual speed again."
 		c.Heading = name + " is back to its usual speed"
 		c.Paragraphs = []string{"Response times for " + name + " are back within what's usual for it."}
 		c.Facts = append(c.Facts, email.Fact{Label: "Slow since", Value: since}, email.Fact{Label: "Slowest response", Value: Milliseconds(a.SlowPeakMs)})
