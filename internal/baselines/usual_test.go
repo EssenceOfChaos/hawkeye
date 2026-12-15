@@ -22,19 +22,22 @@ func TestUsualFor(t *testing.T) {
 		b        Baseline
 		found    bool
 		interval int
+		regions  int
 		status   string
 		days     int // 0: none
 		p50      int // 0: none
 	}{
-		"no row yet":                {Baseline{}, false, 60, "learning", 3, 0},
-		"a day in, 400 checks":      {Baseline{Status: "learning", WindowFrom: ago(24 * time.Hour), Checks: 400}, true, 60, "learning", 2, 0},
-		"long enough, short checks": {Baseline{Status: "learning", WindowFrom: ago(4 * 24 * time.Hour), Checks: 100}, true, 300, "learning", 2, 0},
-		"no window yet":             {Baseline{Status: "learning"}, true, 60, "learning", 3, 0},
-		"almost there":              {Baseline{Status: "learning", WindowFrom: ago(71 * time.Hour), Checks: 499}, true, 60, "learning", 1, 0},
-		"ready":                     {ready, true, 60, "ready", 0, 114},
-		"frozen reads as ready":     {frozen, true, 60, "ready", 0, 114},
+		"no row yet":                {Baseline{}, false, 60, 1, "learning", 3, 0},
+		"a day in, 400 checks":      {Baseline{Status: "learning", WindowFrom: ago(24 * time.Hour), Checks: 400}, true, 60, 1, "learning", 2, 0},
+		"long enough, short checks": {Baseline{Status: "learning", WindowFrom: ago(4 * 24 * time.Hour), Checks: 100}, true, 300, 1, "learning", 2, 0},
+		"no window yet":             {Baseline{Status: "learning"}, true, 60, 1, "learning", 3, 0},
+		"almost there":              {Baseline{Status: "learning", WindowFrom: ago(71 * time.Hour), Checks: 499}, true, 60, 1, "learning", 1, 0},
+		"ready":                     {ready, true, 60, 1, "ready", 0, 114},
+		"frozen reads as ready":     {frozen, true, 60, 1, "ready", 0, 114},
+		// 400 checks short at 300 s is 2 days from one location, under 1 from three (each location's checks count), so the span decides: 1.
+		"three locations": {Baseline{Status: "learning", WindowFrom: ago(48 * time.Hour), Checks: 100}, true, 300, 3, "learning", 1, 0},
 	} {
-		u := UsualFor(c.b, c.found, now, c.interval)
+		u := UsualFor(c.b, c.found, now, c.interval, c.regions)
 		if u.Status != c.status {
 			t.Errorf("%s: status %q", name, u.Status)
 		}

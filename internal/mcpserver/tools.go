@@ -49,8 +49,8 @@ type MonitorDetail struct {
 	LastSuccessAt         *time.Time     `json:"last_success_at,omitempty"`
 	ConsecutiveFailures   int            `json:"consecutive_failures"`
 	SlowThresholdMs       *int           `json:"slow_threshold_ms,omitempty" jsonschema:"responses slower than this raise a slowdown; absent when off"`
-	SlowUsual             bool           `json:"slow_usual,omitempty" jsonschema:"alerts when responses stay slower than usual for this monitor at that hour (instead of a threshold)"`
-	UsualResponse         *UsualResponse `json:"usual_response,omitempty" jsonschema:"website and tcp: what is usual for this monitor now, learned from its own response times"`
+	SlowUsual             bool           `json:"slow_usual,omitempty" jsonschema:"alerts when responses stay slower than usual for this monitor at that hour (instead of a threshold); website, tcp and multi-step API checks"`
+	UsualResponse         *UsualResponse `json:"usual_response,omitempty" jsonschema:"website, tcp and multi-step API checks: what is usual for this monitor now, learned from its own response times"`
 	SlowSince             *time.Time     `json:"slow_since,omitempty" jsonschema:"set while responses are confirmed slow"`
 	SSLExpiresAt          *time.Time     `json:"ssl_expires_at,omitempty"`
 	SSLStatus             string         `json:"ssl_status,omitempty" jsonschema:"valid, expiring (30 days or fewer) or expired"`

@@ -268,7 +268,7 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
               bucketSeconds={series.data.bucket_seconds}
               range={series.data.range}
               loading={series.loading}
-              usual={!hb && !dns && m.usual_response?.p50_by_hour && m.usual_response.p90_by_hour
+              usual={!hb && !dns && m.usual_response?.status === 'ready' && m.usual_response.p50_by_hour && m.usual_response.p90_by_hour
                 ? { p50: m.usual_response.p50_by_hour, p90: m.usual_response.p90_by_hour } : undefined}
             />
           )}

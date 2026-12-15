@@ -18,8 +18,9 @@ type Usual struct {
 	P90ByHour []int `json:"p90_by_hour,omitempty"`
 }
 
-// UsualFor describes baseline b (found false: the monitor has none yet) at now, for a monitor checked every intervalSeconds.
-func UsualFor(b Baseline, found bool, now time.Time, intervalSeconds int) Usual {
+// UsualFor describes baseline b (found false: the monitor has none yet) at now, for a monitor checked every intervalSeconds from regions
+// locations (0: the primary server only); each location's checks count toward MinChecks.
+func UsualFor(b Baseline, found bool, now time.Time, intervalSeconds, regions int) Usual {
 	u := Usual{Status: "learning"}
 	if found && (b.Status == "ready" || b.Status == "frozen") {
 		u.Status = "ready"
@@ -40,7 +41,7 @@ func UsualFor(b Baseline, found bool, now time.Time, intervalSeconds int) Usual 
 		if c := MinChecks - b.Checks; c > 0 {
 			checks = c
 		}
-		left := max(span, time.Duration(checks)*time.Duration(intervalSeconds)*time.Second)
+		left := max(span, time.Duration(checks)*time.Duration(intervalSeconds)*time.Second/time.Duration(max(1, regions)))
 		days := max(1, int(math.Ceil(left.Hours()/24)))
 		u.DaysLeft = &days
 	}
