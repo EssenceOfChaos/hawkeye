@@ -210,6 +210,8 @@ describe('LandingPage', () => {
     expect(warnings).toEqual(['Expiring certificates and domains.', 'Slowdowns.', 'DNS changes.'])
     expect(screen.getByText('Outages confirmed before alerts')).toBeInTheDocument()
     expect(screen.getByText('Can HawkEye warn me when my site gets slow?')).toBeInTheDocument()
+    expect(screen.getByText(/Turn on "slower than usual" and HawkEye learns how fast each site usually responds/)).toBeInTheDocument()
+    expect(within(section).getByText(/When a site stays slower than usual, or than your limit/)).toBeInTheDocument()
   })
 
   it('shows AI root cause analysis with sample data, and only what the analysis really returns', () => {

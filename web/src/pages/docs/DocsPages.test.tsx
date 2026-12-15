@@ -46,6 +46,13 @@ describe('docs', () => {
     expect(screen.getByText(/from the monitor’s ⋯ menu/)).toBeInTheDocument()
   })
 
+  it('explains both slow-response modes: slower than usual, and a threshold', () => {
+    page(<DocPage path="/docs/alerts" />)
+    expect(screen.getByText(/slower than usual/)).toBeInTheDocument()
+    expect(screen.getByText(/about 3 days/)).toBeInTheDocument()
+    expect(screen.getByText(/the new normal/)).toBeInTheDocument()
+  })
+
   it('names every record type a DNS monitor accepts', () => {
     page(<DocPage path="/docs/dns-monitoring" />)
     for (const t of DNS_RECORD_TYPES) expect(screen.getAllByText(new RegExp(`\\b${t}\\b`)).length).toBeGreaterThan(0)

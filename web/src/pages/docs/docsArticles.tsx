@@ -557,8 +557,13 @@ export function Alerts() {
           See <a href="#recheck">re-check before alerting</a>.</li>
         <li><strong>Cron jobs</strong> that miss a ping or report a failure (<Link to="/docs/cron-job-monitoring">heartbeat monitors</Link>).</li>
         <li><strong>DNS records</strong> that disappear or stop matching the value you expect (<Link to="/docs/dns-monitoring">DNS monitors</Link>).</li>
-        <li><strong>Slow responses</strong>, if you turn this on for a monitor: when responses stay above your threshold for several checks in a row.
-          The alert says what got slower (the DNS lookup, connecting, the TLS handshake or the server’s wait) compared with the monitor’s past week.</li>
+        <li><strong>Slow responses</strong>, if you turn this on for a monitor, in one of two ways. Choose slower than usual and HawkEye learns how fast
+          the monitor usually responds at each hour of the day, then alerts when responses stay well above that, with no threshold to pick; it needs
+          about 3 days of response times before it can alert, and the monitor’s page says how long is left. Or choose a threshold in milliseconds.
+          Either way it takes several slow checks in a row, and the alert says what got slower (the DNS lookup, connecting, the TLS handshake or the
+          server’s wait) compared with the monitor’s past week. You get one message when it is back to normal; with slower than usual, if it is still
+          slower a week later, you get one saying this is the new normal, and HawkEye learns it. The response-time chart shades the usual range for
+          each hour.</li>
         <li><strong>Certificates</strong> 30, 14, 7 and 1 days before they expire, and <strong>domains</strong> before their registration lapses.</li>
       </ul>
       <p>
