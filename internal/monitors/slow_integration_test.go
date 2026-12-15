@@ -79,3 +79,32 @@ func TestChangingTheThresholdQuietlyClosesASlowdown(t *testing.T) {
 		t.Fatalf("%+v %v", got.SlowThresholdMs, err)
 	}
 }
+
+// A "slower than usual" slowdown closed quietly by a settings change must not leave its baseline frozen: nothing would unfreeze it.
+func TestChangingTheSettingsUnfreezesTheBaseline(t *testing.T) {
+	svc, pool, org := setup(t, "pro", "active")
+	m, _ := svc.Create(t.Context(), org, newIn("Site"))
+	pool.Exec(t.Context(), `UPDATE monitors SET slow_usual = true, slow_checks = 5 WHERE id = $1`, m.ID)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO monitor_baselines (monitor_id, status, computed_at, fingerprint, checks, p50_ms, p90_ms, limit_ms)
+		VALUES ($1, 'frozen', now(), 'x', 1000, array_fill(180, ARRAY[24]), array_fill(420, ARRAY[24]), array_fill(630, ARRAY[24]))`, m.ID); err != nil {
+		t.Fatal(err)
+	}
+	pool.Exec(t.Context(), `INSERT INTO slowdowns (monitor_id, started_at, threshold_ms, peak_ms, kind, usual_p50_ms, usual_p90_ms)
+		VALUES ($1, now(), 630, 2500, 'usual', 180, 420)`, m.ID)
+	var up monitors.UpdateInput
+	if err := json.Unmarshal([]byte(`{"slow_checks": 6}`), &up); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Update(t.Context(), org, m.ID, up); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	var due bool
+	var open, alerts, ended int
+	pool.QueryRow(t.Context(), `SELECT status, computed_at = 'epoch' FROM monitor_baselines WHERE monitor_id = $1`, m.ID).Scan(&status, &due)
+	pool.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE status = 'open'), count(*) FILTER (WHERE ended_reason IS NOT NULL) FROM slowdowns`).Scan(&open, &ended)
+	pool.QueryRow(t.Context(), `SELECT count(*) FROM notification_deliveries`).Scan(&alerts)
+	if status != "ready" || !due || open != 0 || ended != 0 || alerts != 0 {
+		t.Fatalf("baseline %s due %v, open %d, ended with a reason %d, alerts %d", status, due, open, ended, alerts)
+	}
+}

@@ -476,3 +476,30 @@ func TestPlanPauseClosesAnOpenSlowdownQuietly(t *testing.T) {
 		t.Fatalf("no alert is sent for a slowdown closed by a plan pause: %d deliveries, %v", deliveries, err)
 	}
 }
+
+// A plan pause that quietly closes a "slower than usual" slowdown also unfreezes its baseline.
+func TestPlanPauseUnfreezesTheBaseline(t *testing.T) {
+	pool := testutil.NewPool(t)
+	org := newOrg(t, pool, "pro", "active")
+	id := newTCPMonitor(t, pool, org)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO monitor_baselines (monitor_id, status, computed_at, fingerprint, checks, p50_ms, p90_ms, limit_ms)
+		VALUES ($1, 'frozen', now(), 'x', 1000, array_fill(180, ARRAY[24]), array_fill(420, ARRAY[24]), array_fill(630, ARRAY[24]))`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO slowdowns (monitor_id, started_at, threshold_ms, peak_ms, kind)
+		VALUES ($1, now() - interval '5 minutes', 630, 2500, 'usual')`, id); err != nil {
+		t.Fatal(err)
+	}
+	changePlan(t, pool, org, "free")
+	if _, err := newScheduler(pool, scheduler.Config{}).Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	var due bool
+	if err := pool.QueryRow(t.Context(), `SELECT status, computed_at = 'epoch' FROM monitor_baselines WHERE monitor_id = $1`, id).Scan(&status, &due); err != nil {
+		t.Fatal(err)
+	}
+	if status != "ready" || !due {
+		t.Fatalf("baseline %s (due %v) after its slowdown closed quietly", status, due)
+	}
+}

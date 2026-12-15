@@ -160,12 +160,12 @@ func (j *Job) Step(ctx context.Context) (more bool, err error) {
 	return more, nil
 }
 
-// sweep ends the open shadow slowdowns of monitors that were deleted or whose baseline is learning again (their request changed), forgets their
-// streaks, and deletes shadow slowdowns that ended more than Keep ago, in a bounded batch.
+// sweep ends the open shadow slowdowns of monitors that were deleted, whose baseline is learning again (their request changed) or that now have
+// "slower than usual" alerts on (the alerts own their baseline from then: shadow mode leaves it alone), forgets their streaks, and deletes shadow slowdowns that ended more than Keep ago, in a bounded batch.
 func (j *Job) sweep(ctx context.Context, tx pgx.Tx, now time.Time, events map[string]int) error {
 	rows, err := tx.Query(ctx, `UPDATE slowdown_shadows s SET status = 'resolved', resolved_at = GREATEST(s.started_at, $1), ended_reason = 'stopped'
 		WHERE s.status = 'open' AND NOT EXISTS (SELECT 1 FROM monitors m JOIN monitor_baselines b ON b.monitor_id = m.id
-			WHERE m.id = s.monitor_id AND m.deleted_at IS NULL AND b.status IN ('ready', 'frozen'))
+			WHERE m.id = s.monitor_id AND m.deleted_at IS NULL AND NOT m.slow_usual AND b.status IN ('ready', 'frozen'))
 		RETURNING s.monitor_id`, now)
 	if err != nil {
 		return err
@@ -290,11 +290,11 @@ func (j *Job) replay(ctx context.Context, tx pgx.Tx, lo, hi int64, events map[st
 	return save(ctx, tx, states, dirty)
 }
 
-// load reads the monitors with a usable baseline, their effective locations, open shadow slowdowns and streaks.
+// load reads the monitors with a usable baseline and without "slower than usual" alerts on, their effective locations, open shadow slowdowns and streaks.
 func (j *Job) load(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) (map[uuid.UUID]*monitor, map[key]checks.SlowState, error) {
 	rows, err := tx.Query(ctx, `SELECT m.id, m.organization_id, m.regions, b.limit_ms, b.p50_ms, b.p90_ms
 		FROM monitors m JOIN monitor_baselines b ON b.monitor_id = m.id
-		WHERE m.id = ANY($1) AND m.deleted_at IS NULL AND b.status IN ('ready', 'frozen')`, ids)
+		WHERE m.id = ANY($1) AND m.deleted_at IS NULL AND NOT m.slow_usual AND b.status IN ('ready', 'frozen')`, ids)
 	if err != nil {
 		return nil, nil, err
 	}
