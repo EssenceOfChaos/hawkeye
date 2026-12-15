@@ -260,7 +260,7 @@ Monitors can send any of GET/HEAD/POST/PUT/PATCH/DELETE/OPTIONS with custom head
 
 ## SSL certificate expiry
 
-The checker watches the TLS handshake with the monitored host (`httptrace`, `internal/checks/checker.go`) and returns the leaf certificate's `NotAfter` in `Result.CertExpiresAt`; an expired certificate is also captured from the verification error. `Store.Record` saves it on the monitor and, inside the same transaction, asks `incidents.Engine.CertificateExpiring` to queue warnings when the certificate enters a new bucket (30/14/7/1 days, 0 = expired; `checks.SSLBuckets`). Deliveries reuse the alert queue (`notification_deliveries`, migration `000011`), de-duplicated per monitor, recipient, certificate and bucket. The UI shows a countdown and timeline (`web/src/components/Certificate.tsx`).
+The checker watches the TLS handshake with the monitored host (`httptrace`, `internal/checks/checker.go`) and returns the leaf certificate's `NotAfter` in `Result.CertExpiresAt`; an expired certificate is also captured from the verification error. `Store.Record` saves it on the monitor and, inside the same transaction, asks `incidents.Engine.CertificateExpiring` to queue warnings when the certificate enters a new bucket (30/14/7/1 days, 0 = expired; `checks.SSLBuckets`). Deliveries reuse the alert queue (`notification_deliveries`, migration `000011`), de-duplicated per monitor, recipient, certificate and bucket. The monitor page shows a countdown, with the warning-email timeline folded under a line naming the next warning (`web/src/components/Certificate.tsx`).
 
 ## Domain expiry
 
