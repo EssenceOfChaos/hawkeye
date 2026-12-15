@@ -233,11 +233,8 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
             </section>
           )}
 
-          {hb ? <PingSetup monitor={m} onChanged={setChanged} /> : !dns && !m.tcp && <CertificateCard monitor={m} />}
-
-          <ReportDownload monitorID={m.id} plan={usage.data?.usage.plan} />
-
-          <BadgeCard key={`badge-${m.id}`} monitor={m} plan={usage.data?.usage.plan} isOwner={organization?.role === 'owner'} />
+          {/* A new cron job's ping address is the first thing its owner needs, so it stays above the numbers. */}
+          {hb && <PingSetup monitor={m} onChanged={setChanged} />}
 
           <RangePicker value={range} options={options} onChange={changeRange} />
 
@@ -273,6 +270,14 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
             />
           )}
           {!hb && !dns && uptime.data?.uptime.avg_timings && <TimingBar timings={uptime.data.uptime.avg_timings} loading={uptime.loading} />}
+
+          {/* The numbers lead; the certificate and the badge, smaller and less often needed, share a row after them. */}
+          <div className="detail-pair">
+            {!hb && !dns && !m.tcp && <CertificateCard monitor={m} />}
+            <BadgeCard key={`badge-${m.id}`} monitor={m} plan={usage.data?.usage.plan} isOwner={organization?.role === 'owner'} />
+          </div>
+
+          <ReportDownload monitorID={m.id} plan={usage.data?.usage.plan} />
 
           <section className="card" aria-labelledby="inc-h">
             <div className="row">

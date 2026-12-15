@@ -71,4 +71,18 @@ describe('MonitorDetailPage, slower than usual', () => {
     expect(await screen.findByRole('img', { name: /Average response time/ })).toBeInTheDocument()
     expect(screen.queryByRole('img', { name: /shaded band/ })).not.toBeInTheDocument()
   })
+
+  it('leads with uptime and response time, then the certificate and badge side by side', async () => {
+    mount({ ...base, ssl: { expires_at: '2027-02-01T00:00:00Z', checked_at: '2026-12-15T11:59:00Z', days_remaining: 48, status: 'valid' } })
+    const cert = await screen.findByRole('heading', { name: 'SSL certificate' })
+    const badge = screen.getByRole('heading', { name: 'Uptime badge' })
+    const range = screen.getByRole('radio', { name: 'Last 24 hours' })
+    const chart = await screen.findByRole('img', { name: /Average response time/ })
+    const before = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(before(range, cert)).toBe(true)
+    expect(before(chart, cert)).toBe(true)
+    expect(cert.closest('.detail-pair')).not.toBeNull()
+    expect(cert.closest('.detail-pair')).toBe(badge.closest('.detail-pair'))
+    expect(before(badge, screen.getByText(/monthly PDF report/))).toBe(true)
+  })
 })

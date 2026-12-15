@@ -723,6 +723,10 @@ h1, h2 { letter-spacing: -.02em; line-height: 1.2; }
 .cert-digit .d-countdown { font-family: var(--font-mono); font-size: 2.5rem; font-weight: 700; }
 .cert-expired { font-weight: 600; }
 .cert-badge { font-weight: 600; border-color: currentColor; background: transparent; white-space: nowrap; }
+/* The monitor page's certificate and uptime badge: side by side when there is room, stacked on phones. */
+.detail-pair { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); align-items: start; margin-bottom: 1rem; }
+.detail-pair > .card { margin: 0; }
+
 /* The warning-email schedule, folded: one line until opened. */
 .cert-fold { border: 1px solid var(--line); border-radius: .5rem; align-self: start; }
 .cert-fold > .d-collapse-title { min-height: 0; padding-block: .6rem; padding-inline: 1rem 3rem; width: 100%; box-sizing: border-box; }
