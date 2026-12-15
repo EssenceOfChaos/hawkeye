@@ -10,6 +10,7 @@ import (
 
 	"hawkeye/internal/admin"
 	"hawkeye/internal/testutil"
+	"hawkeye/internal/waitlist"
 )
 
 type fixture struct {
@@ -156,7 +157,7 @@ func TestWaitlistCountsConfirmedPendingAndCustomers(t *testing.T) {
 			}
 		}
 	}
-	if !found || len(o.Waitlist) < 2 {
+	if !found || len(o.Waitlist) != len(waitlist.Features) {
 		t.Fatalf("every waitlist feature is listed, with or without sign-ups: %+v", o.Waitlist)
 	}
 }

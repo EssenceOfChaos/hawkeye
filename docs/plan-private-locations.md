@@ -1,0 +1,233 @@
+# Plan: private locations
+
+Status: **proposed** (2026-12-15); step 0 (the waitlist) is built. Nothing else here is decided until the owner signs off on the open questions at
+the end. Not built, so nothing customer-facing may mention it except the waitlist entry.
+
+## Why
+
+Every check HawkEye runs starts from our own servers (the primary and the regional workers in `infra/regions.json`), so it can only reach
+what is on the public internet. Customers also depend on services that aren't public: intranet apps, internal APIs, databases and queues on
+private subnets, staging environments behind a VPN, and internal DNS names. Today HawkEye can't watch any of them, and `safehttp` blocks
+private addresses on purpose.
+
+A **private location** is a small agent the customer runs inside their own network. It picks up checks from HawkEye over outbound HTTPS,
+runs them from in there, and sends the results back. Those results flow into the same incidents, alerts, status pages and reports as checks
+from our regions. Competitors sell this: Checkly includes private locations on its Team plan (our compare page lists that as a gap), and
+Monitorion ships an open-source "private worker" (MIT, Docker or Node, polls for jobs with a hashed `wkr_` key). It's also the feature that
+brings in internal IT and platform teams, who usually buy bigger plans.
+
+## Goals
+
+- A customer can create a private location on a new Private locations page (`/private-locations`), start the agent with one `docker run` (or a single binary) and a key, and pick that
+  location for a monitor, just like picking a region.
+- The agent needs **no inbound ports**. It only makes outbound HTTPS requests to HawkEye.
+- `http`, `workflow`, `tcp` and `dns` monitors can run from a private location, with everything those kinds already have (assertions,
+  re-checks, slow alerts, failure snapshots, incidents, alerts, maintenance windows, status pages, reports, the API and MCP tools).
+- An agent that stops reporting raises **one "private location offline" alert**, never a wave of false incidents.
+- An agent key can do one thing only: take jobs for its own location and report their results.
+
+## Non-goals (v1)
+
+- Ping (ICMP), UDP, SMTP/IMAP/POP3 and FTP protocol checks, WebSocket checks.
+- Browser checks from a private location (`docs/plan-browser-checks.md`).
+- Checking one monitor from public regions **and** private locations together (see "One kind of location per monitor").
+- Buffering results while the agent can't reach HawkEye, and sending them later.
+- Automatic agent updates, a Helm chart and a Windows service installer. The Docker image and the binary come first.
+- Heartbeat monitors: they're pushed to us and already work from anywhere.
+
+## Anti-goals: failures even if the feature works
+
+- **HawkEye becomes a way into a customer's network.** If our server (or an attacker who took it over) could make agents probe whatever it
+  likes, we would have planted a scanner inside every customer. The agent's local allowlist (below) is the customer's control over that.
+- **A dead agent looks like an outage.** If an agent restarts or its host goes to sleep, the monitors it runs show "location offline", not
+  "down", and send no outage alerts.
+- **A leaked agent key exposes more than one location.** It must not read monitors, incidents, other locations or anything in the API.
+- **Private results leak between organizations.** Two customers can both have a `10.0.0.5`, and nothing shared between organizations may
+  treat those as the same host. The shared TCP result cache, cross-organization cause keys and the canary must all ignore private results.
+
+## Terms
+
+- **Private location**: what customers see and pick. It's a location like "New York" or "Amsterdam", but the customer runs it.
+- **Agent**: the program the customer runs (`hawkeye-agent`). Copy may call it a "self-hosted agent", but the feature is never called
+  "self-hosted": that reads as running all of HawkEye yourself. Customer-facing copy avoids "worker", because our regional workers are
+  something else (CLAUDE.md, "Regions and workers").
+- **Agent key**: the secret an agent authenticates with. It's a separate kind of key from API keys.
+
+## Design
+
+### Data model (migration, additive)
+
+- `private_locations`: `id uuid`, `organization_id`, `name` (customer label, for example "Office LAN"), `created_by`, `created_at`,
+  `deleted_at`, plus what the agent reports: `last_seen_at`, `agent_version`, `agent_hostname`, `agent_addr` (the address its requests come
+  from), `capabilities text[]` (the monitor kinds it can run), and `offline_since` (set and cleared by the offline sweeper).
+- `private_location_keys`: `id`, `location_id`, `key_hash` (SHA-256, as with API keys), `prefix` (shown in the UI to tell keys apart),
+  `created_by`, `created_at`, `expires_at` (null = never), `revoked_at`, `last_used_at`. A location can have two live keys at once, so a
+  key can be rotated without downtime.
+- `monitors.private_location_ids uuid[] NOT NULL DEFAULT '{}'`. It's separate from `monitors.regions`, so `regions.Set` validation,
+  `MaxRegions` and the regional workers stay exactly as they are.
+- Queue and results reuse the region text column. A private location's region code is `pl:<location uuid>`. `check_jobs.region` and
+  `check_results.region` already hold text, the regional workers only claim their own code, and they never see these rows. Add a partial
+  index for `region LIKE 'pl:%'` claims if `EXPLAIN` shows it's needed.
+
+All of this is additive. Old regional workers run safely against the new schema, so no `-- worker-safe` line is needed.
+
+### One kind of location per monitor
+
+In v1 a monitor runs either from public regions (today's `regions`) or from one or more private locations. Mixing them is refused at
+validation. An internal service is "down" from every public region by design, so a quorum across both kinds would mean nothing.
+Private locations use the same quorum as regions (`regions.Quorum`): with two locations, both must agree that the service is down.
+
+### The agent API
+
+A separate route group, `/api/v1/agent/*`, authenticated only by an agent key (`Authorization: Bearer hka_…`). It's rejected on every other
+route, and API keys are rejected here. Every request sends `HawkEye-Agent-Version` and the agent's capabilities.
+
+- `POST /api/v1/agent/claim`: a long poll (up to 25 s). It updates `last_seen_at` and the agent's details, then leases up to `max` jobs
+  (the agent's free concurrency) from `queue.ClaimRegion(…, "pl:<id>", …)`. It returns each job's lease and the full check spec. The spec
+  includes the decrypted secrets the check needs (auth secret, workflow secrets and headers), sent only over TLS, held in memory and never
+  logged. A job of a kind or feature the agent doesn't list in its capabilities is never handed out. Instead the monitor shows "update the
+  agent to run this check".
+- `POST /api/v1/agent/results`: a batch of results. Each result names its job and lease. The server accepts a result only if that lease is
+  still held by **this location**, then records it through the normal path (`checks.Store.Record`: incidents, notifications, rollups). A
+  result whose lease has expired is dropped, as for our own workers. Sizes are capped (excerpt length, header count, batch size), and
+  numbers are bounded (no negative or day-long response times).
+- `GET /api/v1/agent/config`: the minimum supported agent version and the poll settings. It's read on start and once an hour.
+
+The agent's identity in each request comes from its key, never from the request body. Agent keys are limited by the shared rate limiter
+(`internal/ratelimit`) per key and per location.
+
+**Trust boundary.** The agent runs on the customer's machine, so its results are only as honest as that machine. That's acceptable: a
+customer can only fake results for their own monitors in their own organization. Results from private locations are kept away from
+anything shared between organizations: the canary, the 10-second shared TCP results (`CheckTCP` caches per `IP:port`), and cause keys
+that compare across organizations (today those keys compare within one organization, and that has to stay true).
+
+### The agent
+
+`cmd/agent`: a small static Go binary that uses `internal/checks` directly. A check from a private location runs the same code as a check
+from Amsterdam (Monitorion needs a separate Node codebase for this). It's built in CI for linux amd64/arm64, darwin and windows, published
+as GitHub release assets with checksums and as a multi-arch image on GHCR, and signed (cosign).
+
+Settings (environment variables): `HAWKEYE_AGENT_KEY` (required), `HAWKEYE_URL` (default `https://hawkeye.observer`, so most installs set
+only the key), `HAWKEYE_AGENT_CONCURRENCY` (default 10), `HAWKEYE_AGENT_ALLOW` / `HAWKEYE_AGENT_DENY` (CIDRs and host names, see below),
+and `HAWKEYE_AGENT_HEALTH_ADDR` (an optional local `/health` endpoint for the customer's own orchestrator). Use an HTTPS URL only; an
+`http://` URL is refused unless a development flag is set.
+
+**Network rules on the agent.** The agent uses a dialer built from `safehttp` with the private-address block turned **off** (private
+addresses are the point) and the customer's own allow and deny lists turned **on**. These lists are enforced on the agent, where HawkEye
+can't change them. Defaults:
+
+- Always denied, regardless of settings: link-local and cloud metadata addresses (`169.254.0.0/16`, `fd00:ec2::254`), so a monitor can't be
+  used to read the host's cloud credentials. Loopback is denied unless allowed explicitly (allowing it is how you monitor a service on the
+  agent's own host).
+- Everything else is allowed unless `HAWKEYE_AGENT_ALLOW` is set. If it is set, only those targets are allowed. Setup and the docs recommend
+  setting it.
+
+Each check's DNS uses the agent host's own resolver: resolving internal names is half the reason for running an agent. A DNS monitor that
+names a resolver still uses that resolver.
+
+TCP monitors on a private location accept any port from 1 to 65535. The 32-port allowlist in `docs/security.md` protects HawkEye's
+addresses from abuse reports. From the customer's own network, that risk is theirs, and limiting ports would make the feature much less
+useful. Website checks from a private location also accept any port.
+
+### Offline handling
+
+- The scheduler keeps queuing jobs for `pl:` codes as usual. `UNIQUE (monitor_id, region)` means an offline location holds at most one job
+  per monitor, so there's no backlog to run when it comes back.
+- An **offline sweeper** (in `cmd/worker`, primary only) marks a location offline when `last_seen_at` is older than 90 s (to be tuned: three
+  missed long polls). It sets `offline_since` and enqueues one "private location offline" notification to the organization's alert
+  destinations (a new notification kind in `internal/notifications`, with wording in `render.go` and `internal/email/content.go`). It sends
+  "back online" when the agent returns. Alert delay, quiet hours and grouping apply as they do to other alerts.
+- While a location is offline, its jobs don't run, so nothing is recorded for it. Monitors that run only there show **"location offline"**
+  (a display state worked out from `offline_since`, not a new `current_status`), and their incidents neither open nor resolve. A monitor
+  with several private locations keeps checking from the ones still online. If too few are left for a quorum, it uses the ones it has.
+- Uptime: time while the location is offline counts as "no data", not downtime, like maintenance windows in reports.
+
+### Versions
+
+The agent and server speak a versioned protocol (`/api/v1/agent`). Changes to it are additive, and the server supports at least the last
+two minor versions of the agent. Below the minimum version, `/claim` returns a clear error that the agent logs. The Private locations page shows
+"update needed", and the owner receives one email. The agent never updates itself.
+
+### Plans
+
+- A new plan limit `plans.max_private_locations` (migration, `internal/plans`, `PlanDetails.tsx`, `planCopy.ts`). How many per plan is an
+  open question. Free gets 0 in the proposal.
+- Monitors on private locations count toward `MaxMonitors` and use the plan's minimum interval, as now.
+- On a downgrade below the location count, the scheduler sets `plan_paused` on monitors that use private locations, as it does for TCP
+  monitors. The agent's `/claim` returns "not included in your plan", and the agent logs it and backs off.
+
+### App
+
+- **Private locations page** (`/private-locations`, owners and admins; the waitlist's launch email already links there): create a location (name), show its key once with a copy-paste `docker run` line and
+  a binary download, and list each location's status: online/offline, last seen, version, host name, address, and the monitors using it.
+  You can rotate keys (a second key, then revoke the first), set or clear an expiry, and delete a location. Deletion is refused while
+  monitors use it, with a list of those monitors.
+- **Monitor form**: the locations picker gets a "Your private locations" group under the regions. Choosing one clears the regions, and the
+  other way around, with a line explaining why.
+- **Monitor page and list**: the location name on results, and the "location offline" state.
+- **API and MCP**: `private_location_ids` on monitors, read and write; list locations (read-only). Agent keys are never readable through the
+  API.
+- **Security log** (`internal/audit`): location created/deleted, key created/revoked/expired, and an agent connecting for the first time
+  from a new address.
+
+### Agent key defaults
+
+Agent keys **don't expire by default**. A silently expired key would stop monitoring, which is the opposite of the product's job. The owner
+can set an expiry, and gets an email 7 days before it and on the day, through the same path as API keys (`apitokens.ExpiryJob`). This
+follows "Defaults customers control": rotation is always possible, and expiry is something the owner turns on.
+
+## Operations
+
+- Metrics: `agent_claims_total`, `agent_results_total{outcome}` (recorded, stale lease, rejected), `private_locations_online`, `agent_claim_wait_seconds`, plus
+  long-poll connection counts. Alert on a spike in rejected results and on agent-API latency.
+- Long polls hold connections open. Check Caddy and the API server's timeouts and connection limits before launch, and load-test with a few
+  hundred simulated agents.
+- Nothing is done by hand: the release CI builds and publishes agent artifacts, and the deploy needs no new server steps.
+
+## Security (to add to `docs/security.md`)
+
+A new "Private locations" section covers: what an agent key can and can't do, where the agent's allow/deny list is enforced (on the agent,
+out of HawkEye's reach), the always-denied metadata addresses, which secrets travel to agents and how, the trust boundary for results, and
+the separation from shared caches. `docs/security-review.md` lists the remaining risk: a compromised HawkEye server could steer agents to
+any target the customer's allowlist permits, which is why the docs recommend setting `HAWKEYE_AGENT_ALLOW`.
+
+## Legal and data
+
+We collect new data: each agent's host name, version and source address, and results from inside customers' networks (the same kinds of
+data as today's checks, from new places). Update the privacy page in `LegalPages.tsx` and note it in `docs/legal-placeholders.md` if
+counsel needs to look. Retention follows the plan's history retention, as for other results.
+
+## Sweep (CLAUDE.md "Every feature also updates")
+
+Pricing cards and `planCopy.ts` (the location limit), `plans.go` plus a migration, the landing page (feature card and an FAQ entry: "Can
+HawkEye monitor services behind my firewall?"), public docs (a new page `web/src/pages/docs/` for setup, allowlist and troubleshooting,
+`seo.ts`, a route in `App.tsx`, the `@app` regex in `deploy/Caddyfile`), `web/public/llms.txt`, `README.md`, `docs/architecture.md`
+(`cmd/agent`, `internal/privatelocations`, the agent API), `docs/api.md`, `docs/operations.md`, `docs/security.md`, the legal pages, the
+email and alert wording, the copy sync tests, and the Checkly compare page (which today lists private locations as a gap).
+
+## Steps
+
+0. **Measure demand** (built: migration `000074`, `waitlist.Features` and `Links`, the card in `web/src/comingSoon.ts`; the staff page counts
+   sign-ups). This gives a "Get notified" entry, which is allowed under "Never advertise something not yet built". Decide whether to continue from the
+   sign-up count after a set period.
+1. **Data model, keys and the agent API**, with integration tests: leases bound to a location, keys limited to that location, stale
+   results dropped, no results accepted across organizations, batch and size limits.
+2. **`cmd/agent`** and the release pipeline (binaries, image, signing). Test the dialer rules: metadata addresses always denied, loopback
+   opt-in, allowlist enforced. End-to-end test: agent ↔ local API ↔ Postgres.
+3. **Scheduler and offline handling**: queuing `pl:` jobs, the sweeper, offline and back-online alerts, the "location offline" display
+   state, uptime treating offline time as no data, and plan pause.
+4. **App, API and MCP**: the Private locations page, monitor form, monitor page, API fields.
+5. **Sweep and launch**: docs, legal pages, pricing, landing page, compare page, and announcing it to the waitlist.
+
+## Open questions for the owner
+
+1. **Which plans, and how many locations?** Proposal: Free 0, Pro 1, Agency 5. Monitorion includes private locations on its free plan;
+   Checkly includes them only on Team.
+2. **Open-source the agent?** Customers can audit code they run inside their network, and that builds trust. But the agent uses
+   `internal/checks`, so publishing it means publishing that package (or splitting it into a public module). Proposal: ship signed binaries
+   first and decide on the source before launch.
+3. **Default allowlist.** The proposal allows everything except metadata and loopback, and recommends setting an allowlist. The stricter
+   option is no targets until the customer sets an allowlist: safer, but setup has an extra step.
+4. **Which kinds in v1?** Proposal: `http`, `workflow`, `tcp` and `dns`, since they share `internal/checks`. Ship only `http` and `tcp` if
+   step 2 runs long.
+5. **Offline threshold** (90 s proposed) and whether the "offline" alert goes to the same destinations as outages or only to owners.
