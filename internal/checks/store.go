@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"hawkeye/internal/baselines"
 	"hawkeye/internal/plans"
 	"hawkeye/internal/regions"
 )
@@ -93,9 +94,44 @@ type SlowStart struct {
 
 // speedSettings is a monitor's slow-response configuration and state, read with the monitor row.
 type speedSettings struct {
-	thresholdMs *int // nil: slow-response alerts are off
+	thresholdMs *int // nil: slow-response alerts are off (or "slower than usual" while the baseline is learning)
 	checks      int
 	state       SlowState // Slow is true while a slowdown is open
+	// "Slower than usual": thresholdMs is the limit the baseline learned for the result's UTC hour, p50 and p90 that hour's usual range.
+	usual     bool
+	p50, p90  int
+	openKind  *string    // the open slowdown's kind (nil: none open)
+	openSince *time.Time // and when it started
+}
+
+// usualHourSQL is the 1-based index, in a baseline's 24 hourly values, of the UTC hour of the result's time ($2).
+const usualHourSQL = `extract(hour from $2::timestamptz AT TIME ZONE 'UTC')::int + 1`
+
+// start is what a slowdown opened by this response records.
+func (sp *speedSettings) start(responseMs int, timings *Timings, at time.Time) SlowStart {
+	st := SlowStart{Kind: SlowKindThreshold, ThresholdMs: *sp.thresholdMs, ResponseMs: responseMs, Timings: timings, At: at}
+	if sp.usual {
+		st.Kind, st.UsualP50Ms, st.UsualP90Ms = SlowKindUsual, sp.p50, sp.p90
+	}
+	return st
+}
+
+// usualSpeed reads "slower than usual" settings into sp: with the setting on, the baseline's limit for the hour is the threshold while the baseline
+// is ready or frozen; while it is learning (or missing), the alerts are off.
+func (sp *speedSettings) usualSpeed(on bool, status *string, limit, p50, p90 *int) {
+	if !on {
+		return
+	}
+	sp.thresholdMs = nil
+	if status == nil || *status != "ready" && *status != "frozen" || limit == nil || p50 == nil || p90 == nil {
+		return
+	}
+	sp.thresholdMs, sp.usual, sp.p50, sp.p90 = limit, true, *p50, *p90
+}
+
+// newNormal reports whether an open "slower than usual" slowdown has lasted baselines.NewNormalAfter at the time of a result.
+func (sp *speedSettings) newNormal(at time.Time) bool {
+	return sp.usual && sp.openKind != nil && *sp.openKind == SlowKindUsual && sp.openSince != nil && at.Sub(*sp.openSince) >= baselines.NewNormalAfter
 }
 
 type Store struct {
@@ -164,6 +200,9 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 		var dns dnsSettings
 		var lastGoodFP string
 		var cert certNotified
+		var usualOn bool
+		var baselineStatus *string
+		var usualLimit, usualP50, usualP90 *int
 		// Heartbeats are pinged, not checked, so there is nothing to re-check. readOnly: the monitor's own method, and for a multi-step check every
 		// step's. A DNS monitor's method column is the GET default.
 		err := tx.QueryRow(ctx, `SELECT current_status, consecutive_failures, consecutive_successes, enabled AND NOT plan_paused, in_maintenance(organization_id, id, $2), organization_id, regions,
@@ -172,18 +211,26 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 				COALESCE(EXTRACT(EPOCH FROM next_check_at - $2), 0)::float8,
 				CASE WHEN kind = 'dns' THEN COALESCE(dns_record_type, '') ELSE '' END, dns_change_alerts, dns_change_strict,
 				COALESCE((SELECT fingerprint FROM monitor_last_good WHERE monitor_id = monitors.id AND region = $3), ''),
-				ssl_notified_bucket, ssl_notified_for
+				ssl_notified_bucket, ssl_notified_for,
+				slow_usual, (SELECT kind FROM slowdowns WHERE monitor_id = monitors.id AND status = 'open'),
+				(SELECT started_at FROM slowdowns WHERE monitor_id = monitors.id AND status = 'open'),
+				(SELECT status FROM monitor_baselines WHERE monitor_id = monitors.id),
+				(SELECT limit_ms[`+usualHourSQL+`] FROM monitor_baselines WHERE monitor_id = monitors.id),
+				(SELECT p50_ms[`+usualHourSQL+`] FROM monitor_baselines WHERE monitor_id = monitors.id),
+				(SELECT p90_ms[`+usualHourSQL+`] FROM monitor_baselines WHERE monitor_id = monitors.id)
 			FROM monitors WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE`, monitorID, r.FinishedAt, region).
 			Scan(&out.Before.Status, &out.Before.Failures, &out.Before.Successes, &enabled, &maintenance, &orgID, &chosen,
 				&speed.thresholdMs, &speed.checks, &speed.state.SlowStreak, &speed.state.NormalStreak, &speed.state.Slow,
 				&rf.setting, &rf.readOnly, &untilNext, &dns.recordType, &dns.on, &dns.strict, &lastGoodFP,
-				&cert.bucket, &cert.forExpiry)
+				&cert.bucket, &cert.forExpiry,
+				&usualOn, &speed.openKind, &speed.openSince, &baselineStatus, &usualLimit, &usualP50, &usualP90)
 		if errors.Is(err, pgx.ErrNoRows) || err == nil && !enabled {
 			return ErrDiscarded
 		}
 		if err != nil {
 			return err
 		}
+		speed.usualSpeed(usualOn, baselineStatus, usualLimit, usualP50, usualP90)
 
 		summary := truncate(r.ErrorSummary, maxSummaryLen)
 		var steps any // NULL unless a workflow run
@@ -235,7 +282,16 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 
 		// A re-check is an extra sample, not one more interval: it doesn't move the slow-response streaks.
 		var streaks *SlowState // the monitor's own new streaks (one location); nil leaves them as they are
-		if counts && !r.Recheck && speed.thresholdMs != nil && r.Success && r.ResponseTimeMs != nil {
+		switch speedCounts := counts && !r.Recheck && r.Success && r.ResponseTimeMs != nil; {
+		case speedCounts && speed.newNormal(r.FinishedAt):
+			// Still slower than usual after a week: that is the new normal. The slowdown closes, the baseline learns again (SlowEnded), and the
+			// streaks start over, here and at every location.
+			out.Speed, streaks = NewNormal, &SlowState{}
+			if _, err := tx.Exec(ctx, `UPDATE monitor_region_state SET slow = false, slow_streak = 0, normal_streak = 0 WHERE monitor_id = $1`,
+				monitorID); err != nil {
+				return err
+			}
+		case speedCounts && speed.thresholdMs != nil:
 			if out.Speed, streaks, err = s.recordSpeed(ctx, tx, monitorID, region, effective, *r.ResponseTimeMs, speed); err != nil {
 				return err
 			}
@@ -283,12 +339,15 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 		if s.incidents != nil {
 			switch out.Speed {
 			case BecameSlow:
-				if err := s.incidents.SlowStarted(ctx, tx, monitorID, SlowStart{Kind: SlowKindThreshold, ThresholdMs: *speed.thresholdMs,
-					ResponseMs: *r.ResponseTimeMs, Timings: r.Timings, At: r.FinishedAt}); err != nil {
+				if err := s.incidents.SlowStarted(ctx, tx, monitorID, speed.start(*r.ResponseTimeMs, r.Timings, r.FinishedAt)); err != nil {
 					return err
 				}
 			case BackToNormal:
 				if err := s.incidents.SlowEnded(ctx, tx, monitorID, r.FinishedAt, SlowEndRecovered); err != nil {
+					return err
+				}
+			case NewNormal:
+				if err := s.incidents.SlowEnded(ctx, tx, monitorID, r.FinishedAt, SlowEndNewNormal); err != nil {
 					return err
 				}
 			}

@@ -166,3 +166,167 @@ func TestAThresholdSlowdownLeavesTheBaselineAlone(t *testing.T) {
 		t.Fatalf("baseline %s (due %v): a threshold slowdown says nothing about it", st, due)
 	}
 }
+
+// usualOn turns "slower than usual" alerts on for the monitor, confirmed by 5 checks in a row, with a ready baseline: usually 180 to 420 ms, limit
+// 630 ms, at every hour.
+func (e *env) usualOn(t *testing.T, monitor uuid.UUID) {
+	t.Helper()
+	if _, err := e.pool.Exec(t.Context(), `UPDATE monitors SET slow_usual = true, slow_checks = 5 WHERE id = $1`, monitor); err != nil {
+		t.Fatal(err)
+	}
+	e.baseline(t, monitor, "ready", 180, 420, 630)
+}
+
+func TestSlowerThanUsualOpensAndClosesAUsualSlowdown(t *testing.T) {
+	e := newEnv(t, 5)
+	e.recipient(t, "ops@example.com", true, true)
+	e.usualOn(t, e.monitor)
+	for range 4 {
+		if o := e.timed(t, e.store, e.monitor, "", 900); o.Speed != checks.NoSpeedChange {
+			t.Fatalf("%v before the fifth slow check", o.Speed)
+		}
+	}
+	if o := e.timed(t, e.store, e.monitor, "", 900); o.Speed != checks.BecameSlow {
+		t.Fatalf("%v at the fifth", o.Speed)
+	}
+	if n := e.count(t, `SELECT count(*) FROM slowdowns WHERE status = 'open' AND kind = 'usual' AND threshold_ms = 630 AND usual_p50_ms = 180
+		AND usual_p90_ms = 420`); n != 1 || e.slowAlerts(t, "slow") != 1 {
+		t.Fatal("one open usual slowdown, one alert")
+	}
+	if st, _, _ := e.baselineState(t, e.monitor); st != "frozen" {
+		t.Fatalf("baseline %s while slow", st)
+	}
+	for i := range 5 {
+		o := e.timed(t, e.store, e.monitor, "", 300)
+		if want := map[bool]checks.SpeedTransition{false: checks.NoSpeedChange, true: checks.BackToNormal}[i == 4]; o.Speed != want {
+			t.Fatalf("quick check %d: %v", i, o.Speed)
+		}
+	}
+	if n := e.count(t, `SELECT count(*) FROM slowdowns WHERE status = 'resolved' AND ended_reason = 'recovered'`); n != 1 || e.slowAlerts(t, "slow_recovery") != 1 {
+		t.Fatal("it recovers once")
+	}
+}
+
+func TestALearningBaselineNeverAlerts(t *testing.T) {
+	e := newEnv(t, 5)
+	e.usualOn(t, e.monitor)
+	e.pool.Exec(t.Context(), `UPDATE monitor_baselines SET status = 'learning' WHERE monitor_id = $1`, e.monitor)
+	for range 10 {
+		if o := e.timed(t, e.store, e.monitor, "", 5000); o.Speed != checks.NoSpeedChange {
+			t.Fatalf("learning: %v", o.Speed)
+		}
+	}
+	if e.count(t, `SELECT count(*) FROM slowdowns`) != 0 {
+		t.Fatal("no slowdown while learning")
+	}
+
+	// A usual slowdown is open when the baseline stops being usable (learning again, or gone): no error, nothing changes, nobody is alerted.
+	for _, gone := range []bool{false, true} {
+		e := newEnv(t, 5)
+		e.usualOn(t, e.monitor)
+		for range 5 {
+			e.timed(t, e.store, e.monitor, "", 900)
+		}
+		if gone {
+			e.pool.Exec(t.Context(), `DELETE FROM monitor_baselines WHERE monitor_id = $1`, e.monitor)
+		} else {
+			e.pool.Exec(t.Context(), `UPDATE monitor_baselines SET status = 'learning' WHERE monitor_id = $1`, e.monitor)
+		}
+		for _, ms := range []int{900, 300, 300, 300, 300, 300, 300, 900, 900, 900} {
+			if o := e.timed(t, e.store, e.monitor, "", ms); o.Speed != checks.NoSpeedChange {
+				t.Fatalf("gone %v: %v", gone, o.Speed)
+			}
+		}
+		if n := e.count(t, `SELECT count(*) FROM slowdowns WHERE status = 'open'`); n != 1 {
+			t.Fatalf("gone %v: the slowdown is left as it was, got %d open", gone, n)
+		}
+	}
+}
+
+func TestSlowerThanUsualIsOffWithoutTheSetting(t *testing.T) {
+	e := newEnv(t, 5)
+	e.baseline(t, e.monitor, "ready", 180, 420, 630)
+	for range 10 {
+		e.timed(t, e.store, e.monitor, "", 5000)
+	}
+	if e.count(t, `SELECT count(*) FROM slowdowns`) != 0 {
+		t.Fatal("a baseline alone doesn't alert")
+	}
+}
+
+func TestEachCheckUsesItsHoursLimit(t *testing.T) {
+	e := newEnv(t, 5)
+	e.usualOn(t, e.monitor)
+	// Checks 1 and 2 finish before the hour, 3 to 5 after it, where the limit is 5,000 ms.
+	boundary := e.clock.Truncate(time.Hour)
+	e.clock = boundary.Add(-150 * time.Second)
+	e.pool.Exec(t.Context(), `UPDATE monitor_baselines SET limit_ms[$2] = 5000 WHERE monitor_id = $1`, e.monitor, boundary.UTC().Hour()+1)
+	for range 5 {
+		if o := e.timed(t, e.store, e.monitor, "", 900); o.Speed != checks.NoSpeedChange {
+			t.Fatalf("900 ms is under the next hour's 5,000 ms: %v", o.Speed)
+		}
+	}
+	// With 630 ms at every hour, five slow checks across the hour open a slowdown.
+	e.baseline(t, e.monitor, "ready", 180, 420, 630)
+	boundary = e.clock.Truncate(time.Hour).Add(time.Hour)
+	e.clock = boundary.Add(-150 * time.Second)
+	var last checks.SpeedTransition
+	for range 5 {
+		last = e.timed(t, e.store, e.monitor, "", 900).Speed
+	}
+	if last != checks.BecameSlow {
+		t.Fatalf("%v", last)
+	}
+}
+
+func TestSlowerThanUsualNeedsAMajorityOfLocations(t *testing.T) {
+	r := newRegional(t, "pro")
+	m := r.monitor(t, "us", "eu", "ap")
+	r.e.usualOn(t, m)
+	for range 10 {
+		for region, ms := range map[string]int{"us": 200, "eu": 300, "ap": 5000} {
+			if o := r.e.timed(t, r.store, m, region, ms); o.Speed != checks.NoSpeedChange {
+				t.Fatalf("Asia alone: %v", o.Speed)
+			}
+		}
+	}
+	var last checks.SpeedTransition
+	for range 5 {
+		for region, ms := range map[string]int{"us": 200, "eu": 3000, "ap": 5000} {
+			if o := r.e.timed(t, r.store, m, region, ms); o.Speed != checks.NoSpeedChange {
+				last = o.Speed
+			}
+		}
+	}
+	if last != checks.BecameSlow || r.e.count(t, `SELECT count(*) FROM slowdowns WHERE monitor_id = $1 AND kind = 'usual' AND status = 'open'`, m) != 1 {
+		t.Fatalf("two of three locations slow: %v", last)
+	}
+}
+
+func TestAWeekSlowerBecomesTheNewNormal(t *testing.T) {
+	e := newEnv(t, 5)
+	e.recipient(t, "ops@example.com", true, true)
+	e.usualOn(t, e.monitor)
+	for range 5 {
+		e.timed(t, e.store, e.monitor, "", 900)
+	}
+	e.pool.Exec(t.Context(), `UPDATE slowdowns SET started_at = started_at - interval '8 days'`)
+	// Down in between: failed checks say nothing about speed.
+	e.result(t, e.monitor, false)
+	e.result(t, e.monitor, false)
+	if o := e.timed(t, e.store, e.monitor, "", 900); o.Speed != checks.NewNormal {
+		t.Fatalf("%v", o.Speed)
+	}
+	if n := e.count(t, `SELECT count(*) FROM slowdowns WHERE status = 'resolved' AND ended_reason = 'new_normal'`); n != 1 || e.slowAlerts(t, "slow_recovery") != 1 {
+		t.Fatal("it closes once as the new normal, with one alert")
+	}
+	if st, _, _ := e.baselineState(t, e.monitor); st != "learning" {
+		t.Fatalf("baseline %s: it learns again", st)
+	}
+	if n := e.count(t, `SELECT count(*) FROM monitors WHERE id = $1 AND slow_streak = 0 AND normal_streak = 0`, e.monitor); n != 1 {
+		t.Fatal("the streaks start over")
+	}
+	if o := e.timed(t, e.store, e.monitor, "", 900); o.Speed != checks.NoSpeedChange {
+		t.Fatalf("learning again: %v", o.Speed)
+	}
+}
