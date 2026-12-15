@@ -926,8 +926,8 @@ export function MonitorFormPage() {
                 </small>
                 <div className="slow-threshold">
                   <label><input type="radio" name="slow-mode" checked={slowMode === 'threshold'} onChange={() => chooseSlowMode('threshold')} /> When slower than</label>
-                  <input type="number" aria-label="Slower than (milliseconds)" required={slowMode === 'threshold'} min={100} max={59999} step={100}
-                    value={slowMs} onFocus={() => chooseSlowMode('threshold')} onChange={(e) => setSlowMs(e.target.value)}
+                  <input type="number" aria-label="Slower than (milliseconds)" required disabled={slowMode !== 'threshold'} min={100} max={59999} step={100}
+                    value={slowMs} onChange={(e) => setSlowMs(e.target.value)}
                     aria-invalid={f.slow_threshold_ms ? true : undefined} aria-describedby={slowMode === 'threshold' ? 'slow-ms-hint' : undefined} />
                   <span>ms</span>
                 </div>

@@ -52,3 +52,16 @@ func TestUsualFor(t *testing.T) {
 		}
 	}
 }
+
+func TestMaxIntervalSeconds(t *testing.T) {
+	for _, c := range []struct{ days, regions, want int }{
+		{90, 1, 2419}, // 14 days / 500 checks
+		{7, 1, 1209},  // Free keeps 7 days
+		{90, 3, 7257}, // each location's checks count
+		{90, 0, 2419}, // no locations chosen: the primary server
+	} {
+		if got := MaxIntervalSeconds(c.days, c.regions); got != c.want {
+			t.Errorf("%d days, %d regions: %d, want %d", c.days, c.regions, got, c.want)
+		}
+	}
+}

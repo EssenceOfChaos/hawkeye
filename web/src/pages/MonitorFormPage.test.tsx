@@ -341,6 +341,19 @@ describe('MonitorFormPage editing', () => {
     expect(sent).toMatchObject({ slow_usual: true, slow_threshold_ms: null, slow_checks: 5 })
   })
 
+  it('keeps the millisecond box out of the way unless a threshold is chosen, so tabbing past it changes nothing', async () => {
+    setup(() => json(201, { monitor: {} }))
+    await fill('Shop')
+    const box = screen.getByLabelText('Slower than (milliseconds)')
+    expect(box).toBeDisabled()
+    await userEvent.click(screen.getByLabelText('When slower than usual'))
+    expect(box).toBeDisabled()
+    await userEvent.tab()
+    expect(screen.getByLabelText('When slower than usual')).toBeChecked()
+    await userEvent.click(screen.getByLabelText('When slower than'))
+    expect(box).toBeEnabled()
+  })
+
   it('loads a monitor that alerts when slower than usual with that choice made', async () => {
     document.cookie = 'csrf_token=t; path=/'
     const monitor = {

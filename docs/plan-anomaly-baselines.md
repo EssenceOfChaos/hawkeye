@@ -181,7 +181,9 @@ ALTER TABLE slowdowns ADD COLUMN kind text NOT NULL DEFAULT 'threshold' CHECK (k
 
 - `monitors`: `slow_usual` on `Monitor`, `CreateInput` and `UpdateInput`, read and written with the other slow columns. Turning it on without
   `slow_checks` sets 5 (`baselines.SlowChecks`). Validation: with a threshold, `slow_usual` says "choose one"; DNS and heartbeats refuse it. A change
-  of `slow_usual` is part of `speedReset`, so switching modes closes an open slowdown quietly and unfreezes the baseline. A clone keeps the mode, and
+  of `slow_usual` is part of `speedReset`, so switching modes closes an open slowdown quietly and unfreezes the baseline. It's refused on a
+  monitor checked too rarely to reach `MinChecks` within its learning window (`baselines.MaxIntervalSeconds`: the window, or the plan's history
+  when shorter, times its locations, over 500), which would otherwise stay learning for good. A clone keeps the mode, and
   the account export includes it.
 - `baselines.UsualFor(b, found, now, interval)` makes `usual_response`: `frozen` reads as `ready`; a monitor with no row yet reads as learning;
   `learning_days_left` is the longer of the span still missing (of `MinSpan`) and the checks still missing (of `MinChecks`) at the monitor's

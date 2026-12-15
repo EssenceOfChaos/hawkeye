@@ -264,3 +264,33 @@ func TestGetCarriesTheUsualResponse(t *testing.T) {
 		t.Fatalf("DNS monitors have no usual response: %+v %v", got.UsualResponse, err)
 	}
 }
+
+// A baseline needs 500 checks within the plan's history window (at most 14 days): a monitor checked less often could never learn, and would
+// show a countdown that never ends.
+func TestSlowerThanUsualNeedsChecksOftenEnoughToLearn(t *testing.T) {
+	svc, _, org := setup(t, "pro", "active")
+	in := newIn("Hourly")
+	in.SlowUsual, in.CheckIntervalSeconds = ptr(true), ptr(3600)
+	_, err := svc.Create(t.Context(), org, in)
+	var verr *validation.Error
+	if !errors.As(err, &verr) || !strings.Contains(verr.Fields["slow_usual"], "at least every 40 minutes") {
+		t.Fatalf("hourly: %v", err)
+	}
+	in.CheckIntervalSeconds = ptr(1800)
+	m, err := svc.Create(t.Context(), org, in)
+	if err != nil {
+		t.Fatalf("every 30 minutes learns within 14 days: %v", err)
+	}
+	var up monitors.UpdateInput
+	json.Unmarshal([]byte(`{"check_interval_seconds": 7200}`), &up)
+	if _, err := svc.Update(t.Context(), org, m.ID, up); !errors.As(err, &verr) || verr.Fields["slow_usual"] == "" {
+		t.Fatalf("slowing the checks down past it: %v", err)
+	}
+
+	free, _, freeOrg := setup(t, "free", "active")
+	in = newIn("Free")
+	in.SlowUsual, in.CheckIntervalSeconds = ptr(true), ptr(1800)
+	if _, err := free.Create(t.Context(), freeOrg, in); !errors.As(err, &verr) || !strings.Contains(verr.Fields["slow_usual"], "at least every 20 minutes") {
+		t.Fatalf("Free keeps 7 days: %v", err)
+	}
+}

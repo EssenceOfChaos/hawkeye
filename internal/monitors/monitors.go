@@ -968,6 +968,23 @@ func (f *fields) validateSlow(bad map[string]string) {
 	f.validateSlowMode(bad)
 }
 
+// checkLearnable refuses "slower than usual" on a monitor checked too rarely to ever learn what's usual within its plan's history window: it would
+// stay learning for good, showing a countdown that never ends, and never alert.
+func (s *Service) checkLearnable(ctx context.Context, db plans.DB, orgID uuid.UUID, f *fields) error {
+	if !f.slowUsual {
+		return nil
+	}
+	days, err := s.plans.GetHistoryRetention(ctx, db, orgID)
+	if err != nil {
+		return err
+	}
+	if most := baselines.MaxIntervalSeconds(days, len(f.regions)); f.interval > most {
+		return validation.New("slow_usual", fmt.Sprintf("needs a check at least every %d minutes to learn what's usual (%d checks within %d days): check more often, or set a threshold instead",
+			most/60, baselines.MinChecks, min(int(baselines.Window.Hours()/24), days)))
+	}
+	return nil
+}
+
 // validateSlowMode refuses both slow-response modes at once: a monitor alerts when slower than usual or over a threshold, not both.
 func (f *fields) validateSlowMode(bad map[string]string) {
 	if f.slowUsual && f.slowThreshold != nil {
@@ -1230,6 +1247,9 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 			}
 		}
 		if err := s.plans.CheckRegions(ctx, tx, orgID, len(f.regions)); err != nil {
+			return err
+		}
+		if err := s.checkLearnable(ctx, tx, orgID, &f); err != nil {
 			return err
 		}
 		tagIDs, err := resolveTags(ctx, tx, orgID, in.TagIDs)
@@ -1592,6 +1612,12 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 		regionsChanged := in.Regions != nil && !slices.Equal(f.regions, cur.Regions)
 		if regionsChanged {
 			if err := s.plans.CheckRegions(ctx, tx, orgID, len(f.regions)); err != nil {
+				return err
+			}
+		}
+		// Checked when the mode turns on or the checks it learns from change, so an unrelated edit is never refused.
+		if !cur.SlowUsual || f.interval != cur.CheckIntervalSeconds || regionsChanged {
+			if err := s.checkLearnable(ctx, tx, orgID, &f); err != nil {
 				return err
 			}
 		}

@@ -46,3 +46,10 @@ func UsualFor(b Baseline, found bool, now time.Time, intervalSeconds int) Usual 
 	}
 	return u
 }
+
+// MaxIntervalSeconds is the longest check interval at which a monitor can learn what's usual: MinChecks successful checks within the window a
+// baseline learns from (Window, or the plan's history of retentionDays when shorter). Each location's checks count, so more locations allow more.
+func MaxIntervalSeconds(retentionDays, regions int) int {
+	window := min(Window, time.Duration(retentionDays)*24*time.Hour)
+	return int(window.Seconds()) * max(1, regions) / MinChecks
+}
