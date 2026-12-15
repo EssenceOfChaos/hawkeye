@@ -236,3 +236,31 @@ func TestSwitchingModesStartsOver(t *testing.T) {
 	}
 	check("threshold -> usual")
 }
+
+func TestGetCarriesTheUsualResponse(t *testing.T) {
+	svc, pool, org := setup(t, "pro", "active")
+	m, _ := svc.Create(t.Context(), org, newIn("New"))
+	if got, err := svc.Get(t.Context(), org, m.ID); err != nil || got.UsualResponse == nil || got.UsualResponse.Status != "learning" ||
+		got.UsualResponse.DaysLeft == nil || *got.UsualResponse.DaysLeft != 3 {
+		t.Fatalf("a new website monitor is learning: %+v %v", got.UsualResponse, err)
+	}
+
+	known, _ := svc.Create(t.Context(), org, newIn("Known"))
+	if _, err := pool.Exec(t.Context(), `INSERT INTO monitor_baselines (monitor_id, status, computed_at, fingerprint, checks, p50_ms, p90_ms, limit_ms)
+		VALUES ($1, 'ready', now(), 'x', 9000, array_fill(180, ARRAY[24]), array_fill(420, ARRAY[24]), array_fill(630, ARRAY[24]))`, known.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.Get(t.Context(), org, known.ID)
+	if u := got.UsualResponse; err != nil || u == nil || u.Status != "ready" || u.DaysLeft != nil || u.P50Ms == nil || *u.P50Ms != 180 ||
+		*u.P90Ms != 420 || *u.LimitMs != 630 || len(u.P50ByHour) != 24 || len(u.P90ByHour) != 24 {
+		t.Fatalf("a ready baseline: %+v %v", u, err)
+	}
+
+	dns, err := svc.Create(t.Context(), org, monitors.CreateInput{Type: monitors.TypeDNS, Name: "DNS", URL: "example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := svc.Get(t.Context(), org, dns.ID); err != nil || got.UsualResponse != nil {
+		t.Fatalf("DNS monitors have no usual response: %+v %v", got.UsualResponse, err)
+	}
+}

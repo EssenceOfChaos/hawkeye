@@ -136,9 +136,11 @@ type Monitor struct {
 	SlowThresholdMs *int `json:"slow_threshold_ms"`
 	SlowChecks      int  `json:"slow_checks"`
 	// SlowUsual: the other mode, alert when responses stay well above what is usual for this monitor at that hour (never with a threshold).
-	SlowUsual bool       `json:"slow_usual"`
-	SlowSince *time.Time `json:"slow_since"` // set while a slowdown is open: responses are confirmed slow
-	SlowCause *string    `json:"slow_cause"` // while a slowdown is open: what got slower, compared with the past week (null when it can't be said)
+	SlowUsual bool `json:"slow_usual"`
+	// UsualResponse: what is usual for this monitor (website, TCP and multi-step monitors), set by Get only.
+	UsualResponse *baselines.Usual `json:"usual_response,omitempty"`
+	SlowSince     *time.Time       `json:"slow_since"` // set while a slowdown is open: responses are confirmed slow
+	SlowCause     *string          `json:"slow_cause"` // while a slowdown is open: what got slower, compared with the past week (null when it can't be said)
 	// TraceContext: each check sends a W3C traceparent header with a new trace ID (website and API monitors only; off by default).
 	TraceContext bool `json:"trace_context"`
 	// CaptureFailureBody: keep the first 4 KB of a failed response's body with the incident, encrypted, shown in the app only (website, API and
@@ -1321,7 +1323,16 @@ func (s *Service) Get(ctx context.Context, orgID, id uuid.UUID) (Monitor, error)
 	if err := attachWorkflows(ctx, s.pool, one); err != nil {
 		return Monitor{}, err
 	}
-	return one[0], nil
+	m = one[0]
+	if m.Type != TypeDNS && m.Type != TypeHeartbeat {
+		b, err := baselines.Get(ctx, s.pool, m.ID)
+		if err != nil && !errors.Is(err, baselines.ErrNone) {
+			return Monitor{}, err
+		}
+		u := baselines.UsualFor(b, err == nil, time.Now(), m.EffectiveCheckIntervalSeconds)
+		m.UsualResponse = &u
+	}
+	return m, nil
 }
 
 // List returns one page of monitors and the total matching count.
