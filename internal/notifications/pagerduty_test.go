@@ -91,6 +91,12 @@ func TestPagerDutyWarningsAndSlowdowns(t *testing.T) {
 	if slow.Payload.Severity != "warning" || fast.EventAction != "resolve" || fast.DedupKey != slow.DedupKey {
 		t.Fatalf("%+v %+v", slow, fast)
 	}
+	// A week slower than usual closes the slowdown as the new normal: the page resolves like any recovery.
+	_, week := pdBuild(t, Alert{Event: EventSlowRecovery, MonitorID: "m1", MonitorName: "Shop", StartedAt: start, SlowKind: "usual", SlowEndedReason: "new_normal",
+		AppBaseURL: "https://app"})
+	if week.EventAction != "resolve" || week.DedupKey != slow.DedupKey {
+		t.Fatalf("%+v", week)
+	}
 	exp := start.Add(7 * 24 * time.Hour)
 	_, w7 := pdBuild(t, Alert{Event: EventSSLExpiry, MonitorID: "m1", MonitorName: "Shop", SSLExpiresAt: exp, SSLBucket: 7, AppBaseURL: "https://app"})
 	_, w1 := pdBuild(t, Alert{Event: EventSSLExpiry, MonitorID: "m1", MonitorName: "Shop", SSLExpiresAt: exp, SSLBucket: 1, AppBaseURL: "https://app"})
