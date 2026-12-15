@@ -89,6 +89,9 @@ const DNS_EXPECTED: Record<DnsRecordType, { label: string; placeholder: string; 
 /** The threshold offered when slow-response alerts are turned on. */
 const DEFAULT_SLOW_MS = 2000
 
+/** The slow-response alert: off, slower than what is usual for the monitor, or slower than a threshold. */
+type SlowMode = 'off' | 'usual' | 'threshold'
+
 export function MonitorFormPage() {
   const { monitorID } = useParams()
   const editing = Boolean(monitorID)
@@ -145,9 +148,15 @@ export function MonitorFormPage() {
   const [chosen, setChosen] = useState<string[]>([])
   const [error, setError] = useState<ApiError | null>(null)
   const [busy, setBusy] = useState(false)
-  const [slowOn, setSlowOn] = useState(false)
+  const [slowMode, setSlowMode] = useState<SlowMode>('off')
   const [slowMs, setSlowMs] = useState(String(DEFAULT_SLOW_MS))
   const [slowChecks, setSlowChecks] = useState('3')
+  // Choosing a slow-response mode brings its own default for checks in a row: 5 when slower than usual, 3 over a threshold.
+  const chooseSlowMode = (m: SlowMode) => {
+    if (m === slowMode) return
+    setSlowMode(m)
+    if (m !== 'off') setSlowChecks(m === 'usual' ? '5' : '3')
+  }
   const [traceOn, setTraceOn] = useState(false)
   const [recheck, setRecheck] = useState<RecheckSetting>('auto')
   const [flap, setFlap] = useState(true)
@@ -236,7 +245,7 @@ export function MonitorFormPage() {
         setNotContains(all.filter((a) => a.type === 'body_not_contains').map(phrase))
         setAssertions(all.filter((a) => a.type === 'json_path'))
         setChosen(m.regions ?? [])
-        setSlowOn(m.slow_threshold_ms != null)
+        setSlowMode(m.slow_usual ? 'usual' : m.slow_threshold_ms != null ? 'threshold' : 'off')
         if (m.slow_threshold_ms != null) setSlowMs(String(m.slow_threshold_ms))
         setSlowChecks(String(m.slow_checks ?? 3))
         setTraceOn(Boolean(m.trace_context))
@@ -388,7 +397,8 @@ export function MonitorFormPage() {
     const payload: MonitorInput = {
       name,
       ...requestFields(),
-      slow_threshold_ms: slowOn ? Number(slowMs) : null,
+      slow_threshold_ms: slowMode === 'threshold' ? Number(slowMs) : null,
+      slow_usual: slowMode === 'usual',
       slow_checks: Number(slowChecks),
       trace_context: traceOn,
       recheck,
@@ -901,31 +911,47 @@ export function MonitorFormPage() {
           </FormSection>
 
           <FormSection id="alerts" title="Alerts" {...section('alerts')}
-            summary={alertsSummary({ recheck, delay: alertDelay, slowMs: slowOn ? Number(slowMs) || null : null, quiet, flap })}>
+            summary={alertsSummary({ recheck, delay: alertDelay, slowMs: slowMode === 'threshold' ? Number(slowMs) || null : null, slowUsual: slowMode === 'usual', quiet, flap })}>
             <fieldset className="group">
-              <legend>Slow-response alert</legend>
-              <div className="field">
-                <Toggle checked={slowOn} onToggle={setSlowOn}>Alert me when this site responds slowly</Toggle>
+              <legend>Alert on slow responses</legend>
+              <div className="slow-modes" role="radiogroup" aria-label="Alert on slow responses">
+                <label><input type="radio" name="slow-mode" checked={slowMode === 'off'} onChange={() => chooseSlowMode('off')} /> Off</label>
+                <label>
+                  <input type="radio" name="slow-mode" checked={slowMode === 'usual'} onChange={() => chooseSlowMode('usual')}
+                    aria-describedby="slow-usual-hint" /> When slower than usual
+                </label>
+                <small id="slow-usual-hint" className="hint">
+                  No setup: HawkEye learns how fast this site usually responds at each hour, then alerts when responses stay well above that. Learning
+                  takes about 3 days.
+                </small>
+                <div className="slow-threshold">
+                  <label><input type="radio" name="slow-mode" checked={slowMode === 'threshold'} onChange={() => chooseSlowMode('threshold')} /> When slower than</label>
+                  <input type="number" aria-label="Slower than (milliseconds)" required={slowMode === 'threshold'} min={100} max={59999} step={100}
+                    value={slowMs} onFocus={() => chooseSlowMode('threshold')} onChange={(e) => setSlowMs(e.target.value)}
+                    aria-invalid={f.slow_threshold_ms ? true : undefined} aria-describedby={slowMode === 'threshold' ? 'slow-ms-hint' : undefined} />
+                  <span>ms</span>
+                </div>
+                {f.slow_threshold_ms && <small className="error">{f.slow_threshold_ms}</small>}
+                {f.slow_usual && <small className="error">{f.slow_usual}</small>}
+                {slowMode === 'threshold' && (
+                  <small id="slow-ms-hint" className="hint">
+                    {avgMs != null ? `Over the last 24 hours it averaged ${avgMs.toLocaleString()} ms. ` : 'Most websites answer well within 1,000 ms. '}A
+                    threshold of two to three times the usual time avoids alerts for normal ups and downs.
+                  </small>
+                )}
               </div>
-              {slowOn ? (
-                <>
-                  <Field label="Slower than (milliseconds)" type="number" required min={100} max={59999} step={100} value={slowMs}
-                    onChange={(e) => setSlowMs(e.target.value)} error={f.slow_threshold_ms}
-                    hint={`${avgMs != null ? `Over the last 24 hours it averaged ${avgMs.toLocaleString()} ms. ` : 'Most websites answer well within 1,000 ms. '}A threshold of two to three times the usual time avoids alerts for normal ups and downs.`} />
-                  <div className="field">
-                    <label htmlFor="slow-checks">For this many checks in a row</label>
-                    <select id="slow-checks" value={slowChecks} onChange={(e) => setSlowChecks(e.target.value)} aria-invalid={f.slow_checks ? true : undefined}>
-                      {[2, 3, 4, 5, 6, 8, 10].map((n) => <option key={n} value={n}>{n}</option>)}
-                    </select>
-                    {f.slow_checks && <small className="error">{f.slow_checks}</small>}
-                    <small className="hint">
-                      One slow response never alerts. You get one alert when slowness is confirmed and one when responses are back to normal for as many checks.
-                      A slow site still counts as online.
-                    </small>
-                  </div>
-                </>
-              ) : (
-                f.slow_threshold_ms && <small className="error">{f.slow_threshold_ms}</small>
+              {slowMode !== 'off' && (
+                <div className="field">
+                  <label htmlFor="slow-checks">For this many checks in a row</label>
+                  <select id="slow-checks" value={slowChecks} onChange={(e) => setSlowChecks(e.target.value)} aria-invalid={f.slow_checks ? true : undefined}>
+                    {[2, 3, 4, 5, 6, 8, 10].map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                  {f.slow_checks && <small className="error">{f.slow_checks}</small>}
+                  <small className="hint">
+                    One slow response never alerts. You get one alert when slowness is confirmed and one when responses are back to normal for as many checks.
+                    A slow site still counts as online.
+                  </small>
+                </div>
               )}
             </fieldset>
             <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}

@@ -20,3 +20,14 @@ export function withGaps(points: SeriesPoint[], bucketSeconds: number): Datum[] 
   })
   return out
 }
+
+export type Band = [number, number]
+
+/** Each point's usual range, from its own UTC hour; null for points without a measurement, buckets over an hour, or no values. */
+export function usualBand(points: Datum[], bucketSeconds: number, usual?: { p50: number[]; p90: number[] }): (Band | null)[] {
+  return points.map((p) => {
+    if (!usual || usual.p50.length !== 24 || usual.p90.length !== 24 || bucketSeconds > 3600 || p.avg == null) return null
+    const h = new Date(p.t).getUTCHours()
+    return [usual.p50[h], usual.p90[h]]
+  })
+}

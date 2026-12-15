@@ -1376,6 +1376,12 @@ button.social-btn-x:hover:not(:disabled) { background: #161616; border-color: #5
 .code-input > input { font: inherit; color: inherit; }
 
 /* Heartbeat timing on the monitor form (src/components/HeartbeatTiming.tsx): every so often or on a cron schedule, with presets and the next runs. */
+/* The slow-response alert's three modes: a radio list, the last with its millisecond box inline. */
+.slow-modes { display: flex; flex-direction: column; gap: .4rem; margin-bottom: 1rem; }
+.slow-modes label { display: inline-flex; align-items: center; gap: .45rem; margin: 0; font-weight: 400; }
+.slow-modes > .hint { margin: -.2rem 0 .2rem 1.6rem; }
+.slow-threshold { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.slow-threshold input[type="number"] { width: 7.5rem; }
 fieldset.heartbeat-timing { border: 0; padding: 0; margin: 0 0 1rem; min-width: 0; }
 fieldset.heartbeat-timing legend { padding: 0; margin-bottom: .35rem; }
 .schedule-presets { display: flex; flex-wrap: wrap; gap: .2rem .9rem; margin-top: .1rem; font-size: .88rem; }

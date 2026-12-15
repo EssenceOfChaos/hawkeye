@@ -41,6 +41,7 @@ export function alertsSummary(a: {
   recheck?: RecheckSetting
   delay: number
   slowMs?: number | null
+  slowUsual?: boolean // the other slow-response mode; wins over slowMs
   quiet: QuietHours | null
   flap: boolean
 }): string {
@@ -48,7 +49,8 @@ export function alertsSummary(a: {
   if (a.dnsChange) parts.push(!a.dnsChange.on ? 'change alerts off' : a.dnsChange.strict ? 'change alerts on for any address' : 'change alerts on')
   if (a.recheck !== undefined) parts.push(a.recheck === 'off' ? 'not re-checked before alerting' : 're-checked before alerting')
   parts.push(a.delay > 0 ? `alerts after ${count(a.delay, 'minute')}` : 'alerts at once')
-  if (a.slowMs !== undefined) parts.push(a.slowMs != null ? `slow above ${a.slowMs.toLocaleString()} ms` : 'no slow-response alert')
+  if (a.slowUsual) parts.push('alert when slower than usual')
+  else if (a.slowMs !== undefined) parts.push(a.slowMs != null ? `slow above ${a.slowMs.toLocaleString()} ms` : 'no slow-response alert')
   if (a.quiet) parts.push(`quiet ${a.quiet.start}–${a.quiet.end}`)
   if (!a.flap) parts.push('every outage alerted while flapping')
   const s = parts.join(', ')

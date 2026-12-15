@@ -179,10 +179,23 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
               {m.method} {m.url} · every {shortInterval(m.effective_check_interval_seconds)} ·{' '}
               {m.last_checked_at ? `last checked ${formatDateTime(m.last_checked_at)}` : 'not checked yet'}
               {m.slow_threshold_ms != null && ` · slow-response alert over ${m.slow_threshold_ms.toLocaleString()} ms`}
+              {m.slow_usual && ' · slow-response alert when slower than usual'}
+            </p>
+          )}
+          {m.slow_usual && m.usual_response?.status === 'learning' && m.usual_response.learning_days_left != null && (
+            <p className="hint">
+              Learning what’s usual: about {m.usual_response.learning_days_left} day{m.usual_response.learning_days_left === 1 ? '' : 's'} left.
             </p>
           )}
           <PageCheckHint key={`hint-${m.id}`} monitor={m} />
-          {m.slow_since && m.current_status === 'up' && (
+          {m.slow_since && m.current_status === 'up' && m.slow_usual && (
+            <Alert tone="warning" role="status">
+              Slower than usual since {formatDateTime(m.slow_since)}. The site is online; you will get one alert when response times are back to their
+              usual speed.
+              {m.slow_cause && <> {m.slow_cause}</>}
+            </Alert>
+          )}
+          {m.slow_since && m.current_status === 'up' && !m.slow_usual && (
             <Alert tone="warning" role="status">
               Responding slowly since {formatDateTime(m.slow_since)}: responses have been over {m.slow_threshold_ms?.toLocaleString()} ms for{' '}
               {m.slow_checks} checks in a row. The site is online; you will get one alert when response times are back to normal.
@@ -255,6 +268,8 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
               bucketSeconds={series.data.bucket_seconds}
               range={series.data.range}
               loading={series.loading}
+              usual={!hb && !dns && m.usual_response?.p50_by_hour && m.usual_response.p90_by_hour
+                ? { p50: m.usual_response.p50_by_hour, p90: m.usual_response.p90_by_hour } : undefined}
             />
           )}
           {!hb && !dns && uptime.data?.uptime.avg_timings && <TimingBar timings={uptime.data.uptime.avg_timings} loading={uptime.loading} />}
