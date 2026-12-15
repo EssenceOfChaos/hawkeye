@@ -120,9 +120,10 @@ type ExportMonitor struct {
 	Regions    []string           `json:"regions"`
 	// Multi-step API checks only: the steps and the names of the secrets, never their values or step credentials.
 	Workflow *monitors.Workflow `json:"workflow,omitempty"`
-	// Slow-response alert settings: a threshold in ms (null: off) and how many checks in a row confirm it.
+	// Slow-response alert settings: a threshold in ms (null: off) or slower than usual, and how many checks in a row confirm it.
 	SlowThresholdMs *int `json:"slow_threshold_ms"`
 	SlowChecks      int  `json:"slow_checks"`
+	SlowUsual       bool `json:"slow_usual"` // the other mode: alert when slower than usual for the hour
 	// The names of the monitor's tags, sorted.
 	Tags []string `json:"tags"`
 	// Alert timing: minutes an outage must last before it is announced, and quiet hours ({start, end, timezone}, or null).
@@ -279,7 +280,7 @@ func (s *Service) fillOrg(ctx context.Context, o *ExportOrg) error {
 	o.Monitors, o.Incidents, o.AlertRecipients = []ExportMonitor{}, []ExportIncident{}, []ExportRecipient{}
 	rows, err := s.pool.Query(ctx, `SELECT id, name, url, method, expected_status_code, expected_status_codes, check_interval_seconds, timeout_seconds, enabled, current_status, created_at,
 		request_headers, request_body, auth_type, COALESCE(auth_username, ''), COALESCE(auth_header_name, ''), assertions, regions,
-		slow_threshold_ms, slow_checks,
+		slow_threshold_ms, slow_checks, slow_usual,
 		COALESCE((SELECT array_agg(t.name ORDER BY lower(t.name)) FROM monitor_tags mt JOIN tags t ON t.id = mt.tag_id WHERE mt.monitor_id = monitors.id), '{}'),
 		alert_delay_minutes, to_char(make_time(quiet_start / 60, quiet_start % 60, 0), 'HH24:MI'), to_char(make_time(quiet_end / 60, quiet_end % 60, 0), 'HH24:MI'), quiet_timezone,
 		kind, heartbeat_grace_seconds, dns_record_type, dns_expected, heartbeat_schedule, heartbeat_timezone
@@ -292,7 +293,7 @@ func (s *Service) fillOrg(ctx context.Context, o *ExportOrg) error {
 		var quietStart, quietEnd, quietTZ *string
 		if err := rows.Scan(&m.ID, &m.Name, &m.URL, &m.Method, &m.ExpectedStatusCode, &m.ExpectedStatusCodes, &m.CheckIntervalSeconds, &m.TimeoutSeconds, &m.Enabled, &m.CurrentStatus, &m.CreatedAt,
 			&m.Headers, &m.Body, &m.Auth.Type, &m.Auth.Username, &m.Auth.HeaderName, &m.Assertions, &m.Regions,
-			&m.SlowThresholdMs, &m.SlowChecks, &m.Tags, &m.AlertDelayMinutes, &quietStart, &quietEnd, &quietTZ, &m.Type, &m.GraceSeconds, &m.DNSRecordType, &m.DNSExpected, &m.Schedule, &m.Timezone); err != nil {
+			&m.SlowThresholdMs, &m.SlowChecks, &m.SlowUsual, &m.Tags, &m.AlertDelayMinutes, &quietStart, &quietEnd, &quietTZ, &m.Type, &m.GraceSeconds, &m.DNSRecordType, &m.DNSExpected, &m.Schedule, &m.Timezone); err != nil {
 			rows.Close()
 			return err
 		}

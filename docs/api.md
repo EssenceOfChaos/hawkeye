@@ -163,13 +163,13 @@ that are not browsers send none. It is stateless (no MCP sessions; `GET` and `DE
 | Tool | Kind | Needs | Mirrors |
 |---|---|---|---|
 | `get_account_overview` | read | – | `GET /usage`, `GET /dashboard/summary` |
-| `list_monitors`, `get_monitor` | read | – | `GET /monitors`, `GET /monitors/:id` (never headers, body or credentials) |
+| `list_monitors`, `get_monitor` | read | – | `GET /monitors`, `GET /monitors/:id` (never headers, body or credentials; `get_monitor` gives `slow_usual` and `usual_response` without the hourly values) |
 | `get_uptime` | read | – | `GET /monitors/:id/uptime` (or every monitor), presets only |
 | `list_incidents`, `get_incident` | read | – | `GET /incidents`, `GET /incidents/:id/updates`, `GET /incidents/:id/snapshot` (never the body), `GET /incidents/:id/analysis` (as `ai_analysis`), `GET /incidents/:id/related` (as `related_outages`) |
 | `list_status_pages`, `list_maintenance_windows` | read | – | `GET /status-pages`, `GET /maintenance-windows` |
 | `suggest_monitors` | read, open world | – | `POST /monitors/suggestions`; returns `create_monitor` arguments, creates nothing |
 | `pause_monitors`, `resume_monitors` | write | write key, paid plan | `POST /monitors/bulk` (by IDs or by tag name) |
-| `create_monitor` | write | write key (any plan) | `POST /monitors` (website with GET, heartbeat or DNS only; a heartbeat takes `check_interval_minutes` or `schedule` and `timezone`, and `max_run_minutes`) |
+| `create_monitor` | write | write key (any plan) | `POST /monitors` (website with GET, heartbeat or DNS only; a heartbeat takes `check_interval_minutes` or `schedule` and `timezone`, and `max_run_minutes`; a website or TCP monitor takes `slow_usual`) |
 | `post_incident_update`, `delete_incident_update` | write, destructive | write key, paid plan, owner | `POST`/`DELETE /incidents/:id/updates` |
 | `schedule_maintenance` | write | write key, Pro or Agency, owner | `POST /maintenance-windows` (one-off) |
 | `delete_maintenance_window` | write, destructive | write key, paid plan, owner | `DELETE /maintenance-windows/:id` |
@@ -238,7 +238,7 @@ malformed ID gives 404) or, if absent, the organization the caller **owns** (the
 | `GET /usage` | `{usage: {plan, monitors_used, monitor_limit, over_limit, next_plan}}` |
 | `GET /monitors` | filters `status` (unknown/up/down), `enabled`, `q` (name/URL substring), `tag` (a tag id); pagination `limit` (1–100, default 25) and `offset`; returns `{monitors, total, limit, offset}`, newest first. `enabled=false` also returns TCP monitors paused by the plan (`tcp.paused_for_plan`), whose own `enabled` stays true |
 | `GET /tcp-ports` | the ports a TCP port monitor may check: `{ports: [{port, label, group, warning?}]}`, on every plan |
-| `POST /monitors` | `{name, url, method?, expected_status_codes?, check_interval_seconds?, timeout_seconds?, headers?, body?, auth?, assertions?, slow_threshold_ms?, slow_checks?, tag_ids?}` → 201. For a heartbeat (cron job) monitor: `{type: "heartbeat", name, check_interval_seconds?, schedule?, timezone?, grace_seconds?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *Heartbeat monitors*. For a DNS monitor: `{type: "dns", name, url, dns_record_type?, dns_expected?, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *DNS monitors*. For a TCP port monitor: `{type: "tcp", name, url, tcp_port, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?, recheck?, flap_suppression?, slow_threshold_ms?, slow_checks?}`; see *TCP port monitors* |
+| `POST /monitors` | `{name, url, method?, expected_status_codes?, check_interval_seconds?, timeout_seconds?, headers?, body?, auth?, assertions?, slow_threshold_ms?, slow_usual?, slow_checks?, tag_ids?}` → 201. For a heartbeat (cron job) monitor: `{type: "heartbeat", name, check_interval_seconds?, schedule?, timezone?, grace_seconds?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *Heartbeat monitors*. For a DNS monitor: `{type: "dns", name, url, dns_record_type?, dns_expected?, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *DNS monitors*. For a TCP port monitor: `{type: "tcp", name, url, tcp_port, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?, recheck?, flap_suppression?, slow_threshold_ms?, slow_usual?, slow_checks?}`; see *TCP port monitors* |
 | `GET/PATCH/DELETE /monitors/:id` | PATCH is partial; `expected_status_codes: null`, `body: null` and `slow_threshold_ms: null` clear them, `headers`, `assertions` and `tag_ids` replace the whole list. DELETE is a soft delete (204) and frees a plan slot |
 | `POST /monitors/:id/pause`, `/resume` | toggles `enabled`; allowed even when over the plan limit |
 | `POST /monitors/:id/clone` | → 201 `{monitor}`: a paused copy named "<name> (copy)" with every check setting, its secrets (sealed again for the copy), tags and alert settings; not its history, incidents, badge, status pages, client links or maintenance windows. Counts toward the plan limit (403 `PLAN_LIMIT_REACHED`) and faces the same checks as creating it (a verified address for write methods and TCP monitors). Logged as `monitor.created` with `cloned_from` |
@@ -258,7 +258,9 @@ malformed ID gives 404) or, if absent, the organization the caller **owns** (the
 classes first, then codes in order, dropping a code its class already covers. Responses always carry the list, `[]` for none. The older
 `expected_status_code` (one code or null) still works on create and PATCH and is returned when the list is exactly one code, null otherwise; send
 one or the other, or both when they agree, as a monitor read back and sent again does), `check_interval_seconds` (30–86400, at least the plan minimum: 300 on Free, 60 on Pro, 30 on Agency; default 60, or the plan minimum
-when that is longer, so 30 s is only ever chosen), `timeout_seconds` (1–30 and **at most half the interval**, so 15 at 30 s; default 10), `slow_threshold_ms` (100–60000 and below the timeout, or null = off; see *Slow-response alerts*) and `slow_checks` (2–10, default 3), `trace_context` (boolean, default false; see *Trace context*), `capture_failure_body` (boolean, default false; website, API and multi-step monitors only, a 400 otherwise; see *Failure snapshots*), `recheck` (`auto` default, `always` or `off`; see *Re-check before alerting*), `tag_ids`, `alert_delay_minutes` (0–1440, default 0), `quiet_hours` (`{start, end, timezone}` or null; see *Alert routing, alert delay and quiet hours*) and `flap_suppression` (boolean, default true; see *Grouped alerts and flapping*). Read-only and ignored if sent: `flapping_since`, `slow_since`, `current_status`, `consecutive_*`, `last_*`,
+when that is longer, so 30 s is only ever chosen), `timeout_seconds` (1–30 and **at most half the interval**, so 15 at 30 s; default 10), `slow_threshold_ms` (100–60000 and below the timeout, or null = off; see *Slow-response alerts*), `slow_usual` (boolean, default false: alert when
+slower than usual instead of over a threshold; never together with `slow_threshold_ms`, a 400 on `slow_usual` saying "choose one"; not for DNS monitors or
+heartbeats; and refused when the monitor is checked too rarely to learn, see *Slower than usual*) and `slow_checks` (2–10, default 3, or 5 when `slow_usual` turns on and none is sent), `trace_context` (boolean, default false; see *Trace context*), `capture_failure_body` (boolean, default false; website, API and multi-step monitors only, a 400 otherwise; see *Failure snapshots*), `recheck` (`auto` default, `always` or `off`; see *Re-check before alerting*), `tag_ids`, `alert_delay_minutes` (0–1440, default 0), `quiet_hours` (`{start, end, timezone}` or null; see *Alert routing, alert delay and quiet hours*) and `flap_suppression` (boolean, default true; see *Grouped alerts and flapping*). Read-only and ignored if sent: `flapping_since`, `slow_since`, `current_status`, `consecutive_*`, `last_*`,
 `enabled` (use pause/resume), `organization_id`, `stats_since` (use reset-stats; null when the stats were never reset), `maintenance_until` (when the
 maintenance covering it ends; null when none does) and `maintenance_endable` (a window covering only this monitor is active, so
 `DELETE /monitors/:id/maintenance` would end it). `effective_check_interval_seconds` is what the scheduler will use: the stored
@@ -929,7 +931,7 @@ Webhook requests are `POST` with `Content-Type: application/json` and these head
  "incident": {"started_at": "…", "resolved_at": null, "cause": "Received HTTP 503"}}
 ```
 
-`ssl_expiry` carries `certificate: {expires_at, warning_days}` instead of `incident` (`warning_days` 30, 14, 7, 1, or 0 once expired); `domain_expiry` carries `domain: {name, expires_at, warning_days}` and no `monitor` (its `url` points at `/domains`); `slow` and `slow_recovery` carry `slowdown: {started_at, resolved_at, threshold_ms, peak_ms}` (`resolved_at` only on `slow_recovery`) instead of `incident`, and their `url` points at the monitor; `dns_change` and `dns_change_closed` carry
+`ssl_expiry` carries `certificate: {expires_at, warning_days}` instead of `incident` (`warning_days` 30, 14, 7, 1, or 0 once expired); `domain_expiry` carries `domain: {name, expires_at, warning_days}` and no `monitor` (its `url` points at `/domains`); `slow` and `slow_recovery` carry `slowdown: {started_at, resolved_at, threshold_ms, peak_ms, cause?, kind, usual_p50_ms?, usual_p90_ms?, ended_reason?}` (`resolved_at` only on `slow_recovery`; `kind` `threshold` or `usual`, see *Slower than usual*) instead of `incident`, and their `url` points at the monitor; `dns_change` and `dns_change_closed` carry
 `dns_change: {record_type, before, after, status, detected_at, closed_at, accepted_by}` (PagerDuty gets a warning that the close resolves); `flapping`
 and `flapping_ended` carry `flapping: {started_at, ended_at, outages, status}` (`status` `open`, `settled`, `stayed_down` or `ended`) instead of
 `incident`, and an `outage` or `recovery` of an episode that stayed down carries it next to `incident`; `test` carries none of them. For a TCP port monitor `monitor.type` is `tcp`, `monitor.url` is the host name and `monitor.port` the port; email and chat alerts name it `host:port`, never as a URL. An `outage`
@@ -954,6 +956,23 @@ the monitor as "Slow".
 
 Changing `slow_threshold_ms` or `slow_checks`, or anything that resets the monitor's health (its request or locations), starts the streaks again and closes
 an open slowdown **without** a `slow_recovery` alert, because nothing got faster. Resolved slowdowns are deleted with the plan's history window, like incidents.
+
+### Slower than usual
+
+The other mode, set with `slow_usual: true` instead of a threshold (website, API, TCP and multi-step monitors; never both, and switching between the modes
+starts over like a threshold change). HawkEye learns each monitor's usual response times for each UTC hour of the day from its last 14 days of successful
+checks (`docs/plan-anomaly-baselines.md`). It needs at least 3 days of them and 500 checks before it can alert; until then the monitor is **learning** and
+nothing is raised. The 500 checks must fit in the window it learns from (14 days, or the plan's history when shorter: 7 days on Free), each
+location's checks counting, so `slow_usual` is refused (400 on `slow_usual`) on a monitor checked less often than that allows: about every 40
+minutes from one location, every 20 on Free. The check runs when the mode turns on or the interval or locations change. Once ready, the monitor is slow when its responses stay above that hour's limit (well above the usual 90th percentile) for `slow_checks`
+checks in a row (default 5 in this mode). The slowdown has `kind: "usual"`, its `threshold_ms` is the hour's limit, and it carries the usual range
+(`usual_p50_ms`, `usual_p90_ms`) from when it started. While it is open the learned values are frozen, so the slowdown never becomes "usual". It ends with a
+`slow_recovery` alert either when responses are back to their usual speed (`ended_reason: "recovered"`) or, when they are still slower a week later, as
+the new normal (`ended_reason: "new_normal"`): HawkEye then learns again from the last 4 days.
+
+`GET /monitors/:id` carries `usual_response` for website, TCP and multi-step monitors (not in the list): `status` (`learning` or `ready`), the current
+UTC hour's `p50_ms`, `p90_ms` and `limit_ms` (null while there are no values), `learning_days_left` while learning (about how many days, at least 1), and
+`p50_by_hour` and `p90_by_hour` (24 values each, index = UTC hour) when there are values; the app draws them as a band on the response-time chart.
 
 ## Uptime badges
 

@@ -214,6 +214,18 @@ export type DnsRecordType = 'A' | 'AAAA' | 'MX' | 'NS' | 'TXT'
 
 export const DNS_RECORD_TYPES: DnsRecordType[] = ['A', 'AAAA', 'MX', 'NS', 'TXT']
 
+/** What HawkEye has learned of a monitor's usual response times. Values are for the current UTC hour; the arrays hold 24 (index = UTC hour). */
+export interface UsualResponse {
+  status: 'learning' | 'ready'
+  p50_ms: number | null
+  p90_ms: number | null
+  limit_ms: number | null
+  /** While learning: about how many days until it can alert. */
+  learning_days_left?: number
+  p50_by_hour?: number[]
+  p90_by_hour?: number[]
+}
+
 export interface Monitor {
   id: string
   /**
@@ -253,6 +265,10 @@ export interface Monitor {
   /** Slow-response alerts: alert when successful checks stay above this many ms for `slow_checks` checks in a row; null means off. */
   slow_threshold_ms: number | null
   slow_checks: number
+  /** The other slow-response mode: alert when responses stay well above what is usual for this monitor at that hour (never with a threshold). */
+  slow_usual?: boolean
+  /** What is usual for this monitor (website, TCP and multi-step monitors; in GET /monitors/{id} only). */
+  usual_response?: UsualResponse
   /** Set while responses are confirmed slow (a slowdown is open). */
   slow_since: string | null
   /** While a slowdown is open: what got slower, compared with the past week; null when it can't be said. */
@@ -965,6 +981,7 @@ export interface MonitorInput {
   regions?: string[]
   slow_threshold_ms?: number | null
   slow_checks?: number
+  slow_usual?: boolean
   trace_context?: boolean
   /** Keep the first 4 KB of a failed response with the incident, encrypted, shown in the app only. Off by default. */
   capture_failure_body?: boolean

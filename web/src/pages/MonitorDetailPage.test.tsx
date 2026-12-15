@@ -1,0 +1,60 @@
+import { render, screen } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AuthProvider } from '../AuthProvider'
+import { MonitorDetailPage } from './MonitorDetailPage'
+
+afterEach(() => vi.unstubAllGlobals())
+
+const json = (status: number, body: unknown) =>
+  Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
+
+const plan = { code: 'pro', name: 'Pro', monthly_price_cents: 0, max_monitors: 50, minimum_check_interval_seconds: 60, history_retention_days: 30 }
+const range = { from: '2026-12-14T12:00:00Z', to: '2026-12-15T12:00:00Z', preset: '24h', clamped_to_retention: false, retention_days: 30 }
+const me = { user: { id: 'u', email: 'owner@example.com', email_verified_at: '2026-01-01T00:00:00Z' }, organizations: [{ id: 'o', name: 'Org', role: 'owner' }] }
+const base = {
+  id: 'm1', name: 'Shop', url: 'https://shop.example.com', method: 'GET', expected_status_code: null, check_interval_seconds: 60,
+  effective_check_interval_seconds: 60, timeout_seconds: 10, enabled: true, current_status: 'up', last_checked_at: '2026-12-15T11:59:00Z',
+  slow_threshold_ms: null, slow_checks: 5, slow_since: null, slow_usual: false,
+  usual_response: { status: 'learning', p50_ms: null, p90_ms: null, limit_ms: null, learning_days_left: 1 },
+}
+
+function mount(monitor: object) {
+  vi.stubGlobal('fetch', vi.fn((url: string) => {
+    if (url.includes('/auth/me')) return json(200, me)
+    if (url.includes('/usage')) return json(200, { usage: { plan, monitors_used: 1, monitor_limit: 50, over_limit: false, next_plan: null } })
+    if (url.endsWith('/monitors/m1')) return json(200, { monitor })
+    if (url.includes('/response-times')) return json(200, { range, bucket_seconds: 900, points: [] })
+    if (url.includes('/incidents')) return json(200, { incidents: [], total: 0 })
+    return json(404, {})
+  }))
+  render(<MemoryRouter initialEntries={['/monitors/m1']}><AuthProvider><Routes>
+    <Route path="/monitors/:monitorID" element={<MonitorDetailPage />} /></Routes></AuthProvider></MemoryRouter>)
+}
+
+describe('MonitorDetailPage, slower than usual', () => {
+  it('says what is set, and how long learning has left, only when the alert is on', async () => {
+    mount({ ...base, slow_usual: true })
+    expect(await screen.findByText(/slow-response alert when slower than usual/)).toBeInTheDocument()
+    expect(screen.getByText('Learning what’s usual: about 1 day left.')).toBeInTheDocument()
+  })
+
+  it('shows no learning line while the alert is off', async () => {
+    mount(base)
+    expect(await screen.findByRole('heading', { name: 'Shop' })).toBeInTheDocument()
+    expect(screen.queryByText(/Learning what’s usual/)).not.toBeInTheDocument()
+  })
+
+  it('counts several days in the plural', async () => {
+    mount({ ...base, slow_usual: true, usual_response: { ...base.usual_response, learning_days_left: 3 } })
+    expect(await screen.findByText('Learning what’s usual: about 3 days left.')).toBeInTheDocument()
+  })
+
+  it('shows an open slowdown against the usual speed, with its cause', async () => {
+    mount({ ...base, slow_usual: true, slow_since: '2026-12-15T10:00:00Z', slow_cause: 'The server took longer to answer.',
+      usual_response: { status: 'ready', p50_ms: 180, p90_ms: 420, limit_ms: 630 } })
+    const banner = await screen.findByText(/^Slower than usual since/)
+    expect(banner).toHaveTextContent('The site is online; you will get one alert when response times are back to their usual speed. The server took longer to answer.')
+    expect(banner).not.toHaveTextContent(/ms/)
+  })
+})

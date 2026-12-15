@@ -133,10 +133,14 @@ type Monitor struct {
 	ConsecutiveFailures  int        `json:"consecutive_failures"`
 	ConsecutiveSuccesses int        `json:"consecutive_successes"`
 	// Slow-response alerts: alert when successful checks stay above SlowThresholdMs (nil: off) for SlowChecks checks in a row.
-	SlowThresholdMs *int       `json:"slow_threshold_ms"`
-	SlowChecks      int        `json:"slow_checks"`
-	SlowSince       *time.Time `json:"slow_since"` // set while a slowdown is open: responses are confirmed slow
-	SlowCause       *string    `json:"slow_cause"` // while a slowdown is open: what got slower, compared with the past week (null when it can't be said)
+	SlowThresholdMs *int `json:"slow_threshold_ms"`
+	SlowChecks      int  `json:"slow_checks"`
+	// SlowUsual: the other mode, alert when responses stay well above what is usual for this monitor at that hour (never with a threshold).
+	SlowUsual bool `json:"slow_usual"`
+	// UsualResponse: what is usual for this monitor (website, TCP and multi-step monitors), set by Get only.
+	UsualResponse *baselines.Usual `json:"usual_response,omitempty"`
+	SlowSince     *time.Time       `json:"slow_since"` // set while a slowdown is open: responses are confirmed slow
+	SlowCause     *string          `json:"slow_cause"` // while a slowdown is open: what got slower, compared with the past week (null when it can't be said)
 	// TraceContext: each check sends a W3C traceparent header with a new trace ID (website and API monitors only; off by default).
 	TraceContext bool `json:"trace_context"`
 	// CaptureFailureBody: keep the first 4 KB of a failed response's body with the incident, encrypted, shown in the app only (website, API and
@@ -315,6 +319,7 @@ type CreateInput struct {
 	Regions              []string           `json:"regions"`
 	SlowThresholdMs      *int               `json:"slow_threshold_ms"`
 	SlowChecks           *int               `json:"slow_checks"`
+	SlowUsual            *bool              `json:"slow_usual"` // alert when slower than usual instead of over a threshold
 	TraceContext         *bool              `json:"trace_context"`
 	CaptureFailureBody   *bool              `json:"capture_failure_body"`
 	Recheck              *string            `json:"recheck"` // auto (the default), always or off
@@ -348,6 +353,7 @@ type UpdateInput struct {
 	Regions              *[]string            `json:"regions"`
 	SlowThresholdMs      Nullable[int]        `json:"slow_threshold_ms"`
 	SlowChecks           *int                 `json:"slow_checks"`
+	SlowUsual            *bool                `json:"slow_usual"`
 	TraceContext         *bool                `json:"trace_context"`
 	CaptureFailureBody   *bool                `json:"capture_failure_body"`
 	Recheck              *string              `json:"recheck"`
@@ -470,7 +476,7 @@ const cols = `id, organization_id, name, url, method, expected_status_code, expe
 	enabled, current_status, last_checked_at, last_success_at, consecutive_failures, consecutive_successes, created_at, updated_at,
 	request_headers, request_body, auth_type, COALESCE(auth_username, ''), COALESCE(auth_header_name, ''), auth_secret IS NOT NULL,
 	assertions, ssl_expires_at, ssl_checked_at, in_maintenance(organization_id, id, now()), regions,
-	slow_threshold_ms, slow_checks, (SELECT started_at FROM slowdowns WHERE monitor_id = monitors.id AND status = 'open'),
+	slow_threshold_ms, slow_checks, slow_usual, (SELECT started_at FROM slowdowns WHERE monitor_id = monitors.id AND status = 'open'),
 	(SELECT cause FROM slowdowns WHERE monitor_id = monitors.id AND status = 'open'), badge_token, ` + tagsCol + `,
 	alert_delay_minutes, quiet_start, quiet_end, quiet_timezone, kind, COALESCE(ping_token, ''), COALESCE(heartbeat_grace_seconds, 0), last_ping_at, ping_deadline,
 	COALESCE(dns_record_type, ''), dns_expected, trace_context, recheck, dns_change_alerts, dns_change_strict,
@@ -492,7 +498,7 @@ func scan(row pgx.Row, minInterval int) (Monitor, error) {
 		&m.TimeoutSeconds, &m.Enabled, &m.CurrentStatus, &m.LastCheckedAt, &m.LastSuccessAt, &m.ConsecutiveFailures,
 		&m.ConsecutiveSuccesses, &m.CreatedAt, &m.UpdatedAt, &m.Headers, &m.Body, &m.Auth.Type, &m.Auth.Username,
 		&m.Auth.HeaderName, &m.Auth.SecretSet, &m.Assertions, &sslExpires, &sslChecked, &m.InMaintenance, &m.Regions,
-		&m.SlowThresholdMs, &m.SlowChecks, &m.SlowSince, &m.SlowCause, &m.BadgeToken, &m.Tags, &m.AlertDelayMinutes, &quietStart, &quietEnd, &quietTZ,
+		&m.SlowThresholdMs, &m.SlowChecks, &m.SlowUsual, &m.SlowSince, &m.SlowCause, &m.BadgeToken, &m.Tags, &m.AlertDelayMinutes, &quietStart, &quietEnd, &quietTZ,
 		&m.Type, &hb.PingToken, &hb.GraceSeconds, &hb.LastPingAt, &hb.DueBy, &dns.RecordType, &dns.Expected, &m.TraceContext, &m.Recheck, &dns.ChangeAlerts, &dns.ChangeStrict, &dns.ChangedSince,
 		&m.FlapSuppression, &m.FlappingSince, &m.CaptureFailureBody, &tcp.Port, &tcp.PausedForPlan, &hb.Schedule, &hb.Timezone, &hb.MaxRunSeconds, &hb.RunningSince,
 		&m.StatsSince, &m.MaintenanceUntil, &m.MaintenanceEndable)
@@ -555,6 +561,7 @@ type fields struct {
 	regions           []string
 	slowThreshold     *int // ms; nil: slow-response alerts off
 	slowChecks        int
+	slowUsual         bool   // alert when slower than usual (never with slowThreshold)
 	traceContext      bool   // website and API monitors: send a traceparent header
 	captureBody       bool   // website, API and multi-step monitors: keep the start of a failed response's body
 	recheck           string // checks.RecheckAuto, RecheckAlways or RecheckOff
@@ -821,6 +828,9 @@ func (f *fields) validateHeartbeat(bad map[string]string) {
 	if f.slowThreshold != nil {
 		bad["slow_threshold_ms"] = notUsed
 	}
+	if f.slowUsual {
+		bad["slow_usual"] = notUsed
+	}
 	if len(f.headers) > 0 || f.body != nil && *f.body != "" || len(f.assertions) > 0 || f.auth.Type != checks.AuthNone || f.hasExpected() {
 		bad["type"] = "heartbeat monitors make no request: leave out the headers, body, authentication, assertions and expected status"
 	}
@@ -886,6 +896,9 @@ func (f *fields) validateDNS(bad map[string]string) {
 	if f.slowThreshold != nil {
 		bad["slow_threshold_ms"] = "is not used by DNS monitors"
 	}
+	if f.slowUsual {
+		bad["slow_usual"] = "is not used by DNS monitors"
+	}
 	if len(f.headers) > 0 || f.body != nil && *f.body != "" || len(f.assertions) > 0 || f.auth.Type != checks.AuthNone || f.hasExpected() {
 		bad["type"] = "DNS monitors make no web request: leave out the headers, body, authentication, assertions and expected status"
 	}
@@ -914,6 +927,7 @@ func (f *fields) validateWorkflowMonitor(bad map[string]string) {
 	if f.slowChecks < MinSlowChecks || f.slowChecks > MaxSlowChecks {
 		bad["slow_checks"] = fmt.Sprintf("must be between %d and %d", MinSlowChecks, MaxSlowChecks)
 	}
+	f.validateSlowMode(bad)
 	if f.draft.usesWriteMethod() && f.interval < MinWriteIntervalSeconds {
 		bad["check_interval_seconds"] = fmt.Sprintf("must be at least %d minutes when a step uses POST, PUT, PATCH or DELETE, because the requests are repeated on every check", MinWriteIntervalSeconds/60)
 	}
@@ -950,6 +964,31 @@ func (f *fields) validateSlow(bad map[string]string) {
 	}
 	if f.slowChecks < MinSlowChecks || f.slowChecks > MaxSlowChecks {
 		bad["slow_checks"] = fmt.Sprintf("must be between %d and %d", MinSlowChecks, MaxSlowChecks)
+	}
+	f.validateSlowMode(bad)
+}
+
+// checkLearnable refuses "slower than usual" on a monitor checked too rarely to ever learn what's usual within its plan's history window: it would
+// stay learning for good, showing a countdown that never ends, and never alert.
+func (s *Service) checkLearnable(ctx context.Context, db plans.DB, orgID uuid.UUID, f *fields) error {
+	if !f.slowUsual {
+		return nil
+	}
+	days, err := s.plans.GetHistoryRetention(ctx, db, orgID)
+	if err != nil {
+		return err
+	}
+	if most := baselines.MaxIntervalSeconds(days, len(f.regions)); f.interval > most {
+		return validation.New("slow_usual", fmt.Sprintf("needs a check at least every %d minutes to learn what's usual (%d checks within %d days): check more often, or set a threshold instead",
+			most/60, baselines.MinChecks, min(int(baselines.Window.Hours()/24), days)))
+	}
+	return nil
+}
+
+// validateSlowMode refuses both slow-response modes at once: a monitor alerts when slower than usual or over a threshold, not both.
+func (f *fields) validateSlowMode(bad map[string]string) {
+	if f.slowUsual && f.slowThreshold != nil {
+		bad["slow_usual"] = "choose one: slower than usual, or a threshold in slow_threshold_ms"
 	}
 }
 
@@ -1157,6 +1196,9 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 		}
 		f.headers, f.body, f.assertions = slices.Clone(in.Headers), in.Body, slices.Clone(in.Assertions)
 		f.slowThreshold, f.slowChecks = in.SlowThresholdMs, DefaultSlowChecks
+		if in.SlowUsual != nil && *in.SlowUsual {
+			f.slowUsual, f.slowChecks = true, baselines.SlowChecks
+		}
 		if in.TraceContext != nil {
 			f.traceContext = *in.TraceContext
 		}
@@ -1207,6 +1249,9 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 		if err := s.plans.CheckRegions(ctx, tx, orgID, len(f.regions)); err != nil {
 			return err
 		}
+		if err := s.checkLearnable(ctx, tx, orgID, &f); err != nil {
+			return err
+		}
 		tagIDs, err := resolveTags(ctx, tx, orgID, in.TagIDs)
 		if err != nil {
 			return err
@@ -1230,15 +1275,15 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 		dnsType, dnsExpected := f.dnsColumns()
 		out, err = scan(tx.QueryRow(ctx, `INSERT INTO monitors
 			(id, organization_id, name, url, method, expected_status_code, check_interval_seconds, timeout_seconds,
-			 request_headers, request_body, auth_type, auth_username, auth_header_name, auth_secret, assertions, regions, slow_threshold_ms, slow_checks,
+			 request_headers, request_body, auth_type, auth_username, auth_header_name, auth_secret, assertions, regions, slow_threshold_ms, slow_checks, slow_usual,
 			 alert_delay_minutes, quiet_start, quiet_end, quiet_timezone, kind, ping_token, heartbeat_grace_seconds, dns_record_type, dns_expected, trace_context, recheck, dns_change_alerts, dns_change_strict, flap_suppression, capture_failure_body, tcp_port, next_check_at,
 			 heartbeat_schedule, heartbeat_timezone, heartbeat_max_run_seconds, expected_status_codes)
-			VALUES ($15,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),NULLIF($12,''),NULLIF($13,''),$14,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,
+			VALUES ($15,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),NULLIF($12,''),NULLIF($13,''),$14,$16,$17,$18,$39,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,
 				CASE WHEN $23 = 'heartbeat' THEN 'infinity'::timestamptz ELSE now() END, $35, $36, $37, $38) RETURNING `+cols,
 			orgID, f.name, f.url, f.method, f.expected.Single(), f.interval, f.timeout,
 			f.headers, f.body, f.auth.Type, f.auth.Username, f.auth.HeaderName, sealed, f.assertions, id, f.regions, f.slowThreshold, f.slowChecks,
 			f.alertDelay, f.quietStart, f.quietEnd, f.quietTZ, f.kind, pingToken, grace, dnsType, dnsExpected, f.traceContext, f.recheck,
-			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.schedule, f.timezone, f.maxRun, f.expectedColumn()), minInterval)
+			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.schedule, f.timezone, f.maxRun, f.expectedColumn(), f.slowUsual), minInterval)
 		if err != nil {
 			return err
 		}
@@ -1298,7 +1343,16 @@ func (s *Service) Get(ctx context.Context, orgID, id uuid.UUID) (Monitor, error)
 	if err := attachWorkflows(ctx, s.pool, one); err != nil {
 		return Monitor{}, err
 	}
-	return one[0], nil
+	m = one[0]
+	if m.Type != TypeDNS && m.Type != TypeHeartbeat {
+		b, err := baselines.Get(ctx, s.pool, m.ID)
+		if err != nil && !errors.Is(err, baselines.ErrNone) {
+			return Monitor{}, err
+		}
+		u := baselines.UsualFor(b, err == nil, time.Now(), m.EffectiveCheckIntervalSeconds)
+		m.UsualResponse = &u
+	}
+	return m, nil
 }
 
 // List returns one page of monitors and the total matching count.
@@ -1382,7 +1436,7 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 		f := fields{kind: cur.Type, name: cur.Name, url: cur.URL, method: cur.Method, expected: cur.ExpectedStatusCodes,
 			interval: cur.CheckIntervalSeconds, timeout: cur.TimeoutSeconds, headers: slices.Clone(cur.Headers),
 			body: cur.Body, assertions: slices.Clone(cur.Assertions), regions: slices.Clone(cur.Regions),
-			slowThreshold: cur.SlowThresholdMs, slowChecks: cur.SlowChecks, alertDelay: cur.AlertDelayMinutes, quiet: cur.QuietHours, traceContext: cur.TraceContext, captureBody: cur.CaptureFailureBody, recheck: cur.Recheck, flapSuppression: cur.FlapSuppression,
+			slowThreshold: cur.SlowThresholdMs, slowChecks: cur.SlowChecks, slowUsual: cur.SlowUsual, alertDelay: cur.AlertDelayMinutes, quiet: cur.QuietHours, traceContext: cur.TraceContext, captureBody: cur.CaptureFailureBody, recheck: cur.Recheck, flapSuppression: cur.FlapSuppression,
 			auth: checks.Auth{Type: cur.Auth.Type, Username: cur.Auth.Username, HeaderName: cur.Auth.HeaderName}}
 		f.setAuth(in.Auth, cur.Auth.Type, cur.Auth.SecretSet)
 		if in.Headers != nil {
@@ -1431,6 +1485,13 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 		}
 		if in.SlowThresholdMs.Set {
 			f.slowThreshold = in.SlowThresholdMs.Value
+		}
+		if in.SlowUsual != nil {
+			f.slowUsual = *in.SlowUsual
+			if f.slowUsual && !cur.SlowUsual {
+				// Turning the mode on brings its own default for checks in a row, unless one is sent below.
+				f.slowChecks = baselines.SlowChecks
+			}
 		}
 		if in.SlowChecks != nil {
 			f.slowChecks = *in.SlowChecks
@@ -1554,6 +1615,12 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 				return err
 			}
 		}
+		// Checked when the mode turns on or the checks it learns from change, so an unrelated edit is never refused.
+		if !cur.SlowUsual || f.interval != cur.CheckIntervalSeconds || regionsChanged {
+			if err := s.checkLearnable(ctx, tx, orgID, &f); err != nil {
+				return err
+			}
+		}
 		// A changed request (target, headers, body, credentials, the DNS record looked up or the TCP port) invalidates the previous health state.
 		reset := f.url != cur.URL || f.method != cur.Method || !slices.Equal(f.headers, cur.Headers) ||
 			!equalPtr(f.body, cur.Body) || f.auth.Type != cur.Auth.Type || f.auth.Username != cur.Auth.Username || f.auth.HeaderName != cur.Auth.HeaderName ||
@@ -1566,7 +1633,8 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 		}
 		// Streaks measured against another threshold, or another request, say nothing about the new one: start counting again, and close an
 		// open slowdown without a "back to normal" alert, since nothing got faster.
-		speedReset := reset || regionsChanged || !equalPtr(f.slowThreshold, cur.SlowThresholdMs) || f.slowChecks != cur.SlowChecks
+		speedReset := reset || regionsChanged || !equalPtr(f.slowThreshold, cur.SlowThresholdMs) || f.slowChecks != cur.SlowChecks ||
+			f.slowUsual != cur.SlowUsual
 		// Another request, or other locations, make the last good responses say nothing about the next failure.
 		if reset || regionsChanged {
 			if _, err := tx.Exec(ctx, `DELETE FROM monitor_last_good WHERE monitor_id = $1`, id); err != nil {
@@ -1597,7 +1665,7 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 			request_headers=$10, request_body=$11, auth_type=$12, auth_username=NULLIF($13,''),
 			auth_header_name=NULLIF($14,''),
 			auth_secret = CASE WHEN $12 = 'none' THEN NULL WHEN $15 THEN auth_secret ELSE NULLIF($16,'') END,
-			assertions=$17, regions=$19, slow_threshold_ms=$20, slow_checks=$21,
+			assertions=$17, regions=$19, slow_threshold_ms=$20, slow_checks=$21, slow_usual=$40,
 			alert_delay_minutes=$22, quiet_start=$23, quiet_end=$24, quiet_timezone=$25, heartbeat_grace_seconds=$26,
 			dns_record_type=$28, dns_expected=$29, trace_context=$30, recheck=$31, dns_change_alerts=$32, dns_change_strict=$33, flap_suppression=$34, capture_failure_body=$35, tcp_port=$36,
 			heartbeat_schedule=$27, heartbeat_timezone=$37, heartbeat_max_run_seconds=$38,
@@ -1607,7 +1675,7 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 			id, orgID, f.name, f.url, f.method, f.expected.Single(), f.interval, f.timeout, reset,
 			f.headers, f.body, f.auth.Type, f.auth.Username, f.auth.HeaderName, f.keepSecret, sealed, f.assertions, f.url != cur.URL, f.regions,
 			f.slowThreshold, f.slowChecks, f.alertDelay, f.quietStart, f.quietEnd, f.quietTZ, grace, f.schedule, dnsType, dnsExpected, f.traceContext, f.recheck,
-			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.timezone, f.maxRun, f.expectedColumn()), minInterval)
+			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.timezone, f.maxRun, f.expectedColumn(), f.slowUsual), minInterval)
 		if err != nil {
 			return err
 		}

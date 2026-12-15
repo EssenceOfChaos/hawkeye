@@ -34,34 +34,45 @@ type MonitorSummary struct {
 	Tags          []string   `json:"tags"`
 }
 
+// UsualResponse is what HawkEye has learned of a monitor's usual response times, for the current UTC hour.
+type UsualResponse struct {
+	Status           string `json:"status" jsonschema:"learning (not enough response times yet to alert on) or ready"`
+	P50Ms            *int   `json:"p50_ms,omitempty" jsonschema:"the usual median response time at this hour, in ms"`
+	P90Ms            *int   `json:"p90_ms,omitempty" jsonschema:"the usual 90th percentile at this hour, in ms"`
+	LimitMs          *int   `json:"limit_ms,omitempty" jsonschema:"responses above this, check after check, count as slower than usual"`
+	LearningDaysLeft *int   `json:"learning_days_left,omitempty" jsonschema:"while learning: about how many days until it can alert"`
+}
+
 type MonitorDetail struct {
 	MonitorSummary
-	CheckIntervalSeconds  int        `json:"check_interval_seconds"`
-	LastSuccessAt         *time.Time `json:"last_success_at,omitempty"`
-	ConsecutiveFailures   int        `json:"consecutive_failures"`
-	SlowThresholdMs       *int       `json:"slow_threshold_ms,omitempty" jsonschema:"responses slower than this raise a slowdown; absent when off"`
-	SlowSince             *time.Time `json:"slow_since,omitempty" jsonschema:"set while responses are confirmed slow"`
-	SSLExpiresAt          *time.Time `json:"ssl_expires_at,omitempty"`
-	SSLStatus             string     `json:"ssl_status,omitempty" jsonschema:"valid, expiring (30 days or fewer) or expired"`
-	DNSRecordType         string     `json:"dns_record_type,omitempty"`
-	DNSExpected           *string    `json:"dns_expected,omitempty"`
-	DNSChangeAlerts       *bool      `json:"dns_change_alerts,omitempty" jsonschema:"dns only: alerts when the record's answers change"`
-	DNSChangedSince       *time.Time `json:"dns_changed_since,omitempty" jsonschema:"dns only: set while a change of the record is open (detected, not yet accepted in HawkEye or changed back)"`
-	HeartbeatPingURL      string     `json:"heartbeat_ping_url,omitempty" jsonschema:"the job requests this address each time it runs"`
-	HeartbeatGraceSec     int        `json:"heartbeat_grace_seconds,omitempty"`
-	HeartbeatLastPingAt   *time.Time `json:"heartbeat_last_ping_at,omitempty"`
-	HeartbeatDueBy        *time.Time `json:"heartbeat_due_by,omitempty"`
-	HeartbeatSchedule     string     `json:"heartbeat_schedule,omitempty" jsonschema:"the cron expression the job runs on, read in heartbeat_timezone; absent when it runs every check_interval"`
-	HeartbeatTimezone     string     `json:"heartbeat_timezone,omitempty" jsonschema:"the schedule's IANA time zone (UTC when absent)"`
-	HeartbeatNextRun      *time.Time `json:"heartbeat_next_expected_at,omitempty" jsonschema:"the run the next ping is expected for"`
-	HeartbeatMaxRunSec    int        `json:"heartbeat_max_run_seconds,omitempty" jsonschema:"how long a run started with /start may take; absent means the grace time"`
-	HeartbeatRunningSince *time.Time `json:"heartbeat_running_since,omitempty" jsonschema:"when the current run started (/start); absent when none is in progress"`
-	WorkflowSteps         []string   `json:"workflow_steps,omitempty" jsonschema:"for a multi-step API check: its steps' names, in the order they run"`
-	AlertDelayMinutes     int        `json:"alert_delay_minutes"`
-	Recheck               string     `json:"recheck,omitempty" jsonschema:"auto, always or off: whether a first failure is checked again right away before alerting; absent for heartbeats"`
-	FlapSuppression       bool       `json:"flap_suppression" jsonschema:"when it keeps going down and coming back (3 outages in an hour), one flapping alert instead of one per outage; it is still alerted if it stays down"`
-	FlappingSince         *time.Time `json:"flapping_since,omitempty" jsonschema:"set while it is flapping: its outage and recovery alerts are held back"`
-	CreatedAt             time.Time  `json:"created_at"`
+	CheckIntervalSeconds  int            `json:"check_interval_seconds"`
+	LastSuccessAt         *time.Time     `json:"last_success_at,omitempty"`
+	ConsecutiveFailures   int            `json:"consecutive_failures"`
+	SlowThresholdMs       *int           `json:"slow_threshold_ms,omitempty" jsonschema:"responses slower than this raise a slowdown; absent when off"`
+	SlowUsual             bool           `json:"slow_usual,omitempty" jsonschema:"alerts when responses stay slower than usual for this monitor at that hour (instead of a threshold)"`
+	UsualResponse         *UsualResponse `json:"usual_response,omitempty" jsonschema:"website and tcp: what is usual for this monitor now, learned from its own response times"`
+	SlowSince             *time.Time     `json:"slow_since,omitempty" jsonschema:"set while responses are confirmed slow"`
+	SSLExpiresAt          *time.Time     `json:"ssl_expires_at,omitempty"`
+	SSLStatus             string         `json:"ssl_status,omitempty" jsonschema:"valid, expiring (30 days or fewer) or expired"`
+	DNSRecordType         string         `json:"dns_record_type,omitempty"`
+	DNSExpected           *string        `json:"dns_expected,omitempty"`
+	DNSChangeAlerts       *bool          `json:"dns_change_alerts,omitempty" jsonschema:"dns only: alerts when the record's answers change"`
+	DNSChangedSince       *time.Time     `json:"dns_changed_since,omitempty" jsonschema:"dns only: set while a change of the record is open (detected, not yet accepted in HawkEye or changed back)"`
+	HeartbeatPingURL      string         `json:"heartbeat_ping_url,omitempty" jsonschema:"the job requests this address each time it runs"`
+	HeartbeatGraceSec     int            `json:"heartbeat_grace_seconds,omitempty"`
+	HeartbeatLastPingAt   *time.Time     `json:"heartbeat_last_ping_at,omitempty"`
+	HeartbeatDueBy        *time.Time     `json:"heartbeat_due_by,omitempty"`
+	HeartbeatSchedule     string         `json:"heartbeat_schedule,omitempty" jsonschema:"the cron expression the job runs on, read in heartbeat_timezone; absent when it runs every check_interval"`
+	HeartbeatTimezone     string         `json:"heartbeat_timezone,omitempty" jsonschema:"the schedule's IANA time zone (UTC when absent)"`
+	HeartbeatNextRun      *time.Time     `json:"heartbeat_next_expected_at,omitempty" jsonschema:"the run the next ping is expected for"`
+	HeartbeatMaxRunSec    int            `json:"heartbeat_max_run_seconds,omitempty" jsonschema:"how long a run started with /start may take; absent means the grace time"`
+	HeartbeatRunningSince *time.Time     `json:"heartbeat_running_since,omitempty" jsonschema:"when the current run started (/start); absent when none is in progress"`
+	WorkflowSteps         []string       `json:"workflow_steps,omitempty" jsonschema:"for a multi-step API check: its steps' names, in the order they run"`
+	AlertDelayMinutes     int            `json:"alert_delay_minutes"`
+	Recheck               string         `json:"recheck,omitempty" jsonschema:"auto, always or off: whether a first failure is checked again right away before alerting; absent for heartbeats"`
+	FlapSuppression       bool           `json:"flap_suppression" jsonschema:"when it keeps going down and coming back (3 outages in an hour), one flapping alert instead of one per outage; it is still alerted if it stays down"`
+	FlappingSince         *time.Time     `json:"flapping_since,omitempty" jsonschema:"set while it is flapping: its outage and recovery alerts are held back"`
+	CreatedAt             time.Time      `json:"created_at"`
 }
 
 type IncidentSummary struct {
@@ -133,7 +144,10 @@ func summarize(m monitors.Monitor) MonitorSummary {
 func (s *tools) detail(m monitors.Monitor) MonitorDetail {
 	d := MonitorDetail{MonitorSummary: summarize(m), CheckIntervalSeconds: m.EffectiveCheckIntervalSeconds, LastSuccessAt: m.LastSuccessAt,
 		ConsecutiveFailures: m.ConsecutiveFailures, SlowThresholdMs: m.SlowThresholdMs, SlowSince: m.SlowSince, AlertDelayMinutes: m.AlertDelayMinutes,
-		FlapSuppression: m.FlapSuppression, FlappingSince: m.FlappingSince, CreatedAt: m.CreatedAt}
+		FlapSuppression: m.FlapSuppression, FlappingSince: m.FlappingSince, CreatedAt: m.CreatedAt, SlowUsual: m.SlowUsual}
+	if u := m.UsualResponse; u != nil {
+		d.UsualResponse = &UsualResponse{Status: u.Status, P50Ms: u.P50Ms, P90Ms: u.P90Ms, LimitMs: u.LimitMs, LearningDaysLeft: u.DaysLeft}
+	}
 	if m.SSL != nil {
 		d.SSLExpiresAt, d.SSLStatus = &m.SSL.ExpiresAt, m.SSL.Status
 	}
@@ -264,6 +278,7 @@ type CreateMonitorInput struct {
 	Timezone             string `json:"timezone,omitempty" jsonschema:"heartbeat with a schedule: the IANA time zone the job's scheduler uses, such as America/New_York (default UTC)"`
 	MaxRunMinutes        int    `json:"max_run_minutes,omitempty" jsonschema:"heartbeat only: when the job pings /start as it begins, how long a run may take before it counts as failed (default: the grace time)"`
 	Recheck              string `json:"recheck,omitempty" jsonschema:"website, dns and tcp only: after a first failure, check again 15 seconds later before alerting: auto (the default; for a website, only when every request is GET, HEAD or OPTIONS, so nothing that may change data is sent twice); always; or off"`
+	SlowUsual            *bool  `json:"slow_usual,omitempty" jsonschema:"website and tcp: alert when responses stay slower than usual for this monitor at that hour; HawkEye learns what's usual over about 3 days, so there's no threshold to choose. Don't combine with a threshold."`
 	FlapSuppression      *bool  `json:"flap_suppression,omitempty" jsonschema:"default true: when the monitor keeps going down and coming back, send one flapping alert instead of one per outage (it is still alerted if it stays down); false alerts on every outage"`
 }
 
@@ -840,7 +855,7 @@ func (s *tools) pause(pause bool) func(context.Context, Caller, PauseInput) (Cha
 }
 
 func (s *tools) createMonitor(ctx context.Context, c Caller, in CreateMonitorInput) (MonitorDetail, error) {
-	ci := monitors.CreateInput{Name: in.Name, FlapSuppression: in.FlapSuppression}
+	ci := monitors.CreateInput{Name: in.Name, FlapSuppression: in.FlapSuppression, SlowUsual: in.SlowUsual}
 	if in.Recheck != "" {
 		if in.Type == "heartbeat" {
 			return MonitorDetail{}, refuse("A heartbeat takes no recheck: HawkEye waits for its pings instead of checking it.")

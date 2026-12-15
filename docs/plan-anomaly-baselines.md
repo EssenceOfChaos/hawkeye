@@ -1,9 +1,9 @@
 # Plan: "slower than usual" alerts (response-time baselines)
 
 Status: **steps 1 to 3 built** (the histograms, the baselines and shadow mode, migrations `000062` to `000064`) and
-shipped (2026-12-05, PR #125). **Step 4 built** (2026-12-15, migration `000073`): detection and the alerts, with nothing customers can turn on
-until step 5 (see *As built (step 4)* under section 4). **Next:** read the release bar on the staff page, step 5 (API, MCP, form, chart band), then
-step 6. About 4 build weeks in all. It builds on slow-response alerts (migration `000021`), hourly rollups
+shipped (2026-12-05, PR #125). **Step 4 built** (2026-12-15, migration `000073`): detection and the alerts. **Step 5 built** (2026-12-15, no
+migration): customers turn it on in the API, MCP and the website form, and see the usual band on the chart (see *As built (step 5)* under section 5).
+The release bar was met before step 5 (95% of 20 monitors). **Next:** step 6, rereading the bar once more monitors have baselines. About 4 build weeks in all. It builds on slow-response alerts (migration `000021`), hourly rollups
 (`internal/rollups`, migration `000047`) and the timing breakdown (`docs/plan-timing-breakdown.md`), and it adds the per-hour histogram that the
 roadmap's "percentiles" stretch item needs.
 
@@ -176,6 +176,24 @@ ALTER TABLE slowdowns ADD COLUMN kind text NOT NULL DEFAULT 'threshold' CHECK (k
   heartbeat monitors. `GET /monitors/{id}` and MCP `get_monitor` add `usual_response: {status, p50_ms, p90_ms, limit_ms}` for the current hour.
   `docs/api.md` and the public API guide are updated.
 - **AI incident analysis** (later, not in phase 1): add the usual range to the snapshot it reads, so "took 2.4 s" also says how unusual that is.
+
+**As built (step 5):**
+
+- `monitors`: `slow_usual` on `Monitor`, `CreateInput` and `UpdateInput`, read and written with the other slow columns. Turning it on without
+  `slow_checks` sets 5 (`baselines.SlowChecks`). Validation: with a threshold, `slow_usual` says "choose one"; DNS and heartbeats refuse it. A change
+  of `slow_usual` is part of `speedReset`, so switching modes closes an open slowdown quietly and unfreezes the baseline. It's refused on a
+  monitor checked too rarely to reach `MinChecks` within its learning window (`baselines.MaxIntervalSeconds`: the window, or the plan's history
+  when shorter, times its locations, over 500), which would otherwise stay learning for good. A clone keeps the mode, and
+  the account export includes it.
+- `baselines.UsualFor(b, found, now, interval)` makes `usual_response`: `frozen` reads as `ready`; a monitor with no row yet reads as learning;
+  `learning_days_left` is the longer of the span still missing (of `MinSpan`) and the checks still missing (of `MinChecks`) at the monitor's
+  interval, rounded up to days, at least 1. `Get` sets it for website, TCP and multi-step monitors; the list doesn't.
+- MCP: `get_monitor` gives `slow_usual` and `usual_response` without the hourly arrays; `create_monitor` takes `slow_usual`.
+- Web: the website form's "Alert on slow responses" is a choice of Off, "When slower than usual" and "When slower than [ ] ms"; choosing a mode
+  sets the checks in a row to 5 or 3. The TCP and multi-step forms have no slow-response settings (threshold included), so there it's API and MCP
+  only. The monitor page says "slow-response alert when slower than usual", shows "Learning what's usual: about N days left." while learning and
+  on, and its own slowdown banner. The band (`usualBand` in `web/src/chartData.ts`) is drawn for buckets of an hour or less, per point by its UTC
+  hour, with the "Usually … at HH:00 UTC" tooltip line.
 
 ### 6. Rollout: shadow mode first
 

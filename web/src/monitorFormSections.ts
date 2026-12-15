@@ -23,6 +23,7 @@ export function sectionForField(key: string): SectionID | null {
     case 'assertions':
       return 'checks'
     case 'slow_threshold_ms':
+    case 'slow_usual':
     case 'slow_checks':
     case 'alert_delay_minutes':
     case 'quiet_hours':
@@ -51,7 +52,7 @@ export function sectionsInUse(m: Monitor): SectionID[] {
   if (m.expected_status_code != null || (m.expected_status_codes?.length ?? 0) > 0 || (m.assertions?.length ?? 0) > 0) out.push('checks')
   // Heartbeats have no re-check (pings aren't checked), so their stored setting says nothing.
   const recheck = m.type === 'heartbeat' ? 'auto' : (m.recheck ?? 'auto')
-  if (m.slow_threshold_ms != null || (m.alert_delay_minutes ?? 0) > 0 || m.quiet_hours || recheck !== 'auto' ||
+  if (m.slow_threshold_ms != null || m.slow_usual || (m.alert_delay_minutes ?? 0) > 0 || m.quiet_hours || recheck !== 'auto' ||
     m.flap_suppression === false || m.dns?.change_alerts === false || Boolean(m.dns?.change_strict)) out.push('alerts')
   if (m.trace_context || m.capture_failure_body) out.push('advanced')
   return out

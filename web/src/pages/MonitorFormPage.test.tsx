@@ -120,7 +120,7 @@ describe('MonitorFormPage', () => {
     setup(() => json(201, { monitor: {} }))
     await fill('Home')
     await userEvent.click(screen.getByText('Alerts'))
-    await userEvent.click(screen.getByLabelText('Alert me when this site responds slowly'))
+    await userEvent.click(screen.getByLabelText('When slower than'))
     await userEvent.click(screen.getByText('Alerts')) // closed again, with the threshold inside
     expect(isOpen('alerts')).toBe(false)
     fireEvent.invalid(screen.getByLabelText('Slower than (milliseconds)'))
@@ -308,8 +308,9 @@ describe('MonitorFormPage editing', () => {
     setup(() => json(201, { monitor: {} }))
     const fetchMock = vi.mocked(globalThis.fetch)
     await fill('Shop')
-    expect(screen.queryByLabelText('Slower than (milliseconds)')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByLabelText('Alert me when this site responds slowly'))
+    expect(screen.getByLabelText('Off')).toBeChecked()
+    await userEvent.click(screen.getByLabelText('When slower than'))
+    expect(screen.getByLabelText('For this many checks in a row')).toHaveValue('3')
     const threshold = screen.getByLabelText('Slower than (milliseconds)')
     expect(threshold).toHaveValue(2000)
     expect(screen.getByText(/One slow response never alerts/)).toBeInTheDocument()
@@ -322,6 +323,56 @@ describe('MonitorFormPage editing', () => {
     const sent = JSON.parse(post[1]!.body as string)
     expect(sent.slow_threshold_ms).toBe(1500)
     expect(sent.slow_checks).toBe(5)
+    expect(sent.slow_usual).toBe(false)
+  })
+
+  it('sends "slower than usual" with no threshold and five checks in a row', async () => {
+    setup(() => json(201, { monitor: {} }))
+    const fetchMock = vi.mocked(globalThis.fetch)
+    await fill('Shop')
+    await userEvent.click(screen.getByLabelText('When slower than usual'))
+    expect(screen.getByText(/No setup: HawkEye learns how fast this site usually responds at each hour/)).toBeInTheDocument()
+    expect(screen.getByLabelText('For this many checks in a row')).toHaveValue('5')
+    expect(screen.getByText(/alerts at once, alert when slower than usual/)).toBeInTheDocument() // the Alerts summary
+    await userEvent.click(screen.getByRole('button', { name: 'Add monitor' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Monitor list' })).toBeInTheDocument())
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
+    const sent = JSON.parse(post[1]!.body as string)
+    expect(sent).toMatchObject({ slow_usual: true, slow_threshold_ms: null, slow_checks: 5 })
+  })
+
+  it('keeps the millisecond box out of the way unless a threshold is chosen, so tabbing past it changes nothing', async () => {
+    setup(() => json(201, { monitor: {} }))
+    await fill('Shop')
+    const box = screen.getByLabelText('Slower than (milliseconds)')
+    expect(box).toBeDisabled()
+    await userEvent.click(screen.getByLabelText('When slower than usual'))
+    expect(box).toBeDisabled()
+    await userEvent.tab()
+    expect(screen.getByLabelText('When slower than usual')).toBeChecked()
+    await userEvent.click(screen.getByLabelText('When slower than'))
+    expect(box).toBeEnabled()
+  })
+
+  it('loads a monitor that alerts when slower than usual with that choice made', async () => {
+    document.cookie = 'csrf_token=t; path=/'
+    const monitor = {
+      id: 'm1', name: 'Shop', url: 'https://shop.example.com', method: 'GET', expected_status_code: null,
+      check_interval_seconds: 300, effective_check_interval_seconds: 300, timeout_seconds: 10, enabled: true,
+      current_status: 'up', last_checked_at: null, headers: [], body: null, auth: { type: 'none', secret_set: false }, assertions: [],
+      slow_threshold_ms: null, slow_checks: 6, slow_since: null, slow_usual: true,
+    }
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.endsWith('/usage')) return json(200, { usage: { plan: { minimum_check_interval_seconds: 300 } } })
+      return json(200, { monitor })
+    }))
+    render(
+      <MemoryRouter initialEntries={['/monitors/m1/edit']}>
+        <Routes><Route path="/monitors/:monitorID/edit" element={<MonitorFormPage />} /></Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByLabelText('When slower than usual')).toBeChecked()
+    expect(screen.getByLabelText('For this many checks in a row')).toHaveValue('6')
   })
 
   it('shows a monitor’s slow-response alert with its usual response time, and turns it off with null', async () => {
@@ -349,7 +400,8 @@ describe('MonitorFormPage editing', () => {
     expect(await screen.findByLabelText('Slower than (milliseconds)')).toHaveValue(2500)
     expect(screen.getByLabelText('For this many checks in a row')).toHaveValue('4')
     expect(await screen.findByText(/averaged 420 ms/)).toBeInTheDocument()
-    await userEvent.click(screen.getByLabelText('Alert me when this site responds slowly'))
+    expect(screen.getByLabelText('When slower than')).toBeChecked()
+    await userEvent.click(screen.getByLabelText('Off'))
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Monitor list' })).toBeInTheDocument())
     const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')!

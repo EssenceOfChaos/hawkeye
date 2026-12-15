@@ -3,6 +3,7 @@ package monitors_test
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"hawkeye/internal/monitors"
@@ -106,5 +107,190 @@ func TestChangingTheSettingsUnfreezesTheBaseline(t *testing.T) {
 	pool.QueryRow(t.Context(), `SELECT count(*) FROM notification_deliveries`).Scan(&alerts)
 	if status != "ready" || !due || open != 0 || ended != 0 || alerts != 0 {
 		t.Fatalf("baseline %s due %v, open %d, ended with a reason %d, alerts %d", status, due, open, ended, alerts)
+	}
+}
+
+func TestSlowerThanUsualIsAMode(t *testing.T) {
+	svc, _, org := setup(t, "pro", "active")
+	in := newIn("Site")
+	in.SlowUsual = ptr(true)
+	m, err := svc.Create(t.Context(), org, in)
+	if err != nil || !m.SlowUsual || m.SlowChecks != 5 || m.SlowThresholdMs != nil {
+		t.Fatalf("five checks by default in this mode: %+v %v", m, err)
+	}
+	in = newIn("Three")
+	in.SlowUsual, in.SlowChecks = ptr(true), ptr(3)
+	if m, err := svc.Create(t.Context(), org, in); err != nil || m.SlowChecks != 3 {
+		t.Fatalf("%+v %v", m, err)
+	}
+	flow, err := svc.Create(t.Context(), org, monitors.CreateInput{Type: monitors.TypeWorkflow, Name: "Flow", SlowUsual: ptr(true),
+		Steps: []monitors.StepInput{{Name: "Home", Method: "GET", URL: "https://api.example.com/"}}})
+	if err != nil || !flow.SlowUsual || flow.SlowChecks != 5 {
+		t.Fatalf("workflows take it too: %+v %v", flow, err)
+	}
+	if got, err := svc.Get(t.Context(), org, m.ID); err != nil || !got.SlowUsual {
+		t.Fatalf("read back: %+v %v", got, err)
+	}
+	if c, err := svc.Clone(t.Context(), org, m.ID); err != nil || !c.SlowUsual || c.SlowChecks != 5 {
+		t.Fatalf("a copy keeps the mode: %+v %v", c, err)
+	}
+}
+
+func TestBothModesAreRefusedWithChooseOne(t *testing.T) {
+	svc, _, org := setup(t, "pro", "active")
+	in := newIn("Both")
+	in.SlowUsual, in.SlowThresholdMs = ptr(true), ptr(1500)
+	_, err := svc.Create(t.Context(), org, in)
+	var verr *validation.Error
+	if !errors.As(err, &verr) || !strings.Contains(verr.Fields["slow_usual"], "choose one") {
+		t.Fatalf("create with both: %v", err)
+	}
+
+	in = newIn("Threshold")
+	in.SlowThresholdMs = ptr(1500)
+	m, err := svc.Create(t.Context(), org, in)
+	if err != nil || m.SlowChecks != 3 {
+		t.Fatalf("%+v %v", m, err)
+	}
+	var up monitors.UpdateInput
+	json.Unmarshal([]byte(`{"slow_usual": true}`), &up)
+	_, err = svc.Update(t.Context(), org, m.ID, up)
+	if !errors.As(err, &verr) || !strings.Contains(verr.Fields["slow_usual"], "choose one") {
+		t.Fatalf("turning it on beside a threshold: %v", err)
+	}
+	up = monitors.UpdateInput{}
+	json.Unmarshal([]byte(`{"slow_usual": true, "slow_threshold_ms": null}`), &up)
+	got, err := svc.Update(t.Context(), org, m.ID, up)
+	if err != nil || !got.SlowUsual || got.SlowThresholdMs != nil || got.SlowChecks != 5 {
+		t.Fatalf("switching modes: %+v %v", got, err)
+	}
+}
+
+func TestSlowerThanUsualIsNotForDNSOrHeartbeats(t *testing.T) {
+	svc, _, org := setup(t, "pro", "active")
+	for name, c := range map[string]struct {
+		in   monitors.CreateInput
+		want string
+	}{
+		"dns":       {monitors.CreateInput{Type: monitors.TypeDNS, Name: "DNS", URL: "example.com", SlowUsual: ptr(true)}, "is not used by DNS monitors"},
+		"heartbeat": {monitors.CreateInput{Type: monitors.TypeHeartbeat, Name: "Backup", CheckIntervalSeconds: ptr(3600), SlowUsual: ptr(true)}, "not used"},
+	} {
+		_, err := svc.Create(t.Context(), org, c.in)
+		var verr *validation.Error
+		if !errors.As(err, &verr) || !strings.Contains(verr.Fields["slow_usual"], c.want) {
+			t.Errorf("%s: want %q on slow_usual, got %v", name, c.want, err)
+		}
+	}
+}
+
+func TestSwitchingModesStartsOver(t *testing.T) {
+	svc, pool, org := setup(t, "pro", "active")
+	in := newIn("Site")
+	in.SlowUsual = ptr(true)
+	m, err := svc.Create(t.Context(), org, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frozenAndSlow := func() {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), `INSERT INTO monitor_baselines (monitor_id, status, computed_at, fingerprint, checks, p50_ms, p90_ms, limit_ms)
+			VALUES ($1, 'frozen', now(), 'x', 1000, array_fill(180, ARRAY[24]), array_fill(420, ARRAY[24]), array_fill(630, ARRAY[24]))
+			ON CONFLICT (monitor_id) DO UPDATE SET status = 'frozen'`, m.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(t.Context(), `INSERT INTO slowdowns (monitor_id, started_at, threshold_ms, peak_ms, kind, usual_p50_ms, usual_p90_ms)
+			VALUES ($1, now(), 630, 2500, 'usual', 180, 420)`, m.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(step string) {
+		t.Helper()
+		var status string
+		var open, alerts int
+		pool.QueryRow(t.Context(), `SELECT status FROM monitor_baselines WHERE monitor_id = $1`, m.ID).Scan(&status)
+		pool.QueryRow(t.Context(), `SELECT count(*) FROM slowdowns WHERE status = 'open'`).Scan(&open)
+		pool.QueryRow(t.Context(), `SELECT count(*) FROM notification_deliveries`).Scan(&alerts)
+		if status != "ready" || open != 0 || alerts != 0 {
+			t.Fatalf("%s: baseline %s, open %d, alerts %d", step, status, open, alerts)
+		}
+	}
+
+	frozenAndSlow()
+	var up monitors.UpdateInput
+	json.Unmarshal([]byte(`{"slow_usual": false}`), &up)
+	if got, err := svc.Update(t.Context(), org, m.ID, up); err != nil || got.SlowUsual || got.SlowSince != nil {
+		t.Fatalf("usual -> off: %+v %v", got, err)
+	}
+	check("usual -> off")
+
+	up = monitors.UpdateInput{}
+	json.Unmarshal([]byte(`{"slow_threshold_ms": 1500}`), &up)
+	if _, err := svc.Update(t.Context(), org, m.ID, up); err != nil {
+		t.Fatal(err)
+	}
+	frozenAndSlow()
+	up = monitors.UpdateInput{}
+	json.Unmarshal([]byte(`{"slow_usual": true, "slow_threshold_ms": null}`), &up)
+	if got, err := svc.Update(t.Context(), org, m.ID, up); err != nil || !got.SlowUsual || got.SlowSince != nil {
+		t.Fatalf("threshold -> usual: %+v %v", got, err)
+	}
+	check("threshold -> usual")
+}
+
+func TestGetCarriesTheUsualResponse(t *testing.T) {
+	svc, pool, org := setup(t, "pro", "active")
+	m, _ := svc.Create(t.Context(), org, newIn("New"))
+	if got, err := svc.Get(t.Context(), org, m.ID); err != nil || got.UsualResponse == nil || got.UsualResponse.Status != "learning" ||
+		got.UsualResponse.DaysLeft == nil || *got.UsualResponse.DaysLeft != 3 {
+		t.Fatalf("a new website monitor is learning: %+v %v", got.UsualResponse, err)
+	}
+
+	known, _ := svc.Create(t.Context(), org, newIn("Known"))
+	if _, err := pool.Exec(t.Context(), `INSERT INTO monitor_baselines (monitor_id, status, computed_at, fingerprint, checks, p50_ms, p90_ms, limit_ms)
+		VALUES ($1, 'ready', now(), 'x', 9000, array_fill(180, ARRAY[24]), array_fill(420, ARRAY[24]), array_fill(630, ARRAY[24]))`, known.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.Get(t.Context(), org, known.ID)
+	if u := got.UsualResponse; err != nil || u == nil || u.Status != "ready" || u.DaysLeft != nil || u.P50Ms == nil || *u.P50Ms != 180 ||
+		*u.P90Ms != 420 || *u.LimitMs != 630 || len(u.P50ByHour) != 24 || len(u.P90ByHour) != 24 {
+		t.Fatalf("a ready baseline: %+v %v", u, err)
+	}
+
+	dns, err := svc.Create(t.Context(), org, monitors.CreateInput{Type: monitors.TypeDNS, Name: "DNS", URL: "example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := svc.Get(t.Context(), org, dns.ID); err != nil || got.UsualResponse != nil {
+		t.Fatalf("DNS monitors have no usual response: %+v %v", got.UsualResponse, err)
+	}
+}
+
+// A baseline needs 500 checks within the plan's history window (at most 14 days): a monitor checked less often could never learn, and would
+// show a countdown that never ends.
+func TestSlowerThanUsualNeedsChecksOftenEnoughToLearn(t *testing.T) {
+	svc, _, org := setup(t, "pro", "active")
+	in := newIn("Hourly")
+	in.SlowUsual, in.CheckIntervalSeconds = ptr(true), ptr(3600)
+	_, err := svc.Create(t.Context(), org, in)
+	var verr *validation.Error
+	if !errors.As(err, &verr) || !strings.Contains(verr.Fields["slow_usual"], "at least every 40 minutes") {
+		t.Fatalf("hourly: %v", err)
+	}
+	in.CheckIntervalSeconds = ptr(1800)
+	m, err := svc.Create(t.Context(), org, in)
+	if err != nil {
+		t.Fatalf("every 30 minutes learns within 14 days: %v", err)
+	}
+	var up monitors.UpdateInput
+	json.Unmarshal([]byte(`{"check_interval_seconds": 7200}`), &up)
+	if _, err := svc.Update(t.Context(), org, m.ID, up); !errors.As(err, &verr) || verr.Fields["slow_usual"] == "" {
+		t.Fatalf("slowing the checks down past it: %v", err)
+	}
+
+	free, _, freeOrg := setup(t, "free", "active")
+	in = newIn("Free")
+	in.SlowUsual, in.CheckIntervalSeconds = ptr(true), ptr(1800)
+	if _, err := free.Create(t.Context(), freeOrg, in); !errors.As(err, &verr) || !strings.Contains(verr.Fields["slow_usual"], "at least every 20 minutes") {
+		t.Fatalf("Free keeps 7 days: %v", err)
 	}
 }

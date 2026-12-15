@@ -116,7 +116,7 @@ func TestExportContainsOnlyTheCallersDataAndNoSecrets(t *testing.T) {
 	if res.StatusCode != 200 || !strings.Contains(res.Header.Get("Content-Disposition"), "attachment") || res.Header.Get("Content-Type") != "application/json" {
 		t.Fatalf("%d %v", res.StatusCode, res.Header)
 	}
-	for _, want := range []string{"alice@example.com", "Alice Site", "client@example.net", "hooks.slack.com/…", "Quarterly upgrade", "alice-status", "alice-registered.org", `"added_manually": true`, `"plan": "pro"`, `"check_results_retained_count": 12`, `"role": "owner"`} {
+	for _, want := range []string{"alice@example.com", "Alice Site", "client@example.net", "hooks.slack.com/…", "Quarterly upgrade", "alice-status", "alice-registered.org", `"added_manually": true`, `"plan": "pro"`, `"check_results_retained_count": 12`, `"role": "owner"`, `"slow_usual": false`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("export missing %q", want)
 		}
