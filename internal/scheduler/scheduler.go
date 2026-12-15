@@ -293,7 +293,10 @@ func (s *Scheduler) syncPlanPauses(ctx context.Context) error {
 			cleared AS (DELETE FROM monitor_region_state WHERE monitor_id IN (SELECT id FROM flipped WHERE plan_paused)),
 			-- An open slowdown ends quietly, as when the customer pauses the monitor (monitors.resetSpeed): no alert is sent.
 			ended AS (UPDATE slowdowns SET status = 'resolved', resolved_at = GREATEST(started_at, now())
-				WHERE status = 'open' AND monitor_id IN (SELECT id FROM flipped WHERE plan_paused))
+				WHERE status = 'open' AND monitor_id IN (SELECT id FROM flipped WHERE plan_paused)),
+			-- and a baseline a "slower than usual" slowdown froze learns again (baselines.Unfreeze).
+			unfrozen AS (UPDATE monitor_baselines SET status = 'ready', computed_at = 'epoch'
+				WHERE status = 'frozen' AND monitor_id IN (SELECT id FROM flipped WHERE plan_paused))
 			SELECT id FROM flipped WHERE plan_paused`, plans.PaidAccessStatuses(), plans.FreeCode)
 		if err != nil {
 			return err

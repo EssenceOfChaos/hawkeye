@@ -259,6 +259,12 @@ type PayloadSlowdown struct {
 	ThresholdMs int        `json:"threshold_ms"`
 	PeakMs      int        `json:"peak_ms"`         // the slowest successful check while it lasted
 	Cause       string     `json:"cause,omitempty"` // what got slower, compared with the past week
+	// Kind is "threshold" (over the monitor's own threshold) or "usual" (over the limit its baseline learned for the hour; threshold_ms is that
+	// limit). A usual slowdown carries the hour's usual range, and on slow_recovery how it ended: "recovered" or "new_normal" (a week slower).
+	Kind        string `json:"kind"`
+	UsualP50Ms  *int   `json:"usual_p50_ms,omitempty"`
+	UsualP90Ms  *int   `json:"usual_p90_ms,omitempty"`
+	EndedReason string `json:"ended_reason,omitempty"`
 }
 
 type PayloadDNSChange struct {
@@ -312,7 +318,15 @@ func buildWebhook(a Alert, now time.Time) WebhookPayload {
 		}
 	case EventSlow, EventSlowRecovery:
 		p.URL = a.AppBaseURL + "/monitors/" + a.MonitorID
-		p.Slowdown = &PayloadSlowdown{StartedAt: a.StartedAt.UTC(), ThresholdMs: a.SlowThresholdMs, PeakMs: a.SlowPeakMs, Cause: a.SlowCause}
+		p.Slowdown = &PayloadSlowdown{StartedAt: a.StartedAt.UTC(), ThresholdMs: a.SlowThresholdMs, PeakMs: a.SlowPeakMs, Cause: a.SlowCause,
+			Kind: a.SlowKind, EndedReason: a.SlowEndedReason}
+		if p.Slowdown.Kind == "" {
+			p.Slowdown.Kind = "threshold"
+		}
+		if a.SlowKind == "usual" {
+			p50, p90 := a.SlowUsualP50Ms, a.SlowUsualP90Ms
+			p.Slowdown.UsualP50Ms, p.Slowdown.UsualP90Ms = &p50, &p90
+		}
 		if a.Event == EventSlowRecovery && a.ResolvedAt != nil {
 			r := a.ResolvedAt.UTC()
 			p.Slowdown.ResolvedAt = &r
@@ -422,18 +436,24 @@ func chatContent(a Alert, now time.Time) chatMessage {
 			m.Lines = []string{who + " marked it as intended: " + answerList(a.DNSAfter)}
 		}
 		m.Link = a.AppBaseURL + "/monitors/" + a.MonitorID
-	case EventSlow:
+	case EventSlow, EventSlowRecovery:
+		if a.SlowKind == "usual" {
+			slowUsualChat(&m, a, name)
+			break
+		}
+		if a.Event == EventSlowRecovery {
+			m.Title, m.Tone = "✅ "+name+" is responding normally again", toneGood
+			m.Lines = []string{"Back under " + Milliseconds(a.SlowThresholdMs)}
+			if a.ResolvedAt != nil {
+				m.Lines[0] += " after " + Duration(a.ResolvedAt.Sub(a.StartedAt)) + " (slowest " + Milliseconds(a.SlowPeakMs) + ")"
+			}
+			m.Link = a.AppBaseURL + "/monitors/" + a.MonitorID
+			break
+		}
 		m.Title, m.Tone = "🐢 "+name+" is responding slowly", toneWarning
 		m.Lines = []string{"Online, but over " + Milliseconds(a.SlowThresholdMs) + " for several checks in a row (slowest " + Milliseconds(a.SlowPeakMs) + ")"}
 		if a.SlowCause != "" {
 			m.Lines = append(m.Lines, a.SlowCause)
-		}
-		m.Link = a.AppBaseURL + "/monitors/" + a.MonitorID
-	case EventSlowRecovery:
-		m.Title, m.Tone = "✅ "+name+" is responding normally again", toneGood
-		m.Lines = []string{"Back under " + Milliseconds(a.SlowThresholdMs)}
-		if a.ResolvedAt != nil {
-			m.Lines[0] += " after " + Duration(a.ResolvedAt.Sub(a.StartedAt)) + " (slowest " + Milliseconds(a.SlowPeakMs) + ")"
 		}
 		m.Link = a.AppBaseURL + "/monitors/" + a.MonitorID
 	case EventSSLExpiry:
@@ -651,4 +671,31 @@ func (e statusError) Error() string { return fmt.Sprintf("receiver returned HTTP
 
 func (e statusError) Is(target error) bool {
 	return target == errPermanent && e.code != http.StatusRequestTimeout && e.code != http.StatusTooManyRequests && e.code < 500
+}
+
+// slowUsualChat is the chat message for a "slower than usual" slowdown: opened, back to its usual speed, or a week slower (the new normal).
+func slowUsualChat(m *chatMessage, a Alert, name string) {
+	m.Link = a.AppBaseURL + "/monitors/" + a.MonitorID
+	switch {
+	case a.Event == EventSlowRecovery && a.SlowEndedReason == "new_normal":
+		now := "its current response times"
+		if a.SlowNewP50Ms > 0 && a.SlowNewP90Ms > 0 {
+			now = msRange(a.SlowNewP50Ms, a.SlowNewP90Ms)
+		}
+		m.Title, m.Tone = "🐢 "+name+" has been slower for a week", toneWarning
+		m.Lines = []string{"HawkEye now treats " + now + " as usual"}
+	case a.Event == EventSlowRecovery:
+		m.Title, m.Tone = "✅ "+name+" is back to its usual speed", toneGood
+		m.Lines = []string{"Back to its usual speed"}
+		if a.ResolvedAt != nil {
+			m.Lines[0] += " after " + Duration(a.ResolvedAt.Sub(a.StartedAt)) + " (slowest " + Milliseconds(a.SlowPeakMs) + ")"
+		}
+	default:
+		m.Title, m.Tone = "🐢 "+name+" is slower than usual", toneWarning
+		m.Lines = []string{"Online, but over " + Milliseconds(a.SlowThresholdMs) + " for several checks in a row (slowest " + Milliseconds(a.SlowPeakMs) +
+			"). Usually " + msRange(a.SlowUsualP50Ms, a.SlowUsualP90Ms) + " at this hour"}
+		if a.SlowCause != "" {
+			m.Lines = append(m.Lines, a.SlowCause)
+		}
+	}
 }

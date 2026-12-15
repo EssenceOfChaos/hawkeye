@@ -43,6 +43,13 @@ type Alert struct {
 	SlowThresholdMs int
 	SlowPeakMs      int
 	SlowCause       string // what got slower, compared with the past week; empty when it can't be said
+	// "Slower than usual" slowdowns (SlowKind "usual"): the hour's usual range when it opened, how it ended (SlowEndedReason "recovered" or
+	// "new_normal"), and for the new normal the range HawkEye now treats as usual (0 when it couldn't be read). SlowThresholdMs is then the limit
+	// the baseline learned for the hour.
+	SlowKind                       string
+	SlowUsualP50Ms, SlowUsualP90Ms int
+	SlowEndedReason                string
+	SlowNewP50Ms, SlowNewP90Ms     int
 
 	// DNS change alerts (EventDNSChange, EventDNSChangeClosed): the record type, its answers before and after, how the change closed (accepted or
 	// reverted; "open" for the first alert) and who accepted it. StartedAt is when it was detected, ResolvedAt when it closed.
@@ -392,6 +399,9 @@ func Milliseconds(ms int) string {
 // renderSlow is the slow-response alert and its "back to normal" follow-up. Slowness is a warning, not an outage, so the alert is in the brand
 // color rather than red, and it says plainly that the website is still online.
 func renderSlow(a Alert, name, url string) email.Message {
+	if a.SlowKind == "usual" {
+		return renderSlowUsual(a, name, url)
+	}
 	threshold, since := Milliseconds(a.SlowThresholdMs), a.StartedAt.UTC().Format("2006-01-02 15:04 UTC")
 	c := email.Content{
 		ButtonLabel: "View response times", ButtonURL: a.AppBaseURL + "/monitors/" + a.MonitorID, AppBaseURL: a.AppBaseURL,
@@ -422,6 +432,65 @@ func renderSlow(a Alert, name, url string) email.Message {
 	}
 	c.Paragraphs = append(c.Paragraphs, "Slow responses are often an early sign of trouble: a busy server, a slow database or a problem with the hosting. HawkEye keeps checking and will tell you once when response times are back to normal.")
 	c.Facts = append(c.Facts, email.Fact{Label: "Slowest response", Value: Milliseconds(a.SlowPeakMs)}, email.Fact{Label: "Confirmed at", Value: since})
+	return c.Message(a.From, a.To, subject)
+}
+
+// msRange is a usual range in milliseconds: "180 to 420 ms".
+func msRange(lo, hi int) string {
+	return strings.TrimSuffix(Milliseconds(lo), " ms") + " to " + Milliseconds(hi)
+}
+
+// renderSlowUsual is renderSlow for "slower than usual" slowdowns: measured against what is usual for the monitor at that hour, not a threshold
+// the customer chose. A week still slower closes it as the new normal, with its own copy.
+func renderSlowUsual(a Alert, name, url string) email.Message {
+	since, usual := a.StartedAt.UTC().Format("2006-01-02 15:04 UTC"), msRange(a.SlowUsualP50Ms, a.SlowUsualP90Ms)
+	c := email.Content{
+		ButtonLabel: "View response times", ButtonURL: a.AppBaseURL + "/monitors/" + a.MonitorID, AppBaseURL: a.AppBaseURL,
+		Note:  "Turn these alerts off in the monitor's settings. Manage who receives alerts: " + a.AppBaseURL + "/notifications",
+		Facts: []email.Fact{{Label: "Website", Value: url}},
+	}
+	// The opening alert goes out at the hour the range is for; the closing ones later, so they say when it was.
+	if a.Event == EventSlow {
+		c.Facts = append(c.Facts, email.Fact{Label: "Usual at this hour", Value: usual})
+	} else {
+		c.Facts = append(c.Facts, email.Fact{Label: "Usual when it started", Value: usual})
+	}
+	var subject string
+	switch {
+	case a.Event == EventSlowRecovery && a.SlowEndedReason == "new_normal":
+		subject = "HawkEye: " + name + " has been slower for a week"
+		now := "its current response times"
+		if a.SlowNewP50Ms > 0 && a.SlowNewP90Ms > 0 {
+			now = msRange(a.SlowNewP50Ms, a.SlowNewP90Ms)
+		}
+		c.Preheader = "HawkEye now treats " + now + " as usual for " + name + "."
+		c.Heading = name + " has been slower for a week"
+		c.Paragraphs = []string{name + " has been slower than usual for a week, so HawkEye now treats " + now +
+			" as usual and has closed this alert. It will alert again if responses get slower than that."}
+		c.Facts = append(c.Facts, email.Fact{Label: "Slow since", Value: since}, email.Fact{Label: "Slowest response", Value: Milliseconds(a.SlowPeakMs)})
+	case a.Event == EventSlowRecovery:
+		subject = "HawkEye: " + name + " is back to its usual speed"
+		c.Tone = email.ToneSuccess
+		c.Preheader = name + " is responding at its usual speed again."
+		c.Heading = name + " is back to its usual speed"
+		c.Paragraphs = []string{"Response times for " + name + " are back within what's usual for it."}
+		c.Facts = append(c.Facts, email.Fact{Label: "Slow since", Value: since}, email.Fact{Label: "Slowest response", Value: Milliseconds(a.SlowPeakMs)})
+		if a.ResolvedAt != nil {
+			c.Facts = append(c.Facts, email.Fact{Label: "Slow for", Value: Duration(a.ResolvedAt.Sub(a.StartedAt))})
+		}
+	default:
+		subject = "HawkEye alert: " + name + " is slower than usual"
+		c.Preheader = name + " is online but slower than usual: it usually takes " + usual + " at this hour."
+		c.Heading = name + " is slower than usual"
+		c.Paragraphs = []string{"The website is online, but its responses have stayed above " + Milliseconds(a.SlowThresholdMs) +
+			" for several checks in a row. At this time of day they usually take " + usual + "."}
+		if a.SlowCause != "" {
+			c.Paragraphs = append(c.Paragraphs, a.SlowCause)
+		}
+		c.Paragraphs = append(c.Paragraphs, "Slow responses are often an early sign of trouble: a busy server, a slow database or a problem with the hosting. HawkEye keeps checking and will tell you once when response times are back to normal.")
+		c.Facts = append(c.Facts, email.Fact{Label: "Alert limit", Value: Milliseconds(a.SlowThresholdMs)},
+			email.Fact{Label: "Slowest response", Value: Milliseconds(a.SlowPeakMs)}, email.Fact{Label: "Confirmed at", Value: since})
+	}
 	return c.Message(a.From, a.To, subject)
 }
 

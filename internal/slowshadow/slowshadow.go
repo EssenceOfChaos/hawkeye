@@ -28,8 +28,8 @@ import (
 )
 
 const (
-	// NewNormalAfter is how long a slowdown stays open before responses are taken as the new normal: it closes and the baseline learns again.
-	NewNormalAfter = 7 * 24 * time.Hour
+	// NewNormalAfter is how long a slowdown stays open before responses are taken as the new normal, as for the alerts.
+	NewNormalAfter = baselines.NewNormalAfter
 	// Keep is how long ended shadow slowdowns are kept.
 	Keep = 30 * 24 * time.Hour
 )
@@ -160,12 +160,12 @@ func (j *Job) Step(ctx context.Context) (more bool, err error) {
 	return more, nil
 }
 
-// sweep ends the open shadow slowdowns of monitors that were deleted or whose baseline is learning again (their request changed), forgets their
-// streaks, and deletes shadow slowdowns that ended more than Keep ago, in a bounded batch.
+// sweep ends the open shadow slowdowns of monitors that were deleted, whose baseline is learning again (their request changed) or that now have
+// "slower than usual" alerts on (the alerts own their baseline from then: shadow mode leaves it alone), forgets their streaks, and deletes shadow slowdowns that ended more than Keep ago, in a bounded batch.
 func (j *Job) sweep(ctx context.Context, tx pgx.Tx, now time.Time, events map[string]int) error {
 	rows, err := tx.Query(ctx, `UPDATE slowdown_shadows s SET status = 'resolved', resolved_at = GREATEST(s.started_at, $1), ended_reason = 'stopped'
 		WHERE s.status = 'open' AND NOT EXISTS (SELECT 1 FROM monitors m JOIN monitor_baselines b ON b.monitor_id = m.id
-			WHERE m.id = s.monitor_id AND m.deleted_at IS NULL AND b.status IN ('ready', 'frozen'))
+			WHERE m.id = s.monitor_id AND m.deleted_at IS NULL AND NOT m.slow_usual AND b.status IN ('ready', 'frozen'))
 		RETURNING s.monitor_id`, now)
 	if err != nil {
 		return err
@@ -176,6 +176,14 @@ func (j *Job) sweep(ctx context.Context, tx pgx.Tx, now time.Time, events map[st
 	}
 	if len(stopped) > 0 {
 		events["stopped"] += len(stopped)
+		// A baseline shadow mode froze is unfrozen when its monitor now has the alerts on and no alert slowdown of theirs is open: the baseline
+		// job never computes a frozen baseline, so it would otherwise go stale for good.
+		if _, err := tx.Exec(ctx, `UPDATE monitor_baselines b SET status = 'ready', computed_at = 'epoch'
+			WHERE b.monitor_id = ANY($1) AND b.status = 'frozen'
+				AND EXISTS (SELECT 1 FROM monitors m WHERE m.id = b.monitor_id AND m.slow_usual)
+				AND NOT EXISTS (SELECT 1 FROM slowdowns sd WHERE sd.monitor_id = b.monitor_id AND sd.status = 'open')`, stopped); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM slowdown_shadow_speed WHERE monitor_id = ANY($1)`, stopped); err != nil {
 			return err
 		}
@@ -220,8 +228,8 @@ func (j *Job) replay(ctx context.Context, tx pgx.Tx, lo, hi int64, events map[st
 		if m == nil || m.relearned || !slices.Contains(m.effective, r.region) {
 			continue // no usable baseline, or a location the monitor no longer uses
 		}
-		if m.open != nil && r.at.Sub(m.open.started) >= NewNormalAfter {
-			// Still slower after a week: that is the new normal. The baseline learns the last few days, and the streaks start over.
+		if m.open != nil && r.at.Sub(m.open.started) >= NewNormalAfter && r.ms > m.limit[r.at.UTC().Hour()] {
+			// Still slower after a week (a quicker response is a recovery under way): that is the new normal. The baseline learns the last few days, and the streaks start over.
 			if err := end(ctx, tx, m.open, r.at, "new_normal"); err != nil {
 				return err
 			}
@@ -290,11 +298,11 @@ func (j *Job) replay(ctx context.Context, tx pgx.Tx, lo, hi int64, events map[st
 	return save(ctx, tx, states, dirty)
 }
 
-// load reads the monitors with a usable baseline, their effective locations, open shadow slowdowns and streaks.
+// load reads the monitors with a usable baseline and without "slower than usual" alerts on, their effective locations, open shadow slowdowns and streaks.
 func (j *Job) load(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) (map[uuid.UUID]*monitor, map[key]checks.SlowState, error) {
 	rows, err := tx.Query(ctx, `SELECT m.id, m.organization_id, m.regions, b.limit_ms, b.p50_ms, b.p90_ms
 		FROM monitors m JOIN monitor_baselines b ON b.monitor_id = m.id
-		WHERE m.id = ANY($1) AND m.deleted_at IS NULL AND b.status IN ('ready', 'frozen')`, ids)
+		WHERE m.id = ANY($1) AND m.deleted_at IS NULL AND NOT m.slow_usual AND b.status IN ('ready', 'frozen')`, ids)
 	if err != nil {
 		return nil, nil, err
 	}

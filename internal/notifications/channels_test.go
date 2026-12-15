@@ -96,6 +96,23 @@ func TestWebhookPayloadShapes(t *testing.T) {
 	if dom.Domain == nil || dom.Domain.Name != "example.com" || dom.Domain.Bucket != 7 || dom.Monitor != nil || dom.Incident != nil || dom.Certificate != nil || dom.URL != "https://app/domains" {
 		t.Fatalf("%+v", dom)
 	}
+	usual := buildWebhook(Alert{Event: EventSlow, MonitorID: "m1", StartedAt: start, SlowKind: "usual", SlowThresholdMs: 630, SlowPeakMs: 2400,
+		SlowUsualP50Ms: 180, SlowUsualP90Ms: 420, AppBaseURL: "https://app"}, now)
+	if s := usual.Slowdown; s == nil || s.Kind != "usual" || s.UsualP50Ms == nil || *s.UsualP50Ms != 180 || s.UsualP90Ms == nil || *s.UsualP90Ms != 420 || s.EndedReason != "" {
+		t.Fatalf("%+v", usual.Slowdown)
+	}
+	week := buildWebhook(Alert{Event: EventSlowRecovery, MonitorID: "m1", StartedAt: start, ResolvedAt: &end, SlowKind: "usual", SlowEndedReason: "new_normal",
+		SlowUsualP50Ms: 180, SlowUsualP90Ms: 420, AppBaseURL: "https://app"}, now)
+	if s := week.Slowdown; s == nil || s.EndedReason != "new_normal" || s.ResolvedAt == nil {
+		t.Fatalf("%+v", week.Slowdown)
+	}
+	plain := buildWebhook(Alert{Event: EventSlow, MonitorID: "m1", StartedAt: start, SlowKind: "threshold", SlowThresholdMs: 1000, AppBaseURL: "https://app"}, now)
+	if s := plain.Slowdown; s == nil || s.Kind != "threshold" || s.UsualP50Ms != nil || s.UsualP90Ms != nil {
+		t.Fatalf("%+v", plain.Slowdown)
+	}
+	if b, _ := json.Marshal(plain.Slowdown); strings.Contains(string(b), "usual_p50_ms") || strings.Contains(string(b), "ended_reason") {
+		t.Fatalf("a threshold slowdown has no usual range: %s", b)
+	}
 	if test := buildWebhook(Alert{Event: EventTest, AppBaseURL: "https://app"}, now); test.Monitor != nil || test.Event != "test" {
 		t.Fatalf("%+v", test)
 	}
@@ -256,6 +273,12 @@ func TestChatContentCoversEveryEvent(t *testing.T) {
 		{Alert{Event: EventSSLExpiry, MonitorID: "m1", MonitorName: "Site", SSLExpiresAt: now.Add(72 * time.Hour), SSLBucket: 7, AppBaseURL: "https://app"}, "expires in 3 days", toneWarning, "https://app/monitors/m1"},
 		{Alert{Event: EventSSLExpiry, MonitorID: "m1", MonitorName: "Site", SSLExpiresAt: now.Add(-time.Hour), AppBaseURL: "https://app"}, "has expired", toneBad, "https://app/monitors/m1"},
 		{Alert{Event: EventDomainExpiry, DomainName: "example.com", DomainExpiresAt: now.Add(72 * time.Hour), DomainBucket: 7, AppBaseURL: "https://app"}, "expires in 3 days", toneWarning, "https://app/domains"},
+		{Alert{Event: EventSlow, MonitorID: "m1", MonitorName: "Shop", SlowKind: "usual", SlowThresholdMs: 630, SlowPeakMs: 2400, SlowUsualP50Ms: 180, SlowUsualP90Ms: 420,
+			AppBaseURL: "https://app"}, "🐢 Shop is slower than usual", toneWarning, "https://app/monitors/m1"},
+		{Alert{Event: EventSlowRecovery, MonitorID: "m1", MonitorName: "Shop", SlowKind: "usual", SlowEndedReason: "recovered", SlowPeakMs: 2400,
+			StartedAt: now.Add(-25 * time.Minute), ResolvedAt: &end, AppBaseURL: "https://app"}, "✅ Shop is back to its usual speed", toneGood, "https://app/monitors/m1"},
+		{Alert{Event: EventSlowRecovery, MonitorID: "m1", MonitorName: "Shop", SlowKind: "usual", SlowEndedReason: "new_normal", SlowNewP50Ms: 1800, SlowNewP90Ms: 2600,
+			StartedAt: now.Add(-8 * 24 * time.Hour), ResolvedAt: &end, AppBaseURL: "https://app"}, "🐢 Shop has been slower for a week", toneWarning, "https://app/monitors/m1"},
 	} {
 		m := chatContent(c.a, now)
 		if !strings.Contains(m.Title, c.title) || m.Tone != c.tone || m.Link != c.link {
@@ -279,5 +302,14 @@ func mustUnmarshal(t *testing.T, b []byte, v any) {
 	t.Helper()
 	if err := json.Unmarshal(b, v); err != nil {
 		t.Fatalf("%s: %v", b, err)
+	}
+}
+
+func TestUsualRecoveryChatDoesNotClaimTheUsualRange(t *testing.T) {
+	now := time.Date(2026, 10, 12, 15, 0, 0, 0, time.UTC)
+	m := chatContent(Alert{Event: EventSlowRecovery, MonitorID: "m1", MonitorName: "Shop", SlowKind: "usual", SlowEndedReason: "recovered", SlowPeakMs: 2400,
+		StartedAt: now.Add(-25 * time.Minute), ResolvedAt: &now, AppBaseURL: "https://app"}, now)
+	if strings.Contains(m.Lines[0], "within") || !strings.Contains(m.Lines[0], "after 25m (slowest 2,400 ms)") {
+		t.Fatalf("%q: recovering means under the limit, not within the usual range", m.Lines[0])
 	}
 }

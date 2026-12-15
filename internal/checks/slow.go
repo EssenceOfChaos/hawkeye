@@ -14,6 +14,7 @@ const (
 	NoSpeedChange SpeedTransition = iota
 	BecameSlow                    // responses stayed above the threshold for the required number of checks
 	BackToNormal                  // and then stayed at or under it as long
+	NewNormal                     // a "slower than usual" slowdown lasted a week: those responses are now usual (checks.Store, not ApplySpeed)
 )
 
 // ApplySpeed folds one successful check's response time into the state. A monitor becomes slow only after `checks` slow responses in a row, and

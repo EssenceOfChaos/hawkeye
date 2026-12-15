@@ -317,3 +317,22 @@ func TestSlowResponseAlertsAreDelivered(t *testing.T) {
 		t.Fatalf("%s\n%s", m.Subject, m.Text)
 	}
 }
+
+func TestSlowerThanUsualAlertsAreDelivered(t *testing.T) {
+	e := newEnv(t, 5)
+	var setting, slowdown, delivery uuid.UUID
+	e.pool.QueryRow(t.Context(), `INSERT INTO notification_settings (organization_id, channel, destination, verified_at)
+		VALUES ($1, 'email', 'ops@example.com', now()) RETURNING id`, e.org).Scan(&setting)
+	e.pool.QueryRow(t.Context(), `INSERT INTO slowdowns (monitor_id, started_at, threshold_ms, peak_ms, kind, usual_p50_ms, usual_p90_ms)
+		VALUES ($1, now() - interval '5 minutes', 630, 2400, 'usual', 180, 420) RETURNING id`, e.monitor).Scan(&slowdown)
+	e.pool.QueryRow(t.Context(), `INSERT INTO notification_deliveries (slowdown_id, notification_setting_id, event_type)
+		VALUES ($1, $2, 'slow') RETURNING id`, slowdown, setting).Scan(&delivery)
+
+	mail := &scriptedSender{}
+	if worked, err := dispatcher(e, mail, notifications.DispatcherConfig{}).ProcessOne(t.Context()); !worked || err != nil {
+		t.Fatalf("worked=%v err=%v", worked, err)
+	}
+	if m := mail.sent[0]; m.Subject != "HawkEye alert: Site is slower than usual" || !strings.Contains(m.Text, "180 to 420 ms") {
+		t.Fatalf("%s\n%s", m.Subject, m.Text)
+	}
+}

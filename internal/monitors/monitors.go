@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"hawkeye/internal/baselines"
 	"hawkeye/internal/checks"
 	"hawkeye/internal/cronschedule"
 	"hawkeye/internal/milestones"
@@ -1671,8 +1672,12 @@ func resetDNSChanges(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 	return nil
 }
 
-// resetSpeed clears a monitor's slow-response streaks (its own and every location's) and quietly closes its open slowdown.
+// resetSpeed clears a monitor's slow-response streaks (its own and every location's) and quietly closes its open slowdown. A frozen baseline
+// learns again: the "slower than usual" slowdown that froze it is closed, and nothing else would unfreeze it.
 func resetSpeed(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+	if err := baselines.Unfreeze(ctx, tx, id); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `UPDATE monitors SET slow_streak = 0, normal_streak = 0 WHERE id = $1`, id); err != nil {
 		return err
 	}

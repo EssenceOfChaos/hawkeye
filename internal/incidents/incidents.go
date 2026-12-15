@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"hawkeye/internal/baselines"
 	"hawkeye/internal/checks"
 	"hawkeye/internal/notifications"
 	"hawkeye/internal/secrets"
@@ -137,28 +138,39 @@ func (Engine) StoppedForPlan(ctx context.Context, tx pgx.Tx, monitorIDs []uuid.U
 	return notifications.CancelHeldOutages(ctx, tx, ids)
 }
 
-// SlowStarted opens a slowdown for a monitor whose responses have stayed above its threshold, and queues the slow-response alerts. At most one
-// slowdown is open per monitor (partial unique index); a second call is a no-op.
-func (Engine) SlowStarted(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, thresholdMs, responseMs int, timings *checks.Timings, at time.Time) error {
+// SlowStarted opens a slowdown for a monitor whose responses have stayed above its limit, and queues the slow-response alerts. At most one
+// slowdown is open per monitor (partial unique index); a second call is a no-op. A "slower than usual" slowdown freezes the monitor's baseline,
+// so the slow responses aren't learned as usual while it lasts.
+func (Engine) SlowStarted(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, s checks.SlowStart) error {
 	// What got slower, compared with the past week: said in the alert and on the monitor's page.
 	var cause string
-	if timings != nil {
-		usual, err := usualTimings(ctx, tx, monitorID, at)
+	if s.Timings != nil {
+		usual, err := usualTimings(ctx, tx, monitorID, s.At)
 		if err != nil {
 			return err
 		}
-		cause = SlowCause(timings, usual)
+		cause = SlowCause(s.Timings, usual)
+	}
+	var p50, p90 *int
+	if s.Kind == checks.SlowKindUsual {
+		p50, p90 = &s.UsualP50Ms, &s.UsualP90Ms
 	}
 	var id, orgID uuid.UUID
-	err := tx.QueryRow(ctx, `INSERT INTO slowdowns (monitor_id, started_at, threshold_ms, peak_ms, cause)
-		SELECT id, $2, $3, $4, NULLIF($5, '') FROM monitors WHERE id = $1
+	err := tx.QueryRow(ctx, `INSERT INTO slowdowns (monitor_id, started_at, threshold_ms, peak_ms, cause, kind, usual_p50_ms, usual_p90_ms)
+		SELECT id, $2, $3, $4, NULLIF($5, ''), $6, $7, $8 FROM monitors WHERE id = $1
 		ON CONFLICT (monitor_id) WHERE status = 'open' DO NOTHING
-		RETURNING id, (SELECT organization_id FROM monitors WHERE id = $1)`, monitorID, at, thresholdMs, responseMs, cause).Scan(&id, &orgID)
+		RETURNING id, (SELECT organization_id FROM monitors WHERE id = $1)`, monitorID, s.At, s.ThresholdMs, s.ResponseMs, cause, s.Kind, p50, p90).
+		Scan(&id, &orgID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil // already open: do not notify twice
 	}
 	if err != nil {
 		return err
+	}
+	if s.Kind == checks.SlowKindUsual {
+		if _, err := baselines.Freeze(ctx, tx, monitorID); err != nil {
+			return err
+		}
 	}
 	// A slowdown is already confirmed by several slow checks in a row, so the alert delay does not apply; quiet hours do.
 	timing, err := notifications.MonitorTiming(ctx, tx, monitorID)
@@ -170,16 +182,41 @@ func (Engine) SlowStarted(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, t
 }
 
 // SlowEnded closes the monitor's open slowdown, if any, and queues the "back to normal" alerts (or cancels a slow alert still held in quiet hours).
-func (Engine) SlowEnded(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, at time.Time) error {
+// reason is checks.SlowEndRecovered or, for a "slower than usual" slowdown open for baselines.NewNormalAfter, checks.SlowEndNewNormal: then the
+// range the monitor's responses now have is recorded for the alert, and its baseline learns again from the last few days. A "slower than usual"
+// slowdown that recovered unfreezes the baseline.
+func (Engine) SlowEnded(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, at time.Time, reason string) error {
 	var id, orgID uuid.UUID
-	err := tx.QueryRow(ctx, `UPDATE slowdowns sd SET status = 'resolved', resolved_at = GREATEST(sd.started_at, $2)
+	var kind string
+	err := tx.QueryRow(ctx, `UPDATE slowdowns sd SET status = 'resolved', resolved_at = GREATEST(sd.started_at, $2), ended_reason = $3
 		FROM monitors m WHERE sd.monitor_id = $1 AND sd.status = 'open' AND m.id = sd.monitor_id
-		RETURNING sd.id, m.organization_id`, monitorID, at).Scan(&id, &orgID)
+		RETURNING sd.id, m.organization_id, sd.kind`, monitorID, at, reason).Scan(&id, &orgID, &kind)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
+	}
+	if kind == checks.SlowKindUsual {
+		switch reason {
+		case checks.SlowEndNewNormal:
+			p50, p90, ok, err := baselines.Recent(ctx, tx, monitorID, at.Add(-baselines.RelearnWindow), at)
+			if err != nil {
+				return err
+			}
+			if ok {
+				if _, err := tx.Exec(ctx, `UPDATE slowdowns SET new_p50_ms = $2, new_p90_ms = $3 WHERE id = $1`, id, p50, p90); err != nil {
+					return err
+				}
+			}
+			if err := baselines.Relearn(ctx, tx, monitorID, at); err != nil {
+				return err
+			}
+		default:
+			if err := baselines.Unfreeze(ctx, tx, monitorID); err != nil {
+				return err
+			}
+		}
 	}
 	if err := notifications.CancelHeldSlow(ctx, tx, id); err != nil {
 		return err

@@ -511,3 +511,53 @@ func TestTCPFlapAlertNamesHostPortWithoutALink(t *testing.T) {
 		t.Fatalf("%v %s", err, body)
 	}
 }
+
+func TestRenderSlowerThanUsualAlerts(t *testing.T) {
+	start := time.Date(2026, 11, 2, 9, 15, 0, 0, time.UTC)
+	end := start.Add(25 * time.Minute)
+	base := Alert{MonitorID: "m1", MonitorName: "Shop", MonitorURL: "https://shop.example.com", StartedAt: start, SlowThresholdMs: 630, SlowPeakMs: 2400,
+		SlowKind: "usual", SlowUsualP50Ms: 180, SlowUsualP90Ms: 420, AppBaseURL: "https://app.example.com", To: "me@example.com", From: "alerts@example.com"}
+
+	slow := base
+	slow.Event = EventSlow
+	m := Render(slow)
+	if m.Subject != "HawkEye alert: Shop is slower than usual" {
+		t.Fatalf("%q", m.Subject)
+	}
+	for _, want := range []string{"Shop is slower than usual", "stayed above 630 ms for several checks in a row",
+		"At this time of day they usually take 180 to 420 ms.", "2,400 ms", "Usual at this hour", "Alert limit"} {
+		if !strings.Contains(m.Text, want) {
+			t.Errorf("slow alert missing %q:\n%s", want, m.Text)
+		}
+	}
+	if strings.Contains(strings.ToLower(m.Text), "threshold") {
+		t.Errorf("a usual slowdown has no threshold of the customer's:\n%s", m.Text)
+	}
+
+	back := base
+	back.Event, back.ResolvedAt, back.SlowEndedReason = EventSlowRecovery, &end, "recovered"
+	m = Render(back)
+	// Sent later, at another hour: the range is the one when it started. And recovering means under the limit, not within p50 to p90.
+	if strings.Contains(m.Text, "Usual at this hour") || !strings.Contains(m.Text, "Usual when it started") || strings.Contains(m.Text, "within its usual") {
+		t.Errorf("recovery copy:\n%s", m.Text)
+	}
+	if m.Subject != "HawkEye: Shop is back to its usual speed" || !strings.Contains(m.Text, "back within what's usual for it") ||
+		!strings.Contains(m.Text, "25m") {
+		t.Fatalf("%q\n%s", m.Subject, m.Text)
+	}
+
+	week := back
+	week.SlowEndedReason, week.SlowNewP50Ms, week.SlowNewP90Ms = "new_normal", 1800, 2600
+	m = Render(week)
+	if m.Subject != "HawkEye: Shop has been slower for a week" || !strings.Contains(m.Text,
+		"Shop has been slower than usual for a week, so HawkEye now treats 1,800 to 2,600 ms as usual and has closed this alert.") {
+		t.Fatalf("%q\n%s", m.Subject, m.Text)
+	}
+	if strings.Contains(m.Text, "Usual at this hour") {
+		t.Errorf("new normal copy:\n%s", m.Text)
+	}
+	week.SlowNewP50Ms, week.SlowNewP90Ms = 0, 0
+	if m = Render(week); !strings.Contains(m.Text, "now treats its current response times as usual") {
+		t.Fatalf("without a range:\n%s", m.Text)
+	}
+}
