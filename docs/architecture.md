@@ -53,7 +53,7 @@ internal/waitlist      "Get notified" sign-ups for coming-soon features
 internal/imports       imports from other services (docs/plan-uptimerobot-import.md): the preview, its questions and gap counts, storage in `imports` (migration `000071`, credentials sealed for 24 hours) and applying through the monitor, destination, maintenance and status page services, once; `import_source`/`import_source_id` on those tables stop anything being made twice. `internal/imports/uptimerobot` reads an account with a read-only key and maps it
 internal/retention     batched per-plan data retention + credential housekeeping (runs inside cmd/worker)
 internal/rollups       hourly totals of check results (check_rollups, with a response-time histogram) built by a job beside the scheduler, and rollups.Source, which readers use to combine them with raw results
-internal/baselines     what each monitor's response times usually are at each UTC hour (monitor_baselines), learned from the rollups' histograms by a job, for "slower than usual" alerts
+internal/baselines     what each monitor's response times usually are at each UTC hour (monitor_baselines), learned from the rollups' histograms by a job, for "slower than usual" alerts: with `monitors.slow_usual` on, `checks.Store` uses the hour's limit as the slow-response threshold
 internal/slowshadow    shadow mode for those alerts until they are released: replays new results against the baselines and records the slowdowns that would have opened (slowdown_shadows), without alerting
 internal/billing       Stripe: provider interface (+ SDK implementation and fake), checkout/portal/cancel/resync, signed webhook intake, event processing
 internal/email         Sender interface (console, in-memory and SMTP senders)

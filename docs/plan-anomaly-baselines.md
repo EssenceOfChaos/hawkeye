@@ -1,7 +1,9 @@
 # Plan: "slower than usual" alerts (response-time baselines)
 
 Status: **steps 1 to 3 built** (the histograms, the baselines and shadow mode, migrations `000062` to `000064`) and
-shipped (2026-12-05, PR #125). **Next: let shadow mode run** (release-bar check around 2026-12-15 to 19) before steps 4 to 6. About 4 build weeks in all. It builds on slow-response alerts (migration `000021`), hourly rollups
+shipped (2026-12-05, PR #125). **Step 4 built** (2026-12-15, migration `000073`): detection and the alerts, with nothing customers can turn on
+until step 5 (see *As built (step 4)* under section 4). **Next:** read the release bar on the staff page, step 5 (API, MCP, form, chart band), then
+step 6. About 4 build weeks in all. It builds on slow-response alerts (migration `000021`), hourly rollups
 (`internal/rollups`, migration `000047`) and the timing breakdown (`docs/plan-timing-breakdown.md`), and it adds the per-hour histogram that the
 roadmap's "percentiles" stretch item needs.
 
@@ -139,6 +141,22 @@ ALTER TABLE slowdowns ADD COLUMN kind text NOT NULL DEFAULT 'threshold' CHECK (k
   value, the existing 2 to 10 range applies.
 - `SlowStarted` stores `kind = 'usual'`, the limit that applied as `threshold_ms`, and that hour's p50 and p90. `SlowCause` is reused as is.
 - **Re-checks and failed checks** are left out, as they are today. A down site is an incident, not a slowdown.
+
+**As built (step 4):**
+
+- `checks.Store.Record` reads `slow_usual`, the open slowdown's kind and start, and the baseline's status and its limit, p50 and p90 for the
+  result's UTC hour. With the setting on and the baseline `ready` or `frozen`, that limit goes to the unchanged `ApplySpeed` and `recordSpeed`;
+  while it is `learning` (or missing) the alerts are off, and an open slowdown is left as it is. Each check is compared with its own hour's limit.
+- The slowdown hook takes a `checks.SlowStart` (kind, limit, the hour's usual range) and `SlowEnded(…, reason)`. Opening a usual slowdown freezes
+  the baseline; recovering unfreezes it. At the first counted success after `baselines.NewNormalAfter` (7 days), the store ends it as
+  `new_normal`: the streaks start over, `slowdowns.new_p50_ms`/`new_p90_ms` get the range of the last `RelearnWindow` (4 days) from the hourly
+  histograms (NULL without any), and `baselines.Relearn` runs. Shadow mode uses the same constant.
+- No new event types: the new normal is sent as `slow_recovery` (PagerDuty resolves; quiet hours and routing unchanged), and the copy follows
+  `kind` and `ended_reason`. Webhooks add `kind`, `usual_p50_ms`, `usual_p90_ms` and `ended_reason` to `slowdown`.
+- Quiet closes (`monitors.resetSpeed`, the plan pause) unfreeze the baseline, or nothing would.
+- Shadow mode skips monitors with `slow_usual` on, and ends an open shadow slowdown as `stopped` when the alert is turned on: the alerts own
+  that baseline from then.
+- `slow_checks` is used as stored. Step 5 sets it to `baselines.SlowChecks` (5) when the API turns `slow_usual` on without a value.
 
 ### 5. Where it's shown
 
