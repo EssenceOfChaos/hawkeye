@@ -164,6 +164,17 @@ func TestBothModesAreRefusedWithChooseOne(t *testing.T) {
 	if err != nil || !got.SlowUsual || got.SlowThresholdMs != nil || got.SlowChecks != 5 {
 		t.Fatalf("switching modes: %+v %v", got, err)
 	}
+	// And back: a threshold brings back its own default, unless slow_checks is sent.
+	up = monitors.UpdateInput{}
+	json.Unmarshal([]byte(`{"slow_usual": false, "slow_threshold_ms": 1500}`), &up)
+	if got, err := svc.Update(t.Context(), org, m.ID, up); err != nil || got.SlowUsual || got.SlowChecks != 3 {
+		t.Fatalf("back to a threshold: %+v %v", got, err)
+	}
+	up = monitors.UpdateInput{}
+	json.Unmarshal([]byte(`{"slow_usual": true, "slow_threshold_ms": null, "slow_checks": 4}`), &up)
+	if got, err := svc.Update(t.Context(), org, m.ID, up); err != nil || got.SlowChecks != 4 {
+		t.Fatalf("a value sent wins: %+v %v", got, err)
+	}
 }
 
 func TestSlowerThanUsualIsNotForDNSOrHeartbeats(t *testing.T) {

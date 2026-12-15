@@ -1349,7 +1349,7 @@ func (s *Service) Get(ctx context.Context, orgID, id uuid.UUID) (Monitor, error)
 		if err != nil && !errors.Is(err, baselines.ErrNone) {
 			return Monitor{}, err
 		}
-		u := baselines.UsualFor(b, err == nil, time.Now(), m.EffectiveCheckIntervalSeconds)
+		u := baselines.UsualFor(b, err == nil, time.Now(), m.EffectiveCheckIntervalSeconds, len(m.Regions))
 		m.UsualResponse = &u
 	}
 	return m, nil
@@ -1488,10 +1488,13 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 		}
 		if in.SlowUsual != nil {
 			f.slowUsual = *in.SlowUsual
-			if f.slowUsual && !cur.SlowUsual {
-				// Turning the mode on brings its own default for checks in a row, unless one is sent below.
-				f.slowChecks = baselines.SlowChecks
-			}
+		}
+		// Switching modes brings the new mode's default for checks in a row (5 slower than usual, 3 over a threshold), unless one is sent below.
+		switch {
+		case f.slowUsual && !cur.SlowUsual:
+			f.slowChecks = baselines.SlowChecks
+		case cur.SlowUsual && !f.slowUsual && f.slowThreshold != nil:
+			f.slowChecks = DefaultSlowChecks
 		}
 		if in.SlowChecks != nil {
 			f.slowChecks = *in.SlowChecks

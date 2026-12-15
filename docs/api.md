@@ -260,7 +260,7 @@ classes first, then codes in order, dropping a code its class already covers. Re
 one or the other, or both when they agree, as a monitor read back and sent again does), `check_interval_seconds` (30–86400, at least the plan minimum: 300 on Free, 60 on Pro, 30 on Agency; default 60, or the plan minimum
 when that is longer, so 30 s is only ever chosen), `timeout_seconds` (1–30 and **at most half the interval**, so 15 at 30 s; default 10), `slow_threshold_ms` (100–60000 and below the timeout, or null = off; see *Slow-response alerts*), `slow_usual` (boolean, default false: alert when
 slower than usual instead of over a threshold; never together with `slow_threshold_ms`, a 400 on `slow_usual` saying "choose one"; not for DNS monitors or
-heartbeats; and refused when the monitor is checked too rarely to learn, see *Slower than usual*) and `slow_checks` (2–10, default 3, or 5 when `slow_usual` turns on and none is sent), `trace_context` (boolean, default false; see *Trace context*), `capture_failure_body` (boolean, default false; website, API and multi-step monitors only, a 400 otherwise; see *Failure snapshots*), `recheck` (`auto` default, `always` or `off`; see *Re-check before alerting*), `tag_ids`, `alert_delay_minutes` (0–1440, default 0), `quiet_hours` (`{start, end, timezone}` or null; see *Alert routing, alert delay and quiet hours*) and `flap_suppression` (boolean, default true; see *Grouped alerts and flapping*). Read-only and ignored if sent: `flapping_since`, `slow_since`, `current_status`, `consecutive_*`, `last_*`,
+heartbeats; and refused when the monitor is checked too rarely to learn, see *Slower than usual*) and `slow_checks` (2–10, default 3; switching modes without sending it sets the new mode's default, 5 for `slow_usual` and 3 for a threshold), `trace_context` (boolean, default false; see *Trace context*), `capture_failure_body` (boolean, default false; website, API and multi-step monitors only, a 400 otherwise; see *Failure snapshots*), `recheck` (`auto` default, `always` or `off`; see *Re-check before alerting*), `tag_ids`, `alert_delay_minutes` (0–1440, default 0), `quiet_hours` (`{start, end, timezone}` or null; see *Alert routing, alert delay and quiet hours*) and `flap_suppression` (boolean, default true; see *Grouped alerts and flapping*). Read-only and ignored if sent: `flapping_since`, `slow_since`, `current_status`, `consecutive_*`, `last_*`,
 `enabled` (use pause/resume), `organization_id`, `stats_since` (use reset-stats; null when the stats were never reset), `maintenance_until` (when the
 maintenance covering it ends; null when none does) and `maintenance_endable` (a window covering only this monitor is active, so
 `DELETE /monitors/:id/maintenance` would end it). `effective_check_interval_seconds` is what the scheduler will use: the stored
@@ -971,8 +971,8 @@ checks in a row (default 5 in this mode). The slowdown has `kind: "usual"`, its 
 the new normal (`ended_reason: "new_normal"`): HawkEye then learns again from the last 4 days.
 
 `GET /monitors/:id` carries `usual_response` for website, TCP and multi-step monitors (not in the list): `status` (`learning` or `ready`), the current
-UTC hour's `p50_ms`, `p90_ms` and `limit_ms` (null while there are no values), `learning_days_left` while learning (about how many days, at least 1), and
-`p50_by_hour` and `p90_by_hour` (24 values each, index = UTC hour) when there are values; the app draws them as a band on the response-time chart.
+UTC hour's `p50_ms`, `p90_ms` and `limit_ms` (null while there are no values), `learning_days_left` while learning (about how many days, at least 1, counting each location's checks), and
+`p50_by_hour` and `p90_by_hour` (24 values each, index = UTC hour) when there are values; once the status is `ready`, the app draws them as a band on the response-time chart.
 
 ## Uptime badges
 

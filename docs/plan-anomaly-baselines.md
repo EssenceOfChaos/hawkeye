@@ -167,7 +167,7 @@ ALTER TABLE slowdowns ADD COLUMN kind text NOT NULL DEFAULT 'threshold' CHECK (k
 - **Monitor form:** "Alert on slow responses: Off / When slower than usual / When slower than [ ] ms". "Slower than usual" comes first and is
   described as needing no setup.
 - **Monitor page:** a shaded **usual range** band (p50 to p90 for each hour) behind the response-time chart, from `monitor_baselines`. It's shown
-  for every monitor with a baseline, whether or not the alert is on. That shows what the feature does before anyone turns it on, and it explains
+  for every monitor with a ready baseline, whether or not the alert is on. That shows what the feature does before anyone turns it on, and it explains
   every alert. Hovering the band shows "Usually 180 to 420 ms at 14:00 UTC".
 - **Alerts** (`notifications.renderSlow`): "is slower than usual" with the usual range for that hour, instead of "slower than 500 ms". The
   "new normal" close has its own copy. Slack, Discord, Teams, Telegram, PagerDuty and webhooks all receive the same facts. Webhooks get `kind`,
@@ -194,6 +194,9 @@ ALTER TABLE slowdowns ADD COLUMN kind text NOT NULL DEFAULT 'threshold' CHECK (k
   only. The monitor page says "slow-response alert when slower than usual", shows "Learning what's usual: about N days left." while learning and
   on, and its own slowdown banner. The band (`usualBand` in `web/src/chartData.ts`) is drawn for buckets of an hour or less, per point by its UTC
   hour, with the "Usually … at HH:00 UTC" tooltip line.
+- **Changed after release (2026-12-15):** the band is drawn only once the baseline is `ready`, for every monitor whether or not the alert is on,
+  not while it is still learning: a band from a few hours of data misled more than it showed. Switching back to a threshold through the API
+  sets 3 checks in a row again (5 for slower than usual), and the learning countdown counts each location's checks.
 
 ### 6. Rollout: shadow mode first
 

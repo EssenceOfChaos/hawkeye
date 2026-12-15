@@ -562,8 +562,8 @@ export function Alerts() {
           about 3 days of response times before it can alert, and the monitor’s page says how long is left. Or choose a threshold in milliseconds.
           Either way it takes several slow checks in a row, and the alert says what got slower (the DNS lookup, connecting, the TLS handshake or the
           server’s wait) compared with the monitor’s past week. You get one message when it is back to normal; with slower than usual, if it is still
-          slower a week later, you get one saying this is the new normal, and HawkEye learns it. The response-time chart shades the usual range for
-          each hour.</li>
+          slower a week later, you get one saying this is the new normal, and HawkEye learns it. Once it has learned, the response-time chart shades
+          the usual range for each hour.</li>
         <li><strong>Certificates</strong> 30, 14, 7 and 1 days before they expire, and <strong>domains</strong> before their registration lapses.</li>
       </ul>
       <p>

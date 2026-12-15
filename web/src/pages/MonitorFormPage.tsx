@@ -914,7 +914,7 @@ export function MonitorFormPage() {
             summary={alertsSummary({ recheck, delay: alertDelay, slowMs: slowMode === 'threshold' ? Number(slowMs) || null : null, slowUsual: slowMode === 'usual', quiet, flap })}>
             <fieldset className="group">
               <legend>Alert on slow responses</legend>
-              <div className="slow-modes" role="radiogroup" aria-label="Alert on slow responses">
+              <div className="slow-modes">
                 <label><input type="radio" name="slow-mode" checked={slowMode === 'off'} onChange={() => chooseSlowMode('off')} /> Off</label>
                 <label>
                   <input type="radio" name="slow-mode" checked={slowMode === 'usual'} onChange={() => chooseSlowMode('usual')}

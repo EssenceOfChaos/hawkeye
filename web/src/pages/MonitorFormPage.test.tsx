@@ -346,6 +346,9 @@ describe('MonitorFormPage editing', () => {
     await fill('Shop')
     const box = screen.getByLabelText('Slower than (milliseconds)')
     expect(box).toBeDisabled()
+    // The fieldset's legend names the choice once; no second label for screen readers to repeat.
+    expect(screen.getByRole('group', { name: 'Alert on slow responses' })).toBeInTheDocument()
+    expect(screen.queryByRole('radiogroup', { name: 'Alert on slow responses' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByLabelText('When slower than usual'))
     expect(box).toBeDisabled()
     await userEvent.tab()
