@@ -68,7 +68,7 @@ func (s *Service) cloneInput(ctx context.Context, src Monitor) (CreateInput, err
 	in.URL, in.Method, in.CheckIntervalSeconds, in.TimeoutSeconds = src.URL, &method, &interval, &timeout
 	in.ExpectedStatusCodes = slices.Clone([]string(src.ExpectedStatusCodes))
 	in.Headers, in.Body, in.Assertions = slices.Clone(src.Headers), src.Body, slices.Clone(src.Assertions)
-	in.SlowThresholdMs, in.SlowChecks = src.SlowThresholdMs, &src.SlowChecks
+	in.SlowThresholdMs, in.SlowChecks, in.SlowUsual = src.SlowThresholdMs, &src.SlowChecks, &src.SlowUsual
 	in.TraceContext, in.CaptureFailureBody = &src.TraceContext, &src.CaptureFailureBody
 	if src.Auth.Type != "" && src.Auth.Type != "none" {
 		var sealed string
