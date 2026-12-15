@@ -47,6 +47,7 @@ describe('CertificateCard', () => {
     render(<CertificateCard monitor={{ url: https, ssl: ssl(6.5) }} />)
     expect(screen.getByRole('timer')).toHaveAccessibleName('6 days, 12 hours and 0 minutes until the certificate expires')
     expect(screen.getByText('Expiring soon')).toBeInTheDocument()
+    expect(screen.getByText(/^Expires .+ · last read /)).toBeInTheDocument() // one line, to keep the card short
     const items = screen.getAllByRole('listitem')
     // 30, 14 and 7 days have passed; 1 day is upcoming; the last item is the expiry itself.
     expect(within(items[0]).getByText(/sent, or due/)).toBeInTheDocument()
@@ -54,6 +55,21 @@ describe('CertificateCard', () => {
     expect(within(items[3]).getByText('upcoming')).toBeInTheDocument()
     expect(items[0]).toHaveClass('reached')
     expect(items[3]).not.toHaveClass('reached')
+  })
+
+  it('folds the warning-email schedule away, naming the next one in its title', () => {
+    const { container, rerender } = render(<CertificateCard monitor={{ url: https, ssl: ssl(20) }} />)
+    const fold = container.querySelector('details')!
+    expect(fold).toHaveClass('d-collapse')
+    expect(fold.open).toBe(false)
+    expect(fold.querySelector('summary')).toHaveTextContent('Warning emails · next 14 days before it expires')
+    expect(within(fold).getAllByRole('listitem')).toHaveLength(5) // the schedule is inside the fold
+    rerender(<CertificateCard monitor={{ url: https, ssl: ssl(80) }} />)
+    expect(container.querySelector('summary')).toHaveTextContent('Warning emails · next 30 days before it expires')
+    rerender(<CertificateCard monitor={{ url: https, ssl: ssl(0.5) }} />)
+    expect(container.querySelector('summary')).toHaveTextContent('Warning emails · next when it expires')
+    rerender(<CertificateCard monitor={{ url: https, ssl: ssl(-3) }} />)
+    expect(container.querySelector('summary')).toHaveTextContent('Warning emails · all sent')
   })
 
   it('a healthy certificate has no warnings reached', () => {

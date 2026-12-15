@@ -55,7 +55,7 @@ export function CertBadge({ monitor }: { monitor: Pick<Monitor, 'url' | 'ssl'> }
   )
 }
 
-/** The monitor page's certificate panel: a live countdown and the schedule of warning emails as a timeline. */
+/** The monitor page's certificate panel: a live countdown, and the schedule of warning emails folded away under a line naming the next one. */
 export function CertificateCard({ monitor }: { monitor: Pick<Monitor, 'url' | 'ssl'> }) {
   const now = useNow()
   const isHttps = monitor.url.toLowerCase().startsWith('https://')
@@ -90,40 +90,51 @@ function CertificateDetails({ ssl, now }: { ssl: SSLInfo; now: number }) {
               <Digit value={hours} label="hours" />
               <Digit value={minutes} label="min" />
             </div>
-            <p className="hint">Expires {expires.toLocaleString()}</p>
+            <p className="hint">Expires {expires.toLocaleString()} · last read {new Date(ssl.checked_at).toLocaleString()}</p>
           </>
         )}
-        <p className="hint">Last read {new Date(ssl.checked_at).toLocaleString()}</p>
+        {tone === 'expired' && <p className="hint">Last read {new Date(ssl.checked_at).toLocaleString()}</p>}
       </div>
-      <div>
-        <h3 className="cert-timeline-h">Warning emails</h3>
-        <ul className="d-timeline d-timeline-vertical d-timeline-compact cert-timeline">
-          {MILESTONES.map((m) => {
-            const reached = daysLeft <= m
-            return (
-              <li key={m} className={reached ? 'reached' : ''}>
-                <hr />
-                <div className="d-timeline-middle" aria-hidden="true">{reached ? '✔' : '○'}</div>
-                <div className="d-timeline-end">
-                  <strong>{m === 1 ? '1 day' : `${m} days`} before</strong>
-                  <span className="hint"> {reached ? 'sent, or due on the next check' : 'upcoming'}</span>
-                </div>
-                <hr />
-              </li>
-            )
-          })}
-          <li className={tone === 'expired' ? 'reached expired' : ''}>
-            <hr />
-            <div className="d-timeline-middle" aria-hidden="true">{tone === 'expired' ? '✖' : '○'}</div>
-            <div className="d-timeline-end">
-              <strong>Expires {expires.toLocaleDateString()}</strong>
-              <span className="hint"> {tone === 'expired' ? 'alert sent, or due on the next check' : 'final alert if it lapses'}</span>
-            </div>
-          </li>
-        </ul>
-      </div>
+      <details className="d-collapse d-collapse-arrow cert-fold">
+        <summary className="d-collapse-title">
+          <strong>Warning emails</strong> <span className="hint">· {nextWarning(daysLeft)}</span>
+        </summary>
+        <div className="d-collapse-content">
+          <ul className="d-timeline d-timeline-vertical d-timeline-compact cert-timeline">
+            {MILESTONES.map((m) => {
+              const reached = daysLeft <= m
+              return (
+                <li key={m} className={reached ? 'reached' : ''}>
+                  <hr />
+                  <div className="d-timeline-middle" aria-hidden="true">{reached ? '✔' : '○'}</div>
+                  <div className="d-timeline-end">
+                    <strong>{m === 1 ? '1 day' : `${m} days`} before</strong>
+                    <span className="hint"> {reached ? 'sent, or due on the next check' : 'upcoming'}</span>
+                  </div>
+                  <hr />
+                </li>
+              )
+            })}
+            <li className={tone === 'expired' ? 'reached expired' : ''}>
+              <hr />
+              <div className="d-timeline-middle" aria-hidden="true">{tone === 'expired' ? '✖' : '○'}</div>
+              <div className="d-timeline-end">
+                <strong>Expires {expires.toLocaleDateString()}</strong>
+                <span className="hint"> {tone === 'expired' ? 'alert sent, or due on the next check' : 'final alert if it lapses'}</span>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </details>
     </div>
   )
+}
+
+/** The folded schedule's title: which warning email comes next. */
+function nextWarning(daysLeft: number) {
+  if (daysLeft <= 0) return 'all sent'
+  const m = MILESTONES.find((d) => daysLeft > d)
+  return m === undefined ? 'next when it expires' : `next ${m === 1 ? '1 day' : `${m} days`} before it expires`
 }
 
 /** Dashboard panel listing certificates that need attention. */
