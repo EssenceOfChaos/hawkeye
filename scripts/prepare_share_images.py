@@ -44,6 +44,7 @@ IMAGES = {
     "dns-lookup": ("Free tool", "DNS<br><em>Lookup</em>", "A, MX, TXT, CAA and more for any domain, from a public resolver."),
     "domain-expiry-checker": ("Free tool", "Domain Expiry<br><em>Checker</em>", "When a domain expires, who it is registered with and its registry status."),
     "security-headers-checker": ("Free tool", "Security Headers<br><em>Checker</em>", "Grade HSTS, Content Security Policy and more, and see what to add."),
+    "cron-expression-explainer": ("Free tool", "Cron Expression<br><em>Explainer</em>", "Read any cron expression in plain English, with its next run times."),
     "uptime-sla-calculator": ("Free tool", "Uptime SLA<br><em>Calculator</em>", "How much downtime does 99.9% allow? Per day, week, month and year."),
     "downtime-cost-calculator": ("Free tool", "Downtime Cost<br><em>Calculator</em>", "Estimate the revenue a website outage puts at risk."),
     "compare-checkly": ("Compare", "HawkEye<br>vs <em>Checkly</em>", "Flat pricing, no metered check runs. Status pages and AI included.", 56),

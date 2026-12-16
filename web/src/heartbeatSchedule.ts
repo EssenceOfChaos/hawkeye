@@ -1,5 +1,6 @@
 // Helpers for heartbeats on a cron schedule (docs/plan-heartbeat-schedules.md). What an expression means is the server's job
-// (POST /monitors/heartbeat-schedule/preview), so nothing here parses cron.
+// (POST /monitors/heartbeat-schedule/preview), so the monitor form doesn't parse cron. (The free explainer, tools/cron.ts, does, to explain as
+// you type, and a test holds it to the server's answers.)
 
 /** Common schedules, to fill the expression field. */
 export const SCHEDULE_PRESETS: { label: string; expr: string }[] = [

@@ -93,7 +93,9 @@ func nextDeadline(m Heartbeat, from time.Time) time.Time
 - **Daylight saving:** a fixed-hour run in the hour that happens twice in autumn is expected once, at the first, as cron runs it (the parser
   alone would expect it twice, and raise a false missed run); a run whose hour is `*` is expected in both copies. A run in the hour skipped in
   spring isn't expected that day (cron runs it just after the change): an extra ping never alerts, so this can only miss that one day's missed
-  run. Tests cover both, in `America/New_York` and `Europe/London`.
+  run. Tests cover both, in `America/New_York` and `Europe/London`, with times in the zone and in UTC. Until
+  December 2026 the repeated-hour check read the zone of the time passed in, so with UTC times (a server whose clock is UTC, as the sweeper's
+  are) it never fired and a fixed-hour job was expected twice on the autumn change.
 
 **Showing it.** The monitor page says when the next run is expected, in the heartbeat's time zone and the viewer's: *Next run expected Mon 9:00
 (New York), 3:00 PM your time; late after 9:30.* The monitors list shows the schedule (`0 9 * * 1-5`) where it now shows the period.
