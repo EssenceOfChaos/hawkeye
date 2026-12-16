@@ -135,7 +135,10 @@ export function Layout() {
         )}
       </main>
       <footer className="app-footer">
-        <Link to="/contact">Contact</Link> · <a href={STATUS_URL}>Status</a> · <Link to="/privacy">Privacy</Link> · <Link to="/terms">Terms</Link> · <CookieSettingsButton />
+        {/* Each dot is held to the link before it (a no-break space), so a line that wraps on a phone never starts with one. */}
+        <Link to="/docs">Docs</Link>{'\u00a0· '}<Link to="/tools">Free tools</Link>{'\u00a0· '}<Link to="/contact">Contact</Link>{'\u00a0· '}
+        <a href={STATUS_URL}>Status</a>{'\u00a0· '}<Link to="/privacy">Privacy</Link>{'\u00a0· '}<Link to="/terms">Terms</Link>{'\u00a0· '}
+        <CookieSettingsButton />
       </footer>
     </>
   )

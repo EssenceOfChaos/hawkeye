@@ -136,6 +136,17 @@ describe('the main navigation', () => {
   })
 })
 
+describe('the footer', () => {
+  it('links to the docs and the free tools on every signed-in page, with contact, status and the legal pages', async () => {
+    mount()
+    await accountButton()
+    const footer = within(screen.getByRole('contentinfo'))
+    expect(footer.getByRole('link', { name: 'Docs' })).toHaveAttribute('href', '/docs')
+    expect(footer.getByRole('link', { name: 'Free tools' })).toHaveAttribute('href', '/tools')
+    for (const name of ['Contact', 'Status', 'Privacy', 'Terms']) expect(footer.getByRole('link', { name })).toBeInTheDocument()
+  })
+})
+
 describe('the account menu', () => {
   it('shows an icon, not the email address, with the address in a tooltip below it', async () => {
     const { container } = mount()
