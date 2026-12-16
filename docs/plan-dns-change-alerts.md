@@ -37,6 +37,8 @@ differently in Amsterdam and Los Angeles.
   monitor compares against the **pool of answers seen in the last 7 days** at that location, so it only alerts when an address appears that
   hasn't been seen in that time (the hijack case) or when every known address is gone. A per-monitor **"Alert on any change"** setting makes
   it strict, for a site with one fixed address. MX, NS and TXT records are always compared exactly: they don't rotate.
+  (As built, the pool only learned from the first answer and accepted changes, so CDNs that rotate through DNS still alerted; fixed by
+  `docs/plan-dns-rotation.md`.)
 
 ### What happens on a change
 

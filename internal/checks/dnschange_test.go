@@ -1,6 +1,7 @@
 package checks
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -51,9 +52,10 @@ func TestAChangeNeedsTwoChecksInARow(t *testing.T) {
 }
 
 func TestAddressesRotatingWithinThePoolAreNotAChange(t *testing.T) {
-	now := time.Now()
-	s, _ := fold(t, DNSLocation{}, []string{"203.0.113.1", "203.0.113.2"}, RecordA, false, now)
-	// The CDN hands out another address; once seen twice in a row it's a change (the pool only grows from answers that were the same).
+	start := time.Now()
+	s, _ := fold(t, DNSLocation{}, []string{"203.0.113.1", "203.0.113.2"}, RecordA, false, start)
+	now := start.Add(DNSLearnPeriod + time.Minute) // past the learning period
+	// The CDN hands out another address; once seen twice in a row it's a change.
 	s, _ = fold(t, s, []string{"203.0.113.3"}, RecordA, false, now)
 	s, step := fold(t, s, []string{"203.0.113.3"}, RecordA, false, now)
 	if step != DNSConfirmed {
@@ -75,6 +77,130 @@ func TestAddressesRotatingWithinThePoolAreNotAChange(t *testing.T) {
 	// Strict monitors compare exactly.
 	if _, step := fold(t, s, []string{"203.0.113.3", "203.0.113.1"}, RecordA, true, now); step != DNSPending {
 		t.Fatalf("strict: %v", step)
+	}
+}
+
+func TestANewLocationLearnsAddressesForADay(t *testing.T) {
+	start := time.Now()
+	s, _ := fold(t, DNSLocation{}, []string{"203.0.113.1"}, RecordA, false, start)
+	if !s.LearnUntil.Equal(start.Add(DNSLearnPeriod)) {
+		t.Fatalf("learn until %v", s.LearnUntil)
+	}
+	// During the first day new addresses join the pool, however often they're seen.
+	for i, set := range [][]string{{"203.0.113.2", "203.0.113.4"}, {"203.0.113.2", "203.0.113.4"}, {"203.0.113.2"}} {
+		var step DNSStep
+		s, step = fold(t, s, set, RecordA, false, start.Add(time.Duration(i+1)*time.Hour))
+		if step != DNSSame || s.Changed {
+			t.Fatalf("%v while learning: %v", set, step)
+		}
+	}
+	// Afterwards they're known, and a never-seen one is compared again.
+	after := start.Add(DNSLearnPeriod + time.Minute)
+	if _, step := fold(t, s, []string{"203.0.113.2", "203.0.113.4"}, RecordA, false, after); step != DNSSame {
+		t.Fatalf("learned addresses: %v", step)
+	}
+	if _, step := fold(t, s, []string{"198.51.100.9"}, RecordA, false, after); step != DNSPending {
+		t.Fatalf("a new address after learning: %v", step)
+	}
+	// A CDN seen handing out new sets during the first day is already known to rotate when the day ends.
+	c, _ := fold(t, DNSLocation{}, []string{"203.0.113.1"}, RecordA, false, start)
+	for i := range DNSRotationSets {
+		c, _ = fold(t, c, []string{"198.51.100." + strconv.Itoa(i+1)}, RecordA, false, start.Add(time.Duration(i+1)*time.Hour))
+	}
+	if _, step := fold(t, c, []string{"198.51.100.50"}, RecordA, false, after); !c.Rotating || step != DNSSame {
+		t.Fatalf("rotating after learning %v: %v", c.Rotating, step)
+	}
+	// Mail, name server and text records don't learn: they're compared exactly from the start.
+	mx, _ := fold(t, DNSLocation{}, []string{"mail.example.com"}, RecordMX, false, start)
+	if !mx.LearnUntil.IsZero() {
+		t.Fatalf("MX learns until %v", mx.LearnUntil)
+	}
+	if _, step := fold(t, mx, []string{"mx.other.net"}, RecordMX, false, start.Add(time.Minute)); step != DNSPending {
+		t.Fatalf("MX during the first day: %v", step)
+	}
+	// Strict monitors don't learn either.
+	strict, _ := fold(t, DNSLocation{}, []string{"203.0.113.1"}, RecordA, true, start)
+	if _, step := fold(t, strict, []string{"203.0.113.2"}, RecordA, true, start.Add(time.Minute)); step != DNSPending {
+		t.Fatalf("strict during the first day: %v", step)
+	}
+}
+
+func TestALocationWhoseAddressesKeepChangingIsRotating(t *testing.T) {
+	start := time.Now()
+	s, _ := fold(t, DNSLocation{}, []string{"203.0.113.1"}, RecordA, false, start)
+	now := start.Add(DNSLearnPeriod + time.Minute)
+	at := func(m int) time.Time { return now.Add(time.Duration(m) * time.Minute) }
+	// A hijack to one address is one new set: confirmed as usual, and the location isn't rotating.
+	h, _ := fold(t, s, []string{"192.0.2.66"}, RecordA, false, at(0))
+	h, step := fold(t, h, []string{"192.0.2.66"}, RecordA, false, at(1))
+	if step != DNSConfirmed || h.Rotating || len(h.NewSets) != 1 {
+		t.Fatalf("one new set: %v rotating %v sets %d", step, h.Rotating, len(h.NewSets))
+	}
+	// A CDN handing out a new set each time: the third within the window makes it rotating, and nothing is confirmed.
+	for i, set := range [][]string{{"198.51.100.1"}, {"198.51.100.2"}, {"198.51.100.3"}} {
+		s, step = fold(t, s, set, RecordA, false, at(i))
+		if step == DNSConfirmed {
+			t.Fatalf("%v confirmed", set)
+		}
+	}
+	if !s.Rotating || s.Pending != nil {
+		t.Fatalf("rotating %v pending %v", s.Rotating, s.Pending)
+	}
+	// While rotating, new addresses join the pool instead of alerting, and the earlier ones are known too.
+	for i, set := range [][]string{{"198.51.100.4"}, {"198.51.100.4"}, {"198.51.100.3"}} {
+		s, step = fold(t, s, set, RecordA, false, at(10+i))
+		if step != DNSSame {
+			t.Fatalf("%v while rotating: %v", set, step)
+		}
+	}
+	if _, known := s.Seen["198.51.100.4"]; !known {
+		t.Fatal("a rotating location's new address isn't in its pool")
+	}
+	// Once the window passes without a new set it stops rotating, keeping what it learned.
+	quiet := at(13).Add(DNSPoolWindow + time.Minute)
+	s, step = fold(t, s, []string{"203.0.113.1"}, RecordA, false, quiet)
+	if step != DNSSame || s.Rotating {
+		t.Fatalf("after a quiet week: %v rotating %v", step, s.Rotating)
+	}
+	if _, step := fold(t, s, []string{"192.0.2.66"}, RecordA, false, quiet.Add(time.Minute)); step != DNSPending {
+		t.Fatalf("a new address after rotating stopped: %v", step)
+	}
+	// Strict monitors never rotate.
+	st, _ := fold(t, DNSLocation{}, []string{"203.0.113.1"}, RecordA, true, start)
+	for i := range 5 {
+		st, _ = fold(t, st, []string{"198.51.100." + strconv.Itoa(10+i)}, RecordA, true, at(i))
+	}
+	if st.Rotating || len(st.NewSets) != 0 {
+		t.Fatalf("strict rotating %v sets %d", st.Rotating, len(st.NewSets))
+	}
+	// A rotating monitor made strict forgets it.
+	rot := DNSLocation{Baseline: []string{"203.0.113.1"}, Rotating: true, NewSets: []time.Time{quiet, quiet, quiet}, LearnUntil: quiet.Add(time.Hour)}
+	if made, _ := fold(t, rot, []string{"203.0.113.1"}, RecordA, true, quiet); made.Rotating || !made.LearnUntil.IsZero() || made.NewSets != nil {
+		t.Fatalf("made strict: rotating %v", made.Rotating)
+	}
+}
+
+func TestAChangeConfirmedBeforeRotatingStaysOpen(t *testing.T) {
+	start := time.Now()
+	s, _ := fold(t, DNSLocation{}, []string{"203.0.113.1"}, RecordA, false, start)
+	now := start.Add(DNSLearnPeriod + time.Minute)
+	s, _ = fold(t, s, []string{"198.51.100.1"}, RecordA, false, now)
+	s, step := fold(t, s, []string{"198.51.100.1"}, RecordA, false, now.Add(time.Minute))
+	if step != DNSConfirmed {
+		t.Fatalf("confirmed: %v", step)
+	}
+	s, _ = fold(t, s, []string{"198.51.100.2"}, RecordA, false, now.Add(2*time.Minute))
+	s, step = fold(t, s, []string{"198.51.100.3"}, RecordA, false, now.Add(3*time.Minute))
+	if !s.Rotating || !s.Changed || step != DNSSame {
+		t.Fatalf("rotating %v changed %v step %v", s.Rotating, s.Changed, step)
+	}
+	// Seeing the old address again doesn't send an untrue "changed back": the customer accepts the change.
+	if s2, step := fold(t, s, []string{"203.0.113.1"}, RecordA, false, now.Add(4*time.Minute)); step != DNSSame || !s2.Changed {
+		t.Fatalf("back while rotating: %v changed %v", step, s2.Changed)
+	}
+	// Accepting keeps the location rotating.
+	if a := AcceptDNS(s, RecordA, false, now.Add(5*time.Minute)); a.Changed || !a.Rotating {
+		t.Fatalf("accepted: changed %v rotating %v", a.Changed, a.Rotating)
 	}
 }
 

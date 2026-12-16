@@ -17,7 +17,7 @@ const OPEN: DnsChange = { id: 'c2', record_type: 'MX', before: ['mail.example.co
 const PAST: DnsChange = { id: 'c1', record_type: 'MX', before: ['mail.old.com'], after: ['mail.example.com'], summary: 'mail.old.com → mail.example.com',
   detected_at: '2026-11-20T09:00:00Z', status: 'accepted', closed_at: '2026-11-20T09:30:00Z', accepted_by: 'freddy@example.com' }
 
-function setup(changes: DnsChange[], current: string[] | null) {
+function setup(changes: DnsChange[], current: string[] | null, extra: { rotating?: boolean; learning_until?: string | null } = {}) {
   document.cookie = 'csrf_token=t; path=/'
   let list = changes
   const posts: string[] = []
@@ -27,7 +27,7 @@ function setup(changes: DnsChange[], current: string[] | null) {
       list = list.map((c) => (c.status === 'open' ? { ...c, status: 'accepted' as const, accepted_by: 'me@example.com' } : c))
       return json(200, { dns_changes: list, current: ['mx.other.net'] })
     }
-    return json(200, { dns_changes: list, current })
+    return json(200, { dns_changes: list, current, ...extra })
   }))
   const onChanged = vi.fn()
   render(<DnsChanges monitor={monitor} onChanged={onChanged} />)
@@ -54,6 +54,20 @@ describe('DnsChanges', () => {
     expect(await screen.findByText('mail.example.com')).toBeInTheDocument()
     expect(screen.getByText(/No changes yet/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'This change was intended' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Learning this record/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/addresses rotate/)).not.toBeInTheDocument()
+  })
+
+  it('says when a new record is learning its addresses', async () => {
+    setup([], ['203.0.113.1'], { learning_until: '2026-12-16T20:00:00Z' })
+    expect(await screen.findByText(/Learning this record’s addresses until/)).toBeInTheDocument()
+  })
+
+  it('says when the addresses rotate, and suggests accepting a change made before that was noticed', async () => {
+    setup([OPEN], ['203.0.113.1'], { rotating: true, learning_until: null })
+    expect(await screen.findByText(/This record’s addresses rotate/)).toBeInTheDocument()
+    expect(screen.getByText(/this was probably the CDN/)).toBeInTheDocument()
+    expect(screen.getByText(/NS record still catches a hijack/)).toBeInTheDocument()
   })
 })
 

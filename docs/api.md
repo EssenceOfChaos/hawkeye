@@ -838,7 +838,7 @@ baselines and closes an open change without an alert. Lookups during maintenance
 
 | Method & path | Notes |
 |---|---|
-| `GET /monitors/:id/dns-changes` | any member or key: `{dns_changes: [{id, record_type, before, after, summary, detected_at, status, closed_at, accepted_by}], current}`, newest first (at most 50); `current` is the latest answers, null before the first lookup |
+| `GET /monitors/:id/dns-changes` | any member or key: `{dns_changes: [{id, record_type, before, after, summary, detected_at, status, closed_at, accepted_by}], current}`, newest first (at most 50); `current` is the latest answers, null before the first lookup; `rotating` is true when an A or AAAA record's addresses keep changing (new ones are learned instead of alerting, `docs/plan-dns-rotation.md`); `learning_until` is when a new location stops learning its addresses, null once none is |
 | `POST /monitors/:id/dns-changes/:changeID/accept` | any member, or a write key: every location's latest answers become its baseline and the change closes as accepted (security log `monitor.dns_change_accepted`). 404 when it isn't open |
 
 **Results.** A missing record or a failed lookup is `error_category: "dns"`, a wrong answer is `assertion`, and an answer that is not a public address is
