@@ -20,6 +20,9 @@ import { useAuth } from '../auth'
 import { formatPeriod, shortInterval } from '../format'
 import { zoneName } from '../heartbeatSchedule'
 
+/** The UptimeRobot import shipped on 2026-12-14; its link is marked New for about two months. */
+const UPTIMEROBOT_NEW_UNTIL = Date.parse('2027-02-15T00:00:00Z')
+
 const PAGE_SIZE = 25
 
 function money(cents: number) {
@@ -202,6 +205,8 @@ export function MonitorsPage() {
   const [selected, setSelected] = useState<string[]>([])
   const { confirm, dialog } = useConfirm()
   const { organization } = useAuth()
+  // Read once: whether the UptimeRobot import is still new enough to be marked so.
+  const [uptimeRobotNew] = useState(() => Date.now() < UPTIMEROBOT_NEW_UNTIL)
 
   // A new filter starts from the first page with nothing selected; these updates are batched, so the list loads once.
   const restart = () => {
@@ -313,7 +318,14 @@ export function MonitorsPage() {
       </div>
       {canAdd && (
         <nav className="add-more hint" aria-label="Other ways to add monitors">
-          <Link to="/monitors/import/uptimerobot">Import from UptimeRobot</Link>
+          {uptimeRobotNew ? (
+            <span className="d-indicator new-indicator">
+              <span className="d-indicator-item d-badge new-badge" aria-hidden="true">New</span>
+              <Link to="/monitors/import/uptimerobot">Import from UptimeRobot<span className="sr-only"> (new)</span></Link>
+            </span>
+          ) : (
+            <Link to="/monitors/import/uptimerobot">Import from UptimeRobot</Link>
+          )}
           <span aria-hidden="true"> · </span><Link to="/monitors/import">Import from OpenAPI or Postman</Link>
           <span aria-hidden="true"> · </span><Link to="/monitors/new?type=heartbeat">Monitor a cron job</Link>
           <span aria-hidden="true"> · </span><Link to="/monitors/new?type=dns">Monitor a DNS record</Link>

@@ -1,11 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Plan, TagSummary, Usage } from '../api'
 import { StatusBadge } from '../components/StatusBadge'
 import { TagList } from '../components/Tags'
-import { BulkBar, TagManager, UsagePanel } from './MonitorsPage'
+import { AuthProvider } from '../AuthProvider'
+import { BulkBar, MonitorsPage, TagManager, UsagePanel } from './MonitorsPage'
 
 const tags: TagSummary[] = [
   { id: 't1', name: 'Acme', color: '#1a73e8', monitor_count: 3 },
@@ -135,5 +136,37 @@ describe('TagManager', () => {
     expect(screen.getByRole('link', { name: 'Share Acme with a client' })).toHaveAttribute('href', '/status-pages?share=t1#client-links')
     await userEvent.click(screen.getByRole('button', { name: 'Delete tag Acme' }))
     expect(await screen.findByText(/1 client link uses this tag and will stop working/)).toBeInTheDocument()
+  })
+})
+
+describe('MonitorsPage', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  function renderEmpty() {
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      const body = url.includes('/monitors?') ? { monitors: [], total: 0 } : url.includes('/tags') ? { tags: [] } : null
+      return Promise.resolve(body
+        ? new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        : new Response(JSON.stringify({ error: { code: 'NOT_FOUND', message: 'x' } }), { status: 404, headers: { 'Content-Type': 'application/json' } }))
+    }))
+    render(<MemoryRouter><AuthProvider><MonitorsPage /></AuthProvider></MemoryRouter>)
+  }
+
+  it('marks the UptimeRobot import as new for its first two months', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-15T12:00:00Z'))
+    renderEmpty()
+    const link = await screen.findByRole('link', { name: /^Import from UptimeRobot\s*\(new\)$/ })
+    expect(link).toHaveAttribute('href', '/monitors/import/uptimerobot')
+    expect(link.closest('.d-indicator')?.querySelector('.d-indicator-item')).toHaveTextContent('New')
+  })
+
+  it('drops the mark afterwards', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-02-15T00:00:00Z'))
+    renderEmpty()
+    expect(await screen.findByRole('link', { name: 'Import from UptimeRobot' })).toBeInTheDocument()
+    expect(screen.queryByText('New')).not.toBeInTheDocument()
   })
 })

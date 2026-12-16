@@ -29,6 +29,7 @@ import (
 	"hawkeye/internal/dnslookup"
 	"hawkeye/internal/domaincheck"
 	"hawkeye/internal/domains"
+	"hawkeye/internal/headercheck"
 	"hawkeye/internal/heartbeats"
 	"hawkeye/internal/imports"
 	"hawkeye/internal/imports/uptimerobot"
@@ -90,6 +91,7 @@ type handlers struct {
 	sitecheck       *sitecheck.Service
 	dnslookup       *dnslookup.Service
 	domaincheck     *domaincheck.Service
+	headercheck     *headercheck.Service
 	discovery       *discovery.Service     // "set up from your domain" suggestions; nil turns them off
 	drafts          *incidentdraft.Service // AI-drafted incident updates; nil when the server has no ANTHROPIC_API_KEY
 	aiAnalysis      bool                   // AI incident analysis is available on this server

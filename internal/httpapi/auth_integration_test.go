@@ -36,6 +36,7 @@ import (
 	"hawkeye/internal/domains"
 	"hawkeye/internal/email"
 	"hawkeye/internal/errtrack"
+	"hawkeye/internal/headercheck"
 	"hawkeye/internal/heartbeats"
 	"hawkeye/internal/httpapi"
 	"hawkeye/internal/incidentdraft"
@@ -85,6 +86,7 @@ type envOpts struct {
 	site       *sitecheck.Service
 	dnsTool    *dnslookup.Service
 	domainTool *domaincheck.Service
+	headerTool *headercheck.Service
 	setup      *discovery.Service
 	drafts     *incidentdraft.Service
 	analysis   bool // AI incident analysis available on the server
@@ -155,6 +157,7 @@ func buildApp(t *testing.T, pool *pgxpool.Pool, mail *email.Memory, rateLimit in
 		SiteCheck:   o.site,
 		DNSLookup:   o.dnsTool,
 		DomainCheck: o.domainTool,
+		HeaderCheck: o.headerTool,
 		Discovery:   o.setup,
 		Drafts:      o.drafts,
 		AIAnalysis:  o.analysis,

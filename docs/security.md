@@ -384,6 +384,19 @@ domain: input passes `publichost.Parse`, is reduced to the registrable domain, a
 
 Tests: `internal/domaincheck`, `internal/domains/lookup_test.go`, `internal/httpapi/tools_integration_test.go`, `DOMAINCHECK_LIVE=1`.
 
+### Security headers checker (public, outbound)
+
+`POST /api/v1/tools/header-check` (`internal/headercheck`) has the website checker's protections: input reduced to a host (`internal/publichost`),
+every connection and redirect hop through a `safehttp` client (public addresses only, ports 80 and 443, at most 5 redirects, no credentials in
+redirects), always `GET /` with no custom headers or body, so a pasted link with a token is never sent. It makes at most three requests: https (the
+redirects followed), plain http if https could not connect or negotiate TLS, and `http://host/` without following redirects, to see whether it
+redirects to https. The body is never read (the response is closed unread); the report holds the status, the final address without its query, and
+the response headers, with every `Set-Cookie` value replaced by `name=(value hidden)` and cookies reduced to their names and flags, so a session
+cookie a site sets is never returned or kept. Values are cut at 400 characters, at most 60 headers and 20 cookies. The User-Agent is
+`HawkEye-SecurityHeaders/1.0 (+https://hawkeye.observer/tools/security-headers-checker)`. Limits as for the website checker (`internal/toolguard`:
+8 at once, 5 fresh checks per host per 10 minutes, a 30 s cache, an 18 s deadline; per IP 10/minute and 40/hour). Tests: `internal/headercheck`,
+`internal/httpapi/tools_integration_test.go`, `HEADERCHECK_LIVE=1`.
+
 ### Set up from a domain (signed in, outbound)
 
 `POST /api/v1/monitors/suggestions` (`internal/discovery`, also MCP `suggest_monitors`) needs a signed-in session or API key, and sends up to about a dozen requests to the named site and its `api.` subdomain, so it has the website checker's protections and more: like that checker it sends every request through the monitoring engine's `checks.Checker`, so through `safehttp` (public addresses only, ports 80 and 443, every redirect revalidated); only `GET` to fixed paths (`/`, a random path that detects sites answering every path, `/readyz`, `/healthz`, `/health`, `/api/health`), whatever the input contained; no custom headers or body; response bodies are drained by the checker (at most 64 KB) and never read, returned or stored, and an endpoint is judged by its status and content type alone; one MX lookup through the system resolver. The User-Agent is `HawkEye-Setup/1.0 (+https://hawkeye.observer/docs/getting-started)`. Limits: `internal/toolguard` (4 concurrent, 5 fresh lookups per host per 10 minutes, 60 s cache, 15 s deadline), 10/minute per IP and 30/hour per organization (shared with MCP). The cached report is shared across organizations, so the per-organization `already_monitored` flags are added to a copy. Nothing is created: the person picks, and each monitor is created through `POST /monitors` with its usual validation and plan limits. The domain is not stored. Tests: `internal/discovery`, `internal/httpapi/setup_integration_test.go`.

@@ -11,6 +11,7 @@ import (
 
 	"hawkeye/internal/dnslookup"
 	"hawkeye/internal/domaincheck"
+	"hawkeye/internal/headercheck"
 	"hawkeye/internal/sitecheck"
 	"hawkeye/internal/sslcheck"
 )
@@ -63,6 +64,7 @@ func toolError(c *echo.Context, err error) error {
 	var invalid *sslcheck.InvalidHostError
 	var limited *sslcheck.TargetLimitedError
 	var unavailable *domaincheck.UnavailableError
+	var unreachable *headercheck.UnreachableError
 	switch {
 	case errors.As(err, &invalid):
 		return &APIError{Status: http.StatusBadRequest, Code: "INVALID_HOST", Message: invalid.Reason}
@@ -71,14 +73,19 @@ func toolError(c *echo.Context, err error) error {
 		c.Response().Header().Set("Retry-After", strconv.Itoa(secs))
 		return &APIError{Status: http.StatusTooManyRequests, Code: "HOST_RATE_LIMITED",
 			Message: "That domain has been checked several times recently. Please try again in " + waitText(limited.RetryAfter) + "."}
-	case errors.Is(err, sslcheck.ErrBlocked), errors.Is(err, sitecheck.ErrBlocked):
+	case errors.Is(err, sslcheck.ErrBlocked), errors.Is(err, sitecheck.ErrBlocked), errors.Is(err, headercheck.ErrBlocked):
 		return &APIError{Status: http.StatusUnprocessableEntity, Code: "HOST_NOT_ALLOWED", Message: "We can only check publicly reachable websites."}
-	case errors.Is(err, sslcheck.ErrNotFound):
+	case errors.Is(err, sslcheck.ErrNotFound), errors.Is(err, headercheck.ErrNotFound):
 		return &APIError{Status: http.StatusUnprocessableEntity, Code: "HOST_NOT_FOUND", Message: "We could not find that domain. Check the spelling and try again."}
 	case errors.Is(err, dnslookup.ErrNotFound):
 		return &APIError{Status: http.StatusUnprocessableEntity, Code: "HOST_NOT_FOUND", Message: "That domain does not exist in DNS. Check the spelling, and if it is yours, check that its registration has not expired."}
 	case errors.Is(err, domaincheck.ErrNotRegistered):
 		return &APIError{Status: http.StatusUnprocessableEntity, Code: "DOMAIN_NOT_REGISTERED", Message: "The registry has no record of that domain, so it is probably not registered. Check the spelling: if it is right, the name may be available to register."}
+	case errors.As(err, &unreachable):
+		if unreachable.Reason == headercheck.ReasonTimeout {
+			return &APIError{Status: http.StatusGatewayTimeout, Code: "HOST_TIMEOUT", Message: "The server did not answer in time."}
+		}
+		return &APIError{Status: http.StatusUnprocessableEntity, Code: "SITE_UNREACHABLE", Message: unreachableText[unreachable.Reason]}
 	case errors.As(err, &unavailable):
 		return &APIError{Status: http.StatusUnprocessableEntity, Code: "EXPIRY_UNAVAILABLE", Message: unavailable.Reason}
 	case errors.Is(err, domaincheck.ErrUnreachable):
@@ -104,6 +111,14 @@ func toolError(c *echo.Context, err error) error {
 		return &APIError{Status: http.StatusServiceUnavailable, Code: "BUSY", Message: "The checker is busy right now. Please try again in a few seconds."}
 	}
 	return err
+}
+
+// unreachableText says why the security headers checker could not read a site.
+var unreachableText = map[string]string{
+	headercheck.ReasonConnect:  "We could not connect to that website. It may be down, or not accept connections on ports 443 and 80.",
+	headercheck.ReasonTLS:      "The website's HTTPS connection failed (its certificate may be invalid or expired). Check it with the SSL Certificate Checker.",
+	headercheck.ReasonRedirect: "The website redirected too many times, or to an address we do not follow.",
+	headercheck.ReasonOther:    "The website did not give a usable answer.",
 }
 
 // waitText is a wait as a visitor reads it: "a minute", "8 minutes".
@@ -181,5 +196,28 @@ func (h *handlers) domainCheck(c *echo.Context) error {
 		return h.toolFailed(c, "domain check", in.Host, start, err)
 	}
 	h.log.InfoContext(ctx, "domain check", "outcome", report.Status+"/"+report.Source, "duration_ms", time.Since(start).Milliseconds())
+	return c.JSON(http.StatusOK, report)
+}
+
+// headerCheck is the free security headers checker: anyone may ask which security headers a public site's home page sends. The same protections
+// as siteCheck apply (POST with CSRF, per-IP limits in middleware, per-host limit, concurrency cap and short cache inside headercheck). Only
+// the host is used and the request is always GET /; the body is never read, and cookie values are never returned.
+func (h *handlers) headerCheck(c *echo.Context) error {
+	if h.headercheck == nil {
+		return &APIError{Status: http.StatusServiceUnavailable, Code: "TOOL_UNAVAILABLE", Message: "The security headers checker is not available right now."}
+	}
+	var in struct {
+		Host string `json:"host"`
+	}
+	if err := bind(c, &in); err != nil {
+		return err
+	}
+	ctx := c.Request().Context()
+	start := time.Now()
+	report, err := h.headercheck.Inspect(ctx, in.Host)
+	if err != nil {
+		return h.toolFailed(c, "header check", in.Host, start, err)
+	}
+	h.log.InfoContext(ctx, "header check", "outcome", report.Grade, "duration_ms", time.Since(start).Milliseconds())
 	return c.JSON(http.StatusOK, report)
 }

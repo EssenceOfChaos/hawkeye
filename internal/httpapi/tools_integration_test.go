@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"hawkeye/internal/dnslookup"
 	"hawkeye/internal/domaincheck"
 	"hawkeye/internal/domains"
+	"hawkeye/internal/headercheck"
 	"hawkeye/internal/safehttp"
 	"hawkeye/internal/sitecheck"
 	"hawkeye/internal/sslcheck"
@@ -439,6 +441,95 @@ func TestDomainCheckNeedsCSRFIsPostOnlyAndOffWithoutAService(t *testing.T) {
 	}
 	off := newEnv(t, 1000)
 	if r := off.newClient(t).call("POST", "/api/v1/tools/domain-check", map[string]string{"host": "example.com"}); r.Status != 503 || errCode(r) != "TOOL_UNAVAILABLE" {
+		t.Errorf("%d %v", r.Status, r.Body)
+	}
+}
+
+// headerService returns a security headers checker whose connections all go to a local TLS server running h, with the production address and
+// port policy (the name resolves to resolvedTo).
+func headerService(t *testing.T, resolvedTo string, h http.Handler) *headercheck.Service {
+	t.Helper()
+	srv := httptest.NewTLSServer(h)
+	t.Cleanup(srv.Close)
+	pool := x509.NewCertPool()
+	pool.AddCert(srv.Certificate())
+	return headercheck.New(safehttp.Config{
+		RootCAs:  pool,
+		Resolver: staticResolver{resolvedTo},
+		Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
+		},
+	})
+}
+
+func TestHeaderCheckGradesTheHeaders(t *testing.T) {
+	site := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Add("Set-Cookie", "session=SECRET-COOKIE; Secure; HttpOnly; SameSite=Lax")
+		_, _ = w.Write([]byte("SECRET-BODY"))
+	})
+	e := newEnvOpts(t, 1000, envOpts{headerTool: headerService(t, "93.184.216.34", site)})
+	r := e.newClient(t).call("POST", "/api/v1/tools/header-check", map[string]string{"host": "https://Example.com/account?token=x"})
+	if r.Status != 200 {
+		t.Fatalf("%d %v", r.Status, r.Body)
+	}
+	// HSTS, nosniff and DENY pass; Referrer-Policy and Permissions-Policy are missing (½ each); no CSP: 4 → C.
+	if r.Body["host"] != "example.com" || r.Body["url"] != "https://example.com/" || r.Body["https"] != true || r.Body["grade"] != "C" ||
+		r.Body["status_code"] != float64(200) {
+		t.Fatalf("%v", r.Body)
+	}
+	findings := r.Body["findings"].([]any)
+	if len(findings) < 8 {
+		t.Fatalf("%d findings", len(findings))
+	}
+	if f := findings[0].(map[string]any); f["id"] != "hsts" || f["result"] != "pass" || f["graded"] != true {
+		t.Errorf("%v", f)
+	}
+	if cookies := r.Body["cookies"].([]any); len(cookies) != 1 || cookies[0].(map[string]any)["name"] != "session" {
+		t.Errorf("cookies %v", cookies)
+	}
+	raw, _ := json.Marshal(r.Body)
+	if body := string(raw); strings.Contains(body, "SECRET-COOKIE") || strings.Contains(body, "SECRET-BODY") {
+		t.Errorf("a cookie value or the page body reached the answer: %s", body)
+	}
+}
+
+func TestHeaderCheckRefusesWhatItShouldNotTouchAndExplainsFailures(t *testing.T) {
+	e := newEnvOpts(t, 1000, envOpts{headerTool: headerService(t, "93.184.216.34", okHandler())})
+	c := e.newClient(t)
+	for _, host := range []string{"", "127.0.0.1", "localhost", "example.com:8080", "ftp://example.com"} {
+		if r := c.call("POST", "/api/v1/tools/header-check", map[string]string{"host": host}); r.Status != 400 || errCode(r) != "INVALID_HOST" {
+			t.Errorf("%q: %d %v", host, r.Status, r.Body)
+		}
+	}
+	for _, ip := range []string{"127.0.0.1", "10.1.2.3", "169.254.169.254"} {
+		blocked := newEnvOpts(t, 1000, envOpts{headerTool: headerService(t, ip, okHandler())})
+		r := blocked.newClient(t).call("POST", "/api/v1/tools/header-check", map[string]string{"host": "internal-looking.example.com"})
+		if r.Status != 422 || errCode(r) != "HOST_NOT_ALLOWED" {
+			t.Errorf("%s: %d %v", ip, r.Status, r.Body)
+		}
+	}
+	// A certificate that doesn't match the name (httptest's is for example.com) is a TLS failure, explained.
+	r := c.call("POST", "/api/v1/tools/header-check", map[string]string{"host": "https://other.example.net"})
+	if r.Status != 422 || errCode(r) != "SITE_UNREACHABLE" || !strings.Contains(r.Body["error"].(map[string]any)["message"].(string), "SSL Certificate Checker") {
+		t.Errorf("tls: %d %v", r.Status, r.Body)
+	}
+}
+
+func TestHeaderCheckNeedsCSRFIsPostOnlyAndOffWithoutAService(t *testing.T) {
+	e := newEnvOpts(t, 1000, envOpts{headerTool: headerService(t, "93.184.216.34", okHandler())})
+	c := e.newClient(t)
+	c.do("GET", "/api/v1/auth/me", nil, false)
+	if r := c.do("POST", "/api/v1/tools/header-check", map[string]string{"host": "example.com"}, false); r.Status != 403 {
+		t.Errorf("without the CSRF header: %d %v", r.Status, r.Body)
+	}
+	if r := c.do("GET", "/api/v1/tools/header-check?host=example.com", nil, false); r.Status == 200 {
+		t.Errorf("a GET must never trigger a request to a third party: %d", r.Status)
+	}
+	off := newEnv(t, 1000)
+	if r := off.newClient(t).call("POST", "/api/v1/tools/header-check", map[string]string{"host": "example.com"}); r.Status != 503 || errCode(r) != "TOOL_UNAVAILABLE" {
 		t.Errorf("%d %v", r.Status, r.Body)
 	}
 }

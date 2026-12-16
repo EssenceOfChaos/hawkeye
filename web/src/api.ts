@@ -1212,6 +1212,40 @@ export interface DomainReport {
   dnssec?: boolean
 }
 
+/** One verdict of the security headers checker (POST /tools/header-check). */
+export interface HeaderFinding {
+  id: 'hsts' | 'csp' | 'content_type_options' | 'frame' | 'referrer_policy' | 'permissions_policy' | 'https_redirect' | 'coop' | 'server_info'
+    | 'xss_protection' | 'cookies'
+  /** The header (or headers) it is about. */
+  header: string
+  result: 'pass' | 'warn' | 'fail' | 'info'
+  /** What the site sent, shortened. */
+  value?: string
+  detail: string
+  /** One of the six headers the grade is made from. */
+  graded: boolean
+}
+
+export interface HeaderReport {
+  host: string
+  /** What was requested: always the home page. */
+  url: string
+  /** Where redirects ended, when somewhere else (without its query). */
+  final_url?: string
+  status_code: number
+  /** The headers came over https. */
+  https: boolean
+  /** Why https failed, when the answer came over plain http instead. */
+  https_error?: 'connect' | 'tls'
+  checked_at: string
+  grade: 'A+' | 'A' | 'B' | 'C' | 'D' | 'F'
+  findings: HeaderFinding[]
+  /** Names and flags of the cookies the page sets; their values are never returned. */
+  cookies?: { name: string; secure: boolean; http_only: boolean; same_site?: string }[]
+  /** Every response header, Set-Cookie values hidden. */
+  headers: { name: string; value: string }[]
+}
+
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
 /**

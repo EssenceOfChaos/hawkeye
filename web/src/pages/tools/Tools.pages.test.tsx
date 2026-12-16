@@ -8,6 +8,7 @@ import { ttlText } from '../../tools/dnsTtl'
 import { DnsLookupPage } from './DnsLookupPage'
 import { DomainExpiryPage } from './DomainExpiryPage'
 import { DowntimeCostCalculatorPage } from './DowntimeCostCalculatorPage'
+import { SecurityHeadersPage } from './SecurityHeadersPage'
 import { SslCheckerPage } from './SslCheckerPage'
 import { ToolsIndexPage } from './ToolsIndexPage'
 import { UptimeSlaCalculatorPage } from './UptimeSlaCalculatorPage'
@@ -41,6 +42,7 @@ describe('ToolsIndexPage', () => {
     expect(screen.getByRole('link', { name: 'Downtime Cost Calculator' })).toHaveAttribute('href', '/tools/downtime-cost-calculator')
     expect(screen.getByRole('link', { name: 'DNS Lookup' })).toHaveAttribute('href', '/tools/dns-lookup')
     expect(screen.getByRole('link', { name: 'Domain Expiry Checker' })).toHaveAttribute('href', '/tools/domain-expiry-checker')
+    expect(screen.getByRole('link', { name: 'Security Headers Checker' })).toHaveAttribute('href', '/tools/security-headers-checker')
   })
 
   it('ends with a sign-up prompt', () => {
@@ -531,5 +533,84 @@ describe('DomainExpiryPage', () => {
     stubDomain(failure(422, 'EXPIRY_UNAVAILABLE', 'The registry for .de domains does not publish expiry dates.'))
     await checkDomain('denic.de')
     expect(await screen.findByText('The registry for .de domains does not publish expiry dates.')).toBeInTheDocument()
+  })
+})
+
+const headerReport = {
+  host: 'example.com', url: 'https://example.com/', status_code: 200, https: true, checked_at: '2026-12-15T12:00:00Z', grade: 'C',
+  findings: [
+    { id: 'hsts', header: 'Strict-Transport-Security', result: 'pass', value: 'max-age=31536000', detail: 'Browsers will only use HTTPS for this site for 1 year.', graded: true },
+    { id: 'csp', header: 'Content-Security-Policy', result: 'fail', detail: 'Missing. A policy limits where scripts load from.', graded: true },
+    { id: 'content_type_options', header: 'X-Content-Type-Options', result: 'pass', value: 'nosniff', detail: 'Browsers won’t guess file types.', graded: true },
+    { id: 'frame', header: 'X-Frame-Options', result: 'pass', value: 'DENY', detail: 'Other sites can’t embed this one.', graded: true },
+    { id: 'referrer_policy', header: 'Referrer-Policy', result: 'warn', detail: 'Missing. Browsers default to strict-origin-when-cross-origin.', graded: true },
+    { id: 'permissions_policy', header: 'Permissions-Policy', result: 'warn', detail: 'Missing.', graded: true },
+    { id: 'https_redirect', header: 'http:// → https://', result: 'pass', value: '301 → https://example.com/', detail: 'Plain http redirects to https.', graded: false },
+    { id: 'coop', header: 'Cross-Origin-Opener-Policy', result: 'info', detail: 'Not set.', graded: false },
+    { id: 'server_info', header: 'Server, X-Powered-By', result: 'warn', value: 'Server: nginx/1.18.0', detail: 'These announce software versions.', graded: false },
+  ],
+  cookies: [{ name: 'session', secure: true, http_only: true, same_site: 'Lax' }, { name: 'prefs', secure: false, http_only: false }],
+  headers: [{ name: 'Server', value: 'nginx/1.18.0' }, { name: 'Set-Cookie', value: 'session=(value hidden)' }],
+}
+
+function stubHeaders(answer: () => Promise<Response>) {
+  const calls: { url: string; init?: RequestInit }[] = []
+  vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+    calls.push({ url, init })
+    if (url.includes('/tools/header-check')) return answer()
+    return Promise.resolve(new Response(JSON.stringify({ error: { code: 'UNAUTHENTICATED', message: 'x' } }), { status: 401, headers: { 'Content-Type': 'application/json' } }))
+  }))
+  return calls
+}
+
+async function checkHeaders(text = 'https://example.com/account') {
+  const user = userEvent.setup()
+  renderPage(<SecurityHeadersPage />)
+  await user.type(screen.getByLabelText('Website', { exact: true }), text)
+  await user.click(screen.getByRole('button', { name: 'Check headers' }))
+  return user
+}
+
+describe('SecurityHeadersPage', () => {
+  it('asks for a website and will not submit an empty one', () => {
+    renderPage(<SecurityHeadersPage />)
+    expect(screen.getByRole('heading', { level: 1, name: 'Security Headers Checker' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Check headers' })).toBeDisabled()
+    expect(screen.getByRole('heading', { name: 'Keep watching your site, not just its headers' })).toBeInTheDocument()
+  })
+
+  it('shows the grade, each header with what to add, the cookies and the raw headers', async () => {
+    const calls = stubHeaders(ok(headerReport))
+    await checkHeaders()
+    expect(await screen.findByRole('heading', { name: 'example.com scores C' })).toBeInTheDocument()
+    expect(screen.getByText('3 of 6 security headers set well.')).toBeInTheDocument()
+    expect(screen.getByText('Missing. A policy limits where scripts load from.')).toBeInTheDocument()
+    // What to add is suggested only where something is missing or weak.
+    expect(screen.getByText("Content-Security-Policy: default-src 'self'; frame-ancestors 'self'")).toBeInTheDocument()
+    expect(screen.queryByText('Strict-Transport-Security: max-age=31536000; includeSubDomains')).not.toBeInTheDocument()
+    expect(screen.getByText('Server: nginx/1.18.0')).toBeInTheDocument()
+    const cookies = screen.getByRole('table')
+    const prefs = within(cookies).getByRole('row', { name: /prefs/ })
+    expect(within(prefs).getAllByRole('cell')[0]).toHaveTextContent('No')
+    expect(within(prefs).getAllByRole('cell')[0].firstChild).toHaveClass('tool-fail')
+    expect(screen.getByText('session=(value hidden)')).toBeInTheDocument()
+    const post = calls.find((c) => c.url.includes('/tools/header-check'))!
+    expect(JSON.parse(post.init?.body as string)).toEqual({ host: 'https://example.com/account' })
+    expect(trackEvent).toHaveBeenCalledWith('tool_use', { tool: 'security-headers-checker' })
+    expect(trackEvent).toHaveBeenCalledWith('tool_result', { tool: 'security-headers-checker', status: 'C' }) // never the site
+  })
+
+  it('explains a site read over plain http, a redirect and an error page', async () => {
+    stubHeaders(ok({ ...headerReport, https: false, https_error: 'connect', grade: 'F', final_url: 'http://www.example.com/', status_code: 403 }))
+    await checkHeaders('example.com')
+    expect(await screen.findByText(/doesn’t answer over HTTPS/)).toBeInTheDocument()
+    expect(screen.getByText(/these are its headers/)).toBeInTheDocument()
+    expect(screen.getByText(/answered with status 403/)).toBeInTheDocument()
+  })
+
+  it('shows the server’s explanation when the check fails', async () => {
+    stubHeaders(failure(422, 'SITE_UNREACHABLE', 'We could not connect to that website.'))
+    await checkHeaders('example.com')
+    expect(await screen.findByText('We could not connect to that website.')).toBeInTheDocument()
   })
 })
