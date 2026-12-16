@@ -73,11 +73,13 @@ services:
   web:
     image: node:22.12-alpine
     working_dir: /app
+    # --host makes Vite answer outside the container; the port is published on this machine only, because a dev server is not built to be
+    # reachable from a network (GHSA-p4f5-76q4-ffq7 let anyone who could reach it run code in it).
     command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
     environment:
       VITE_API_PROXY_TARGET: http://api:8080
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - ../web:/app
       - web_node_modules:/app/node_modules
