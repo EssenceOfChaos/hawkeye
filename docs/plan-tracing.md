@@ -1,6 +1,6 @@
 # Plan: checks that land in your tracing (Jaeger and OpenTelemetry)
 
-Status: steps 1 and 2 built (December 2026). Step 3 is a proposal; step 4 is content.
+Status: steps 1 and 2 built (December 2026), and step 4's guide written (`/docs/jaeger-monitoring`). Step 3 is a proposal.
 
 ## Why
 
@@ -70,9 +70,15 @@ Work and risks before building:
 
 ## Step 4: content
 
-- A guide to monitoring a Jaeger deployment: an HTTP monitor on the health check (port 13133, `/status`, the `healthcheckv2` extension), one
-  on the UI (16686), TCP monitors on the OTLP ports (4317, 4318).
-- A post for the Jaeger and OpenTelemetry communities: "Open the trace of a failed uptime check in one click."
+- **The guide** (`/docs/jaeger-monitoring`, written): trace links to the Jaeger UI, then monitoring Jaeger itself. HawkEye's public locations
+  reach only ports 80 and 443 (and the fixed TCP list, which has none of Jaeger's ports), so the guide monitors what customers publish over
+  HTTPS: the UI, the documented query API (`/api/v3/services`, a JSON check that a service is listed; the older `/api/services` is unofficial),
+  and an OTLP/HTTP receiver (`POST /v1/traces` with `{}`, which the OTLP spec asks receivers to answer with 200). It says not to publish the
+  health check (13133, `/status`): the healthcheckv2 README warns that it exposes the collector's internal state. Heartbeats for the
+  Elasticsearch index cleaner and rollover cron jobs (not needed with ILM). Private locations would reach the ports directly; the guide doesn't
+  mention them until they are built.
+- **A post** for the Jaeger and OpenTelemetry communities: "Open the trace of a failed uptime check in one click." Not written yet; it should
+  wait until trace links are live in production.
 
 ## Not changed
 

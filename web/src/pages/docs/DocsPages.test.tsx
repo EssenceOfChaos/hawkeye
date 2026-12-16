@@ -58,6 +58,14 @@ describe('docs', () => {
     for (const t of DNS_RECORD_TYPES) expect(screen.getAllByText(new RegExp(`\\b${t}\\b`)).length).toBeGreaterThan(0)
   })
 
+  it('gives the Jaeger trace link form, the documented query API, and says not to publish the health check', () => {
+    page(<DocPage path="/docs/jaeger-monitoring" />)
+    expect(screen.getByText('https://jaeger.example.com/trace/{trace_id}')).toBeInTheDocument()
+    expect(screen.getByText('https://jaeger.example.com/api/v3/services')).toBeInTheDocument()
+    expect(screen.getByText(/Don’t publish the health check on port 13133/)).toBeInTheDocument()
+    expect(screen.getByText(/jaeger-es-index-cleaner:2\.23\.0 14/)).toBeInTheDocument()
+  })
+
   it('lists the TCP ports and says port 25 is not offered', () => {
     page(<DocPage path="/docs/tcp-monitoring" />)
     for (const p of ['5432', '993', '3389', '25565']) expect(screen.getAllByText(new RegExp(`\\b${p}\\b`)).length).toBeGreaterThan(0)
