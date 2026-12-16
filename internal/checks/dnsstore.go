@@ -15,16 +15,21 @@ import (
 // LoadDNSLocations reads a monitor's change-alert state for every location that has one.
 func LoadDNSLocations(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID) (map[string]DNSLocation, error) {
 	out := map[string]DNSLocation{}
-	rows, err := tx.Query(ctx, `SELECT region, answers, pending, pending_count, last, changed FROM dns_baselines WHERE monitor_id = $1`, monitorID)
+	rows, err := tx.Query(ctx, `SELECT region, answers, pending, pending_count, last, changed, learn_until, new_sets, rotating
+		FROM dns_baselines WHERE monitor_id = $1`, monitorID)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var region string
 		var l DNSLocation
-		if err := rows.Scan(&region, &l.Baseline, &l.Pending, &l.PendingCount, &l.Last, &l.Changed); err != nil {
+		var learnUntil *time.Time
+		if err := rows.Scan(&region, &l.Baseline, &l.Pending, &l.PendingCount, &l.Last, &l.Changed, &learnUntil, &l.NewSets, &l.Rotating); err != nil {
 			rows.Close()
 			return nil, err
+		}
+		if learnUntil != nil {
+			l.LearnUntil = *learnUntil
 		}
 		l.Seen = map[string]time.Time{}
 		out[region] = l
@@ -53,8 +58,13 @@ func LoadDNSLocations(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID) (map[
 
 func loadDNSLocation(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, region string) (DNSLocation, error) {
 	var l DNSLocation
-	err := tx.QueryRow(ctx, `SELECT answers, pending, pending_count, last, changed FROM dns_baselines WHERE monitor_id = $1 AND region = $2`,
-		monitorID, region).Scan(&l.Baseline, &l.Pending, &l.PendingCount, &l.Last, &l.Changed)
+	var learnUntil *time.Time
+	err := tx.QueryRow(ctx, `SELECT answers, pending, pending_count, last, changed, learn_until, new_sets, rotating
+		FROM dns_baselines WHERE monitor_id = $1 AND region = $2`,
+		monitorID, region).Scan(&l.Baseline, &l.Pending, &l.PendingCount, &l.Last, &l.Changed, &learnUntil, &l.NewSets, &l.Rotating)
+	if learnUntil != nil {
+		l.LearnUntil = *learnUntil
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return DNSLocation{}, nil // no baseline yet
 	}
@@ -84,11 +94,21 @@ func SaveDNSLocation(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, region
 	if last == nil {
 		last = l.Baseline
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO dns_baselines (monitor_id, region, answers, pending, pending_count, last, changed, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+	var learnUntil *time.Time
+	if !l.LearnUntil.IsZero() {
+		learnUntil = &l.LearnUntil
+	}
+	newSets := l.NewSets
+	if newSets == nil {
+		newSets = []time.Time{}
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO dns_baselines (monitor_id, region, answers, pending, pending_count, last, changed, learn_until, new_sets, rotating,
+			updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())
 		ON CONFLICT (monitor_id, region) DO UPDATE SET answers = EXCLUDED.answers, pending = EXCLUDED.pending, pending_count = EXCLUDED.pending_count,
-			last = EXCLUDED.last, changed = EXCLUDED.changed, updated_at = EXCLUDED.updated_at`,
-		monitorID, region, l.Baseline, l.Pending, l.PendingCount, last, l.Changed); err != nil {
+			last = EXCLUDED.last, changed = EXCLUDED.changed, learn_until = EXCLUDED.learn_until, new_sets = EXCLUDED.new_sets,
+			rotating = EXCLUDED.rotating, updated_at = EXCLUDED.updated_at`,
+		monitorID, region, l.Baseline, l.Pending, l.PendingCount, last, l.Changed, learnUntil, newSets, l.Rotating); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM dns_seen WHERE monitor_id = $1 AND region = $2`, monitorID, region); err != nil {

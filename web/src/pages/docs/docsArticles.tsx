@@ -411,9 +411,12 @@ export function DnsMonitoring() {
       <ul>
         <li>The first lookup sets what’s normal, silently. A change must show up in two checks in a row, and from most locations when a monitor is checked from several, before you’re alerted.</li>
         <li>
-          Address records (A and AAAA) allow for rotation: CDNs and load balancers hand out addresses from a pool, so only an address not seen in the
-          last 7 days counts as a change. Turn on <strong>Alert on any address change</strong> for a site with one fixed address. Mail, name server and
-          TXT records are always compared exactly.
+          Address records (A and AAAA) allow for rotation: CDNs and load balancers hand out addresses from a pool. HawkEye learns a record’s
+          addresses during its first day, and only an address it hasn’t seen in the last 7 days counts as a change. When new addresses keep
+          appearing (some CDNs, such as CloudFront and Akamai, hand out hundreds), the monitor page says the addresses rotate and HawkEye learns
+          them instead of alerting, until a week passes without a new one. Turn on <strong>Alert on any address change</strong> for a site with
+          one fixed address. Mail, name server and TXT records are always compared exactly, so an NS monitor still catches a hijack at the
+          registrar.
         </li>
         <li>
           The alert shows the record before and after. If the change was yours, open the monitor and choose <strong>This change was intended</strong>: the

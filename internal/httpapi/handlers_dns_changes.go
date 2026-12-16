@@ -45,16 +45,17 @@ func (h *handlers) acceptDNSChange(c *echo.Context) error {
 	return h.dnsChangesBody(c, id)
 }
 
-// dnsChangesBody is the monitor's changes, newest first, and its record's current answers.
+// dnsChangesBody is the monitor's changes, newest first, its record's current answers, and whether its addresses are being learned or rotate.
 func (h *handlers) dnsChangesBody(c *echo.Context, id uuid.UUID) error {
 	ctx := c.Request().Context()
 	list, err := incidents.DNSChanges(ctx, h.db, currentOrg(c), id, 50)
 	if err != nil {
 		return err
 	}
-	current, err := incidents.DNSCurrent(ctx, h.db, id)
+	state, err := incidents.DNSCurrent(ctx, h.db, id)
 	if err != nil {
 		return err
 	}
-	return c.JSON(http.StatusOK, map[string]any{"dns_changes": list, "current": current})
+	return c.JSON(http.StatusOK, map[string]any{"dns_changes": list, "current": state.Current, "rotating": state.Rotating,
+		"learning_until": state.LearningUntil})
 }

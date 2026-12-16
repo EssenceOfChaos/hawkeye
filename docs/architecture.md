@@ -207,7 +207,9 @@ monitors.next_check_at ──► scheduler.Tick ──► check_jobs ──► w
   `dns_baselines` row and `dns_seen` pool (`checks.FoldDNS`, pure and unit-tested: baseline, 2-check confirmation, the A/AAAA 7-day pool) and,
   once a quorum of the monitor's locations has a confirmed change, calls `Incidents.DNSChanged`; `DNSChangeReverted` when none has. `incidents`
   stores the change (`dns_changes`, one open per monitor) and queues `dns_change` / `dns_change_closed` like slowdowns; accepting
-  (`incidents.AcceptDNSChange`) resets every location's baseline under the monitor's row lock.
+  (`incidents.AcceptDNSChange`) resets every location's baseline under the monitor's row lock. A and AAAA locations (not strict) learn their
+  addresses for their first day and, after 3 new address sets in 7 days, are `rotating`: new addresses join the pool instead of alerting
+  (`learn_until`, `new_sets`, `rotating`; migration `000075`, `docs/plan-dns-rotation.md`).
 - **Deploys (`internal/deploys`, migration `000053`, `docs/plan-deploy-maintenance.md`):** a deploy is a `maintenance_windows` row of
   `kind = 'deploy'` starting now; `ended_at` ends it early (`maintenance_window_active` honors it), so alerts and uptime treat it exactly like
   maintenance, while `in_announced_maintenance` keeps it off public status pages. The check after a deploy runs in the API process through

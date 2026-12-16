@@ -700,8 +700,8 @@ export function MonitorFormPage() {
                 <div className="field">
                   <Toggle checked={dnsChangeStrict} onToggle={setDnsChangeStrict}>Alert on any address change</Toggle>
                   <small className="hint">
-                    Off: addresses your CDN or load balancer rotates through are fine, and only an address not seen in the last 7 days alerts. Turn it on
-                    for a site with one fixed address.
+                    Off: HawkEye learns the addresses your CDN or load balancer rotates through, and only a new address alerts. Turn it on for a site
+                    with one fixed address.
                   </small>
                 </div>
               )}

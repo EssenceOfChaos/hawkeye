@@ -136,13 +136,18 @@ func DNSChanges(ctx context.Context, pool *pgxpool.Pool, orgID, monitorID uuid.U
 	return out, rows.Err()
 }
 
-// DNSCurrent is the record's latest answers as HawkEye sees them, from the location that looked it up most recently; nil before the first
-// lookup or with change alerts off.
-func DNSCurrent(ctx context.Context, pool *pgxpool.Pool, monitorID uuid.UUID) ([]string, error) {
-	var out []string
-	err := pool.QueryRow(ctx, `SELECT last FROM dns_baselines WHERE monitor_id = $1 ORDER BY updated_at DESC LIMIT 1`, monitorID).Scan(&out)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
+// DNSState is how HawkEye currently sees a DNS monitor's record (docs/plan-dns-rotation.md).
+type DNSState struct {
+	Current       []string   // the latest answers, from the location that looked it up most recently; nil before the first lookup
+	Rotating      bool       // some location sees its addresses rotate, so new ones join its pool instead of alerting
+	LearningUntil *time.Time // while some location is still learning its addresses, when the last one stops
+}
+
+// DNSCurrent is the record's state; empty before the first lookup or with change alerts off.
+func DNSCurrent(ctx context.Context, pool *pgxpool.Pool, monitorID uuid.UUID) (DNSState, error) {
+	var out DNSState
+	err := pool.QueryRow(ctx, `SELECT (SELECT last FROM dns_baselines WHERE monitor_id = $1 ORDER BY updated_at DESC LIMIT 1),
+			COALESCE(bool_or(rotating), false), max(learn_until) FILTER (WHERE learn_until > now())
+		FROM dns_baselines WHERE monitor_id = $1`, monitorID).Scan(&out.Current, &out.Rotating, &out.LearningUntil)
 	return out, err
 }

@@ -13,13 +13,17 @@ const answers = (a: string[]) => (a.length === 0 ? '(none)' : a.join(', '))
  */
 export function DnsChanges({ monitor, onChanged }: { monitor: Monitor; onChanged: () => void }) {
   const [reload, setReload] = useState(0)
-  const data = useApi<{ dns_changes: DnsChange[]; current: string[] | null }>(`/monitors/${monitor.id}/dns-changes?r=${reload}`)
+  const data = useApi<{ dns_changes: DnsChange[]; current: string[] | null; rotating?: boolean; learning_until?: string | null }>(
+    `/monitors/${monitor.id}/dns-changes?r=${reload}`,
+  )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   if (!monitor.dns) return null
   const list = data.data?.dns_changes ?? []
   const open = list.find((c) => c.status === 'open')
   const past = list.filter((c) => c.status !== 'open')
+  const rotating = data.data?.rotating === true
+  const learningUntil = data.data?.learning_until ?? null
 
   async function accept(c: DnsChange) {
     setBusy(true)
@@ -48,6 +52,12 @@ export function DnsChanges({ monitor, onChanged }: { monitor: Monitor; onChanged
             <button type="button" onClick={() => void accept(open)} disabled={busy}>This change was intended</button>
             <span className="hint">If it wasn’t you, check your domain registrar and DNS provider accounts now.</span>
           </div>
+          {rotating && (
+            <p className="hint">
+              This record’s addresses have kept changing since, as a CDN’s do. If it uses one, this was probably the CDN: choose “This change was
+              intended”.
+            </p>
+          )}
           {error && <p className="error">{error}</p>}
         </Alert>
       )}
@@ -58,6 +68,19 @@ export function DnsChanges({ monitor, onChanged }: { monitor: Monitor; onChanged
             <p>Current answer: <span className="mono">{answers(data.data.current)}</span></p>
           )}
           {data.data && !data.data.current && <p className="hint">HawkEye remembers the record’s answer after the next lookup.</p>}
+          {learningUntil && !rotating && (
+            <p className="hint">
+              Learning this record’s addresses until <time dateTime={learningUntil}>{formatShortDateTime(learningUntil)}</time>: addresses a CDN
+              or load balancer rotates through become normal without an alert.
+            </p>
+          )}
+          {rotating && (
+            <p className="hint">
+              This record’s addresses rotate, as a CDN’s do, so HawkEye learns new ones instead of alerting until a week passes without one. A
+              monitor on the domain’s NS record still catches a hijack at the registrar. To be alerted on every change, turn on “Alert on any
+              address change”.
+            </p>
+          )}
           {past.length === 0 && data.data && <p className="hint">No changes yet. You’ll be alerted when the record changes.</p>}
           {past.length > 0 && (
             <ul className="plain-list">

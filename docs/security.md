@@ -81,7 +81,9 @@ that cannot reach internal services. Block egress from the worker hosts/containe
 **DNS change alerts** keep a DNS monitor's answers (`dns_baselines`, `dns_seen`, `dns_changes`): public records of the customer's own domain, capped at
 20 answers of 1,000 characters, and never a private address (A and AAAA answers that aren't public are refused before anything is stored, as today).
 They never reach `check_results` or an outage summary; they are deleted when change alerts are turned off or the monitor is deleted, and closed changes
-go with the plan's history.
+go with the plan's history. To keep CDNs from raising false alerts, an A or AAAA record learns its addresses during its first day and while new ones
+keep appearing (`docs/plan-dns-rotation.md`); an attacker's address seen then is learned too. NS, MX and TXT records are always compared exactly, and
+"Alert on any address change" turns learning off.
 
 **Residual risks:** DNS answers are validated at dial time, so a hostname's content can still change between checks
 (that is inherent to monitoring a third-party site, not an SSRF); the checker trusts the system resolver and its

@@ -19,6 +19,14 @@ const (
 	DNSChangeConfirmations = 2
 	// DNSPoolWindow is how long an A or AAAA answer stays in a location's pool of known addresses (rotation within it is not a change).
 	DNSPoolWindow = 7 * 24 * time.Hour
+	// DNSLearnPeriod is how long a new location learns A and AAAA addresses before comparing them, so a CDN's usual rotation is in the pool before
+	// anything can alert (docs/plan-dns-rotation.md).
+	DNSLearnPeriod = 24 * time.Hour
+	// DNSRotationSets is how many new sets (answers with an address the location doesn't know) within DNSPoolWindow make the location rotating:
+	// its new addresses then join the pool instead of alerting, until DNSPoolWindow passes without one. A hijack to one address is one new set.
+	DNSRotationSets = 3
+	// maxNewSets caps the new-set times kept: only their count up to DNSRotationSets and the latest one matter.
+	maxNewSets = 10
 	// MaxDNSAnswers and MaxDNSAnswerChars cap what is stored, so an unusual record can't bloat the tables.
 	MaxDNSAnswers     = 20
 	MaxDNSAnswerChars = 1000
@@ -32,6 +40,9 @@ type DNSLocation struct {
 	Last         []string             // the latest answers
 	Changed      bool                 // this location has a confirmed change that nobody has accepted
 	Seen         map[string]time.Time // A/AAAA pool: when each address was last seen
+	LearnUntil   time.Time            // A/AAAA: until then every address joins the pool silently; zero for none
+	NewSets      []time.Time          // A/AAAA: when each new set was seen, within DNSPoolWindow
+	Rotating     bool                 // A/AAAA: new sets keep appearing, so new addresses join the pool instead of alerting
 }
 
 // DNSStep is what folding one answer changed at a location.
@@ -68,8 +79,9 @@ func pooled(recordType string, strict bool) bool {
 }
 
 // FoldDNS folds one successful lookup's answers (already normalized) into a location's state. For A and AAAA (not strict) the set counts as the
-// same while every address is in the location's pool: the baseline plus addresses seen in the last DNSPoolWindow. Everything else is compared
-// exactly.
+// same while every address is in the location's pool: the baseline plus addresses seen in the last DNSPoolWindow. While the location is learning
+// (its first DNSLearnPeriod) or rotating (DNSRotationSets new sets within DNSPoolWindow), new addresses join the pool instead; a change already
+// confirmed stays for the customer to accept. Everything else is compared exactly.
 func FoldDNS(s DNSLocation, answers []string, recordType string, strict bool, now time.Time) (DNSLocation, DNSStep) {
 	s.Last = answers
 	// A copy: the caller's state is left as it was (the store only saves the result).
@@ -80,10 +92,12 @@ func FoldDNS(s DNSLocation, answers []string, recordType string, strict bool, no
 	pool := pooled(recordType, strict)
 	if s.Baseline == nil {
 		s.Baseline, s.Pending, s.PendingCount, s.Changed = answers, nil, 0, false
+		s.NewSets, s.Rotating, s.LearnUntil = nil, false, time.Time{}
 		if pool {
 			for _, a := range answers {
 				s.Seen[a] = now
 			}
+			s.LearnUntil = now.Add(DNSLearnPeriod)
 		}
 		return s, DNSInitialized
 	}
@@ -93,12 +107,39 @@ func FoldDNS(s DNSLocation, answers []string, recordType string, strict bool, no
 			delete(s.Seen, a)
 		}
 	}
+	unknown := func(a string) bool {
+		_, known := s.Seen[a]
+		return !known && !slices.Contains(s.Baseline, a)
+	}
+	if !pool {
+		// A monitor made strict (or another record type) compares exactly: nothing to learn or rotate.
+		s.NewSets, s.Rotating, s.LearnUntil = nil, false, time.Time{}
+	} else {
+		s.NewSets = slices.DeleteFunc(slices.Clone(s.NewSets), func(at time.Time) bool { return now.Sub(at) > DNSPoolWindow })
+		// A set seen again while it waits for confirmation is the same new set, not another one.
+		if slices.ContainsFunc(answers, unknown) && !slices.Equal(answers, s.Pending) {
+			s.NewSets = append(s.NewSets, now)
+			if len(s.NewSets) > maxNewSets {
+				s.NewSets = s.NewSets[len(s.NewSets)-maxNewSets:]
+			}
+		}
+		switch {
+		case len(s.NewSets) >= DNSRotationSets:
+			s.Rotating = true
+		case len(s.NewSets) == 0:
+			s.Rotating = false
+		}
+		if s.Rotating || now.Before(s.LearnUntil) {
+			for _, a := range answers {
+				s.Seen[a] = now
+			}
+			s.Pending, s.PendingCount = nil, 0
+			return s, DNSSame
+		}
+	}
 	same := slices.Equal(answers, s.Baseline)
 	if pool && !same {
-		same = !slices.ContainsFunc(answers, func(a string) bool {
-			_, known := s.Seen[a]
-			return !known && !slices.Contains(s.Baseline, a)
-		})
+		same = !slices.ContainsFunc(answers, unknown)
 	}
 	if same {
 		if pool {

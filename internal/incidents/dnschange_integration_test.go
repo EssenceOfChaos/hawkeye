@@ -166,3 +166,46 @@ func TestDNSChangesPauseForMaintenanceAndResetWhenTurnedOff(t *testing.T) {
 		t.Fatal("no baseline while change alerts are off")
 	}
 }
+
+// A CDN that hands out new addresses through DNS (docs/plan-dns-rotation.md): learned during the first day, then known to rotate, so it never
+// alerts. A monitor whose address is stable still alerts on a hijack after its first day.
+func TestARotatingCDNDoesNotRaiseADNSChangeButAHijackStillDoes(t *testing.T) {
+	e := newEnv(t, 5)
+	e.recipient(t, "ops@example.com", true, true)
+	e.dnsMonitor(t, "A")
+
+	e.lookup(t, e.store, "", "203.0.113.1", "203.0.113.2") // the baseline; the location learns for a day
+	for i := range 3 {
+		e.lookup(t, e.store, "", "198.51.100."+string(rune('1'+i)), "198.51.100.9")
+		e.lookup(t, e.store, "", "198.51.100."+string(rune('1'+i)), "198.51.100.9")
+	}
+	e.clock = e.clock.Add(checks.DNSLearnPeriod)
+	for i := range 6 { // a new set every other check, each seen twice in a row
+		e.lookup(t, e.store, "", "192.0.2."+string(rune('1'+i)))
+		e.lookup(t, e.store, "", "192.0.2."+string(rune('1'+i)))
+	}
+	var rotating bool
+	e.pool.QueryRow(t.Context(), `SELECT rotating FROM dns_baselines WHERE monitor_id = $1`, e.monitor).Scan(&rotating)
+	if _, _, open := e.openChange(t); open || e.alerts(t, "dns_change") != 0 || !rotating {
+		t.Fatalf("a rotating CDN: open=%v, %d alerts, rotating=%v", open, e.alerts(t, "dns_change"), rotating)
+	}
+	state, err := incidents.DNSCurrent(t.Context(), e.pool, e.monitor)
+	// The test clock runs ahead of the database's now(), so the learning period may not be over by that clock: it is by the checks'.
+	if err != nil || !state.Rotating || (state.LearningUntil != nil && state.LearningUntil.After(e.clock)) {
+		t.Fatalf("%v %+v", err, state)
+	}
+
+	// Another monitor, stable through its first day, then pointed somewhere else.
+	h := newEnv(t, 5)
+	h.recipient(t, "ops@example.com", true, true)
+	h.dnsMonitor(t, "A")
+	h.lookup(t, h.store, "", "203.0.113.1")
+	h.lookup(t, h.store, "", "203.0.113.1")
+	h.clock = h.clock.Add(checks.DNSLearnPeriod)
+	h.lookup(t, h.store, "", "203.0.113.1")
+	h.lookup(t, h.store, "", "192.0.2.66")
+	h.lookup(t, h.store, "", "192.0.2.66")
+	if before, after, open := h.openChange(t); !open || before != "203.0.113.1" || after != "192.0.2.66" || h.alerts(t, "dns_change") != 1 {
+		t.Fatalf("a hijack: %q → %q open=%v", before, after, open)
+	}
+}

@@ -29,7 +29,7 @@ func TestDNSChangesCanBeListedAndAccepted(t *testing.T) {
 	r = owner.call("GET", "/api/v1/monitors/"+id+"/dns-changes", nil)
 	list := r.Body["dns_changes"].([]any)
 	if r.Status != 200 || len(list) != 1 || list[0].(map[string]any)["summary"] != "mail.example.com → mx.other.net" ||
-		r.Body["current"].([]any)[0] != "mx.other.net" {
+		r.Body["current"].([]any)[0] != "mx.other.net" || r.Body["rotating"] != false || r.Body["learning_until"] != nil {
 		t.Fatalf("%d %v", r.Status, r.Body)
 	}
 	if r := other.call("GET", "/api/v1/monitors/"+id+"/dns-changes", nil); r.Status != 404 {
@@ -67,5 +67,31 @@ func TestDNSChangesCanBeListedAndAccepted(t *testing.T) {
 	}
 	if r := owner.call("PATCH", "/api/v1/monitors/"+id, map[string]any{"dns_change_strict": true}); r.Status != 400 {
 		t.Fatalf("strict on an MX monitor: %d", r.Status)
+	}
+}
+
+func TestDNSChangesSayWhenAddressesAreLearnedOrRotate(t *testing.T) {
+	e := newEnv(t, 100000)
+	owner, org := e.register(t, "owner@example.com")
+	var id string
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO monitors (organization_id, name, url, check_interval_seconds, kind, dns_record_type)
+		VALUES ($1, 'Site', 'example.com', 300, 'dns', 'A') RETURNING id`, org).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO dns_baselines (monitor_id, region, answers, last, learn_until, updated_at) VALUES
+		($1, 'primary', '{203.0.113.1}', '{203.0.113.1}', now() + interval '3 hours', now()),
+		($1, 'eu', '{203.0.113.1}', '{203.0.113.1}', now() - interval '1 hour', now())`, id); err != nil {
+		t.Fatal(err)
+	}
+	r := owner.call("GET", "/api/v1/monitors/"+id+"/dns-changes", nil)
+	if r.Status != 200 || r.Body["rotating"] != false || r.Body["learning_until"] == nil {
+		t.Fatalf("learning: %d %v", r.Status, r.Body)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE dns_baselines SET learn_until = NULL, rotating = (region = 'eu') WHERE monitor_id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	r = owner.call("GET", "/api/v1/monitors/"+id+"/dns-changes", nil)
+	if r.Body["rotating"] != true || r.Body["learning_until"] != nil {
+		t.Fatalf("rotating: %v", r.Body)
 	}
 }
