@@ -586,6 +586,22 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .tool-card-icon { display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; margin-bottom: .85rem;
   border-radius: .65rem; color: var(--gold); background: color-mix(in srgb, var(--gold) 12%, transparent); border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent); }
 .tool-card-icon svg { width: 1.5rem; height: 1.5rem; }
+/* DNS lookup (DnsLookupPage): long TXT values wrap inside their cell instead of widening the table. */
+.dns-table { width: 100%; }
+.tool-table.dns-table td.dns-value { white-space: normal; overflow-wrap: anywhere; font-size: .9rem; }
+.tool-table.dns-table th[scope="row"], .tool-table.dns-table .num { vertical-align: top; }
+.dns-private { margin-left: .4rem; font-family: var(--font-body); font-size: .8rem; color: var(--warn); white-space: nowrap; }
+.dns-types { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: .6rem 1.5rem; }
+.dns-types dt { font-family: var(--font-mono); font-weight: 600; color: var(--gold-hi); }
+.dns-types dd { margin: .1rem 0 0; color: var(--muted); }
+/* Phones: each record is a small block, type and TTL on top and the value full-width underneath, so long values don't wrap every few characters. */
+@media (max-width: 36rem) {
+  .dns-table thead { display: none; }
+  .dns-table tr { display: grid; grid-template-columns: 1fr auto; padding: .45rem 0; border-bottom: 1px solid var(--line); }
+  .tool-table.dns-table th, .tool-table.dns-table td { border-bottom: 0; padding: 0 .2rem; }
+  .tool-table.dns-table td.dns-value, .tool-table.dns-table td[colspan] { grid-column: 1 / -1; grid-row: 2; padding-top: .2rem; }
+  .tool-table.dns-table td.num { grid-column: 2; grid-row: 1; color: var(--muted); font-size: .85rem; }
+}
 @media (prefers-reduced-motion: reduce) { .tool-card { transition: none; } .tool-card:hover, .tool-card:focus-within { transform: none; } }
 
 /* Type roles: Sora for headlines and brand moments, Inter for reading and UI, JetBrains Mono for data (URLs, figures, timestamps). */

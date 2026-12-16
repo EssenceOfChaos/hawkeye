@@ -30,6 +30,7 @@ import (
 	"hawkeye/internal/database"
 	"hawkeye/internal/deploys"
 	"hawkeye/internal/discovery"
+	"hawkeye/internal/dnslookup"
 	"hawkeye/internal/domains"
 	"hawkeye/internal/email"
 	"hawkeye/internal/errtrack"
@@ -173,6 +174,7 @@ func run() error {
 		Account:       account.NewService(pool, authSvc, provider, mailer, log, cfg.AppBaseURL),
 		SSLCheck:      freeTools.ssl,
 		SiteCheck:     freeTools.site,
+		DNSLookup:     freeTools.dns,
 		// "Set up from your domain" is for signed-in customers, so it stays on when the public free tools are turned off.
 		Discovery: discovery.New(safehttp.Config{}),
 		Drafts:    newDrafts(cfg.AnthropicAPIKey, log),
@@ -289,19 +291,21 @@ func sentryTest() int {
 	return 0
 }
 
-// freeToolSet holds the public checkers. Both stay nil when DISABLE_FREE_TOOLS is set, and their endpoints then answer 503.
+// freeToolSet holds the public checkers. They stay nil when DISABLE_FREE_TOOLS is set, and their endpoints then answer 503.
 type freeToolSet struct {
 	ssl  *sslcheck.Service
 	site *sitecheck.Service
+	dns  *dnslookup.Service
 }
 
 func newFreeTools(enabled bool, log *slog.Logger) freeToolSet {
 	if !enabled {
-		log.Info("free tools disabled (DISABLE_FREE_TOOLS): the SSL and website checkers answer 503")
+		log.Info("free tools disabled (DISABLE_FREE_TOOLS): the SSL checker, website checker and DNS lookup answer 503")
 		return freeToolSet{}
 	}
-	// The zero safehttp.Config is the strict production destination policy: public addresses only, ports 80 and 443.
-	return freeToolSet{ssl: sslcheck.New(safehttp.Config{}), site: sitecheck.New(safehttp.Config{})}
+	// The zero safehttp.Config is the strict production destination policy: public addresses only, ports 80 and 443. The DNS lookup asks
+	// public resolvers over HTTPS, never this server's own resolver.
+	return freeToolSet{ssl: sslcheck.New(safehttp.Config{}), site: sitecheck.New(safehttp.Config{}), dns: dnslookup.New(dnslookup.PublicResolvers())}
 }
 
 // newDrafts returns the AI incident-update drafter, or nil (the feature off, and the app says so) when no Anthropic API key is set.

@@ -9,6 +9,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"hawkeye/internal/dnslookup"
 	"hawkeye/internal/sitecheck"
 	"hawkeye/internal/sslcheck"
 )
@@ -72,6 +73,11 @@ func toolError(c *echo.Context, err error) error {
 		return &APIError{Status: http.StatusUnprocessableEntity, Code: "HOST_NOT_ALLOWED", Message: "We can only check publicly reachable websites."}
 	case errors.Is(err, sslcheck.ErrNotFound):
 		return &APIError{Status: http.StatusUnprocessableEntity, Code: "HOST_NOT_FOUND", Message: "We could not find that domain. Check the spelling and try again."}
+	case errors.Is(err, dnslookup.ErrNotFound):
+		return &APIError{Status: http.StatusUnprocessableEntity, Code: "HOST_NOT_FOUND", Message: "That domain does not exist in DNS. Check the spelling, and if it is yours, check that its registration has not expired."}
+	case errors.Is(err, dnslookup.ErrUnavailable):
+		c.Response().Header().Set("Retry-After", "10")
+		return &APIError{Status: http.StatusServiceUnavailable, Code: "RESOLVERS_UNAVAILABLE", Message: "The public DNS resolvers we ask did not answer. Please try again in a moment."}
 	case errors.Is(err, sslcheck.ErrConnect):
 		return &APIError{Status: http.StatusUnprocessableEntity, Code: "CONNECT_FAILED", Message: "We could not connect to that domain on port 443. The server may be down, or it may not offer HTTPS."}
 	case errors.Is(err, sslcheck.ErrNoTLS):
@@ -117,5 +123,28 @@ func (h *handlers) siteCheck(c *echo.Context) error {
 		return h.toolFailed(c, "site check", in.Host, start, err)
 	}
 	h.log.InfoContext(ctx, "site check", "outcome", report.Verdict+"/"+report.Reason, "duration_ms", time.Since(start).Milliseconds())
+	return c.JSON(http.StatusOK, report)
+}
+
+// dnsLookup is the free DNS lookup tool: anyone may ask for the public DNS records of a domain. The same protections as the other tools apply
+// (POST with CSRF, per-IP limits in middleware, per-name limit, concurrency cap and short cache inside dnslookup). The records come from
+// public resolvers over DNS-over-HTTPS, never from this server's own resolver, and nothing connects to the addresses they name.
+func (h *handlers) dnsLookup(c *echo.Context) error {
+	if h.dnslookup == nil {
+		return &APIError{Status: http.StatusServiceUnavailable, Code: "TOOL_UNAVAILABLE", Message: "The DNS lookup is not available right now."}
+	}
+	var in struct {
+		Host string `json:"host"`
+	}
+	if err := bind(c, &in); err != nil {
+		return err
+	}
+	ctx := c.Request().Context()
+	start := time.Now()
+	report, err := h.dnslookup.Inspect(ctx, in.Host)
+	if err != nil {
+		return h.toolFailed(c, "dns lookup", in.Host, start, err)
+	}
+	h.log.InfoContext(ctx, "dns lookup", "outcome", "ok", "duration_ms", time.Since(start).Milliseconds())
 	return c.JSON(http.StatusOK, report)
 }

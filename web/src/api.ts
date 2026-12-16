@@ -1171,6 +1171,26 @@ export interface SiteReport {
   https_error?: SiteReport['reason']
 }
 
+/** One DNS record from the free DNS lookup: its value as text and its TTL in seconds. */
+export interface DnsRecord {
+  value: string
+  ttl: number
+  /** An A or AAAA record whose address is not a public internet address (for example 10.0.0.5). */
+  private?: boolean
+}
+
+/** What the free DNS lookup (POST /tools/dns-lookup) found for one name, from a public resolver. */
+export interface DnsReport {
+  host: string
+  checked_at: string
+  /** The public resolvers that answered, in the order they were asked (Cloudflare, then Google Public DNS). */
+  resolvers: string[]
+  /** The resolver validated the answers with DNSSEC. */
+  dnssec: boolean
+  /** One section per record type, always in this order: A, AAAA, CNAME, MX, NS, TXT, SOA, CAA. */
+  sections: { type: string; records: DnsRecord[]; more?: number; failed?: boolean }[]
+}
+
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
 /**

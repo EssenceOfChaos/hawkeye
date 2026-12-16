@@ -26,6 +26,7 @@ import (
 	"hawkeye/internal/contact"
 	"hawkeye/internal/deploys"
 	"hawkeye/internal/discovery"
+	"hawkeye/internal/dnslookup"
 	"hawkeye/internal/domains"
 	"hawkeye/internal/heartbeats"
 	"hawkeye/internal/imports"
@@ -86,6 +87,7 @@ type handlers struct {
 	branding        *branding.Service
 	sslcheck        *sslcheck.Service
 	sitecheck       *sitecheck.Service
+	dnslookup       *dnslookup.Service
 	discovery       *discovery.Service     // "set up from your domain" suggestions; nil turns them off
 	drafts          *incidentdraft.Service // AI-drafted incident updates; nil when the server has no ANTHROPIC_API_KEY
 	aiAnalysis      bool                   // AI incident analysis is available on this server

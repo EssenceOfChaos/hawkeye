@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"crypto/x509"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/net/dns/dnsmessage"
+
+	"hawkeye/internal/dnslookup"
 	"hawkeye/internal/safehttp"
 	"hawkeye/internal/sitecheck"
 	"hawkeye/internal/sslcheck"
@@ -260,5 +264,108 @@ func TestSiteCheckStoresNothingAboutTheHostsAskedAbout(t *testing.T) {
 	var n int
 	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM rate_limits WHERE key LIKE '%very-specific%'`).Scan(&n); err != nil || n != 0 {
 		t.Errorf("rate-limit rows mentioning the host: %d (%v)", n, err)
+	}
+}
+
+// dnsZone is a fake public resolver for the DNS lookup: every query is answered with rcode, and an A query with addr.
+type dnsZone struct {
+	rcode dnsmessage.RCode
+	addr  [4]byte
+	fail  bool
+}
+
+func (z dnsZone) Exchange(_ context.Context, query []byte) ([]byte, error) {
+	if z.fail {
+		return nil, errors.New("connection refused")
+	}
+	var m dnsmessage.Message
+	if err := m.Unpack(query); err != nil {
+		return nil, err
+	}
+	b := dnsmessage.NewBuilder(nil, dnsmessage.Header{Response: true, RCode: z.rcode})
+	_ = b.StartQuestions()
+	_ = b.Question(m.Questions[0])
+	_ = b.StartAnswers()
+	if q := m.Questions[0]; q.Type == dnsmessage.TypeA && z.rcode == dnsmessage.RCodeSuccess {
+		_ = b.AResource(dnsmessage.ResourceHeader{Name: q.Name, Class: dnsmessage.ClassINET, TTL: 300}, dnsmessage.AResource{A: z.addr})
+	}
+	return b.Finish()
+}
+
+func dnsService(z dnsZone) *dnslookup.Service {
+	return dnslookup.New([]dnslookup.Resolver{{Name: "Test resolver", X: z}})
+}
+
+func TestDNSLookupReturnsTheRecords(t *testing.T) {
+	e := newEnvOpts(t, 1000, envOpts{dnsTool: dnsService(dnsZone{addr: [4]byte{93, 184, 216, 34}})})
+	r := e.newClient(t).call("POST", "/api/v1/tools/dns-lookup", map[string]string{"host": "https://Example.com/path?token=x"})
+	if r.Status != 200 {
+		t.Fatalf("%d %v", r.Status, r.Body)
+	}
+	sections, _ := r.Body["sections"].([]any)
+	if r.Body["host"] != "example.com" || len(sections) != len(dnslookup.Types) || r.Body["dnssec"] != false {
+		t.Fatalf("%v", r.Body)
+	}
+	a := sections[0].(map[string]any)
+	recs := a["records"].([]any)
+	if a["type"] != "A" || len(recs) != 1 || recs[0].(map[string]any)["value"] != "93.184.216.34" || recs[0].(map[string]any)["ttl"] != float64(300) {
+		t.Errorf("%v", a)
+	}
+	if rs, _ := r.Body["resolvers"].([]any); len(rs) != 1 || rs[0] != "Test resolver" {
+		t.Errorf("resolvers: %v", r.Body["resolvers"])
+	}
+}
+
+func TestDNSLookupExplainsWhatItCouldNotDo(t *testing.T) {
+	missing := newEnvOpts(t, 1000, envOpts{dnsTool: dnsService(dnsZone{rcode: dnsmessage.RCodeNameError})})
+	if r := missing.newClient(t).call("POST", "/api/v1/tools/dns-lookup", map[string]string{"host": "nope.example.com"}); r.Status != 422 || errCode(r) != "HOST_NOT_FOUND" {
+		t.Errorf("NXDOMAIN: %d %v", r.Status, r.Body)
+	}
+	down := newEnvOpts(t, 1000, envOpts{dnsTool: dnsService(dnsZone{fail: true})})
+	if r := down.newClient(t).call("POST", "/api/v1/tools/dns-lookup", map[string]string{"host": "example.com"}); r.Status != 503 || errCode(r) != "RESOLVERS_UNAVAILABLE" {
+		t.Errorf("no resolver answered: %d %v", r.Status, r.Body)
+	}
+	e := newEnvOpts(t, 1000, envOpts{dnsTool: dnsService(dnsZone{addr: [4]byte{93, 184, 216, 34}})})
+	c := e.newClient(t)
+	for _, host := range []string{"", "127.0.0.1", "localhost", "printer.local", "intranet"} {
+		if r := c.call("POST", "/api/v1/tools/dns-lookup", map[string]string{"host": host}); r.Status != 400 || errCode(r) != "INVALID_HOST" {
+			t.Errorf("%q: %d %v", host, r.Status, r.Body)
+		}
+	}
+}
+
+func TestDNSLookupNeedsCSRFIsPostOnlyAndOffWithoutAService(t *testing.T) {
+	e := newEnvOpts(t, 1000, envOpts{dnsTool: dnsService(dnsZone{addr: [4]byte{93, 184, 216, 34}})})
+	c := e.newClient(t)
+	c.do("GET", "/api/v1/auth/me", nil, false)
+	if r := c.do("POST", "/api/v1/tools/dns-lookup", map[string]string{"host": "example.com"}, false); r.Status != 403 {
+		t.Errorf("without the CSRF header: %d %v", r.Status, r.Body)
+	}
+	if r := c.do("GET", "/api/v1/tools/dns-lookup?host=example.com", nil, false); r.Status == 200 {
+		t.Errorf("a GET must never trigger a lookup: %d", r.Status)
+	}
+	off := newEnv(t, 1000)
+	if r := off.newClient(t).call("POST", "/api/v1/tools/dns-lookup", map[string]string{"host": "example.com"}); r.Status != 503 || errCode(r) != "TOOL_UNAVAILABLE" {
+		t.Errorf("%d %v", r.Status, r.Body)
+	}
+}
+
+func TestDNSLookupHasItsOwnPerClientBudget(t *testing.T) {
+	e := newEnvOpts(t, 2, envOpts{shared: true, site: siteService(t, "93.184.216.34", okHandler()), dnsTool: dnsService(dnsZone{addr: [4]byte{93, 184, 216, 34}})})
+	c := e.newClient(t)
+	for i := 0; i < 3; i++ {
+		c.call("POST", "/api/v1/tools/site-check", map[string]string{"host": "example.com"})
+	}
+	if r := c.call("POST", "/api/v1/tools/site-check", map[string]string{"host": "example.com"}); r.Status != 429 {
+		t.Fatalf("site-check should be limited: %d", r.Status)
+	}
+	if r := c.call("POST", "/api/v1/tools/dns-lookup", map[string]string{"host": "example.com"}); r.Status != 200 {
+		t.Errorf("using one tool must not use up the DNS lookup's budget: %d %v", r.Status, r.Body)
+	}
+	for i := 0; i < 3; i++ {
+		c.call("POST", "/api/v1/tools/dns-lookup", map[string]string{"host": "example.com"})
+	}
+	if r := c.call("POST", "/api/v1/tools/dns-lookup", map[string]string{"host": "example.com"}); r.Status != 429 {
+		t.Errorf("the DNS lookup is limited per client too: %d", r.Status)
 	}
 }

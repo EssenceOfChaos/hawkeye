@@ -1,4 +1,4 @@
-import { BanknotesIcon, CalculatorIcon, LockClosedIcon, SignalIcon } from '@heroicons/react/24/outline'
+import { BanknotesIcon, CalculatorIcon, GlobeAltIcon, LockClosedIcon, SignalIcon } from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
 import { trackEvent } from '../../analytics'
 import { useAuth } from '../../auth'
@@ -8,6 +8,7 @@ import { CookieSettingsButton } from '../../components/CookieBanner'
 const TOOLS = [
   { to: '/tools/is-website-down', Icon: SignalIcon, title: 'Is My Website Down?', text: 'Check whether a website answers right now, with its HTTP status code and response time.' },
   { to: '/tools/ssl-certificate-checker', Icon: LockClosedIcon, title: 'SSL Certificate Checker', text: 'Enter a domain to see when its SSL certificate expires, who issued it and whether browsers will trust it.' },
+  { to: '/tools/dns-lookup', Icon: GlobeAltIcon, title: 'DNS Lookup', text: 'See a domain’s A, AAAA, CNAME, MX, NS, TXT, SOA and CAA records, with their TTLs, as a public resolver sees them.' },
   { to: '/tools/uptime-sla-calculator', Icon: CalculatorIcon, title: 'Uptime SLA Calculator', text: 'Turn 99%, 99.9% or 99.99% into the downtime it allows per day, week, month, quarter and year, or work out the uptime you delivered.' },
   { to: '/tools/downtime-cost-calculator', Icon: BanknotesIcon, title: 'Downtime Cost Calculator', text: 'Estimate the revenue a website outage puts at risk from your daily revenue, trading hours and outage length.' },
 ]
@@ -24,7 +25,7 @@ export function ToolsIndexPage() {
       </header>
       <main>
         <h1>Free website monitoring tools</h1>
-        <p className="tool-intro">Free tools from HawkEye for checking whether a site is up, checking certificates, planning uptime and understanding what downtime costs. No sign-up needed.</p>
+        <p className="tool-intro">Free tools from HawkEye for checking whether a site is up, checking certificates, looking up DNS records, planning uptime and understanding what downtime costs. No sign-up needed.</p>
         <ul className="tool-list">
           {TOOLS.map(({ to, Icon, title, text }) => (
             <li key={to} className="card tool-card">
