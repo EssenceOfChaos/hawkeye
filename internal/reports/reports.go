@@ -197,6 +197,8 @@ type Result struct {
 	// TraceID is the trace ID the check sent in its traceparent header, for finding the request in the site's own tracing. Null unless the monitor
 	// has trace context on.
 	TraceID *string `json:"trace_id"`
+	// TraceURL is the link to that trace in the customer's tracing tool: the monitor's trace link with the ID filled in. Null without both.
+	TraceURL *string `json:"trace_url"`
 }
 
 // Results returns one page of a monitor's check history (newest first) and the total in the range.
@@ -208,7 +210,7 @@ func Results(ctx context.Context, db DB, orgID, monitorID uuid.UUID, r Range, li
 	}
 	args = append(args, limit, offset)
 	rows, err := db.Query(ctx, fmt.Sprintf(`SELECT r.id, r.checked_at, r.success, r.http_status_code, r.response_time_ms, r.error_category, r.error_summary, r.in_maintenance, r.region, r.steps, r.trace_id, r.recheck,
-		r.dns_ms, r.connect_ms, r.tls_ms, r.wait_ms, r.redirects
+		COALESCE(m.trace_url, ''), r.dns_ms, r.connect_ms, r.tls_ms, r.wait_ms, r.redirects
 		FROM check_results r JOIN monitors m ON m.id = r.monitor_id WHERE %s
 		ORDER BY r.checked_at DESC, r.id DESC LIMIT $%d OFFSET $%d`, where, len(args)-1, len(args)), args...)
 	if err != nil {
@@ -220,9 +222,15 @@ func Results(ctx context.Context, db DB, orgID, monitorID uuid.UUID, r Range, li
 		var x Result
 		var code *int16
 		var tm [5]*int
+		var traceURL string
 		if err := rows.Scan(&x.ID, &x.CheckedAt, &x.Success, &code, &x.ResponseTimeMs, &x.ErrorCategory, &x.ErrorSummary, &x.InMaintenance, &x.Region, &x.Steps, &x.TraceID, &x.Recheck,
-			&tm[0], &tm[1], &tm[2], &tm[3], &tm[4]); err != nil {
+			&traceURL, &tm[0], &tm[1], &tm[2], &tm[3], &tm[4]); err != nil {
 			return nil, 0, err
+		}
+		if x.TraceID != nil {
+			if link := checks.TraceLink(traceURL, *x.TraceID); link != "" {
+				x.TraceURL = &link
+			}
 		}
 		if tm[3] != nil {
 			x.Timings = &checks.Timings{DNSMs: deref(tm[0]), ConnectMs: deref(tm[1]), TLSMs: deref(tm[2]), WaitMs: *tm[3], Redirects: deref(tm[4])}

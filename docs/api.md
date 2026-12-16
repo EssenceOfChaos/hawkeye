@@ -260,7 +260,7 @@ classes first, then codes in order, dropping a code its class already covers. Re
 one or the other, or both when they agree, as a monitor read back and sent again does), `check_interval_seconds` (30–86400, at least the plan minimum: 300 on Free, 60 on Pro, 30 on Agency; default 60, or the plan minimum
 when that is longer, so 30 s is only ever chosen), `timeout_seconds` (1–30 and **at most half the interval**, so 15 at 30 s; default 10), `slow_threshold_ms` (100–60000 and below the timeout, or null = off; see *Slow-response alerts*), `slow_usual` (boolean, default false: alert when
 slower than usual instead of over a threshold; never together with `slow_threshold_ms`, a 400 on `slow_usual` saying "choose one"; not for DNS monitors or
-heartbeats; and refused when the monitor is checked too rarely to learn, see *Slower than usual*) and `slow_checks` (2–10, default 3; switching modes without sending it sets the new mode's default, 5 for `slow_usual` and 3 for a threshold), `trace_context` (boolean, default false; see *Trace context*), `capture_failure_body` (boolean, default false; website, API and multi-step monitors only, a 400 otherwise; see *Failure snapshots*), `recheck` (`auto` default, `always` or `off`; see *Re-check before alerting*), `tag_ids`, `alert_delay_minutes` (0–1440, default 0), `quiet_hours` (`{start, end, timezone}` or null; see *Alert routing, alert delay and quiet hours*) and `flap_suppression` (boolean, default true; see *Grouped alerts and flapping*). Read-only and ignored if sent: `flapping_since`, `slow_since`, `current_status`, `consecutive_*`, `last_*`,
+heartbeats; and refused when the monitor is checked too rarely to learn, see *Slower than usual*) and `slow_checks` (2–10, default 3; switching modes without sending it sets the new mode's default, 5 for `slow_usual` and 3 for a threshold), `trace_context` (boolean, default false; see *Trace context*), `trace_url` (a trace link with `{trace_id}`, or null; see *Trace context*), `capture_failure_body` (boolean, default false; website, API and multi-step monitors only, a 400 otherwise; see *Failure snapshots*), `recheck` (`auto` default, `always` or `off`; see *Re-check before alerting*), `tag_ids`, `alert_delay_minutes` (0–1440, default 0), `quiet_hours` (`{start, end, timezone}` or null; see *Alert routing, alert delay and quiet hours*) and `flap_suppression` (boolean, default true; see *Grouped alerts and flapping*). Read-only and ignored if sent: `flapping_since`, `slow_since`, `current_status`, `consecutive_*`, `last_*`,
 `enabled` (use pause/resume), `organization_id`, `stats_since` (use reset-stats; null when the stats were never reset), `maintenance_until` (when the
 maintenance covering it ends; null when none does) and `maintenance_endable` (a window covering only this monitor is active, so
 `DELETE /monitors/:id/maintenance` would end it). `effective_check_interval_seconds` is what the scheduler will use: the stored
@@ -328,12 +328,20 @@ delay (30-second checks). Each location re-checks its own failure, and most loca
 
 ### Trace context
 
-With `trace_context: true` (website and API monitors only; a 400 on `trace_context` for other types, or alongside a `traceparent` header of the
-customer's own), every check sends a W3C Trace Context header, `traceparent: 00-<trace id>-<span id>-01`: a new random 128-bit trace ID and 64-bit span
-ID per check, marked sampled, so the request appears in the site's own tracing (OpenTelemetry, Datadog, Honeycomb, Grafana and others) as the root of
-its trace. The trace ID is kept with the result (`check_results.trace_id`) and returned as `trace_id` in the check history, so a failed check can be
-looked up there. Off by default: for sites without tracing it changes nothing, and for sites with it, each check becomes a trace they may pay to keep.
-Multi-step API checks don't send it yet. The header follows redirects like any other request header.
+With `trace_context: true` (website, API and multi-step monitors only; a 400 on `trace_context` for other types, or alongside a `traceparent` header
+of the customer's own, on the monitor or on any step), every check sends a W3C Trace Context header, `traceparent: 00-<trace id>-<span id>-01`: a new
+random 128-bit trace ID and 64-bit span ID per check, marked sampled, so the request appears in the site's own tracing (OpenTelemetry, Jaeger, Datadog,
+Honeycomb, Grafana and others) as the root of its trace. A multi-step check is one trace per run: every step sends the run's trace ID with its own span
+ID. Test runs (`POST /monitors/test-workflow`, "Send test request") don't send it. The trace ID is kept with the result (`check_results.trace_id`) and
+returned as `trace_id` in the check history, and the confirming check's is kept with the incident's failure snapshot. Off by default: for sites without
+tracing it changes nothing, and for sites with it, each check becomes a trace they may pay to keep. The header follows redirects like any other request
+header.
+
+`trace_url` is a link to a trace in the customer's tracing tool, with `{trace_id}` where the ID goes, such as
+`https://jaeger.example.com/trace/{trace_id}` (http or https, with a host, no user name or password, at most 500 characters; a 400 on `trace_url`
+otherwise, and for monitors other than website, API and multi-step ones). HawkEye never fetches it: it fills in the ID to give `trace_url` on each check
+history result and failure snapshot that has a trace ID, and a link in outage alerts. It can be saved while `trace_context` is off; `null` or `""`
+removes it, and copying a monitor keeps it (`docs/plan-tracing.md`).
 
 ### Set up from a domain
 
@@ -436,7 +444,8 @@ have none, nor do incidents from before 2026-11-27). Snapshot:
            "cert_expires_at": "…", "cert_issuer": "R11", "timings": {"dns_ms": 12, "connect_ms": 31, "tls_ms": 48, "wait_ms": 2410, "redirects": 0}},
  "changes": [{"field": "status", "before": "200", "after": "502"}, {"field": "timing", "name": "wait", "before": "180 ms", "after": "2.4 s"}],
  "locations": [{"region": "eu-central", "name": "Amsterdam", "status": "down", "error": "Received HTTP 502", "checked_at": "…"}],
- "has_body_excerpt": false, "body_excerpt_cleared_at": null, "body_requested": false, "body_binary": false}
+ "has_body_excerpt": false, "body_excerpt_cleared_at": null, "body_requested": false, "body_binary": false,
+ "trace_id": "0af7651916cd43dd8448eb211c80319c", "trace_url": "https://jaeger.example.com/trace/0af7651916cd43dd8448eb211c80319c"}
 ```
 
 - `facts.status_code` is 0 (left out) when no response arrived; the rest says how far the check got. `size_bytes` is -1 when unknown, with
@@ -447,6 +456,8 @@ have none, nor do incidents from before 2026-11-27). Snapshot:
   IDs never count), `size` (more than halved, or grown by half) and `timing` (the phase that grew most, when over twice its 7-day average and at least
   100 ms longer). At most 6, most telling first; empty for a monitor with no good check yet.
 - `locations`: each location's latest result, for monitors checked from several.
+- `trace_id`: the trace ID the confirming check sent (monitors with `trace_context` on; null otherwise, and for incidents from before 2026-12-16), and
+  `trace_url` the monitor's current trace link with it filled in (null without one).
 - With `capture_failure_body` on, a failed check that got a text response also keeps its first 4 KB, with the monitor's credentials (basic authentication also in its encoded form), header values and request body (and each string in it)
   (and a workflow's secrets and saved values) replaced by `[hidden]`, encrypted, and cleared 30 days after the incident resolves. It is returned only by
   the session-only `/snapshot/body`, never in alerts, webhooks, MCP or reports.
@@ -520,7 +531,7 @@ the retention cutoff. Every response echoes the effective window: `range: {from,
 |---|---|
 | `GET /monitors/:id/uptime` | `{range, uptime}` (see below) |
 | `GET /monitors/:id/response-times` | `{range, bucket_seconds, points: [{t, avg_ms, max_ms, checks, failed}]}`. At most 150 points: the bucket width (1 min up to 3 days) is chosen from the window. Buckets with no checks are **omitted**, so charts show gaps rather than zeros. `avg_ms`/`max_ms` cover successful checks only and are null for a bucket that only had failures |
-| `GET /monitors/:id/results` | check history, newest first: `{range, results: [{id, checked_at, success, http_status_code, response_time_ms, error_category, error_summary, region, recheck, timings, steps, trace_id}], total, limit, offset}`; `limit` 1–200 (default 50). A monitor checked more often than once a minute keeps individual results for 30 days (`rollups.RawRetention`); its uptime, charts and reports still cover the plan's history |
+| `GET /monitors/:id/results` | check history, newest first: `{range, results: [{id, checked_at, success, http_status_code, response_time_ms, error_category, error_summary, region, recheck, timings, steps, trace_id, trace_url}], total, limit, offset}`; `limit` 1–200 (default 50). A monitor checked more often than once a minute keeps individual results for 30 days (`rollups.RawRetention`); its uptime, charts and reports still cover the plan's history |
 | `GET /dashboard/summary` | `{range, summary: {monitors: {total, up, down, pending, paused}, open_incidents, uptime, certificates, certificates_tracked, domains, domains_tracked, generated_at}}`. `certificates` lists up to five enabled HTTPS monitors whose certificate expires within 30 days or already has (`{monitor_id, monitor_name, expires_at, days_remaining, status: expiring|expired}`, soonest first); `certificates_tracked` counts monitors with a known expiry. `domains` is the same for tracked domains (`{domain_id, name, expires_at, days_remaining, status}`); `domains_tracked` counts those within the plan's limit that have a known expiry. Counts and open incidents are *current*; `uptime` follows the range. Paused wins over status in the counts; deleted monitors are excluded |
 | `GET /dashboard/recent-incidents` | `limit` 1–20 (default 5) |
 | `GET /dashboard/response-times` | same shape as the per-monitor series, averaged across all live monitors |
@@ -857,7 +868,7 @@ email address (403 `EMAIL_NOT_VERIFIED`). It counts toward the monitor limit, an
   disagrees with `tcp_port` is a 400.
 - `tcp_port` must be one of the ports `GET /tcp-ports` lists: 21, 22, 110, 143, 465, 587, 990, 993, 995, 1433, 1883, 2083, 2087, 2096, 3000, 3306,
   3389, 4200, 5000, 5432, 5672, 6379, 6443, 8000, 8080, 8081, 8443, 8883, 9200, 25565, 27015, 27017. Port 25 is refused with its own message.
-- The website and DNS fields (`method`, `expected_status_codes`, `headers`, `body`, `auth`, `assertions`, `trace_context`, `capture_failure_body`,
+- The website and DNS fields (`method`, `expected_status_codes`, `headers`, `body`, `auth`, `assertions`, `trace_context`, `trace_url`, `capture_failure_body`,
   `dns_*`, `grace_seconds`, `steps`, `secrets`, `cookies`) must be left out, even empty (400 otherwise).
 - TCP monitors carry `tcp: {port, label, paused_for_plan}` (null for other monitors). `response_time_ms` is DNS plus connect time, so slow alerts
   work as for websites. Failures are `dns`, `connect` ("Connection refused on port 5432"), `timeout` or `blocked`.
@@ -886,6 +897,7 @@ otherwise). The monitor's own website fields (`url`, `headers`, `body`, `auth`, 
 - `secrets`: an object of name to value (1 to 2048 characters; up to 20). Values are write-only: responses list `secrets: [{name, set: true}]`. On PATCH a
   value replaces that secret, `null` removes it, and names left out are kept.
 - `cookies` (default false): carry cookies from step to step during a run.
+- `trace_context` and `trace_url`: as for a website monitor (see *Trace context*); one trace per run, a span per step.
 - A step's `auth.secret` is write-only too. On PATCH, `steps` replaces all the steps; a step sent without `auth.secret` keeps the secret stored for the
   step at the same position, if its `auth.type` is unchanged.
 - A step using POST, PUT, PATCH or DELETE needs a verified address, and the check runs at most every 5 minutes (the default interval is raised to it).
@@ -935,9 +947,9 @@ Webhook requests are `POST` with `Content-Type: application/json` and these head
 `dns_change: {record_type, before, after, status, detected_at, closed_at, accepted_by}` (PagerDuty gets a warning that the close resolves); `flapping`
 and `flapping_ended` carry `flapping: {started_at, ended_at, outages, status}` (`status` `open`, `settled`, `stayed_down` or `ended`) instead of
 `incident`, and an `outage` or `recovery` of an episode that stayed down carries it next to `incident`; `test` carries none of them. For a TCP port monitor `monitor.type` is `tcp`, `monitor.url` is the host name and `monitor.port` the port; email and chat alerts name it `host:port`, never as a URL. An `outage`
-of a website, API or multi-step monitor also carries `incident.snapshot: {response, failed_step, changes, locations}` (as in *Failure snapshots*,
-never the body). A `recovery` also carries `incident.ai_analysis: {category, likely_cause, next_step, confidence}` when an AI analysis was written
-(see *AI incident analysis*; it may be wrong). Chat apps and PagerDuty get at most three short lines of the snapshot: the timings, the top two changes and the locations. Webhooks are never
+of a website, API or multi-step monitor also carries `incident.snapshot: {response, failed_step, changes, locations, trace_id, trace_url}` (as in *Failure snapshots*,
+never the body; the trace fields are left out without trace context). A `recovery` also carries `incident.ai_analysis: {category, likely_cause, next_step, confidence}` when an AI analysis was written
+(see *AI incident analysis*; it may be wrong). Chat apps and PagerDuty get at most three short lines of the snapshot: the timings, the top two changes and the locations, with the trace link (or the trace ID, when there's no link or it is too long for a line) always as the last of the three. Emails list it as "Trace". Webhooks are never
 grouped: each alert is its own request. Chat destinations receive an equivalent, unsigned message in the app's own format: Slack incoming-webhook blocks; a Discord embed colored by severity, with mentions switched off (`allowed_mentions: {parse: []}`) so names such as `@everyone` never ping; a Teams Adaptive Card with an "Open in HawkEye" button; and a Telegram `sendMessage` in HTML mode with link previews off. Text from monitors (names, addresses, causes) is escaped for each app's markup so it cannot add links or formatting.
 
 ## Slow-response alerts

@@ -91,3 +91,34 @@ func TestWorkerRunsSavedWorkflows(t *testing.T) {
 }
 
 func strp(s string) *string { return &s }
+
+// A multi-step check saved with trace context on sends one trace per run: every step carries the run's trace ID, and that ID is stored.
+func TestASavedWorkflowSendsOneTracePerRun(t *testing.T) {
+	e := newEnv(t)
+	got := make(chan string, 4)
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got <- r.Header.Get("Traceparent") }))
+	defer srv.Close()
+	svc := monitors.NewService(e.pool, plans.NewService("http://app.test"), monitors.WithSecretBox(testutil.SecretBox()), monitors.WithDomainSync(domains.SyncTx))
+	on, link := true, "https://jaeger.example.com/trace/{trace_id}"
+	m, err := svc.Create(t.Context(), e.org, monitors.CreateInput{Type: monitors.TypeWorkflow, Name: "Traced", TraceContext: &on, TraceURL: &link,
+		Steps: []monitors.StepInput{{Name: "One", Method: "GET", URL: "https://api.example.com/a"}, {Name: "Two", Method: "GET", URL: "https://api.example.com/b"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.TraceContext || m.TraceURL == nil || *m.TraceURL != link {
+		t.Fatalf("saved %+v", m)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE monitor_steps SET url = replace(url, 'https://api.example.com', $2) WHERE monitor_id = $1`, m.ID, srv.URL); err != nil {
+		t.Fatal(err)
+	}
+	e.round(t, e.worker(loopbackCfg()))
+	var stored string
+	if err := e.pool.QueryRow(t.Context(), `SELECT trace_id FROM check_results WHERE monitor_id = $1`, m.ID).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []string{<-got, <-got} {
+		if !strings.HasPrefix(h, "00-"+stored+"-") {
+			t.Fatalf("traceparent %q, stored trace %s", h, stored)
+		}
+	}
+}

@@ -192,3 +192,14 @@ export function timingsLine(t: Timings): string {
   if (t.redirects > 0) bits.push(`${t.redirects}\u00a0redirect${t.redirects === 1 ? '' : 's'}`)
   return bits.join(' · ')
 }
+
+/** A trace link that is safe to put in an href: http or https only (the server checks this too), otherwise undefined. */
+export function traceHref(link: string | null | undefined): string | undefined {
+  if (!link) return undefined
+  try {
+    const u = new URL(link)
+    return u.protocol === 'http:' || u.protocol === 'https:' ? link : undefined
+  } catch {
+    return undefined
+  }
+}

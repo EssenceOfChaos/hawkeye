@@ -273,8 +273,10 @@ export interface Monitor {
   slow_since: string | null
   /** While a slowdown is open: what got slower, compared with the past week; null when it can't be said. */
   slow_cause?: string | null
-  /** Each check sends a W3C traceparent header with a new trace ID (website and API monitors; off by default). */
+  /** Each check sends a W3C traceparent header with a new trace ID (website, API and multi-step monitors; off by default). */
   trace_context?: boolean
+  /** A link to a check's trace in your tracing tool, with {trace_id} where the ID goes; null for none. */
+  trace_url?: string | null
   /** Keep the first 4 KB of a failed response with the incident, encrypted, shown in the app only. Off by default. */
   capture_failure_body?: boolean
   /**
@@ -828,6 +830,9 @@ export interface FailureSnapshot {
   body_requested?: boolean
   /** With nothing kept: the response wasn't text. */
   body_binary?: boolean
+  /** The trace ID the confirming check sent (trace context on), and the monitor's trace link to it. */
+  trace_id?: string | null
+  trace_url?: string | null
 }
 
 export type IncidentUpdateStatus = 'investigating' | 'identified' | 'monitoring' | 'resolved'
@@ -952,6 +957,8 @@ export interface CheckResult {
   steps?: StepOutcome[] | null
   /** The trace ID the check sent in its traceparent header, when the monitor has trace context on. */
   trace_id?: string | null
+  /** The monitor's trace link with that ID filled in; null without both. */
+  trace_url?: string | null
 }
 
 export interface DashboardSummary {
@@ -983,6 +990,8 @@ export interface MonitorInput {
   slow_checks?: number
   slow_usual?: boolean
   trace_context?: boolean
+  /** With {trace_id} where the ID goes; null or "" removes it. */
+  trace_url?: string | null
   /** Keep the first 4 KB of a failed response with the incident, encrypted, shown in the app only. Off by default. */
   capture_failure_body?: boolean
   recheck?: RecheckSetting
@@ -1025,6 +1034,9 @@ export interface WorkflowInput {
   flap_suppression?: boolean
   capture_failure_body?: boolean
   recheck?: RecheckSetting
+  /** One trace per run: every step sends the run's trace ID with its own span ID. */
+  trace_context?: boolean
+  trace_url?: string | null
 }
 
 /** Creates or edits a heartbeat monitor: a ping every check_interval_seconds, or on a cron schedule (which then sets the interval). */

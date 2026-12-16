@@ -74,7 +74,7 @@ func TestCloneCopiesEverySetting(t *testing.T) {
 		Headers: []checks.Header{{Name: "X-Env", Value: "prod"}}, Body: ptr(`{"ping":true}`),
 		Auth:       &monitors.AuthInput{Type: checks.AuthBasic, Username: "ops", Secret: ptr("s3cret-basic")},
 		Assertions: []checks.Assertion{{Type: checks.AssertBodyContains, Value: "Welcome", IgnoreCase: true}},
-		Regions:    []string{"us", "eu"}, SlowThresholdMs: ptr(2000), SlowChecks: ptr(3), TraceContext: ptr(true), CaptureFailureBody: ptr(true),
+		Regions:    []string{"us", "eu"}, SlowThresholdMs: ptr(2000), SlowChecks: ptr(3), TraceContext: ptr(true), TraceURL: ptr("https://jaeger.example.com/trace/{trace_id}"), CaptureFailureBody: ptr(true),
 		Recheck: ptr("always"), TagIDs: tags, AlertDelayMinutes: ptr(5), FlapSuppression: ptr(false),
 		QuietHours: &monitors.QuietHours{Start: "22:00", End: "06:00", Timezone: "America/New_York"}})
 	if err != nil {
@@ -94,6 +94,7 @@ func TestCloneReSealsWorkflowSecrets(t *testing.T) {
 	svc, pool, org := setup(t, "agency", "active")
 	ctx := t.Context()
 	src, err := svc.Create(ctx, org, monitors.CreateInput{Type: monitors.TypeWorkflow, Name: "Login flow", Cookies: ptr(true),
+		TraceContext: ptr(true), TraceURL: ptr("https://jaeger.example.com/trace/{trace_id}"),
 		Secrets: map[string]*string{"api_token": ptr("tok-123")},
 		Steps: []monitors.StepInput{
 			{Name: "Login", Method: "POST", URL: "https://api.example.com/login", Auth: &monitors.AuthInput{Type: checks.AuthBearer, Secret: ptr("step-secret")}},

@@ -152,6 +152,9 @@ monitors.next_check_at ──► scheduler.Tick ──► check_jobs ──► w
   against the last good response and the week's average timings, and, when `capture_failure_body` is on, the excerpt sealed with the incident ID
   as context (the worker's engine has the secrets box; the API's heartbeat store doesn't need it). The dispatcher joins the snapshot for outage
   deliveries only and never selects the excerpt. Editing a monitor's request or its locations deletes its `monitor_last_good` rows; retention clears excerpts 30 days after resolution.
+- **Trace links (migration `000076`, `docs/plan-tracing.md`):** with `trace_context` on, `checks.run` sends `traceparent` (a workflow run shares one
+  trace ID across its steps, `Target.traceID`). The snapshot keeps the confirming check's `trace_id`; readers (check history, `incidents.LoadSnapshot`,
+  the dispatcher) fill the monitor's `trace_url` template with `checks.TraceLink` when they read, so editing the link updates old results too.
 - **Cause keys (migration `000065`, `docs/plan-shared-cause-grouping.md`):** `incidents.Engine.Opened` also stores `incident_cause_keys`: short keys
   for what the outage might share with the organization's other outages (`ip:`, `net:`, `domain:`, `provider:` and its answer, `fail:`), worked out by
   the pure `incidents.CauseKeys` from the snapshot's facts, the location's last good response and the monitored address. Monitors behind a

@@ -36,6 +36,10 @@ type Snapshot struct {
 	BodyBinary    bool `json:"body_binary"`
 	// ExcerptCleared is when retention removed the excerpt (ExcerptRetention after the incident resolved).
 	ExcerptCleared *time.Time `json:"body_excerpt_cleared_at"`
+	// TraceID is the trace ID the confirming check sent (monitors with trace context on), and TraceURL the monitor's trace link with it
+	// filled in. Null when there is none.
+	TraceID  *string `json:"trace_id"`
+	TraceURL *string `json:"trace_url"`
 }
 
 // saveSnapshot stores what the confirming check saw, in the transaction that opens the incident. Checks without facts have no snapshot:
@@ -93,9 +97,9 @@ func saveSnapshot(ctx context.Context, tx pgx.Tx, box *secrets.Box, incidentID, 
 		locations = o.Locations
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO incident_snapshots (incident_id, checked_at, region, facts, step_index, step_name, changes, locations,
-			body_excerpt, body_requested, body_truncated, body_binary)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-		incidentID, r.CheckedAt, o.Region, r.Facts, stepIndex, stepName, changes, locations, sealed, requested, truncated, binary)
+			body_excerpt, body_requested, body_truncated, body_binary, trace_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NULLIF($13, ''))`,
+		incidentID, r.CheckedAt, o.Region, r.Facts, stepIndex, stepName, changes, locations, sealed, requested, truncated, binary, r.TraceID)
 	return err
 }
 
@@ -104,16 +108,23 @@ func LoadSnapshot(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, incidentID uuid.UUID) (*Snapshot, error) {
 	var s Snapshot
-	err := q.QueryRow(ctx, `SELECT checked_at, region, facts, step_index, step_name, changes, COALESCE(locations, '[]'), body_excerpt IS NOT NULL,
-			body_cleared_at, body_requested, body_binary
-		FROM incident_snapshots WHERE incident_id = $1`, incidentID).
+	var traceURL string
+	err := q.QueryRow(ctx, `SELECT sn.checked_at, sn.region, sn.facts, sn.step_index, sn.step_name, sn.changes, COALESCE(sn.locations, '[]'),
+			sn.body_excerpt IS NOT NULL, sn.body_cleared_at, sn.body_requested, sn.body_binary, sn.trace_id, COALESCE(m.trace_url, '')
+		FROM incident_snapshots sn JOIN incidents i ON i.id = sn.incident_id JOIN monitors m ON m.id = i.monitor_id
+		WHERE sn.incident_id = $1`, incidentID).
 		Scan(&s.CheckedAt, &s.Region, &s.Facts, &s.StepIndex, &s.StepName, &s.Changes, &s.Locations, &s.HasExcerpt, &s.ExcerptCleared,
-			&s.BodyRequested, &s.BodyBinary)
+			&s.BodyRequested, &s.BodyBinary, &s.TraceID, &traceURL)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
+	}
+	if s.TraceID != nil {
+		if link := checks.TraceLink(traceURL, *s.TraceID); link != "" {
+			s.TraceURL = &link
+		}
 	}
 	return &s, nil
 }

@@ -15,6 +15,16 @@ type AlertSnapshot struct {
 	StepName  string // the failing step of a multi-step check
 	Changes   []checks.Change
 	Locations []checks.LocationState
+	// TraceID is the trace ID the confirming check sent (trace context on), and TraceURL the monitor's trace link with it filled in.
+	TraceID, TraceURL string
+}
+
+// traceValue is the link to the trace when there is one, otherwise the trace ID; "" with neither.
+func traceValue(s *AlertSnapshot) string {
+	if s.TraceURL != "" {
+		return s.TraceURL
+	}
+	return s.TraceID
 }
 
 // AlertAnalysis is the AI analysis a recovery alert repeats (internal/incidentanalysis): written by a model from the snapshot, so labeled as
@@ -99,6 +109,9 @@ func snapshotFacts(s *AlertSnapshot) []email.Fact {
 	if len(s.Locations) > 0 {
 		out = append(out, email.Fact{Label: "Locations", Value: locationLine(s.Locations)})
 	}
+	if v := traceValue(s); v != "" {
+		out = append(out, email.Fact{Label: "Trace", Value: clean(v)})
+	}
 	return out
 }
 
@@ -157,8 +170,22 @@ func snapshotChatLines(s *AlertSnapshot) []string {
 	if len(s.Locations) > 0 {
 		line(locationLine(s.Locations))
 	}
-	if len(out) > 3 {
-		out = out[:3]
+	// The trace always makes the cut, as the last line. A link is never shortened (it would break): one too long gives the ID instead.
+	trace := ""
+	if s.TraceURL != "" && len([]rune(s.TraceURL))+len("Trace: ") <= maxChatLine {
+		trace = "Trace: " + clean(s.TraceURL)
+	} else if s.TraceID != "" {
+		trace = "Trace ID: " + s.TraceID
+	}
+	keep := 3
+	if trace != "" {
+		keep = 2
+	}
+	if len(out) > keep {
+		out = out[:keep]
+	}
+	if trace != "" {
+		out = append(out, trace)
 	}
 	return out
 }

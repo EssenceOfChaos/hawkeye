@@ -111,3 +111,40 @@ func TestWebhookCarriesTheSnapshotButNoBody(t *testing.T) {
 		t.Fatalf("a webhook must never carry response text: %s", b)
 	}
 }
+
+// With trace context on, every outage alert points to the trace: the monitor's trace link, or the trace ID without one.
+func TestOutageAlertsPointToTheTrace(t *testing.T) {
+	const id, link = "0af7651916cd43dd8448eb211c80319c", "https://jaeger.example.com/trace/0af7651916cd43dd8448eb211c80319c"
+	a := snapshotAlert()
+	a.Snapshot.TraceID, a.Snapshot.TraceURL = id, link
+	if m := Render(a); !strings.Contains(m.Text, link) {
+		t.Errorf("email lacks the trace link:\n%s", m.Text)
+	}
+	// Chat keeps the trace as its last line, even when the snapshot has more to say than fits.
+	m := chatContent(a, time.Now())
+	if last := m.Lines[len(m.Lines)-1]; last != "Trace: "+link || len(m.Lines) > 2+3 {
+		t.Fatalf("%q", m.Lines)
+	}
+	p, _ := json.Marshal(buildWebhook(a, time.Now()))
+	if !strings.Contains(string(p), `"trace_id":"`+id+`"`) || !strings.Contains(string(p), `"trace_url":"`+link+`"`) {
+		t.Fatalf("webhook lacks the trace: %s", p)
+	}
+	// A link too long for a chat line is never cut short: the ID is given instead.
+	a.Snapshot.TraceURL = "https://jaeger.example.com/" + strings.Repeat("x", 300) + id
+	if m := chatContent(a, time.Now()); m.Lines[len(m.Lines)-1] != "Trace ID: "+id {
+		t.Fatalf("%q", m.Lines)
+	}
+	// Without a trace link, the ID.
+	a.Snapshot.TraceURL = ""
+	if m := Render(a); !strings.Contains(m.Text, id) {
+		t.Errorf("email lacks the trace ID:\n%s", m.Text)
+	}
+	// Without trace context, nothing.
+	a.Snapshot.TraceID = ""
+	if m := Render(a); strings.Contains(m.Text, "Trace") {
+		t.Errorf("%s", m.Text)
+	}
+	if b, _ := json.Marshal(buildWebhook(a, time.Now())); strings.Contains(string(b), "trace_") {
+		t.Errorf("%s", b)
+	}
+}

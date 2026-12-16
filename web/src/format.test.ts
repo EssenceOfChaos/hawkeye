@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { availableRanges, formatMoney, formatShortDateTime, formatMs, formatUntil, formatPeriod, formatUptime, reportMonths, reportPdfPath, shortInterval, statusUptime, timeAgo } from './format'
+import { availableRanges, formatMoney, formatShortDateTime, formatMs, formatUntil, formatPeriod, formatUptime, reportMonths, reportPdfPath, shortInterval, statusUptime, timeAgo, traceHref } from './format'
 
 describe('format', () => {
   it('formats uptime without false precision or rounding up', () => {
@@ -119,5 +119,15 @@ describe('formatUntil', () => {
     const s = formatUntil(new Date(2026, 11, 14, 1, 30).toISOString(), now)
     expect(s).toContain('14')
     expect(s).not.toMatch(/:\d\d:\d\d/)
+  })
+})
+
+describe('traceHref', () => {
+  it('keeps http and https links and drops anything else', () => {
+    expect(traceHref('https://jaeger.example.com/trace/abc')).toBe('https://jaeger.example.com/trace/abc')
+    expect(traceHref('http://localhost:16686/trace/abc')).toBe('http://localhost:16686/trace/abc')
+    expect(traceHref('javascript:alert(1)')).toBeUndefined()
+    expect(traceHref('not a url')).toBeUndefined()
+    expect(traceHref(null)).toBeUndefined()
   })
 })

@@ -246,6 +246,9 @@ type PayloadSnapshot struct {
 	Step      string                 `json:"failed_step,omitempty"`
 	Changes   []checks.Change        `json:"changes"`
 	Locations []checks.LocationState `json:"locations,omitempty"`
+	// TraceID and TraceURL: the trace the confirming check sent, and the monitor's trace link to it (trace context on).
+	TraceID  string `json:"trace_id,omitempty"`
+	TraceURL string `json:"trace_url,omitempty"`
 }
 
 type PayloadCertificate struct {
@@ -334,7 +337,8 @@ func buildWebhook(a Alert, now time.Time) WebhookPayload {
 	default:
 		p.Incident = &PayloadIncident{StartedAt: a.StartedAt.UTC(), Cause: a.Cause}
 		if sn := a.Snapshot; sn != nil {
-			p.Incident.Snapshot = &PayloadSnapshot{Response: sn.Facts, Step: sn.StepName, Changes: sn.Changes, Locations: sn.Locations}
+			p.Incident.Snapshot = &PayloadSnapshot{Response: sn.Facts, Step: sn.StepName, Changes: sn.Changes, Locations: sn.Locations,
+				TraceID: sn.TraceID, TraceURL: sn.TraceURL}
 			if p.Incident.Snapshot.Changes == nil {
 				p.Incident.Snapshot.Changes = []checks.Change{}
 			}

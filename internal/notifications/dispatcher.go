@@ -289,7 +289,7 @@ func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]c
 			COALESCE(sd.new_p50_ms, 0), COALESCE(sd.new_p90_ms, 0),
 			COALESCE(dc.record_type, ''), COALESCE(dc.before, '{}'), COALESCE(dc.after, '{}'), COALESCE(dc.status, ''), COALESCE(au.email, ''),
 			COALESCE(fe.id::text, ''), fe.started_at, COALESCE(fe.outages, 0), COALESCE(fe.status, ''),
-			sn.facts, COALESCE(sn.step_name, ''), sn.changes, sn.locations,
+			sn.facts, COALESCE(sn.step_name, ''), sn.changes, sn.locations, COALESCE(sn.trace_id, ''), COALESCE(m.trace_url, ''),
 			an.category, an.likely_cause, an.next_step, an.confidence,
 			-- What the outage might share with others (incident_cause_keys), for grouped messages: the episode's latest outage's for flapping.
 			COALESCE((SELECT array_agg(k.key ORDER BY k.key) FROM incident_cause_keys k WHERE k.incident_id = COALESCE(i.id, fl.id)
@@ -320,7 +320,7 @@ func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]c
 	for rows.Next() {
 		var c claimed
 		var facts *checks.ResponseFacts
-		var step string
+		var step, traceID, traceURL string
 		var changes []checks.Change
 		var locations []checks.LocationState
 		var anCategory, anCause, anNext, anConfidence *string
@@ -331,11 +331,12 @@ func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]c
 			&c.alert.SlowKind, &c.alert.SlowUsualP50Ms, &c.alert.SlowUsualP90Ms, &c.alert.SlowEndedReason, &c.alert.SlowNewP50Ms, &c.alert.SlowNewP90Ms,
 			&c.alert.DNSRecordType, &c.alert.DNSBefore, &c.alert.DNSAfter, &c.alert.DNSStatus, &c.alert.DNSAcceptedBy,
 			&c.alert.FlapEpisodeID, &c.alert.FlappingSince, &c.alert.FlapOutages, &c.alert.FlapStatus,
-			&facts, &step, &changes, &locations, &anCategory, &anCause, &anNext, &anConfidence, &c.alert.CauseKeys); err != nil {
+			&facts, &step, &changes, &locations, &traceID, &traceURL, &anCategory, &anCause, &anNext, &anConfidence, &c.alert.CauseKeys); err != nil {
 			return nil, err
 		}
 		if facts != nil {
-			c.alert.Snapshot = &AlertSnapshot{Facts: *facts, StepName: step, Changes: changes, Locations: locations}
+			c.alert.Snapshot = &AlertSnapshot{Facts: *facts, StepName: step, Changes: changes, Locations: locations,
+				TraceID: traceID, TraceURL: checks.TraceLink(traceURL, traceID)}
 		}
 		if anCause != nil {
 			c.alert.Analysis = &AlertAnalysis{LikelyCause: *anCause}

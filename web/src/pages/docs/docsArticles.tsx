@@ -111,6 +111,19 @@ export function GettingStarted() {
       <p>
         With redirects, each part is added up over every hop, and the number of redirects is shown. Multi-step API checks show the parts for each step.
       </p>
+      <h2 id="tracing">Tracing</h2>
+      <p>
+        If your site or API uses distributed tracing (OpenTelemetry, Jaeger, Grafana Tempo, Honeycomb, Datadog and others), turn on{' '}
+        <strong>Send a trace context header with each check</strong> in the monitor’s <strong>Advanced</strong> section. Each check then sends a
+        W3C <code>traceparent</code> header with a new trace ID, so the request shows up in your tracing tool. A multi-step API check sends one
+        trace per run, with each step as its own span.
+      </p>
+      <p>
+        Add a <strong>Trace link</strong>, such as <code>https://jaeger.example.com/trace/{'{trace_id}'}</code>, and the check history, the
+        incident’s <Link to="/docs/alerts#snapshot">What HawkEye saw</Link> and outage alerts link straight to the trace of the check that failed.
+        HawkEye only shows the link; it never opens it, so it works for a tracing tool on your private network too. Without a link, they show the
+        trace ID to search for.
+      </p>
     </>
   )
 }
@@ -585,7 +598,8 @@ export function Alerts() {
       <p>
         The same details, with the response headers, are on the incident: click <strong>What HawkEye saw</strong> on the Incidents page. Only a
         fixed list of headers is kept (such as <code>Server</code>, <code>Cache-Control</code> and CDN cache headers), so cookies and credentials
-        never are. Webhooks receive them as a <code>snapshot</code> object.
+        never are. Webhooks receive them as a <code>snapshot</code> object. With <Link to="/docs/getting-started#tracing">tracing</Link> on, the alert
+        and the incident also link to the failed check’s trace.
       </p>
       <p>
         <strong>The response itself</strong> is kept only if you turn on <strong>Keep the start of failed responses</strong> in the

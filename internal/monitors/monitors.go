@@ -141,8 +141,12 @@ type Monitor struct {
 	UsualResponse *baselines.Usual `json:"usual_response,omitempty"`
 	SlowSince     *time.Time       `json:"slow_since"` // set while a slowdown is open: responses are confirmed slow
 	SlowCause     *string          `json:"slow_cause"` // while a slowdown is open: what got slower, compared with the past week (null when it can't be said)
-	// TraceContext: each check sends a W3C traceparent header with a new trace ID (website and API monitors only; off by default).
+	// TraceContext: each check sends a W3C traceparent header with a new trace ID (website, API and multi-step monitors; off by default). A
+	// multi-step run sends one trace ID from every step.
 	TraceContext bool `json:"trace_context"`
+	// TraceURL: a link to a check's trace in the customer's tracing tool, with {trace_id} where the ID goes (docs/plan-tracing.md). HawkEye never
+	// requests it. Null when not set.
+	TraceURL *string `json:"trace_url"`
 	// CaptureFailureBody: keep the first 4 KB of a failed response's body with the incident, encrypted, shown in the app only (website, API and
 	// multi-step monitors; off by default). docs/plan-failure-snapshots.md.
 	CaptureFailureBody bool `json:"capture_failure_body"`
@@ -321,6 +325,7 @@ type CreateInput struct {
 	SlowChecks           *int               `json:"slow_checks"`
 	SlowUsual            *bool              `json:"slow_usual"` // alert when slower than usual instead of over a threshold
 	TraceContext         *bool              `json:"trace_context"`
+	TraceURL             *string            `json:"trace_url"` // "" or null: none
 	CaptureFailureBody   *bool              `json:"capture_failure_body"`
 	Recheck              *string            `json:"recheck"` // auto (the default), always or off
 	TagIDs               []uuid.UUID        `json:"tag_ids"`
@@ -355,6 +360,7 @@ type UpdateInput struct {
 	SlowChecks           *int                 `json:"slow_checks"`
 	SlowUsual            *bool                `json:"slow_usual"`
 	TraceContext         *bool                `json:"trace_context"`
+	TraceURL             Nullable[string]     `json:"trace_url"` // null or "" removes it
 	CaptureFailureBody   *bool                `json:"capture_failure_body"`
 	Recheck              *string              `json:"recheck"`
 	TagIDs               *[]uuid.UUID         `json:"tag_ids"` // replaces the monitor's tags
@@ -483,7 +489,7 @@ const cols = `id, organization_id, name, url, method, expected_status_code, expe
 	(SELECT detected_at FROM dns_changes WHERE monitor_id = monitors.id AND status = 'open'),
 	flap_suppression, (SELECT started_at FROM flap_episodes WHERE monitor_id = monitors.id AND status = 'open'), capture_failure_body,
 	COALESCE(tcp_port, 0), plan_paused, heartbeat_schedule, heartbeat_timezone, heartbeat_max_run_seconds, run_started_at,
-	stats_since, monitor_maintenance_until(organization_id, id, now()), monitor_maintenance_endable(organization_id, id, now())`
+	stats_since, monitor_maintenance_until(organization_id, id, now()), monitor_maintenance_endable(organization_id, id, now()), trace_url`
 
 func scan(row pgx.Row, minInterval int) (Monitor, error) {
 	var m Monitor
@@ -501,7 +507,7 @@ func scan(row pgx.Row, minInterval int) (Monitor, error) {
 		&m.SlowThresholdMs, &m.SlowChecks, &m.SlowUsual, &m.SlowSince, &m.SlowCause, &m.BadgeToken, &m.Tags, &m.AlertDelayMinutes, &quietStart, &quietEnd, &quietTZ,
 		&m.Type, &hb.PingToken, &hb.GraceSeconds, &hb.LastPingAt, &hb.DueBy, &dns.RecordType, &dns.Expected, &m.TraceContext, &m.Recheck, &dns.ChangeAlerts, &dns.ChangeStrict, &dns.ChangedSince,
 		&m.FlapSuppression, &m.FlappingSince, &m.CaptureFailureBody, &tcp.Port, &tcp.PausedForPlan, &hb.Schedule, &hb.Timezone, &hb.MaxRunSeconds, &hb.RunningSince,
-		&m.StatsSince, &m.MaintenanceUntil, &m.MaintenanceEndable)
+		&m.StatsSince, &m.MaintenanceUntil, &m.MaintenanceEndable, &m.TraceURL)
 	m.ExpectedStatusCodes = checks.StatusCodesFrom(m.ExpectedStatusCode, codes)
 	m.ExpectedStatusCode = m.ExpectedStatusCodes.Single()
 	if quietStart != nil && quietEnd != nil && quietTZ != nil {
@@ -562,7 +568,8 @@ type fields struct {
 	slowThreshold     *int // ms; nil: slow-response alerts off
 	slowChecks        int
 	slowUsual         bool   // alert when slower than usual (never with slowThreshold)
-	traceContext      bool   // website and API monitors: send a traceparent header
+	traceContext      bool   // website, API and multi-step monitors: send a traceparent header
+	traceURL          string // a link to the trace, with {trace_id}; "" for none
 	captureBody       bool   // website, API and multi-step monitors: keep the start of a failed response's body
 	recheck           string // checks.RecheckAuto, RecheckAlways or RecheckOff
 	flapSuppression   bool   // one "flapping" alert instead of one per outage
@@ -768,8 +775,16 @@ func (f *fields) validate() error {
 		bad["alert_delay_minutes"] = fmt.Sprintf("must be between 0 and %d minutes", MaxAlertDelayMinutes)
 	}
 	f.quietStart, f.quietEnd, f.quietTZ = cleanQuiet(f.quiet, bad)
-	if f.traceContext && f.kind != TypeHTTP {
-		bad["trace_context"] = "is only used by website and API monitors"
+	if f.traceContext && f.kind != TypeHTTP && f.kind != TypeWorkflow {
+		bad["trace_context"] = "is only used by website, API and multi-step monitors"
+	}
+	f.traceURL = strings.TrimSpace(f.traceURL)
+	if f.traceURL != "" {
+		if f.kind != TypeHTTP && f.kind != TypeWorkflow {
+			bad["trace_url"] = "is only used by website, API and multi-step monitors"
+		} else if err := checks.ValidateTraceURL(f.traceURL); err != nil {
+			bad["trace_url"] = err.Error()
+		}
 	}
 	if f.captureBody && f.kind != TypeHTTP && f.kind != TypeWorkflow {
 		bad["capture_failure_body"] = "is only used by website, API and multi-step monitors"
@@ -915,6 +930,11 @@ func (f *fields) validateWorkflowMonitor(bad map[string]string) {
 		bad["type"] = "multi-step API checks send their requests from their steps: leave out the headers, body, authentication, assertions and expected status"
 	}
 	f.draft = validateWorkflow(f.steps, f.newSecrets, f.declared, f.cookies, f.curWorkflow, bad)
+	if f.traceContext && slices.ContainsFunc(f.draft.steps, func(st draftStep) bool {
+		return slices.ContainsFunc(st.Headers, func(h checks.Header) bool { return strings.EqualFold(strings.TrimSpace(h.Name), "traceparent") })
+	}) {
+		bad["trace_context"] = "can't be used with a traceparent header in a step: remove the header, or leave trace context off"
+	}
 	f.timeout = workflowTimeoutSeconds
 	f.validateTiming(bad)
 	if f.interval < MinPeriodSeconds {
@@ -1202,6 +1222,9 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 		if in.TraceContext != nil {
 			f.traceContext = *in.TraceContext
 		}
+		if in.TraceURL != nil {
+			f.traceURL = *in.TraceURL
+		}
 		if in.CaptureFailureBody != nil {
 			f.captureBody = *in.CaptureFailureBody
 		}
@@ -1277,13 +1300,13 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 			(id, organization_id, name, url, method, expected_status_code, check_interval_seconds, timeout_seconds,
 			 request_headers, request_body, auth_type, auth_username, auth_header_name, auth_secret, assertions, regions, slow_threshold_ms, slow_checks, slow_usual,
 			 alert_delay_minutes, quiet_start, quiet_end, quiet_timezone, kind, ping_token, heartbeat_grace_seconds, dns_record_type, dns_expected, trace_context, recheck, dns_change_alerts, dns_change_strict, flap_suppression, capture_failure_body, tcp_port, next_check_at,
-			 heartbeat_schedule, heartbeat_timezone, heartbeat_max_run_seconds, expected_status_codes)
+			 heartbeat_schedule, heartbeat_timezone, heartbeat_max_run_seconds, expected_status_codes, trace_url)
 			VALUES ($15,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),NULLIF($12,''),NULLIF($13,''),$14,$16,$17,$18,$39,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,
-				CASE WHEN $23 = 'heartbeat' THEN 'infinity'::timestamptz ELSE now() END, $35, $36, $37, $38) RETURNING `+cols,
+				CASE WHEN $23 = 'heartbeat' THEN 'infinity'::timestamptz ELSE now() END, $35, $36, $37, $38, NULLIF($40,'')) RETURNING `+cols,
 			orgID, f.name, f.url, f.method, f.expected.Single(), f.interval, f.timeout,
 			f.headers, f.body, f.auth.Type, f.auth.Username, f.auth.HeaderName, sealed, f.assertions, id, f.regions, f.slowThreshold, f.slowChecks,
 			f.alertDelay, f.quietStart, f.quietEnd, f.quietTZ, f.kind, pingToken, grace, dnsType, dnsExpected, f.traceContext, f.recheck,
-			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.schedule, f.timezone, f.maxRun, f.expectedColumn(), f.slowUsual), minInterval)
+			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.schedule, f.timezone, f.maxRun, f.expectedColumn(), f.slowUsual, f.traceURL), minInterval)
 		if err != nil {
 			return err
 		}
@@ -1444,6 +1467,15 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 		}
 		if in.TraceContext != nil {
 			f.traceContext = *in.TraceContext
+		}
+		if cur.TraceURL != nil {
+			f.traceURL = *cur.TraceURL
+		}
+		if in.TraceURL.Set {
+			f.traceURL = ""
+			if in.TraceURL.Value != nil {
+				f.traceURL = *in.TraceURL.Value
+			}
 		}
 		if in.CaptureFailureBody != nil {
 			f.captureBody = *in.CaptureFailureBody
@@ -1671,14 +1703,14 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 			assertions=$17, regions=$19, slow_threshold_ms=$20, slow_checks=$21, slow_usual=$40,
 			alert_delay_minutes=$22, quiet_start=$23, quiet_end=$24, quiet_timezone=$25, heartbeat_grace_seconds=$26,
 			dns_record_type=$28, dns_expected=$29, trace_context=$30, recheck=$31, dns_change_alerts=$32, dns_change_strict=$33, flap_suppression=$34, capture_failure_body=$35, tcp_port=$36,
-			heartbeat_schedule=$27, heartbeat_timezone=$37, heartbeat_max_run_seconds=$38,
+			heartbeat_schedule=$27, heartbeat_timezone=$37, heartbeat_max_run_seconds=$38, trace_url=NULLIF($41,''),
 			ssl_expires_at = CASE WHEN $18 THEN NULL ELSE ssl_expires_at END, ssl_checked_at = CASE WHEN $18 THEN NULL ELSE ssl_checked_at END,
 			ssl_notified_bucket = CASE WHEN $18 THEN NULL ELSE ssl_notified_bucket END, ssl_notified_for = CASE WHEN $18 THEN NULL ELSE ssl_notified_for END
 			WHERE id = $1 AND organization_id = $2 RETURNING `+cols,
 			id, orgID, f.name, f.url, f.method, f.expected.Single(), f.interval, f.timeout, reset,
 			f.headers, f.body, f.auth.Type, f.auth.Username, f.auth.HeaderName, f.keepSecret, sealed, f.assertions, f.url != cur.URL, f.regions,
 			f.slowThreshold, f.slowChecks, f.alertDelay, f.quietStart, f.quietEnd, f.quietTZ, grace, f.schedule, dnsType, dnsExpected, f.traceContext, f.recheck,
-			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.timezone, f.maxRun, f.expectedColumn(), f.slowUsual), minInterval)
+			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.timezone, f.maxRun, f.expectedColumn(), f.slowUsual, f.traceURL), minInterval)
 		if err != nil {
 			return err
 		}

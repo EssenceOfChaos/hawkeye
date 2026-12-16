@@ -86,7 +86,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, checker *checks.Checker, box *
 		if err != nil {
 			return checks.Result{}, fmt.Errorf("%w: load workflow: %w", ErrSetup, err)
 		}
-		wf.CaptureBody = t.CaptureBody
+		wf.CaptureBody, wf.TraceContext = t.CaptureBody, t.TraceContext
 		return checker.RunWorkflow(ctx, wf)
 	case dnsType != "":
 		return checker.CheckDNS(ctx, checks.DNSTarget{Host: t.URL, RecordType: dnsType, Expected: dnsExpected, Timeout: t.Timeout})
