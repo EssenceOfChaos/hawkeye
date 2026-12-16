@@ -6,6 +6,7 @@ import { Alert } from '../../components/Alert'
 import { Field } from '../../components/Field'
 import { ToolShell } from '../../components/ToolShell'
 import { ttlText } from '../../tools/dnsTtl'
+import { useHostParam } from '../../tools/useHostParam'
 import { useToolUse } from '../../tools/useToolTracking'
 
 /** What each record type is for, in the order the lookup returns them. */
@@ -76,7 +77,7 @@ function Result({ r }: { r: DnsReport }) {
 
 export function DnsLookupPage() {
   const used = useToolUse('dns-lookup')
-  const [host, setHost] = useState('')
+  const [host, setHost] = useState(useHostParam())
   const [busy, setBusy] = useState(false)
   const [report, setReport] = useState<DnsReport | null>(null)
   const [error, setError] = useState<string | null>(null)

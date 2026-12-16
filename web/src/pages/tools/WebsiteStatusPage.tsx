@@ -6,6 +6,7 @@ import { Alert } from '../../components/Alert'
 import { Field } from '../../components/Field'
 import { ToolShell } from '../../components/ToolShell'
 import { statusLabel } from '../../tools/httpStatus'
+import { useHostParam } from '../../tools/useHostParam'
 import { useToolUse } from '../../tools/useToolTracking'
 
 type Look = { icon: string; tone: 'up' | 'warn' | 'down'; headline: (host: string) => string; detail: (r: SiteReport) => React.ReactNode }
@@ -114,7 +115,7 @@ function Result({ r }: { r: SiteReport }) {
 
 export function WebsiteStatusPage() {
   const used = useToolUse('is-website-down')
-  const [host, setHost] = useState('')
+  const [host, setHost] = useState(useHostParam())
   const [busy, setBusy] = useState(false)
   const [report, setReport] = useState<SiteReport | null>(null)
   const [error, setError] = useState<string | null>(null)

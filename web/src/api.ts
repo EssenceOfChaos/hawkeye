@@ -1267,12 +1267,18 @@ function csrfCookie(): string | undefined {
     ?.slice('csrf_token='.length)
 }
 
+/** The CSRF cookie fetch in flight, shared by requests sent together (the website audit sends five at once). */
+let csrfPriming: Promise<unknown> | null = null
+
 async function request<T>(method: string, path: string, body: BodyInit | undefined, contentType?: string): Promise<T> {
   const headers: Record<string, string> = {}
   if (contentType) headers['Content-Type'] = contentType
   if (activeOrganization) headers['X-Organization-ID'] = activeOrganization
   if (UNSAFE.has(method)) {
-    if (!csrfCookie()) await fetch('/api/v1/auth/me', { credentials: 'same-origin' })
+    if (!csrfCookie()) {
+      csrfPriming ??= fetch('/api/v1/auth/me', { credentials: 'same-origin' }).finally(() => { csrfPriming = null })
+      await csrfPriming
+    }
     const token = csrfCookie()
     if (token) headers['X-CSRF-Token'] = decodeURIComponent(token)
   }

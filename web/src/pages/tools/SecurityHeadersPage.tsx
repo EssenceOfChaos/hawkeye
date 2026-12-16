@@ -6,6 +6,7 @@ import { Alert } from '../../components/Alert'
 import { Field } from '../../components/Field'
 import { ToolShell } from '../../components/ToolShell'
 import { HEADER_ADVICE } from '../../tools/headerAdvice'
+import { useHostParam } from '../../tools/useHostParam'
 import { useToolUse } from '../../tools/useToolTracking'
 
 const ICON: Record<HeaderFinding['result'], string> = { pass: '✔', warn: '⚠', fail: '✖', info: 'ℹ' }
@@ -106,7 +107,7 @@ function Result({ r }: { r: HeaderReport }) {
 
 export function SecurityHeadersPage() {
   const used = useToolUse('security-headers-checker')
-  const [host, setHost] = useState('')
+  const [host, setHost] = useState(useHostParam())
   const [busy, setBusy] = useState(false)
   const [report, setReport] = useState<HeaderReport | null>(null)
   const [error, setError] = useState<string | null>(null)

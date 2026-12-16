@@ -12,6 +12,7 @@ import { SecurityHeadersPage } from './SecurityHeadersPage'
 import { SslCheckerPage } from './SslCheckerPage'
 import { ToolsIndexPage } from './ToolsIndexPage'
 import { UptimeSlaCalculatorPage } from './UptimeSlaCalculatorPage'
+import { WebsiteAuditPage } from './WebsiteAuditPage'
 import { WebsiteStatusPage } from './WebsiteStatusPage'
 
 vi.mock('../../analytics', () => ({ trackEvent: vi.fn(), trackPageView: vi.fn(), openCookieSettings: vi.fn(), initAnalytics: vi.fn(), analyticsEnabled: () => false, useConsent: () => ({}) }))
@@ -24,9 +25,9 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-function renderPage(page: React.ReactNode) {
+function renderPage(page: React.ReactNode, path = '/') {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <AuthProvider>{page}</AuthProvider>
     </MemoryRouter>,
   )
@@ -43,6 +44,7 @@ describe('ToolsIndexPage', () => {
     expect(screen.getByRole('link', { name: 'DNS Lookup' })).toHaveAttribute('href', '/tools/dns-lookup')
     expect(screen.getByRole('link', { name: 'Domain Expiry Checker' })).toHaveAttribute('href', '/tools/domain-expiry-checker')
     expect(screen.getByRole('link', { name: 'Security Headers Checker' })).toHaveAttribute('href', '/tools/security-headers-checker')
+    expect(screen.getByRole('link', { name: 'Website Audit' })).toHaveAttribute('href', '/tools/website-audit')
   })
 
   it('ends with a sign-up prompt', () => {
@@ -612,5 +614,108 @@ describe('SecurityHeadersPage', () => {
     stubHeaders(failure(422, 'SITE_UNREACHABLE', 'We could not connect to that website.'))
     await checkHeaders('example.com')
     expect(await screen.findByText('We could not connect to that website.')).toBeInTheDocument()
+  })
+})
+
+describe('a tool opened with ?host=', () => {
+  it('fills in the field but does not run the check by itself', async () => {
+    const calls = stubHeaders(ok(headerReport))
+    renderPage(<SecurityHeadersPage />, '/tools/security-headers-checker?host=example.com')
+    expect(screen.getByLabelText('Website', { exact: true })).toHaveValue('example.com')
+    expect(screen.getByRole('button', { name: 'Check headers' })).toBeEnabled()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(calls.some((c) => c.url.includes('/tools/header-check'))).toBe(false)
+  })
+})
+
+/** Answers each of the audit's five endpoints; a missing one fails as if the check had failed. */
+function stubAudit(answers: Record<string, () => Promise<Response>>) {
+  const calls: { url: string; init?: RequestInit }[] = []
+  vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+    calls.push({ url, init })
+    const hit = Object.entries(answers).find(([path]) => url.includes(path))
+    if (hit) return hit[1]()
+    return Promise.resolve(new Response(JSON.stringify({ error: { code: 'UNAUTHENTICATED', message: 'x' } }), { status: 401, headers: { 'Content-Type': 'application/json' } }))
+  }))
+  return calls
+}
+
+async function runAudit(text = 'example.com') {
+  const user = userEvent.setup()
+  renderPage(<WebsiteAuditPage />)
+  await user.type(screen.getByLabelText('Website', { exact: true }), text)
+  await user.click(screen.getByRole('button', { name: 'Run audit' }))
+  return user
+}
+
+describe('WebsiteAuditPage', () => {
+  it('asks for a website and will not submit an empty one', () => {
+    renderPage(<WebsiteAuditPage />)
+    expect(screen.getByRole('heading', { level: 1, name: 'Website Audit' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Run audit' })).toBeDisabled()
+    expect(screen.getByRole('heading', { name: 'Get told when any of this changes' })).toBeInTheDocument()
+  })
+
+  it('runs all five checks, sums each up and links to its full report', async () => {
+    const calls = stubAudit({
+      '/tools/site-check': ok(site),
+      '/tools/ssl-check': ok({ ...report, status: 'expiring', days_remaining: 12 }),
+      '/tools/domain-check': ok({ ...domainReport, domain: 'example.com', host: undefined }),
+      '/tools/dns-lookup': ok({ ...dns, host: 'example.com', sections: [{ type: 'A', records: [{ value: '93.184.216.34', ttl: 300 }] }, { type: 'AAAA', records: [] }] }),
+      '/tools/header-check': ok(headerReport),
+    })
+    await runAudit('https://example.com/account')
+    expect(await screen.findByRole('heading', { name: 'example.com: 3 of 5 checks look good' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^Website status: Up/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^SSL certificate: Expires in 12 days/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^Domain registration: Registered for 240 more days/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^DNS: Resolves/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^Security headers: Grade C/ })).toBeInTheDocument()
+    expect(screen.getByText('IPv4 addresses, no IPv6. DNSSEC signed.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Full report: SSL certificate' }))
+      .toHaveAttribute('href', '/tools/ssl-certificate-checker?host=https%3A%2F%2Fexample.com%2Faccount')
+    for (const path of ['site-check', 'ssl-check', 'domain-check', 'dns-lookup', 'header-check']) {
+      const post = calls.find((c) => c.url.includes(`/tools/${path}`))!
+      expect(JSON.parse(post.init?.body as string)).toEqual({ host: 'https://example.com/account' })
+    }
+    expect(trackEvent).toHaveBeenCalledWith('tool_use', { tool: 'website-audit' })
+    expect(trackEvent).toHaveBeenCalledWith('tool_result', { tool: 'website-audit', status: '3/5' }) // never the site
+  })
+
+  it('shows a check that failed on its own line and still sums up the rest', async () => {
+    stubAudit({
+      '/tools/site-check': ok(site),
+      '/tools/ssl-check': failure(422, 'TLS_FAILED', 'The server did not complete a TLS handshake.'),
+      '/tools/domain-check': ok({ ...domainReport, domain: 'example.com', host: undefined }),
+      '/tools/dns-lookup': ok({ ...dns, host: 'example.com', sections: [{ type: 'A', records: [{ value: '93.184.216.34', ttl: 300 }] }, { type: 'AAAA', records: [] }] }),
+      '/tools/header-check': ok({ ...headerReport, grade: 'A' }),
+    })
+    await runAudit()
+    expect(await screen.findByRole('heading', { name: 'example.com: 4 of 4 checks look good' })).toBeInTheDocument()
+    expect(screen.getByText('The server did not complete a TLS handshake.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^SSL certificate\s*· Not checked/ })).toBeInTheDocument()
+  })
+
+  it('says it once when every check fails the same way', async () => {
+    const bad = failure(422, 'HOST_NOT_FOUND', 'We could not find that domain.')
+    stubAudit({ '/tools/site-check': bad, '/tools/ssl-check': bad, '/tools/domain-check': bad, '/tools/dns-lookup': bad, '/tools/header-check': bad })
+    await runAudit('nope.invalid')
+    expect(await screen.findByText('We could not find that domain.')).toBeInTheDocument()
+    expect(screen.getAllByText('We could not find that domain.')).toHaveLength(1)
+    expect(trackEvent).toHaveBeenCalledWith('tool_result', { tool: 'website-audit', status: 'error' })
+  })
+
+  it('says once that a name doesn’t exist, and whether it is registered', async () => {
+    stubAudit({
+      '/tools/site-check': ok({ ...site, host: 'nope.example', verdict: 'down', reason: 'dns', status_code: undefined, response_time_ms: undefined, speed: undefined }),
+      '/tools/ssl-check': failure(422, 'HOST_NOT_FOUND', 'We could not find that domain. Check the spelling and try again.'),
+      '/tools/domain-check': failure(422, 'DOMAIN_NOT_REGISTERED', 'The registry has no record of that domain, so it is probably not registered.'),
+      '/tools/dns-lookup': failure(422, 'HOST_NOT_FOUND', 'That domain does not exist in DNS.'),
+      '/tools/header-check': failure(422, 'HOST_NOT_FOUND', 'We could not find that domain. Check the spelling and try again.'),
+    })
+    await runAudit('nope.example')
+    expect(await screen.findByText('We couldn’t find nope.example. The registry has no record of that domain, so it is probably not registered.')).toBeInTheDocument()
+    expect(document.querySelector('.audit-parts')).toBeNull()
+    expect(trackEvent).toHaveBeenCalledWith('tool_result', { tool: 'website-audit', status: 'error' })
   })
 })

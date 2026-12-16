@@ -24,6 +24,24 @@ describe('api', () => {
     expect((calls[1][1].headers as Record<string, string>)['X-CSRF-Token']).toBeUndefined()
   })
 
+  it('fetches the CSRF cookie once for requests sent together', async () => {
+    document.cookie = 'csrf_token=; path=/; max-age=0'
+    const fetchMock = vi.fn((url: string) => {
+      if (url === '/api/v1/auth/me') {
+        document.cookie = 'csrf_token=fresh; path=/'
+        return res(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })
+      }
+      return res(200, {})
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    await Promise.all([api('POST', '/tools/site-check', {}), api('POST', '/tools/ssl-check', {}), api('POST', '/tools/dns-lookup', {})])
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][]
+    expect(calls.filter(([url]) => url === '/api/v1/auth/me')).toHaveLength(1)
+    for (const [url, init] of calls.filter(([u]) => u.startsWith('/api/v1/tools/'))) {
+      expect((init.headers as Record<string, string>)['X-CSRF-Token'], url).toBe('fresh')
+    }
+  })
+
   it('turns error envelopes into ApiError with field details', async () => {
     vi.stubGlobal('fetch', vi.fn(() => res(400, { error: { code: 'VALIDATION_ERROR', message: 'bad', details: { fields: { url: 'nope' } } } })))
     const err = (await api('POST', '/monitors', {}).catch((e: unknown) => e)) as ApiError
