@@ -40,6 +40,7 @@ IMAGES = {
     "tools": ("Free tools", "Free Website<br>Monitoring <em>Tools</em>", "Check certificates, plan uptime and estimate what downtime costs.", 50),
     "is-website-down": ("Free tool", "Is My Website<br><em>Down?</em>", "Check if a site is up, with its status code and response time."),
     "ssl-certificate-checker": ("Free tool", "SSL Certificate<br><em>Checker</em>", "See when a certificate expires, who issued it and whether browsers trust it."),
+    "dns-lookup": ("Free tool", "DNS<br><em>Lookup</em>", "A, MX, TXT, CAA and more for any domain, from a public resolver."),
     "uptime-sla-calculator": ("Free tool", "Uptime SLA<br><em>Calculator</em>", "How much downtime does 99.9% allow? Per day, week, month and year."),
     "downtime-cost-calculator": ("Free tool", "Downtime Cost<br><em>Calculator</em>", "Estimate the revenue a website outage puts at risk."),
     "compare-checkly": ("Compare", "HawkEye<br>vs <em>Checkly</em>", "Flat pricing, no metered check runs. Status pages and AI included.", 56),

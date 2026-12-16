@@ -4,6 +4,8 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../../AuthProvider'
 import { trackEvent } from '../../analytics'
+import { ttlText } from '../../tools/dnsTtl'
+import { DnsLookupPage } from './DnsLookupPage'
 import { DowntimeCostCalculatorPage } from './DowntimeCostCalculatorPage'
 import { SslCheckerPage } from './SslCheckerPage'
 import { ToolsIndexPage } from './ToolsIndexPage'
@@ -36,6 +38,7 @@ describe('ToolsIndexPage', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Free website monitoring tools')
     expect(screen.getByRole('link', { name: 'Uptime SLA Calculator' })).toHaveAttribute('href', '/tools/uptime-sla-calculator')
     expect(screen.getByRole('link', { name: 'Downtime Cost Calculator' })).toHaveAttribute('href', '/tools/downtime-cost-calculator')
+    expect(screen.getByRole('link', { name: 'DNS Lookup' })).toHaveAttribute('href', '/tools/dns-lookup')
   })
 
   it('ends with a sign-up prompt', () => {
@@ -363,5 +366,94 @@ describe('WebsiteStatusPage', () => {
     answer = () => Promise.reject(new TypeError('network down'))
     await user.click(screen.getByRole('button', { name: 'Check website' }))
     expect(await screen.findByText(/could not reach the checker/)).toBeInTheDocument()
+  })
+})
+
+const dns = {
+  host: 'www.example.com', checked_at: '2026-06-01T12:00:00Z', resolvers: ['Cloudflare (1.1.1.1)'], dnssec: true,
+  sections: [
+    { type: 'A', records: [{ value: '10.0.0.5', ttl: 300, private: true }, { value: '93.184.216.34', ttl: 300 }] },
+    { type: 'AAAA', records: [] },
+    { type: 'CNAME', records: [{ value: 'edge.cdn.example.net', ttl: 3600 }] },
+    { type: 'MX', records: [{ value: '10 mail.example.com', ttl: 5400 }], more: 3 },
+    { type: 'NS', records: [] },
+    { type: 'TXT', records: [], failed: true },
+    { type: 'SOA', records: [] },
+    { type: 'CAA', records: [] },
+  ],
+}
+
+function stubDns(answer: () => Promise<Response>) {
+  const calls: { url: string; init?: RequestInit }[] = []
+  vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+    calls.push({ url, init })
+    if (url.includes('/tools/dns-lookup')) return answer()
+    return Promise.resolve(new Response(JSON.stringify({ error: { code: 'UNAUTHENTICATED', message: 'x' } }), { status: 401, headers: { 'Content-Type': 'application/json' } }))
+  }))
+  return calls
+}
+
+async function lookUp(text = 'www.example.com') {
+  const user = userEvent.setup()
+  renderPage(<DnsLookupPage />)
+  await user.type(screen.getByLabelText('Domain'), text)
+  await user.click(screen.getByRole('button', { name: 'Look up records' }))
+  return user
+}
+
+describe('DnsLookupPage', () => {
+  it('asks for a domain and will not submit an empty one', () => {
+    renderPage(<DnsLookupPage />)
+    expect(screen.getByRole('heading', { level: 1, name: 'DNS Lookup' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Look up records' })).toBeDisabled()
+    expect(screen.getByRole('heading', { name: 'Get an alert when a record changes' })).toBeInTheDocument()
+  })
+
+  it('lists the records found, with TTLs, and says what was empty, what failed and who answered', async () => {
+    const calls = stubDns(ok(dns))
+    await lookUp('https://WWW.example.com/x')
+    expect(await screen.findByRole('heading', { name: 'DNS records for www.example.com' })).toBeInTheDocument()
+    const table = screen.getByRole('table')
+    expect(within(table).getByText('93.184.216.34')).toBeInTheDocument()
+    expect(within(table).getByText('10 mail.example.com')).toBeInTheDocument()
+    expect(within(table).getByText('1 h 30 min')).toBeInTheDocument()
+    expect(within(table).getByText('and 3 more')).toBeInTheDocument()
+    expect(within(table).getByText('private address')).toBeInTheDocument()
+    expect(screen.getByText(/only devices inside that network can reach it/)).toBeInTheDocument()
+    expect(screen.getByText(/is an alias \(CNAME\) of/)).toBeInTheDocument()
+    expect(screen.getByText('No records: AAAA, NS, SOA, CAA.')).toBeInTheDocument()
+    expect(screen.getByText(/did not answer for TXT/)).toBeInTheDocument()
+    expect(screen.getByText(/Answered by Cloudflare \(1.1.1.1\)/)).toBeInTheDocument()
+    expect(screen.getByText('DNSSEC signed and validated')).toBeInTheDocument()
+    const post = calls.find((c) => c.url.includes('/tools/dns-lookup'))!
+    expect(post.init?.method).toBe('POST')
+    expect(JSON.parse(post.init?.body as string)).toEqual({ host: 'https://WWW.example.com/x' })
+    expect(trackEvent).toHaveBeenCalledWith('tool_use', { tool: 'dns-lookup' })
+    expect(trackEvent).toHaveBeenCalledWith('tool_result', { tool: 'dns-lookup', status: 'found' }) // never the domain
+  })
+
+  it('says when a name exists but has none of the record types', async () => {
+    stubDns(ok({ ...dns, dnssec: false, sections: dns.sections.map((s) => ({ type: s.type, records: [] })) }))
+    await lookUp()
+    expect(await screen.findByText('The domain exists, but it has none of these record types.')).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.getByText(/Not validated with DNSSEC/)).toBeInTheDocument()
+    expect(trackEvent).toHaveBeenCalledWith('tool_result', { tool: 'dns-lookup', status: 'empty' })
+  })
+
+  it('shows the server’s explanation when the lookup fails, and a fallback when it cannot be reached', async () => {
+    let answer = failure(422, 'HOST_NOT_FOUND', 'That domain does not exist in DNS.')
+    stubDns(() => answer())
+    const user = await lookUp()
+    expect(await screen.findByText('That domain does not exist in DNS.')).toBeInTheDocument()
+    answer = () => Promise.reject(new TypeError('network down'))
+    await user.click(screen.getByRole('button', { name: 'Look up records' }))
+    expect(await screen.findByText(/could not reach the lookup/)).toBeInTheDocument()
+  })
+})
+
+describe('ttlText', () => {
+  it.each([[0, '0 s'], [45, '45 s'], [60, '1 min'], [300, '5 min'], [3600, '1 h'], [5400, '1 h 30 min'], [86400, '1 d'], [90061, '1 d 1 h'], [125, '2 min 5 s']])('%i seconds is %s', (s, text) => {
+    expect(ttlText(s)).toBe(text)
   })
 })

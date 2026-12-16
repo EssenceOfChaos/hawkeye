@@ -28,7 +28,7 @@ const SUPPORT = 'customer_support@hawkeye.observer'
 export function PrivacyPage() {
   return (
     <Shell title="HawkEye Privacy Policy" draft={false}>
-      <p><strong>Effective date:</strong> October 14, 2026<br /><strong>Last updated:</strong> December 14, 2026</p>
+      <p><strong>Effective date:</strong> October 14, 2026<br /><strong>Last updated:</strong> December 15, 2026</p>
       <p>
         HawkEye Observer (“HawkEye,” “we,” “us,” or “our”) respects your privacy. This Privacy Policy explains how we collect, use, disclose, and retain information when you
         visit our website, create an account, or use our website-monitoring service (together, the “Service”).
@@ -238,6 +238,10 @@ export function PrivacyPage() {
       <p>
         To find when a domain’s registration expires, we ask the public registry that runs the domain’s top-level domain (and the Internet Assigned Numbers Authority, which tells us which registry to ask). Those requests contain the domain name
         and our server’s address, but nothing about your account, and registries handle them under their own policies.
+      </p>
+      <p>
+        Our free DNS lookup tool asks Cloudflare’s public DNS resolver, and Google Public DNS if Cloudflare does not answer, for the records of the domain you
+        enter. Those requests contain the domain name and our server’s address, but nothing about you, and Cloudflare and Google handle them under their own policies.
       </p>
 
       <h3>B. Payment processing</h3>
