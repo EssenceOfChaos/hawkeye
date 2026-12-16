@@ -64,6 +64,8 @@ describe('docs', () => {
     expect(screen.getByText('https://jaeger.example.com/api/v3/services')).toBeInTheDocument()
     expect(screen.getByText(/Don’t publish the health check on port 13133/)).toBeInTheDocument()
     expect(screen.getByText(/jaeger-es-index-cleaner:2\.23\.0 14/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Send HawkEye’s spans to your tracing' })).toBeInTheDocument()
+    expect(screen.getByText(/on https port 443/)).toBeInTheDocument()
   })
 
   it('lists the TCP ports and says port 25 is not offered', () => {

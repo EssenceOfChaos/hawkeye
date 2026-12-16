@@ -42,6 +42,7 @@ import (
 	"hawkeye/internal/notifications"
 	"hawkeye/internal/oauth"
 	"hawkeye/internal/organizations"
+	"hawkeye/internal/otlpexport"
 	"hawkeye/internal/plans"
 	"hawkeye/internal/ratelimit"
 	"hawkeye/internal/regions"
@@ -112,6 +113,8 @@ type Options struct {
 	// UptimeRobotBaseURL and UptimeRobotHTTP point the UptimeRobot import elsewhere: for tests only. Empty: the real API.
 	UptimeRobotBaseURL string
 	UptimeRobotHTTP    *http.Client
+	// OTLPClient sends test spans (POST /otlp-export/test): for tests only. nil: otlpexport.NewClient.
+	OTLPClient *http.Client
 	// SocialProviders are the sign-in providers offered (google, github), by name; empty offers none. Email and password work either way.
 	SocialProviders map[string]socialauth.Provider
 	AppBaseURL      string   // public address of the app (status page and ping addresses in MCP tool results)
@@ -267,6 +270,12 @@ func registerAPI(e *echo.Echo, o Options) {
 	if o.PgPool != nil && o.Monitors != nil {
 		h.imports = imports.NewService(o.PgPool, o.SecretBox, imports.Deps{Monitors: o.Monitors, Destinations: o.Notifications, Maintenance: o.Maintenance,
 			StatusPages: o.StatusPages, PageDomains: o.PageDomains, AppBaseURL: o.AppBaseURL}, appMetrics)
+	}
+	if o.PgPool != nil && o.SecretBox != nil {
+		h.otlpExport, h.otlpClient = otlpexport.NewService(o.PgPool, o.SecretBox), o.OTLPClient
+		if h.otlpClient == nil {
+			h.otlpClient = otlpexport.NewClient()
+		}
 	}
 	h.uptimeRobot = func(key string) *uptimerobot.Client {
 		if o.UptimeRobotBaseURL != "" {
@@ -556,6 +565,13 @@ func registerAPI(e *echo.Echo, o Options) {
 	scoped.PUT("/incidents/:incidentID/analysis/vote", h.voteOnAnalysis, limit("incident-analysis-vote"))
 	scoped.GET("/ai-analysis", h.aiAnalysisSetting)
 	scoped.PUT("/ai-analysis", h.setAIAnalysis, requireOwner)
+	// OTLP export: members can see where spans go (never the header values); changes and test sends are the owner's.
+	if h.otlpExport != nil {
+		scoped.GET("/otlp-export", h.otlpExportSetting)
+		scoped.PUT("/otlp-export", h.setOTLPExport, requireOwner)
+		scoped.DELETE("/otlp-export", h.deleteOTLPExport, requireOwner)
+		scoped.POST("/otlp-export/test", h.testOTLPExport, requireOwner, limit("otlp-test"), h.perOrg("otlp-test:org", 30, time.Hour))
+	}
 
 	// Billing: any member can see the plan; changes need the owner and a verified email.
 	api.GET("/billing/subscription", h.billingSubscription)

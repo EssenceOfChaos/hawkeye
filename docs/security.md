@@ -492,6 +492,30 @@ The 2026-11-05 policy also asked for a cap on distinct destinations per organiza
 already make HawkEye a poor scanner (at most 200 connections per interval on the largest plan), and a second cap added complexity without
 meaningful protection. Abuse handling: `docs/operations.md#tcp-monitor-abuse`.
 
+## OTLP export (outbound to a customer's endpoint)
+
+`internal/otlpexport` (migration `000077`, `docs/plan-tracing.md` step 3) sends each check of a monitor with trace context to an OpenTelemetry
+endpoint the organization's owner chose. The destination is customer-supplied, so it gets the same treatment as a monitored address:
+
+- **Where it can go.** The endpoint must be https on port 443, with no user name, password, query or fragment (`NormalizeEndpoint`). Requests go
+  through `safehttp` (public addresses only, checked when connecting, so DNS rebinding can't reach a private address) and never follow redirects
+  (`NewClient`), so an endpoint can't bounce the request, or its headers, somewhere else. The primary's network rules (`deploy/egress-filter.sh`)
+  apply as to checks. A 10-second timeout, and at most 4 KB of the answer is read.
+- **Credentials.** Up to 5 headers (an API key, usually) sealed with the secrets box under the organization's own context (`otlp_export:<id>`); the
+  values are never returned, logged or put in the security log, and only the primary (`otlp_export` job, `POST /otlp-export/test`) opens them. A saved
+  value is never reused for another host: changing the endpoint's host means entering it again. HawkEye's own headers (`Content-Type`, `Host`,
+  `User-Agent` and the like) can't be overridden.
+- **What is sent.** Built in one place (`spans.go`): the monitor's ID and name, the location, the result, the error category and summary, and per
+  request the method, host, path (query string removed: the monitor's address is cut at `?` and `#` when queued, workflow steps keep only the path)
+  and timings. Never headers, bodies, credentials, saved values or the query string (`TestEnqueueFollowsPlanSettingAndMonitor`,
+  `TestCheckWithTraceContextIsQueuedForOTLPExport`).
+- **Who controls it.** Only the owner can set, change, test or remove it (every change in the security log, with the endpoint's host); members see the
+  endpoint. Pro and Agency only, checked when saving, testing, queueing and sending, so a downgrade stops it at once. Test sends are limited to 30 an
+  hour per organization.
+- **Abuse.** It can't be pointed at a private address or a non-https port, and the rate is bounded by the organization's own checks (at most 100
+  checks per request, one request at a time per organization, 10,000 waiting). An endpoint's answer is shown to the owner only as a short, cleaned
+  message (printable characters, at most 200).
+
 ## Heartbeat pings (public, inbound)
 
 `/ping/<token>[/fail|/<exit status>]` (`internal/heartbeats`, `internal/httpapi/handlers_heartbeats.go`) is the only endpoint that records data

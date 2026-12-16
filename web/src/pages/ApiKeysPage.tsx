@@ -5,6 +5,7 @@ import { Alert } from '../components/Alert'
 import { useAuth } from '../auth'
 import { CopyField } from '../components/BadgeCard'
 import { Field } from '../components/Field'
+import { OTLPExport } from '../components/OTLPExport'
 import { useConfirm } from '../components/useConfirm'
 
 const day = (iso: string) => new Date(iso).toLocaleDateString([], { dateStyle: 'medium' })
@@ -237,6 +238,7 @@ export function ApiKeysPage() {
         )
       )}
       <ConnectedApps isOwner={isOwner} />
+      <OTLPExport isOwner={isOwner} />
       {dialog}
     </>
   )

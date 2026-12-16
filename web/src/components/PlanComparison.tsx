@@ -46,6 +46,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
       { label: 'Reports with your name and logo', value: (p) => !!p.branded_reports_enabled },
       { label: 'AI-drafted incident updates', value: (p) => !!p.ai_drafts_enabled },
       { label: 'AI root cause analyses per month', value: (p) => ((p.max_ai_analyses ?? 0) > 0 ? p.max_ai_analyses!.toLocaleString('en-US') : false) },
+      { label: 'Checks as spans in your tracing (OpenTelemetry)', value: (p) => !!p.otlp_export_enabled },
       { label: 'API and Claude (MCP) access', value: (p) => (p.api_write_enabled ? 'Read and make changes' : 'Read and add monitors') },
     ],
   },

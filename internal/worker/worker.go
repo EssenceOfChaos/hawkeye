@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hawkeye/internal/billing"
@@ -18,6 +19,7 @@ import (
 	"hawkeye/internal/jobs"
 	"hawkeye/internal/metrics"
 	"hawkeye/internal/notifications"
+	"hawkeye/internal/otlpexport"
 	"hawkeye/internal/queue"
 	"hawkeye/internal/runcheck"
 	"hawkeye/internal/scheduler"
@@ -62,6 +64,23 @@ type Worker struct {
 
 func New(pool *pgxpool.Pool, checker *checks.Checker, store *checks.Store, cfg Config, m *metrics.Metrics, log *slog.Logger) *Worker {
 	return &Worker{pool: pool, checker: checker, store: store, cfg: cfg.withDefaults(), m: m, log: log, rep: errtrack.Noop{}, region: queue.DefaultRegion}
+}
+
+// exportSpans queues a recorded check for the organization's OpenTelemetry endpoint, when it has one (internal/otlpexport). The check is
+// already recorded: a failure here is logged and counted, never retried.
+func (w *Worker) exportSpans(ctx context.Context, monitorID uuid.UUID, res checks.Result) {
+	if res.TraceID == "" {
+		return
+	}
+	switch q, err := otlpexport.Enqueue(ctx, w.pool, monitorID, res); {
+	case err != nil:
+		w.m.WorkerErrors.WithLabelValues("otlp").Inc()
+		w.log.WarnContext(ctx, "could not queue spans for export", "monitor_id", monitorID, "error", err)
+	case q == otlpexport.Added:
+		w.m.OTLPExport("queued", 1)
+	case q == otlpexport.DroppedFull:
+		w.m.OTLPExport("dropped_full", 1)
+	}
 }
 
 // WithRegion makes the worker run only the jobs queued for region, and label its results with it.
@@ -180,6 +199,8 @@ func (w *Worker) ProcessOne(ctx context.Context) (worked bool, err error) {
 		w.retry(ctx, job)
 		return true, err
 	}
+
+	w.exportSpans(ctx, job.MonitorID, res)
 
 	result, category := "success", ""
 	if !res.Success {

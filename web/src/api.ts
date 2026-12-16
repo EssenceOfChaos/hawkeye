@@ -51,6 +51,8 @@ export interface Plan {
   reports_enabled?: boolean
   /** TCP port monitors (Pro and Agency). */
   tcp_enabled?: boolean
+  /** Sending HawkEye's spans to the organization's OpenTelemetry endpoint (Pro and Agency). */
+  otlp_export_enabled?: boolean
   /** The organization's own name and logo on those reports (Agency). */
   branded_reports_enabled?: boolean
   /** API keys may change data (Pro and Agency). Reading through the API is on every plan. */
@@ -64,6 +66,29 @@ export interface Plan {
   max_workflow_steps?: number
   /** Private view-only links for clients, one per tag (Pro 3, Agency 50). */
   max_client_links?: number
+}
+
+/** Where HawkEye sends its spans (OTLP/HTTP). Header values are write-only: the server says only that one is saved. */
+export interface OTLPExportSetting {
+  endpoint: string
+  headers: { name: string; set: boolean }[]
+  enabled: boolean
+  last_success_at: string | null
+  last_error: string | null
+  last_error_at: string | null
+}
+
+/** GET /otlp-export: whether the plan includes the export, and the setting (null when none is saved). */
+export interface OTLPExportState {
+  included: boolean
+  setting: OTLPExportSetting | null
+}
+
+/** What the endpoint answered a test span. */
+export interface OTLPTestOutcome {
+  ok: boolean
+  status: number
+  message?: string
 }
 
 /** An API key as listed. The token itself is only ever in the response that creates the key. */

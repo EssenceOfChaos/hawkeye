@@ -33,6 +33,8 @@ const (
 	AIDraftsSetting         = "organization.ai_drafts_changed"              // details: enabled
 	AIAnalysisSetting       = "organization.ai_analysis_changed"            // details: enabled
 	AlertGroupingSetting    = "organization.alert_grouping_changed"         // details: enabled
+	OTLPExportSetting       = "organization.otlp_export_changed"            // details: enabled, endpoint (its host), headers (how many)
+	OTLPExportRemoved       = "organization.otlp_export_removed"            // details: endpoint (its host)
 	SubscriptionCanceled    = "billing.subscription_canceled"
 	MemberInvited           = "member.invited"
 	InvitationResent        = "member.invitation_resent"
@@ -91,7 +93,7 @@ const (
 var (
 	AccountActions = []string{SignedUp, SignedIn, SignInFailed, SignedOut, PasswordChanged, PasswordReset, EmailVerified, TwoFactorEnabled,
 		TwoFactorDisabled, RecoveryCodesRegenerated, DataExported, IdentityConnected, IdentityDisconnected, AdminViewed, WaitlistAnnounced}
-	OrganizationActions = []string{OrganizationRenamed, OwnershipTransferred, TwoFactorRequirement, AIDraftsSetting, AIAnalysisSetting, AlertGroupingSetting, SubscriptionCanceled, MemberInvited,
+	OrganizationActions = []string{OrganizationRenamed, OwnershipTransferred, TwoFactorRequirement, AIDraftsSetting, AIAnalysisSetting, AlertGroupingSetting, OTLPExportSetting, OTLPExportRemoved, SubscriptionCanceled, MemberInvited,
 		InvitationResent, InvitationRevoked, MemberJoined, MemberRemoved, MemberLeft, APIKeyCreated, APIKeyRevoked, AppConnected, AppDisconnected,
 		AlertDestinationAdded, AlertDestinationChanged, AlertDestinationRemoved, MonitorCreated, MonitorChanged, MonitorDeleted, ImportApplied, MonitorPaused,
 		MonitorResumed, MonitorStatsReset, MonitorStatsRestored, BadgeEnabled, BadgeDisabled, PingAddressRotated, DNSChangeAccepted, ClientLinkCreated, ClientLinkChanged, ClientLinkReplaced,

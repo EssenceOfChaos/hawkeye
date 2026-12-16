@@ -1,6 +1,6 @@
 # Plan: checks that land in your tracing (Jaeger and OpenTelemetry)
 
-Status: steps 1 and 2 built (December 2026), and step 4's guide written (`/docs/jaeger-monitoring`). Step 3 is a proposal.
+Status: steps 1, 2 and 3 built (December 2026), and step 4's guide written (`/docs/jaeger-monitoring`, with a section on OTLP export).
 
 ## Why
 
@@ -49,24 +49,41 @@ Multi-step API checks accept `trace_context`. A run picks one trace ID; each ste
 so the run's requests appear as one trace, and the result keeps the ID like any check. A step header named `traceparent` conflicts with it, as
 for single checks. Test runs from the form (`POST /monitors/test-workflow`) don't send it.
 
-## Step 3: HawkEye's own span in the customer's tracing (proposal)
+## Step 3: HawkEye's own spans in the customer's tracing (built)
 
-Today the customer's backend span names a parent span (HawkEye's) that never arrives; Jaeger marks such traces with a warning, and the trace
-has no record of where the request came from or where its time went before the server saw it. HawkEye could export each check as OTLP spans to
-the customer's endpoint (Jaeger accepts OTLP on 4317 gRPC and 4318 HTTP):
+Today the customer's server span names a parent (HawkEye's request) that never arrives; Jaeger flags the missing parent, and the trace shows
+nothing of where the time went before the server saw the request. With **OTLP export**, HawkEye sends each traced check's own spans to the
+customer's OTLP/HTTP endpoint, so that parent is a real span.
 
-- a root span "HawkEye check" (location, monitor, result, status code), with child spans for DNS, connect, TLS and server wait from the timings
-  each check already records (`checks.Timings`); for a multi-step run, a root span for the run and one per step.
+Decisions (owner, 2026-12-16):
 
-Work and risks before building:
+- **Pro and Agency** (`plans.otlp_export_enabled`, like `tcp_enabled`). Free keeps trace links.
+- **One endpoint per organization**, set by the owner (like AI analysis): the endpoint's credentials stay owner-only. Every monitor with
+  `trace_context` on exports there; there is no per-monitor switch.
 
-- **Outbound connections to a customer address.** Through `safehttp` like every other request, so only public addresses; most Jaeger installs
-  are internal, so this mostly helps hosted backends (Grafana Cloud, Honeycomb) and, later, private locations (`docs/plan-private-locations.md`).
-- **Credentials.** OTLP endpoints need an API key header; stored sealed like monitor credentials, never shown again.
-- **Volume and failure.** One export per check, batched per organization; an unreachable endpoint must never delay or fail checks (drop after a
-  bounded queue, count drops, show "last export failed" in the app).
-- **Plans.** Probably paid plans only; decide with pricing.
-- OTLP over HTTP with protobuf or JSON (`/v1/traces`) avoids gRPC in the worker.
+Design:
+
+- **Spans per check.** A root span `HawkEye check` (kind internal; the monitor, location and result as attributes; status error on failure),
+  and a client span per request whose span ID is the one sent in `traceparent`, so the customer's server span hangs under it. Under each
+  request, spans for DNS, connect, TLS and server wait from `checks.Timings`, laid end to end from the request's start (each phase is summed over
+  redirects, so with redirects their placement is approximate). A multi-step run: one root, a request span per step. Names and attributes carry
+  the method, host and path, never the query string, headers, bodies or values (workflow steps are already redacted).
+- **Never in the way of a check.** The worker adds the spans to `otlp_span_queue` after recording the result, in one `INSERT … SELECT` that
+  writes nothing unless the organization's export is on and its plan includes it. The queue holds at most 10,000 checks per organization;
+  past that new spans are dropped and counted.
+- **Sending.** A job on the primary (it holds the secrets box) claims up to 100 queued checks of one organization with `FOR UPDATE SKIP
+  LOCKED`, sends them in one OTLP/HTTP JSON request (`POST <endpoint>/v1/traces`) through `safehttp` (public addresses, port 443, no
+  redirects), and deletes them on any 2xx. 429, 502, 503, 504 and no answer retry with backoff (honoring `Retry-After`, up to 5 attempts); other 4xx drop the batch.
+  Rows older than an hour are dropped. A batch interrupted by a shutdown goes back without counting an attempt. Each outcome updates the setting's `last_success_at` / `last_error` for the app, and a counter
+  (`hawkeye_otlp_spans_total{outcome}`).
+- **The setting.** `otlp_exports` (one row per organization): `endpoint` (https, a host, port 443, no user name or password, no query; `/v1/traces`
+  is added unless it ends with it) and up to 5 `headers`, sealed with the organization as context; values are write-only. `GET`, `PUT` and
+  `DELETE /otlp-export` (changes owner-only, in the security log) and `POST /otlp-export/test`, which sends one test span at once and returns
+  the endpoint's answer. A downgrade stops exports at the next enqueue (and the job drops what was queued); the setting is kept for an upgrade.
+  A saved header value is never sent to another host: changing the endpoint's host means entering it again. In the app it is on the API keys
+  page, beside the connected apps.
+- **Reach.** Hosted backends (Grafana Cloud, Honeycomb, Datadog's OTLP intake, an OpenTelemetry Collector behind HTTPS) work; a Jaeger on a
+  private network doesn't until private locations exist (`docs/plan-private-locations.md`).
 
 ## Step 4: content
 
@@ -77,8 +94,8 @@ Work and risks before building:
   health check (13133, `/status`): the healthcheckv2 README warns that it exposes the collector's internal state. Heartbeats for the
   Elasticsearch index cleaner and rollover cron jobs (not needed with ILM). Private locations would reach the ports directly; the guide doesn't
   mention them until they are built.
-- **A post** for the Jaeger and OpenTelemetry communities: "Open the trace of a failed uptime check in one click." Not written yet; it should
-  wait until trace links are live in production.
+- **A post** for the Jaeger and OpenTelemetry communities: "Open the trace of a failed uptime check in one click." Written (December 2026), to be
+  posted by the owner now that the guide is live.
 
 ## Not changed
 

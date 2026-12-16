@@ -28,7 +28,7 @@ const SUPPORT = 'customer_support@hawkeye.observer'
 export function PrivacyPage() {
   return (
     <Shell title="HawkEye Privacy Policy" draft={false}>
-      <p><strong>Effective date:</strong> October 14, 2026<br /><strong>Last updated:</strong> December 15, 2026</p>
+      <p><strong>Effective date:</strong> October 14, 2026<br /><strong>Last updated:</strong> December 16, 2026</p>
       <p>
         HawkEye Observer (“HawkEye,” “we,” “us,” or “our”) respects your privacy. This Privacy Policy explains how we collect, use, disclose, and retain information when you
         visit our website, create an account, or use our website-monitoring service (together, the “Service”).
@@ -78,6 +78,7 @@ export function PrivacyPage() {
         <li>For heartbeat (cron job) monitors, each ping your job sends to its private ping address: the time, the request method, the IP address and user agent it came from, whether it reported success or failure (and any exit status), and the first 1,000 characters of anything your job sends with it. We keep the last 100 pings of each heartbeat monitor, show them only to your organization, and delete them with the monitor. Do not send passwords or other secrets in a ping.</li>
         <li>Incident and recovery records, alert settings, and records of the notifications we sent.</li>
         <li>For DNS monitors, the host name, record type and any expected value you enter, and whether each lookup succeeded and matched. With DNS change alerts on (the default), we also keep the record’s answers (public DNS data about the domain, such as its mail or name servers) so we can tell when they change and show you the answers before and after. Changes are kept for your plan’s history period; turning change alerts off, or deleting the monitor, removes the stored answers.</li>
+        <li>If you send HawkEye’s spans to your tracing (OTLP export, Pro and Agency plans): the endpoint address you enter, up to five headers for it (such as an API key; their values are stored encrypted and never shown again), whether it is turned on, and when sending last succeeded or failed, with a short error message. Each check of a monitor with trace context turned on waits in a queue for up to an hour until it is sent.</li>
         <li>Maintenance windows you schedule: their names, times, repeat settings, and the monitors they cover. Checks made during a window are recorded and marked as such.</li>
         <li>Deploys your CI pipeline reports: when they started and ended, the monitors they cover, any note you send with them (such as a commit or version), which API key reported them, and whether the check afterwards passed. We keep them for 30 days.</li>
         <li>For HTTPS monitors, the expiry date of the SSL certificate your website presents, and when we last read it. We do not store the certificate itself or any other detail from it.</li>
@@ -266,6 +267,12 @@ export function PrivacyPage() {
         If you add a Slack, Discord, Microsoft Teams, Telegram, PagerDuty or webhook destination, we send alert content to the address you provide: the monitor’s name and web address, the time of the event, a short description of the failure (or the certificate
         or domain expiry date), for outages what the check saw (status, timings, server address, what changed since the last successful check and, for email and webhooks, the kept response headers; never the response itself), and a link back to HawkEye. That destination is operated by you or by a third party you chose (for example Slack, Discord, Microsoft, Telegram or PagerDuty), and its handling of the information is governed by its own terms and policies, not this
         Policy. Treat these addresses and bot tokens as secrets: anyone who has one can post to your channel.
+      </p>
+      <p>
+        If you set up OTLP export, we send each check of a monitor with trace context turned on to the endpoint you provide: the monitor’s ID and name,
+        the check location, whether the check passed and a short description of any failure, and for each request its method, host name, path (never
+        the query string), status code and timings. That endpoint is operated by you or by a third party you chose (for example a hosted tracing
+        service), and its handling of the information is governed by its own terms and policies, not this Policy.
       </p>
 
       <h3>G. Information on a public status page</h3>

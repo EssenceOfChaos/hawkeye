@@ -15,6 +15,8 @@ Read with the root `CLAUDE.md`.
 - Integration tests use a real Postgres through `TEST_DATABASE_URL`: `testutil.NewDatabase` for a fresh migrated database, `testutil.NewPool`
   for a pool on one.
 - Test with the real code path (the real scheduler, worker and queries), not a model of it.
+- A new `plans` column changes `web/src/plans.json`, which the public pricing pages read: regenerate it with `UPDATE_PLANS_JSON=1 go test
+  ./internal/plans -run TestWebsitePlansMatchTheDatabase` (with `TEST_DATABASE_URL`) and check the diff is only the new field.
 - Don't set a time to an exact offset from `now()` when the code rounds to schedule boundaries: it flakes when the run lands near one
   (a heartbeat test failed at 22:59:36 because a ping 30 s before the hour counts for that hour). Pin it to a fixed minute instead.
 - Test time-zone code with times in UTC as well as in the zone: callers pass UTC (the server's clock, the database), and robfig/cron's `Next`

@@ -43,6 +43,7 @@ import (
 	"hawkeye/internal/notifications"
 	"hawkeye/internal/oauth"
 	"hawkeye/internal/organizations"
+	"hawkeye/internal/otlpexport"
 	"hawkeye/internal/plans"
 	"hawkeye/internal/regions"
 	"hawkeye/internal/secrets"
@@ -58,6 +59,8 @@ import (
 
 type handlers struct {
 	imports         *imports.Service
+	otlpExport      *otlpexport.Service
+	otlpClient      *http.Client
 	uptimeRobot     func(key string) *uptimerobot.Client
 	perOrg          func(scope string, n int, window time.Duration) echo.MiddlewareFunc
 	admins          []string // staff email addresses (ADMINS)

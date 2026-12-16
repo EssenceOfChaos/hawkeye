@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	dto "github.com/prometheus/client_model/go"
 
 	"hawkeye/internal/canary"
 	"hawkeye/internal/checks"
@@ -710,4 +711,46 @@ func TestACheckThatPanicsIsReturnedAsAnErrorAndItsJobRetried(t *testing.T) {
 	if results != 0 {
 		t.Errorf("%d results recorded; the panic should have rolled back the recording transaction", results)
 	}
+}
+
+// With an OTLP export set up, a check with trace context is queued for it with the span ID the request sent; others are not.
+func TestCheckWithTraceContextIsQueuedForOTLPExport(t *testing.T) {
+	e := newEnv(t)
+	got := make(chan string, 2)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got <- r.Header.Get("Traceparent") }))
+	defer srv.Close()
+	off, on := e.monitor(t, srv.URL), e.monitor(t, srv.URL+"/path?key=secret")
+	e.pool.Exec(t.Context(), `UPDATE monitors SET trace_context = true WHERE id = $1`, on)
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO otlp_exports (organization_id, endpoint) VALUES ($1, 'https://otlp.example.com/v1/traces')`, e.org); err != nil {
+		t.Fatal(err)
+	}
+	e.round(t, e.worker(loopbackCfg()))
+
+	var traceparent string
+	for _, h := range []string{<-got, <-got} {
+		if h != "" {
+			traceparent = h
+		}
+	}
+	var spans string
+	if err := e.pool.QueryRow(t.Context(), `SELECT spans::text FROM otlp_span_queue WHERE organization_id = $1`, e.org).Scan(&spans); err != nil {
+		t.Fatalf("one check queued: %v", err)
+	}
+	parts := strings.Split(traceparent, "-")
+	if len(parts) != 4 || !strings.Contains(spans, `"trace_id": "`+parts[1]+`"`) || !strings.Contains(spans, `"span_id": "`+parts[2]+`"`) ||
+		!strings.Contains(spans, on.String()) || strings.Contains(spans, off.String()) || strings.Contains(spans, "secret") {
+		t.Fatalf("queued %s for traceparent %q", spans, traceparent)
+	}
+	if v := promtestValue(t, e.m, "queued"); v != 1 {
+		t.Errorf("counted %v queued", v)
+	}
+}
+
+func promtestValue(t *testing.T, m *metrics.Metrics, outcome string) float64 {
+	t.Helper()
+	var d dto.Metric
+	if err := m.OTLPSpans.WithLabelValues(outcome).Write(&d); err != nil {
+		t.Fatal(err)
+	}
+	return d.GetCounter().GetValue()
 }

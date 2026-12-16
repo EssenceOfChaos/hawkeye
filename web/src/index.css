@@ -150,6 +150,7 @@ fieldset.group legend { font-weight: 600; padding: 0 .35rem; }
 .kv-row:has(.inline-check) > input:not([type='checkbox']) { flex: 1 1 14rem; }
 .row-error { display: block; margin: -.25rem 0 .5rem; }
 .error { color: var(--down); }
+.ok { color: var(--up); }
 .hint { opacity: .75; font-size: .85rem; }
 .badge { white-space: nowrap; font-weight: 600; }
 .badge.up { color: var(--up); } .badge.down { color: var(--down); } .badge.slow, .badge.changed, .badge.flapping { color: var(--warn); }
@@ -1515,3 +1516,11 @@ fieldset.heartbeat-timing legend { padding: 0; margin-bottom: .35rem; }
 .import-changes { margin: .25rem 0 0; padding-left: 1.2rem; }
 .import-item .hint { margin: .2rem 0 0; }
 .import-summary .doc-code-wrap { margin-bottom: .75rem; }
+
+/* OTLP export (API keys page): the switch above the form, header rows with their fields side by side, the hint on its own line. */
+.otlp-switch { display: flex; align-items: center; gap: .5rem; margin-bottom: 1rem; }
+.otlp-form fieldset.group > small.hint { display: block; margin-bottom: .75rem; }
+.otlp-header { align-items: flex-start; }
+.otlp-header > .field { flex: 1 1 12rem; }
+.otlp-header > button { margin-top: 1.6rem; }
+

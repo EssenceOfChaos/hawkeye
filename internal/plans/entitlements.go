@@ -28,6 +28,7 @@ const (
 	LimitPageDomains    = "status_page_domains"
 	LimitTCP            = "tcp_monitors"
 	LimitClientLinks    = "client_links"
+	LimitOTLPExport     = "otlp_export"
 )
 
 // LimitError is returned when an operation exceeds the organization's plan.
@@ -113,6 +114,8 @@ func (e *LimitError) Message() string {
 		return fmt.Sprintf("Maintenance windows are not included in your %s plan. Upgrade to silence alerts during planned work.", e.Plan.Name)
 	case LimitTCP:
 		return "TCP port monitors are included in the Pro and Agency plans."
+	case LimitOTLPExport:
+		return "Sending HawkEye's spans to your tracing (OTLP export) is included in the Pro and Agency plans."
 	case LimitReports:
 		return fmt.Sprintf("PDF reports are not included in your %s plan. Upgrade to download a monthly uptime report for each website.", e.Plan.Name)
 	case LimitBrandedReports:
@@ -183,6 +186,19 @@ func (s *Service) CanUseTCP(ctx context.Context, db DB, orgID uuid.UUID) error {
 	}
 	if !p.TCPEnabled {
 		return s.limitError(ctx, db, LimitTCP, 0, 0, p)
+	}
+	return nil
+}
+
+// CanUseOTLPExport returns a *LimitError when the plan does not include OTLP export. It guards saving and testing the setting; after a downgrade
+// the worker stops queuing spans by itself (OTLPExportEnabledSQL), and the setting is kept for an upgrade.
+func (s *Service) CanUseOTLPExport(ctx context.Context, db DB, orgID uuid.UUID) error {
+	p, err := EffectivePlan(ctx, db, orgID)
+	if err != nil {
+		return err
+	}
+	if !p.OTLPExportEnabled {
+		return s.limitError(ctx, db, LimitOTLPExport, 0, 0, p)
 	}
 	return nil
 }

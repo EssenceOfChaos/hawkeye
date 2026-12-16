@@ -155,6 +155,13 @@ monitors.next_check_at ──► scheduler.Tick ──► check_jobs ──► w
 - **Trace links (migration `000076`, `docs/plan-tracing.md`):** with `trace_context` on, `checks.run` sends `traceparent` (a workflow run shares one
   trace ID across its steps, `Target.traceID`). The snapshot keeps the confirming check's `trace_id`; readers (check history, `incidents.LoadSnapshot`,
   the dispatcher) fill the monitor's `trace_url` template with `checks.TraceLink` when they read, so editing the link updates old results too.
+- **OTLP export (migration `000077`, `internal/otlpexport`, `docs/plan-tracing.md`):** `Result.SpanID` and each `StepOutcome`'s request fields
+  (never stored) carry what `traceparent` sent. After `Store.Record`, `worker.exportSpans` calls `otlpexport.Enqueue`: one statement that checks the
+  monitor's `trace_context`, the organization's enabled `otlp_exports` row and the plan, and adds the check to `otlp_span_queue` unless 10,000 wait.
+  The primary's `otlpexport.Job` claims up to 100 rows of one organization (`FOR UPDATE SKIP LOCKED` plus a lease), opens the headers with the
+  secrets box, builds OTLP/HTTP JSON (`build`: a root span, a client span per request with the `traceparent` span ID, phase spans under it) and
+  POSTs it outside any transaction; then it deletes the rows, or backs them off (429/5xx, up to 5 attempts), and records `last_success_at` or
+  `last_error` on the setting.
 - **Cause keys (migration `000065`, `docs/plan-shared-cause-grouping.md`):** `incidents.Engine.Opened` also stores `incident_cause_keys`: short keys
   for what the outage might share with the organization's other outages (`ip:`, `net:`, `domain:`, `provider:` and its answer, `fail:`), worked out by
   the pure `incidents.CauseKeys` from the snapshot's facts, the location's last good response and the monitored address. Monitors behind a

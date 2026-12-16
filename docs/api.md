@@ -343,6 +343,30 @@ otherwise, and for monitors other than website, API and multi-step ones). HawkEy
 history result and failure snapshot that has a trace ID, and a link in outage alerts. It can be saved while `trace_context` is off; `null` or `""`
 removes it, and copying a monitor keeps it (`docs/plan-tracing.md`).
 
+### OTLP export (HawkEye's spans in your tracing)
+
+`internal/otlpexport`, migration `000077`, `docs/plan-tracing.md` step 3. Pro and Agency (`plans.otlp_export_enabled`). One endpoint per organization,
+set by the owner: each check of a monitor with `trace_context` on is sent there as spans over OTLP/HTTP JSON (`POST <endpoint>`, service name
+`hawkeye`), in the trace its `traceparent` started. Per check: a root span `HawkEye check: <monitor name>` (or `HawkEye multi-step check`) with
+`hawkeye.monitor.id`, `hawkeye.monitor.name`, `hawkeye.location`, `hawkeye.check.result` and, on failure, `error.type` and the error summary as its status
+message; a client span per request whose span ID is the one in its `traceparent` (so the site's server span is its child), named `METHOD host/path`
+with `http.request.method`, `server.address`, `url.path`, `http.response.status_code` and a step's `hawkeye.step.name`; and the DNS lookup, connect,
+TLS handshake and server wait under it, laid end to end. Never query strings, headers, bodies, saved values or credentials.
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `GET /otlp-export` | any member, session | `{included, setting}`: whether the plan includes it, and `setting` `{endpoint, headers: [{name, set}], enabled, last_success_at, last_error, last_error_at}` or `null`. Header values are never returned |
+| `PUT /otlp-export` | owner, session | `{endpoint, headers: [{name, value}], enabled}` → as `GET`. `endpoint`: https, a host, port 443, no user name, password, query or fragment, at most 500 characters; `/v1/traces` is added unless it ends with it. Up to 5 `headers` (a token name, not one HawkEye sets such as `Content-Type`, `Host` or `User-Agent`; a value of at most 1,024 characters, without line breaks), stored encrypted; a header without `value` keeps its saved value, unless the endpoint's host changed. `enabled` defaults to true, and turning on needs the plan (403 `PLAN_LIMIT_REACHED`, `limit_type: otlp_export`). Turning it off or changing the endpoint drops spans waiting to be sent, and a new endpoint forgets the last success and error. 400 with `endpoint`, `headers`, `headers[i].name` or `headers[i].value`. Recorded in the security log (the endpoint's host, never header values) |
+| `DELETE /otlp-export` | owner, session | 204: removes the setting and the spans waiting. Recorded in the security log |
+| `POST /otlp-export/test` | owner, session | `{ok, status, message}`: sends one span named `HawkEye test span` now and says what the endpoint answered (`status` 0 when it didn't answer); also kept as the last success or error. 409 `OTLP_EXPORT_NOT_SET`; 403 `PLAN_LIMIT_REACHED`; at most 30 an hour per organization |
+
+Delivery: workers queue each check when it's recorded (at most 10,000 waiting per organization; more are dropped). The primary sends up to 100 checks of
+one organization per request, through the same address rules as checks (public addresses only), without following redirects, with a 10-second
+timeout. Any 2xx is success. 429, 502, 503, 504 and no answer are tried again after 10 s, 20 s, 40 s and 80 s (or the endpoint's `Retry-After`, at most
+10 minutes), 5 attempts in all; other answers drop the batch. Spans waiting more than an hour are dropped. A plan that no longer includes the export
+stops it: nothing more is queued or sent, and the setting is kept for when it's included again. Only hosted endpoints can be reached for now (no
+private networks).
+
 ### Set up from a domain
 
 `POST /monitors/suggestions` (`internal/discovery`) looks at a public site from HawkEye's servers and proposes monitors; the app shows them as a checklist
@@ -1091,7 +1115,7 @@ only ever typed on a HawkEye page.
               "next_plan": {"code": "pro", "name": "Pro", "max_monitors": 50, "monthly_price_cents": 1900}}}}
 ```
 
-`limit_type` is `monitors`, `check_interval` (limit = minimum seconds), `team_members`, `regions`, `domains`, `status_pages`, `status_page_branding`, `status_page_white_label`, `status_page_domains`, `maintenance_windows`, `reports`, `branded_reports`, `workflows`, `workflow_steps`, `api_write` or `ai_drafts`. If an organization is *above* its limit
+`limit_type` is `monitors`, `check_interval` (limit = minimum seconds), `team_members`, `regions`, `domains`, `status_pages`, `status_page_branding`, `status_page_white_label`, `status_page_domains`, `maintenance_windows`, `reports`, `branded_reports`, `workflows`, `workflow_steps`, `api_write`, `ai_drafts`, `tcp_monitors` or `otlp_export`. If an organization is *above* its limit
 after a downgrade, existing monitors (and status pages) are untouched, creation is refused, the message says how many to delete, and `usage.over_limit` is true.
 
 ## Known trade-offs
