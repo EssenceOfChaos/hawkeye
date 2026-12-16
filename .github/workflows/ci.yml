@@ -12,7 +12,10 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17.11-alpine
+        # Through Google's Docker Hub mirror: service containers start before any step, so the docker-hub-mirror action can't cover them,
+        # and Docker Hub refused anonymous pulls from shared runner IPs ("429 Too Many Requests"). The mirror has no fallback here: after
+        # changing the version, check the tag is served (https://mirror.gcr.io/v2/library/postgres/manifests/<tag>).
+        image: mirror.gcr.io/library/postgres:17.11-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -105,6 +108,7 @@ jobs:
         run: |
           for f in scripts/*.sh deploy/*.sh; do bash -n "$f"; done
           sh -n deploy/alertmanager/entrypoint.sh   # busybox sh in the Alertmanager image, not bash
+      - uses: ./.github/actions/docker-hub-mirror
       - name: Our own alerting (Prometheus rules and their tests, Alertmanager configuration)
         run: scripts/check-alerting.sh
       - name: Check locations are valid
@@ -123,6 +127,7 @@ jobs:
     needs: [backend, frontend, scripts]
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/docker-hub-mirror
       - name: Start the stack
         run: make smoke-up
       - name: Smoke test
