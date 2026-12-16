@@ -71,6 +71,7 @@ internal/publichost    reads a typed host name into a public one (no IPs, creden
 internal/toolguard     abuse limits shared by the free checkers: result cache, concurrency cap, per-host budget, deadline
 internal/sslcheck      the SSL certificate checker: reads and verifies the certificate a host presents on port 443
 internal/sitecheck     the website status checker: one GET / of a public host, with status, timing and verdict
+internal/domaincheck   the free domain expiry checker: a domain's registration (no contact details) from internal/domains' RDAP and WHOIS clients, with a budget per registry
 internal/dnslookup     the free DNS lookup: a public name's records, asked of public resolvers over DNS-over-HTTPS (never this server's resolver)
 internal/discovery     "set up from your domain": proposes monitors (home page, health endpoint, api subdomain, MX) from outside
 internal/validation    field-level validation error
@@ -312,8 +313,9 @@ Public pages that rank in search and lead to sign-up; each ends with a call to a
 | `/tools/ssl-certificate-checker` | certificate expiry, issuer, trust, problems | `POST /api/v1/tools/ssl-check`, `internal/sslcheck` |
 | `/tools/is-website-down` | does a site answer: verdict, status code, response time, final address | `POST /api/v1/tools/site-check`, `internal/sitecheck` |
 | `/tools/dns-lookup` | a domain's A, AAAA, CNAME, MX, NS, TXT, SOA and CAA records, TTLs, DNSSEC | `POST /api/v1/tools/dns-lookup`, `internal/dnslookup` |
+| `/tools/domain-expiry-checker` | a domain's expiry date, registrar, dates, registry status, name servers, DNSSEC | `POST /api/v1/tools/domain-check`, `internal/domaincheck` |
 
-The two checkers are the only public endpoints that connect to a host a visitor names. They share the destination policy of the monitoring engine (`internal/safehttp`), input parsing (`internal/publichost`) and abuse limits (`internal/toolguard`); the endpoints sit behind per-IP limits and CSRF like every POST. The API container makes these connections (see `docs/security-review.md`, item 12, for what that does and does not protect). The DNS lookup connects to no host a visitor names: it asks Cloudflare's and Google's public resolvers over HTTPS, with the same input parsing and limits. `DISABLE_FREE_TOOLS=true` switches all three off (503); `docs/operations.md#free-tools-abuse` is the runbook. Live checks against real hosts: `SSLCHECK_LIVE=1` and `SITECHECK_LIVE=1` (run on Linux), and `DNSLOOKUP_LIVE=1`.
+The two checkers are the only public endpoints that connect to a host a visitor names. They share the destination policy of the monitoring engine (`internal/safehttp`), input parsing (`internal/publichost`) and abuse limits (`internal/toolguard`); the endpoints sit behind per-IP limits and CSRF like every POST. The API container makes these connections (see `docs/security-review.md`, item 12, for what that does and does not protect). The DNS lookup connects to no host a visitor names: it asks Cloudflare's and Google's public resolvers over HTTPS, with the same input parsing and limits. The domain expiry checker asks registries (RDAP over `safehttp`, WHOIS to public addresses only) with the worker's expiry-job clients. `DISABLE_FREE_TOOLS=true` switches all four off (503); `docs/operations.md#free-tools-abuse` is the runbook. Live checks against real hosts: `SSLCHECK_LIVE=1` and `SITECHECK_LIVE=1` (run on Linux), `DNSLOOKUP_LIVE=1` and `DOMAINCHECK_LIVE=1`.
 
 Setting up from a domain (`/monitors/setup`, `POST /api/v1/monitors/suggestions`, MCP `suggest_monitors`; `internal/discovery`) is the signed-in
 counterpart: it uses the same client, parsing and limits to propose monitors, and the app creates the chosen ones through `POST /monitors`. It is not

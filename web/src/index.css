@@ -602,6 +602,12 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
   .tool-table.dns-table td.dns-value, .tool-table.dns-table td[colspan] { grid-column: 1 / -1; grid-row: 2; padding-top: .2rem; }
   .tool-table.dns-table td.num { grid-column: 2; grid-row: 1; color: var(--muted); font-size: .85rem; }
 }
+/* Domain expiry checker (DomainExpiryPage). */
+.ssl-unknown > span, .ssl-unknown h2 { color: var(--muted); }
+.domain-ns { display: block; }
+.domain-status-h { font-size: 1rem; margin: 1.2rem 0 .4rem; }
+.domain-status { margin: 0; padding-left: 1.2rem; }
+.domain-status li + li { margin-top: .3rem; }
 @media (prefers-reduced-motion: reduce) { .tool-card { transition: none; } .tool-card:hover, .tool-card:focus-within { transform: none; } }
 
 /* Type roles: Sora for headlines and brand moments, Inter for reading and UI, JetBrains Mono for data (URLs, figures, timestamps). */

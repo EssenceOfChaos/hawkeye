@@ -22,6 +22,7 @@ import { ToolsIndexPage } from './pages/tools/ToolsIndexPage'
 import { UptimeSlaCalculatorPage } from './pages/tools/UptimeSlaCalculatorPage'
 import { WebsiteStatusPage } from './pages/tools/WebsiteStatusPage'
 import { DnsLookupPage } from './pages/tools/DnsLookupPage'
+import { DomainExpiryPage } from './pages/tools/DomainExpiryPage'
 import { useScrollToTopOnNavigation } from './scroll'
 import { findPage, usePageMeta } from './usePageMeta'
 
@@ -131,6 +132,7 @@ export function AppRoutes() {
       <Route path="/tools" element={<ToolsIndexPage />} />
       <Route path="/tools/is-website-down" element={<WebsiteStatusPage />} />
       <Route path="/tools/dns-lookup" element={<DnsLookupPage />} />
+      <Route path="/tools/domain-expiry-checker" element={<DomainExpiryPage />} />
       <Route path="/tools/ssl-certificate-checker" element={<SslCheckerPage />} />
       <Route path="/tools/uptime-sla-calculator" element={<UptimeSlaCalculatorPage />} />
       <Route path="/tools/downtime-cost-calculator" element={<DowntimeCostCalculatorPage />} />

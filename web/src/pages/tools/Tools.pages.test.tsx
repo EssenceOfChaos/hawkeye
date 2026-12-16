@@ -6,6 +6,7 @@ import { AuthProvider } from '../../AuthProvider'
 import { trackEvent } from '../../analytics'
 import { ttlText } from '../../tools/dnsTtl'
 import { DnsLookupPage } from './DnsLookupPage'
+import { DomainExpiryPage } from './DomainExpiryPage'
 import { DowntimeCostCalculatorPage } from './DowntimeCostCalculatorPage'
 import { SslCheckerPage } from './SslCheckerPage'
 import { ToolsIndexPage } from './ToolsIndexPage'
@@ -39,6 +40,7 @@ describe('ToolsIndexPage', () => {
     expect(screen.getByRole('link', { name: 'Uptime SLA Calculator' })).toHaveAttribute('href', '/tools/uptime-sla-calculator')
     expect(screen.getByRole('link', { name: 'Downtime Cost Calculator' })).toHaveAttribute('href', '/tools/downtime-cost-calculator')
     expect(screen.getByRole('link', { name: 'DNS Lookup' })).toHaveAttribute('href', '/tools/dns-lookup')
+    expect(screen.getByRole('link', { name: 'Domain Expiry Checker' })).toHaveAttribute('href', '/tools/domain-expiry-checker')
   })
 
   it('ends with a sign-up prompt', () => {
@@ -455,5 +457,79 @@ describe('DnsLookupPage', () => {
 describe('ttlText', () => {
   it.each([[0, '0 s'], [45, '45 s'], [60, '1 min'], [300, '5 min'], [3600, '1 h'], [5400, '1 h 30 min'], [86400, '1 d'], [90061, '1 d 1 h'], [125, '2 min 5 s']])('%i seconds is %s', (s, text) => {
     expect(ttlText(s)).toBe(text)
+  })
+})
+
+const domainReport = {
+  domain: 'example.co.uk', host: 'www.example.co.uk', checked_at: '2026-12-15T12:00:00Z', source: 'rdap', status: 'valid',
+  expires_at: '2027-08-13T04:00:00Z', days_remaining: 240, created_at: '1995-08-14T04:00:00Z', updated_at: '2026-08-14T07:01:44Z',
+  registrar: 'Example Registrar, Inc.', registry_status: ['client transfer prohibited', 'some new code'], nameservers: ['ns1.example.net', 'ns2.example.net'], dnssec: true,
+}
+
+function stubDomain(answer: () => Promise<Response>) {
+  const calls: { url: string; init?: RequestInit }[] = []
+  vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+    calls.push({ url, init })
+    if (url.includes('/tools/domain-check')) return answer()
+    return Promise.resolve(new Response(JSON.stringify({ error: { code: 'UNAUTHENTICATED', message: 'x' } }), { status: 401, headers: { 'Content-Type': 'application/json' } }))
+  }))
+  return calls
+}
+
+async function checkDomain(text = 'www.example.co.uk') {
+  const user = userEvent.setup()
+  renderPage(<DomainExpiryPage />)
+  await user.type(screen.getByLabelText('Domain'), text)
+  await user.click(screen.getByRole('button', { name: 'Check domain' }))
+  return user
+}
+
+describe('DomainExpiryPage', () => {
+  it('asks for a domain and will not submit an empty one', () => {
+    renderPage(<DomainExpiryPage />)
+    expect(screen.getByRole('heading', { level: 1, name: 'Domain Expiry Checker' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Check domain' })).toBeDisabled()
+    expect(screen.getByRole('heading', { name: 'Get warned before a domain expires' })).toBeInTheDocument()
+  })
+
+  it('shows the registration, explains status codes and says which domain a subdomain belongs to', async () => {
+    const calls = stubDomain(ok(domainReport))
+    await checkDomain()
+    expect(await screen.findByRole('heading', { name: /^example\.co\.uk is registered until / })).toBeInTheDocument()
+    expect(screen.getByText('240 days left.')).toBeInTheDocument()
+    expect(screen.getByText(/so this is example\.co\.uk’s registration/)).toBeInTheDocument()
+    expect(screen.getByText('Example Registrar, Inc.')).toBeInTheDocument()
+    expect(screen.getByText('ns2.example.net')).toBeInTheDocument()
+    expect(screen.getByText('Signed')).toBeInTheDocument()
+    expect(screen.getByText(/Transfer lock: the domain cannot be moved/)).toBeInTheDocument()
+    expect(screen.getByText('some new code')).toBeInTheDocument() // a code without an explanation is still listed
+    const post = calls.find((c) => c.url.includes('/tools/domain-check'))!
+    expect(JSON.parse(post.init?.body as string)).toEqual({ host: 'www.example.co.uk' })
+    expect(trackEvent).toHaveBeenCalledWith('tool_use', { tool: 'domain-expiry-checker' })
+    expect(trackEvent).toHaveBeenCalledWith('tool_result', { tool: 'domain-expiry-checker', status: 'valid' }) // never the domain
+  })
+
+  it.each([
+    [{ status: 'expiring', days_remaining: 12 }, 'example.co.uk expires in 12 days'],
+    [{ status: 'expiring', days_remaining: 0 }, 'example.co.uk expires today'],
+    [{ status: 'expired', days_remaining: -3 }, 'example.co.uk expired 3 days ago'],
+    [{ status: 'unknown', expires_at: undefined, days_remaining: undefined }, 'example.co.uk is registered, but its registry does not publish an expiry date'],
+  ])('says when a domain is %o', async (extra, title) => {
+    stubDomain(ok({ ...domainReport, host: undefined, ...extra }))
+    await checkDomain('example.co.uk')
+    expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument()
+  })
+
+  it('warns about status codes that mean trouble', async () => {
+    stubDomain(ok({ ...domainReport, status: 'expired', days_remaining: -40, registry_status: ['redemption period'] }))
+    await checkDomain()
+    expect(await screen.findByText(/in the redemption period/)).toHaveClass('tool-fail')
+    expect(screen.getByRole('heading', { name: 'Never lose a domain to a missed renewal' })).toBeInTheDocument()
+  })
+
+  it('shows the server’s explanation when the check fails', async () => {
+    stubDomain(failure(422, 'EXPIRY_UNAVAILABLE', 'The registry for .de domains does not publish expiry dates.'))
+    await checkDomain('denic.de')
+    expect(await screen.findByText('The registry for .de domains does not publish expiry dates.')).toBeInTheDocument()
   })
 })

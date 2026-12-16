@@ -31,6 +31,7 @@ import (
 	"hawkeye/internal/deploys"
 	"hawkeye/internal/discovery"
 	"hawkeye/internal/dnslookup"
+	"hawkeye/internal/domaincheck"
 	"hawkeye/internal/domains"
 	"hawkeye/internal/email"
 	"hawkeye/internal/errtrack"
@@ -175,6 +176,7 @@ func run() error {
 		SSLCheck:      freeTools.ssl,
 		SiteCheck:     freeTools.site,
 		DNSLookup:     freeTools.dns,
+		DomainCheck:   freeTools.domain,
 		// "Set up from your domain" is for signed-in customers, so it stays on when the public free tools are turned off.
 		Discovery: discovery.New(safehttp.Config{}),
 		Drafts:    newDrafts(cfg.AnthropicAPIKey, log),
@@ -293,19 +295,22 @@ func sentryTest() int {
 
 // freeToolSet holds the public checkers. They stay nil when DISABLE_FREE_TOOLS is set, and their endpoints then answer 503.
 type freeToolSet struct {
-	ssl  *sslcheck.Service
-	site *sitecheck.Service
-	dns  *dnslookup.Service
+	ssl    *sslcheck.Service
+	site   *sitecheck.Service
+	dns    *dnslookup.Service
+	domain *domaincheck.Service
 }
 
 func newFreeTools(enabled bool, log *slog.Logger) freeToolSet {
 	if !enabled {
-		log.Info("free tools disabled (DISABLE_FREE_TOOLS): the SSL checker, website checker and DNS lookup answer 503")
+		log.Info("free tools disabled (DISABLE_FREE_TOOLS): the SSL checker, website checker, DNS lookup and domain expiry checker answer 503")
 		return freeToolSet{}
 	}
 	// The zero safehttp.Config is the strict production destination policy: public addresses only, ports 80 and 443. The DNS lookup asks
-	// public resolvers over HTTPS, never this server's own resolver.
-	return freeToolSet{ssl: sslcheck.New(safehttp.Config{}), site: sitecheck.New(safehttp.Config{}), dns: dnslookup.New(dnslookup.PublicResolvers())}
+	// public resolvers over HTTPS, never this server's own resolver. The domain expiry checker asks registries with the same clients as the
+	// worker's expiry job.
+	return freeToolSet{ssl: sslcheck.New(safehttp.Config{}), site: sitecheck.New(safehttp.Config{}), dns: dnslookup.New(dnslookup.PublicResolvers()),
+		domain: domaincheck.New(domains.NewRDAP(safehttp.New(safehttp.Config{}, 20*time.Second)), domains.NewWHOIS())}
 }
 
 // newDrafts returns the AI incident-update drafter, or nil (the feature off, and the app says so) when no Anthropic API key is set.

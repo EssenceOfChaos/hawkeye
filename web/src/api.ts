@@ -1191,6 +1191,27 @@ export interface DnsReport {
   sections: { type: string; records: DnsRecord[]; more?: number; failed?: boolean }[]
 }
 
+/** What the free domain expiry checker (POST /tools/domain-check) read from a domain's registry. Never contact details. */
+export interface DomainReport {
+  /** The registered domain (example.co.uk). */
+  domain: string
+  /** What was asked about, when it was a name under the domain (www.example.co.uk). */
+  host?: string
+  checked_at: string
+  source: 'rdap' | 'whois'
+  /** expiring: 30 days or fewer left. unknown: the registry publishes no expiry date. */
+  status: 'valid' | 'expiring' | 'expired' | 'unknown'
+  expires_at?: string
+  days_remaining?: number
+  created_at?: string
+  updated_at?: string
+  registrar?: string
+  /** Registry status codes as RDAP writes them, for example "client transfer prohibited". */
+  registry_status: string[]
+  nameservers: string[]
+  dnssec?: boolean
+}
+
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
 /**
