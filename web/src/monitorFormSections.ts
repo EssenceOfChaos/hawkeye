@@ -33,6 +33,7 @@ export function sectionForField(key: string): SectionID | null {
     case 'dns_change_strict':
       return 'alerts'
     case 'trace_context':
+    case 'trace_url':
     case 'capture_failure_body':
       return 'advanced'
   }

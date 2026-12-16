@@ -21,7 +21,7 @@ import { FailureSnapshot } from '../components/FailureSnapshot'
 import { StatusBadge } from '../components/StatusBadge'
 import { AvgResponseTile, StatTile, UptimeHero } from '../components/Uptime'
 import { WorkflowRun } from '../components/WorkflowRun'
-import { availableRanges, formatDateTime, formatDuration, formatMs, formatPeriod, formatRunTime, RANGE_LABELS, shortInterval, reportMonths, reportPdfPath, formatShortDateTime, timingsLine } from '../format'
+import { availableRanges, formatDateTime, formatDuration, formatMs, formatPeriod, formatRunTime, RANGE_LABELS, shortInterval, reportMonths, reportPdfPath, formatShortDateTime, timingsLine, traceHref } from '../format'
 import { useApi } from '../hooks'
 import { IncidentStatus } from './IncidentsPage'
 import { DnsChanges } from '../components/DnsChanges'
@@ -371,7 +371,12 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
                         <td>
                           {r.error_summary ?? ''}
                           {r.timings && <div className="hint timings">{timingsLine(r.timings)}</div>}
-                          {r.trace_id && <div className="hint">Trace ID <code className="trace-id">{r.trace_id}</code></div>}
+                          {r.trace_id && (
+                            <div className="hint">
+                              Trace ID <code className="trace-id">{r.trace_id}</code>
+                              {traceHref(r.trace_url) && <> · <a href={traceHref(r.trace_url)} target="_blank" rel="noopener noreferrer">Open trace</a></>}
+                            </div>
+                          )}
                         </td>
                       </tr>
                     ))}

@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -259,6 +260,37 @@ func TestCookiesAreKeptOnlyWhenAsked(t *testing.T) {
 	}
 	if r := runWF(t, Workflow{Steps: steps, Cookies: true}); !r.Success {
 		t.Fatalf("with a jar: %+v", r)
+	}
+}
+
+func TestAWorkflowRunIsOneTraceWithASpanPerStep(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = append(got, r.Header.Get("Traceparent")) }))
+	defer srv.Close()
+	step := func(name string) Step {
+		return Step{Name: name, Target: Target{URL: srv.URL, Method: "GET", Timeout: time.Second}}
+	}
+	w := Workflow{Steps: []Step{step("One"), step("Two"), step("Three")}}
+	if r := runWF(t, w); r.TraceID != "" || got[0] != "" {
+		t.Fatalf("off by default: trace ID %q, header %q", r.TraceID, got[0])
+	}
+	got = nil
+	w.TraceContext = true
+	a := runWF(t, w)
+	format := regexp.MustCompile(`^00-([0-9a-f]{32})-([0-9a-f]{16})-01$`)
+	spans := map[string]bool{}
+	for i, h := range got {
+		m := format.FindStringSubmatch(h)
+		if m == nil || m[1] != a.TraceID {
+			t.Fatalf("step %d: header %q, run trace ID %q", i+1, h, a.TraceID)
+		}
+		spans[m[2]] = true
+	}
+	if len(got) != 3 || len(spans) != 3 {
+		t.Fatalf("want three steps with their own span IDs: %q", got)
+	}
+	if b := runWF(t, w); b.TraceID == a.TraceID {
+		t.Fatal("each run is a new trace")
 	}
 }
 

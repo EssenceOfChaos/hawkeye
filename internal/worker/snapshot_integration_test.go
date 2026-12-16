@@ -211,3 +211,26 @@ func TestABodylessFailureIsRecordedAsRequested(t *testing.T) {
 		t.Fatalf("%v %+v", err, s)
 	}
 }
+
+// With trace context on, the snapshot keeps the trace ID the confirming check sent, and links to it with the monitor's trace link.
+func TestASnapshotKeepsTheTraceOfTheConfirmingCheck(t *testing.T) {
+	e := newEnv(t)
+	var broken atomic.Bool
+	broken.Store(true)
+	srv := flakySite(&broken)
+	defer srv.Close()
+	id := e.monitor(t, srv.URL)
+	e.pool.Exec(t.Context(), `UPDATE monitors SET trace_context = true, trace_url = 'https://jaeger.example.com/trace/{trace_id}' WHERE id = $1`, id)
+	w := e.snapshotWorker(loopbackCfg())
+	e.round(t, w)
+	e.round(t, w)
+	inc := e.openIncident(t, id)
+	var last string
+	if err := e.pool.QueryRow(t.Context(), `SELECT trace_id FROM check_results WHERE monitor_id = $1 ORDER BY checked_at DESC, id DESC LIMIT 1`, id).Scan(&last); err != nil {
+		t.Fatal(err)
+	}
+	s, err := incidents.LoadSnapshot(t.Context(), e.pool, inc)
+	if err != nil || s == nil || s.TraceID == nil || *s.TraceID != last || s.TraceURL == nil || *s.TraceURL != "https://jaeger.example.com/trace/"+last {
+		t.Fatalf("%v %+v (last trace %s)", err, s, last)
+	}
+}

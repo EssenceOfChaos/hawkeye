@@ -95,6 +95,24 @@ describe('MonitorFormPage', () => {
     expect(isOpen('checks')).toBe(true)
   })
 
+  it('loads a trace link, shows it only while tracing is on, and saves it', async () => {
+    renderEdit({ trace_context: true, trace_url: 'https://jaeger.example.com/trace/{trace_id}' })
+    expect(await screen.findByLabelText('Trace link (optional)')).toHaveValue('https://jaeger.example.com/trace/{trace_id}')
+    expect(isOpen('advanced')).toBe(true)
+    const toggle = screen.getByLabelText('Send a trace context header with each check')
+    await userEvent.click(toggle)
+    expect(screen.queryByLabelText('Trace link (optional)')).toBeNull()
+    await userEvent.click(toggle)
+    const link = screen.getByLabelText('Trace link (optional)')
+    expect(link).toHaveValue('https://jaeger.example.com/trace/{trace_id}') // kept while hidden
+    fireEvent.change(link, { target: { value: ' http://localhost:16686/trace/{trace_id} ' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(vi.mocked(globalThis.fetch).mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(true))
+    const patch = vi.mocked(globalThis.fetch).mock.calls.find(([, init]) => init?.method === 'PATCH')!
+    const sent = JSON.parse(patch[1]!.body as string)
+    expect([sent.trace_context, sent.trace_url]).toEqual([true, 'http://localhost:16686/trace/{trace_id}'])
+  })
+
   it('shows the notice it was sent with, such as the one after a clone', async () => {
     renderEdit({ name: 'Shop (copy)', enabled: false }, { pathname: '/monitors/m1/edit', state: { notice: { tone: 'success', text: 'Copied as paused. Change what you need, then resume it.' } } })
     expect(await screen.findByText('Copied as paused. Change what you need, then resume it.')).toBeInTheDocument()
@@ -143,7 +161,7 @@ describe('MonitorFormPage', () => {
     ['heartbeat', 'Expect a ping every', ['AlertsAlerts at once', 'AdvancedA started run may take up to the grace time']],
     ['dns', 'Record type', ['AlertsChange alerts on, re-checked before alerting, alerts at once']],
     ['tcp', 'Port', ['AlertsRe-checked before alerting, alerts at once']],
-    ['workflow', 'Check every (minutes)', ['AlertsRe-checked before alerting, alerts at once', 'AdvancedFailure details not kept']],
+    ['workflow', 'Check every (minutes)', ['AlertsRe-checked before alerting, alerts at once', 'AdvancedTracing off · Failure details not kept']],
   ])('puts a %s monitor’s other options in sections', async (type, essential, summaries) => {
     document.cookie = 'csrf_token=t; path=/'
     vi.stubGlobal('fetch', vi.fn((url: string) => {

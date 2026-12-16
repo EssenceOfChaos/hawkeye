@@ -57,6 +57,8 @@ type Target struct {
 	// TraceContext sends a W3C traceparent header with a new random trace ID, sampled, so the request shows up in the site's own tracing. The ID
 	// is returned in Result.TraceID.
 	TraceContext bool
+	// traceID, when set with TraceContext, is the trace ID to send instead of a new one: a multi-step check's steps share their run's.
+	traceID string
 	// CaptureBody keeps the start of a failed response's body in Result.Excerpt (the monitor opted in; off by default). Successful checks
 	// read no more of the body than without it.
 	CaptureBody bool
@@ -229,8 +231,11 @@ func (c *Checker) run(ctx context.Context, t Target, jar http.CookieJar, keep bo
 		req.Header.Set("User-Agent", t.UserAgent)
 	}
 	if t.TraceContext {
-		// W3C Trace Context (version 00, sampled): a new trace for each check, with this request as its root span.
-		traceID, spanID := randomHex(16), randomHex(8)
+		// W3C Trace Context (version 00, sampled): a new trace for each check (or each multi-step run), with each request its own span.
+		traceID, spanID := t.traceID, randomHex(8)
+		if traceID == "" {
+			traceID = randomHex(16)
+		}
 		req.Header.Set("Traceparent", "00-"+traceID+"-"+spanID+"-01")
 		res.TraceID = traceID
 	}

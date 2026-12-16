@@ -112,7 +112,7 @@ func tcpRejected(in CreateInput) map[string]string {
 	bad := map[string]string{}
 	set := map[string]bool{
 		"method": in.Method != nil, "expected_status_code": in.ExpectedStatusCode != nil, "expected_status_codes": in.ExpectedStatusCodes != nil, "headers": in.Headers != nil, "body": in.Body != nil,
-		"auth": in.Auth != nil, "assertions": in.Assertions != nil, "trace_context": in.TraceContext != nil,
+		"auth": in.Auth != nil, "assertions": in.Assertions != nil, "trace_context": in.TraceContext != nil, "trace_url": in.TraceURL != nil,
 		"capture_failure_body": in.CaptureFailureBody != nil, "dns_record_type": in.DNSRecordType != nil, "dns_expected": in.DNSExpected != nil,
 		"dns_change_alerts": in.DNSChangeAlerts != nil, "dns_change_strict": in.DNSChangeStrict != nil, "grace_seconds": in.GraceSeconds != nil,
 		"steps": in.Steps != nil, "secrets": in.Secrets != nil, "cookies": in.Cookies != nil,
@@ -130,7 +130,7 @@ func tcpUpdateRejected(in UpdateInput) map[string]string {
 	bad := map[string]string{}
 	set := map[string]bool{
 		"method": in.Method != nil, "expected_status_code": in.ExpectedStatusCode.Set, "expected_status_codes": in.ExpectedStatusCodes.Set, "headers": in.Headers != nil, "body": in.Body.Set,
-		"auth": in.Auth != nil, "assertions": in.Assertions != nil, "trace_context": in.TraceContext != nil,
+		"auth": in.Auth != nil, "assertions": in.Assertions != nil, "trace_context": in.TraceContext != nil, "trace_url": in.TraceURL.Set,
 		"capture_failure_body": in.CaptureFailureBody != nil, "dns_record_type": in.DNSRecordType != nil, "dns_expected": in.DNSExpected.Set,
 		"dns_change_alerts": in.DNSChangeAlerts != nil, "dns_change_strict": in.DNSChangeStrict != nil, "grace_seconds": in.GraceSeconds != nil,
 		"steps": in.Steps != nil, "secrets": in.Secrets != nil, "cookies": in.Cookies != nil,

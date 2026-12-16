@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, ApiError, type FailureSnapshot as Snapshot, type ResponseFacts, type SnapshotChange } from '../api'
+import { traceHref } from '../format'
 import { TimingBar } from './TimingBar'
 
 const PHASE: Record<string, string> = { dns: 'DNS lookup', connect: 'Connect', tls: 'TLS handshake', wait: 'Server wait' }
@@ -91,6 +92,12 @@ export function FailureSnapshot({ incidentID, monitorID }: { incidentID: string;
         {f.server_addr && <><dt>Server address</dt><dd className="mono">{f.server_addr}</dd></>}
         {f.cert_expires_at && (
           <><dt>Certificate</dt><dd>Expires {new Date(f.cert_expires_at).toLocaleDateString()}{f.cert_issuer && <>, issued by {f.cert_issuer}</>}</dd></>
+        )}
+        {snap.trace_id && (
+          <><dt>Trace</dt><dd>
+            <code className="trace-id">{snap.trace_id}</code>
+            {traceHref(snap.trace_url) && <> · <a href={traceHref(snap.trace_url)} target="_blank" rel="noopener noreferrer">Open trace</a></>}
+          </dd></>
         )}
       </dl>
 

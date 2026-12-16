@@ -22,9 +22,10 @@ const base = {
 const points = [{ t: '2026-12-15T10:00:00Z', avg_ms: 200, max_ms: 260, checks: 15, failed: 0 }, { t: '2026-12-15T10:15:00Z', avg_ms: 210, max_ms: 270, checks: 15, failed: 0 }]
 const hourly = { p50_by_hour: Array(24).fill(180), p90_by_hour: Array(24).fill(420) }
 
-function mount(monitor: object) {
+function mount(monitor: object, results: object[] = []) {
   vi.stubGlobal('fetch', vi.fn((url: string) => {
     if (url.includes('/auth/me')) return json(200, me)
+    if (url.includes('/results')) return json(200, { results, total: results.length })
     if (url.includes('/usage')) return json(200, { usage: { plan, monitors_used: 1, monitor_limit: 50, over_limit: false, next_plan: null } })
     if (url.endsWith('/monitors/m1')) return json(200, { monitor })
     if (url.includes('/response-times')) return json(200, { range, bucket_seconds: 900, points })
@@ -84,5 +85,21 @@ describe('MonitorDetailPage, slower than usual', () => {
     expect(cert.closest('.detail-pair')).not.toBeNull()
     expect(cert.closest('.detail-pair')).toBe(badge.closest('.detail-pair'))
     expect(before(badge, screen.getByText(/monthly PDF report/))).toBe(true)
+  })
+})
+
+describe('MonitorDetailPage, check history', () => {
+  const result = { id: 1, checked_at: '2026-12-15T11:59:00Z', success: false, http_status_code: 502, response_time_ms: 300, error_category: 'http_status',
+    error_summary: 'Received HTTP 502', in_maintenance: false, region: '', trace_id: '0af7651916cd43dd8448eb211c80319c' }
+
+  it('links a check to its trace when the monitor has a trace link', async () => {
+    mount({ ...base, trace_context: true }, [{ ...result, trace_url: 'https://jaeger.example.com/trace/0af7651916cd43dd8448eb211c80319c' }])
+    expect(await screen.findByRole('link', { name: 'Open trace' })).toHaveAttribute('href', 'https://jaeger.example.com/trace/0af7651916cd43dd8448eb211c80319c')
+  })
+
+  it('shows only the trace ID without one', async () => {
+    mount({ ...base, trace_context: true }, [result])
+    expect(await screen.findByText('0af7651916cd43dd8448eb211c80319c')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Open trace' })).toBeNull()
   })
 })

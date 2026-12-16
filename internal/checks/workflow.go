@@ -77,6 +77,8 @@ type Workflow struct {
 	// CaptureBody keeps the start of the failing step's response body in Result.Excerpt (Target.CaptureBody), with every secret and saved
 	// value hidden.
 	CaptureBody bool
+	// TraceContext sends a traceparent header with every step: one trace ID for the run (Result.TraceID), a new span ID for each step.
+	TraceContext bool
 }
 
 // StepOutcome is what a run records about one step: never response content, header values or variable values.
@@ -116,6 +118,9 @@ func (c *Checker) runWorkflow(ctx context.Context, w Workflow, preview bool) (Re
 	start := c.now()
 	deadline := start.Add(WorkflowTimeout)
 	out := Result{CheckedAt: start, Steps: []StepOutcome{}, FailedStep: -1}
+	if w.TraceContext {
+		out.TraceID = randomHex(16)
+	}
 	vars := map[string]string{}
 	red := newRedactor(w.Secrets)
 	var jar http.CookieJar
@@ -169,6 +174,7 @@ func (c *Checker) runWorkflow(ctx context.Context, w Workflow, preview bool) (Re
 		}
 		t.Timeout = min(t.Timeout, left)
 		t.CaptureBody = w.CaptureBody
+		t.TraceContext, t.traceID = w.TraceContext, out.TraceID
 		res, resp, err := c.run(ctx, t, jar, preview || len(st.Extractions) > 0)
 		if err != nil {
 			return Result{}, nil, err // shutting down

@@ -158,6 +158,7 @@ export function MonitorFormPage() {
     if (m !== 'off') setSlowChecks(m === 'usual' ? '5' : '3')
   }
   const [traceOn, setTraceOn] = useState(false)
+  const [traceURL, setTraceURL] = useState('')
   const [recheck, setRecheck] = useState<RecheckSetting>('auto')
   const [flap, setFlap] = useState(true)
   const [captureBody, setCaptureBody] = useState(false)
@@ -249,6 +250,7 @@ export function MonitorFormPage() {
         if (m.slow_threshold_ms != null) setSlowMs(String(m.slow_threshold_ms))
         setSlowChecks(String(m.slow_checks ?? 3))
         setTraceOn(Boolean(m.trace_context))
+        setTraceURL(m.trace_url ?? '')
         setRecheck(m.recheck ?? 'auto')
         setFlap(m.flap_suppression ?? true)
         setCaptureBody(Boolean(m.capture_failure_body))
@@ -366,7 +368,7 @@ export function MonitorFormPage() {
   async function onSubmitWorkflow() {
     const payload: WorkflowInput = {
       name, steps: stepsInput(steps), secrets: secretsInput(secrets), cookies, tag_ids: tagIDs, alert_delay_minutes: alertDelay, quiet_hours: quiet, recheck, flap_suppression: flap,
-      capture_failure_body: captureBody,
+      capture_failure_body: captureBody, trace_context: traceOn, trace_url: traceURL.trim(),
     }
     if (allRegions.length > 1) payload.regions = chosen
     if (intervalSeconds() !== undefined) payload.check_interval_seconds = intervalSeconds()
@@ -401,6 +403,7 @@ export function MonitorFormPage() {
       slow_usual: slowMode === 'usual',
       slow_checks: Number(slowChecks),
       trace_context: traceOn,
+      trace_url: traceURL.trim(),
       recheck,
       tag_ids: tagIDs,
       alert_delay_minutes: alertDelay,
@@ -520,6 +523,30 @@ export function MonitorFormPage() {
         </small>
         {f.capture_failure_body && <small className="error">{f.capture_failure_body}</small>}
       </div>
+    </fieldset>
+  )
+
+  // Website, API and multi-step monitors. A multi-step check is one trace per run, each step its own span.
+  const tracingField = (
+    <fieldset className="group">
+      <legend>Tracing</legend>
+      <div className="field">
+        <Toggle checked={traceOn} onToggle={setTraceOn}>Send a trace context header with each check</Toggle>
+        <small className="hint">
+          For sites that use distributed tracing (OpenTelemetry, Jaeger, Datadog, Honeycomb, Grafana and others).{' '}
+          {kind === 'workflow'
+            ? <>Each run sends a W3C <code>traceparent</code> header with a new trace ID, the same for every step, so the whole run appears as one trace in your tracing tool.</>
+            : <>Each check sends a W3C <code>traceparent</code> header with a new trace ID, so the request appears in your tracing tool.</>}{' '}
+          The check history and outage alerts show the ID. Leave it off if you don’t use tracing.
+        </small>
+        {f.trace_context && <small className="error">{f.trace_context}</small>}
+      </div>
+      {traceOn && (
+        <Field label="Trace link (optional)" type="url" value={traceURL} onChange={(e) => setTraceURL(e.target.value)} maxLength={500}
+          placeholder="https://jaeger.example.com/trace/{trace_id}" error={f.trace_url}
+          hint={<>Where your tracing tool shows a trace, with <code>{'{trace_id}'}</code> where the ID goes. The check history and outage alerts then
+            link straight to the trace. HawkEye never opens this address itself.</>} />
+      )}
     </fieldset>
   )
 
@@ -740,7 +767,8 @@ export function MonitorFormPage() {
               recheck={{ value: recheck, onChange: setRecheck, writes: writeMethod, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
           </FormSection>
           <FormSection id="advanced" title="Advanced" {...section('advanced')}
-            summary={advancedSummary({ captureBody })}>
+            summary={advancedSummary({ trace: traceOn, captureBody })}>
+            {tracingField}
             {failureBodyField}
           </FormSection>
           {saveError}
@@ -960,18 +988,7 @@ export function MonitorFormPage() {
 
           <FormSection id="advanced" title="Advanced" {...section('advanced')}
             summary={advancedSummary({ trace: traceOn, captureBody })}>
-            <fieldset className="group">
-              <legend>Tracing</legend>
-              <div className="field">
-                <Toggle checked={traceOn} onToggle={setTraceOn}>Send a trace context header with each check</Toggle>
-                <small className="hint">
-                  For sites that use distributed tracing (OpenTelemetry, Datadog, Honeycomb, Grafana and others). Each check sends a W3C{' '}
-                  <code>traceparent</code> header with a new trace ID, so the request appears in your tracing tool, and the check history shows the ID to look up
-                  when a check fails. Leave it off if you don’t use tracing.
-                </small>
-                {f.trace_context && <small className="error">{f.trace_context}</small>}
-              </div>
-            </fieldset>
+            {tracingField}
             {failureBodyField}
           </FormSection>
 

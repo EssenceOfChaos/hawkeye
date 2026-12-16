@@ -88,4 +88,10 @@ describe('FailureSnapshot', () => {
     const { container } = setup(null)
     await vi.waitFor(() => expect(container.textContent).toBe(''))
   })
+
+  it('shows the trace the confirming check sent, linked when the monitor has a trace link', async () => {
+    setup({ ...SNAP, trace_id: '0af7651916cd43dd8448eb211c80319c', trace_url: 'https://jaeger.example.com/trace/0af7651916cd43dd8448eb211c80319c' })
+    expect(await screen.findByText('0af7651916cd43dd8448eb211c80319c')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open trace' })).toHaveAttribute('href', 'https://jaeger.example.com/trace/0af7651916cd43dd8448eb211c80319c')
+  })
 })

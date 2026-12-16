@@ -69,7 +69,7 @@ func (s *Service) cloneInput(ctx context.Context, src Monitor) (CreateInput, err
 	in.ExpectedStatusCodes = slices.Clone([]string(src.ExpectedStatusCodes))
 	in.Headers, in.Body, in.Assertions = slices.Clone(src.Headers), src.Body, slices.Clone(src.Assertions)
 	in.SlowThresholdMs, in.SlowChecks, in.SlowUsual = src.SlowThresholdMs, &src.SlowChecks, &src.SlowUsual
-	in.TraceContext, in.CaptureFailureBody = &src.TraceContext, &src.CaptureFailureBody
+	in.TraceContext, in.TraceURL, in.CaptureFailureBody = &src.TraceContext, src.TraceURL, &src.CaptureFailureBody
 	if src.Auth.Type != "" && src.Auth.Type != "none" {
 		var sealed string
 		if err := s.pool.QueryRow(ctx, `SELECT COALESCE(auth_secret, '') FROM monitors WHERE id = $1`, src.ID).Scan(&sealed); err != nil {
@@ -90,6 +90,7 @@ func (s *Service) cloneWorkflow(ctx context.Context, src Monitor, in CreateInput
 		return CreateInput{}, err
 	}
 	in.CheckIntervalSeconds, in.Cookies = &interval, &w.cookies
+	in.TraceContext, in.TraceURL = &src.TraceContext, src.TraceURL
 	for i, st := range w.steps {
 		step := st.input()
 		if w.stepSecrets[i] != "" {

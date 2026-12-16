@@ -1,9 +1,9 @@
-import { useId, type InputHTMLAttributes } from 'react'
+import { useId, type InputHTMLAttributes, type ReactNode } from 'react'
 
 interface Props extends InputHTMLAttributes<HTMLInputElement> {
   label: string
   error?: string
-  hint?: string
+  hint?: ReactNode
 }
 
 /** A labeled input whose error and hint are announced to assistive technology. */
