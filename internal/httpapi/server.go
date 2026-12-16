@@ -25,6 +25,7 @@ import (
 	"hawkeye/internal/deploys"
 	"hawkeye/internal/discovery"
 	"hawkeye/internal/dnslookup"
+	"hawkeye/internal/domaincheck"
 	"hawkeye/internal/domains"
 	"hawkeye/internal/errtrack"
 	"hawkeye/internal/heartbeats"
@@ -91,6 +92,7 @@ type Options struct {
 	SSLCheck      *sslcheck.Service      // free SSL checker; nil turns the endpoint off
 	SiteCheck     *sitecheck.Service     // free website status checker; nil turns the endpoint off
 	DNSLookup     *dnslookup.Service     // free DNS lookup; nil turns the endpoint off
+	DomainCheck   *domaincheck.Service   // free domain expiry checker; nil turns the endpoint off
 	Discovery     *discovery.Service     // "set up from your domain" monitor suggestions; nil turns the endpoint off
 	Drafts        *incidentdraft.Service // AI-drafted incident updates; nil (no ANTHROPIC_API_KEY) turns them off
 	AIAnalysis    bool                   // AI incident analysis can be turned on: an ANTHROPIC_API_KEY is set and AI_ANALYSIS_ENABLED isn't false
@@ -225,7 +227,7 @@ func requestLogger(log *slog.Logger) echo.MiddlewareFunc {
 // tokens: the csrf_token cookie (readable by the frontend) must be echoed in X-CSRF-Token on
 // unsafe methods. Webhooks (Phase 7) are mounted outside this group because they use signatures.
 func registerAPI(e *echo.Echo, o Options) {
-	h := &handlers{auth: o.Auth, orgs: o.Orgs, plans: o.Plans, monitors: o.Monitors, pool: o.Pool, db: o.PgPool, notifications: o.Notifications, maintenance: o.Maintenance, deploys: o.Deploys, domains: o.Domains, regions: o.Regions, statusPages: o.StatusPages, clientLinks: o.ClientLinks, pageDomains: o.PageDomains, badges: o.Badges, heartbeats: o.Heartbeats, billing: o.Billing, adConversions: o.AdConversions, account: o.Account, contact: o.Contact, invitations: o.Invitations, lifecycle: o.Lifecycle, milestones: o.Milestones, branding: o.Branding, sslcheck: o.SSLCheck, sitecheck: o.SiteCheck, dnslookup: o.DNSLookup, discovery: o.Discovery, drafts: o.Drafts, aiAnalysis: o.AIAnalysis, log: o.Logger, secureCookies: o.SecureCookies,
+	h := &handlers{auth: o.Auth, orgs: o.Orgs, plans: o.Plans, monitors: o.Monitors, pool: o.Pool, db: o.PgPool, notifications: o.Notifications, maintenance: o.Maintenance, deploys: o.Deploys, domains: o.Domains, regions: o.Regions, statusPages: o.StatusPages, clientLinks: o.ClientLinks, pageDomains: o.PageDomains, badges: o.Badges, heartbeats: o.Heartbeats, billing: o.Billing, adConversions: o.AdConversions, account: o.Account, contact: o.Contact, invitations: o.Invitations, lifecycle: o.Lifecycle, milestones: o.Milestones, branding: o.Branding, sslcheck: o.SSLCheck, sitecheck: o.SiteCheck, dnslookup: o.DNSLookup, domaincheck: o.DomainCheck, discovery: o.Discovery, drafts: o.Drafts, aiAnalysis: o.AIAnalysis, log: o.Logger, secureCookies: o.SecureCookies,
 		apiTokens: o.APITokens, twoFactor: o.TwoFactor, admins: o.Admins, oauth: o.OAuth, waitlist: o.Waitlist, audit: o.Audit, workflowChecker: o.WorkflowChecker, box: o.SecretBox, social: o.SocialProviders, tokenRoutes: map[string]bool{}, appBaseURL: o.AppBaseURL}
 
 	csrf := middleware.CSRFWithConfig(middleware.CSRFConfig{
@@ -419,6 +421,7 @@ func registerAPI(e *echo.Echo, o Options) {
 	v1.POST("/tools/ssl-check", h.sslCheck, toolLimits("ssl-check")...)
 	v1.POST("/tools/site-check", h.siteCheck, toolLimits("site-check")...)
 	v1.POST("/tools/dns-lookup", h.dnsLookup, toolLimits("dns-lookup")...)
+	v1.POST("/tools/domain-check", h.domainCheck, toolLimits("domain-check")...)
 	// "Get notified" waitlists for coming-soon features: public, with the contact form's per-IP limits plus a per-address email budget.
 	waitlistLimits := []echo.MiddlewareFunc{limit("waitlist")}
 	if h.limits.l != nil {

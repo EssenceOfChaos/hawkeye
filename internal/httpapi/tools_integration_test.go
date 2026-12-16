@@ -10,10 +10,13 @@ import (
 	"net/netip"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/net/dns/dnsmessage"
 
 	"hawkeye/internal/dnslookup"
+	"hawkeye/internal/domaincheck"
+	"hawkeye/internal/domains"
 	"hawkeye/internal/safehttp"
 	"hawkeye/internal/sitecheck"
 	"hawkeye/internal/sslcheck"
@@ -367,5 +370,75 @@ func TestDNSLookupHasItsOwnPerClientBudget(t *testing.T) {
 	}
 	if r := c.call("POST", "/api/v1/tools/dns-lookup", map[string]string{"host": "example.com"}); r.Status != 429 {
 		t.Errorf("the DNS lookup is limited per client too: %d", r.Status)
+	}
+}
+
+// fakeRegistry answers every RDAP registration lookup with reg or err.
+type fakeRegistry struct {
+	reg domains.Registration
+	err error
+}
+
+func (f fakeRegistry) Registration(context.Context, string) (domains.Registration, error) {
+	return f.reg, f.err
+}
+
+func domainService(f fakeRegistry) *domaincheck.Service { return domaincheck.New(f, nil) }
+
+func TestDomainCheckReportsTheRegistration(t *testing.T) {
+	expires := time.Now().Add(20 * 24 * time.Hour).UTC()
+	e := newEnvOpts(t, 1000, envOpts{domainTool: domainService(fakeRegistry{reg: domains.Registration{Registrar: "Example Registrar", ExpiresAt: &expires,
+		Statuses: []string{"client transfer prohibited"}, Nameservers: []string{"ns1.example.net"}}})})
+	r := e.newClient(t).call("POST", "/api/v1/tools/domain-check", map[string]string{"host": "https://www.Example.com/page"})
+	if r.Status != 200 {
+		t.Fatalf("%d %v", r.Status, r.Body)
+	}
+	if r.Body["domain"] != "example.com" || r.Body["host"] != "www.example.com" || r.Body["status"] != "expiring" || r.Body["source"] != "rdap" ||
+		r.Body["registrar"] != "Example Registrar" || r.Body["days_remaining"] == nil || r.Body["expires_at"] == nil {
+		t.Fatalf("%v", r.Body)
+	}
+}
+
+func TestDomainCheckExplainsWhatItCouldNotDo(t *testing.T) {
+	for _, c := range []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{&domains.UnavailableError{Reason: "no record", Final: true}, 422, "DOMAIN_NOT_REGISTERED"},
+		{&domains.UnavailableError{Reason: "The registry for .es domains does not publish expiry dates.", NoRDAP: true}, 422, "EXPIRY_UNAVAILABLE"},
+		{errors.New("HTTP 429"), 503, "REGISTRY_UNREACHABLE"},
+	} {
+		e := newEnvOpts(t, 1000, envOpts{domainTool: domainService(fakeRegistry{err: c.err})})
+		r := e.newClient(t).call("POST", "/api/v1/tools/domain-check", map[string]string{"host": "example.com"})
+		if r.Status != c.status || errCode(r) != c.code {
+			t.Errorf("%v: %d %v", c.err, r.Status, r.Body)
+		}
+		if c.code == "EXPIRY_UNAVAILABLE" && r.Body["error"].(map[string]any)["message"] != "The registry for .es domains does not publish expiry dates." {
+			t.Errorf("the registry's reason is passed on: %v", r.Body)
+		}
+	}
+	e := newEnvOpts(t, 1000, envOpts{domainTool: domainService(fakeRegistry{})})
+	c := e.newClient(t)
+	for _, host := range []string{"", "127.0.0.1", "localhost", "printer.local", "my-site.github.io"} {
+		if r := c.call("POST", "/api/v1/tools/domain-check", map[string]string{"host": host}); r.Status != 400 || errCode(r) != "INVALID_HOST" {
+			t.Errorf("%q: %d %v", host, r.Status, r.Body)
+		}
+	}
+}
+
+func TestDomainCheckNeedsCSRFIsPostOnlyAndOffWithoutAService(t *testing.T) {
+	e := newEnvOpts(t, 1000, envOpts{domainTool: domainService(fakeRegistry{})})
+	c := e.newClient(t)
+	c.do("GET", "/api/v1/auth/me", nil, false)
+	if r := c.do("POST", "/api/v1/tools/domain-check", map[string]string{"host": "example.com"}, false); r.Status != 403 {
+		t.Errorf("without the CSRF header: %d %v", r.Status, r.Body)
+	}
+	if r := c.do("GET", "/api/v1/tools/domain-check?host=example.com", nil, false); r.Status == 200 {
+		t.Errorf("a GET must never trigger a registry lookup: %d", r.Status)
+	}
+	off := newEnv(t, 1000)
+	if r := off.newClient(t).call("POST", "/api/v1/tools/domain-check", map[string]string{"host": "example.com"}); r.Status != 503 || errCode(r) != "TOOL_UNAVAILABLE" {
+		t.Errorf("%d %v", r.Status, r.Body)
 	}
 }

@@ -382,3 +382,47 @@ func TestLookupFallback(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestRDAPRegistrationKeepsRegistrationFactsAndNoContacts(t *testing.T) {
+	c, _ := rdapServer(t, []string{"com"}, func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"objectClassName":"domain","ldhName":"EXAMPLE.COM",
+			"events":[{"eventAction":"registration","eventDate":"1995-08-14T04:00:00Z"},{"eventAction":"expiration","eventDate":"2027-08-13T04:00:00Z"},
+				{"eventAction":"last changed","eventDate":"2026-08-14T07:01:44Z"},{"eventAction":"last update of RDAP database","eventDate":"2026-12-15T00:00:00Z"}],
+			"status":["client delete prohibited","Client Transfer Prohibited",""],
+			"nameservers":[{"ldhName":"A.IANA-SERVERS.NET."},{"ldhName":"b.iana-servers.net"}],
+			"secureDNS":{"delegationSigned":true},
+			"entities":[
+				{"roles":["registrant"],"vcardArray":["vcard",[["fn",{},"text","Jane Doe"],["email",{},"text","jane@example.com"]]]},
+				{"roles":["registrar"],"vcardArray":["vcard",[["version",{},"text","4.0"],["fn",{},"text","RESERVED-Internet Assigned Numbers Authority"],["tel",{},"uri","tel:+1.555"]]]}]}`)
+	})
+	reg, err := c.Registration(t.Context(), "example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := func(y, m, d int) time.Time { return time.Date(y, time.Month(m), d, 0, 0, 0, 0, time.UTC) }
+	if reg.Registrar != "RESERVED-Internet Assigned Numbers Authority" || reg.CreatedAt == nil || !reg.CreatedAt.Truncate(24*time.Hour).Equal(day(1995, 8, 14)) ||
+		reg.ExpiresAt == nil || !reg.ExpiresAt.Truncate(24*time.Hour).Equal(day(2027, 8, 13)) || reg.UpdatedAt == nil || !reg.UpdatedAt.Truncate(24*time.Hour).Equal(day(2026, 8, 14)) {
+		t.Errorf("%+v", reg)
+	}
+	if strings.Join(reg.Statuses, ",") != "client delete prohibited,client transfer prohibited" || strings.Join(reg.Nameservers, ",") != "a.iana-servers.net,b.iana-servers.net" ||
+		reg.DNSSEC == nil || !*reg.DNSSEC {
+		t.Errorf("%+v", reg)
+	}
+	if got := fmt.Sprintf("%+v", reg); strings.Contains(got, "Jane") || strings.Contains(got, "jane@") || strings.Contains(got, "555") {
+		t.Errorf("a contact detail was kept: %s", got)
+	}
+}
+
+func TestRDAPRegistrationWithoutAnExpiryDateIsStillARecord(t *testing.T) {
+	c, _ := rdapServer(t, []string{"de"}, func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"objectClassName":"domain","status":["active"],"nameservers":[{"ldhName":"ns1.example.de"}]}`)
+	})
+	reg, err := c.Registration(t.Context(), "example.de")
+	if err != nil || reg.ExpiresAt != nil || len(reg.Nameservers) != 1 || reg.DNSSEC != nil {
+		t.Fatalf("%+v %v", reg, err)
+	}
+	var un *UnavailableError
+	if _, err := c.Lookup(t.Context(), "example.de"); !errors.As(err, &un) {
+		t.Errorf("for the expiry job, a record without a date is still unavailable: %v", err)
+	}
+}

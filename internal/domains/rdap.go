@@ -145,61 +145,169 @@ type rdapDomain struct {
 		Action string `json:"eventAction"`
 		Date   string `json:"eventDate"`
 	} `json:"events"`
+	Status      []string `json:"status"`
+	Nameservers []struct {
+		LDHName string `json:"ldhName"`
+	} `json:"nameservers"`
+	SecureDNS *struct {
+		DelegationSigned *bool `json:"delegationSigned"`
+	} `json:"secureDNS"`
+	Entities []rdapEntity `json:"entities"`
+}
+
+type rdapEntity struct {
+	Roles      []string          `json:"roles"`
+	VCardArray []json.RawMessage `json:"vcardArray"` // ["vcard", [[name, params, type, value], ...]]
+}
+
+// Registration is what a registry publishes about a domain's registration, without any contact details: the registrar, the dates, the
+// registry status codes (RFC 8056, as RDAP writes them: "client transfer prohibited"), the name servers and whether the delegation is signed
+// with DNSSEC. Fields a registry leaves out are zero (nil for the dates and DNSSEC).
+type Registration struct {
+	Registrar   string
+	CreatedAt   *time.Time
+	UpdatedAt   *time.Time
+	ExpiresAt   *time.Time
+	Statuses    []string
+	Nameservers []string
+	DNSSEC      *bool
+}
+
+// Registration returns the registration record of a domain (an ASCII name, as produced by Registrable). A *UnavailableError means the registry
+// has nothing to give (no RDAP service, or Final: no such domain); other errors are transient.
+func (c *RDAP) Registration(ctx context.Context, name string) (Registration, error) {
+	bases, err := c.serversFor(ctx, TLD(name))
+	if err != nil {
+		return Registration{}, err
+	}
+	if len(bases) == 0 {
+		return Registration{}, &UnavailableError{Reason: "The registry for ." + TLD(name) + " domains does not publish expiry dates.", NoRDAP: true}
+	}
+	var lastErr error
+	for _, base := range bases {
+		d, err := c.query(ctx, strings.TrimRight(base, "/")+"/domain/"+url.PathEscape(name))
+		if err == nil {
+			return d.registration(), nil
+		}
+		var un *UnavailableError
+		if errors.As(err, &un) {
+			return Registration{}, err
+		}
+		lastErr = err
+	}
+	return Registration{}, lastErr
 }
 
 // Lookup returns the expiry date of a domain (an ASCII name, as produced by Registrable). Errors other than *UnavailableError are transient.
 func (c *RDAP) Lookup(ctx context.Context, name string) (Result, error) {
-	bases, err := c.serversFor(ctx, TLD(name))
+	reg, err := c.Registration(ctx, name)
 	if err != nil {
 		return Result{}, err
 	}
-	if len(bases) == 0 {
-		return Result{}, &UnavailableError{Reason: "The registry for ." + TLD(name) + " domains does not publish expiry dates.", NoRDAP: true}
+	if reg.ExpiresAt == nil {
+		return Result{}, &UnavailableError{Reason: "The registry does not publish an expiry date for this domain."}
 	}
-	var lastErr error
-	for _, base := range bases {
-		res, err := c.query(ctx, strings.TrimRight(base, "/")+"/domain/"+url.PathEscape(name))
-		if err == nil {
-			return res, nil
-		}
-		var un *UnavailableError
-		if errors.As(err, &un) {
-			return Result{}, err
-		}
-		lastErr = err
-	}
-	return Result{}, lastErr
+	return Result{ExpiresAt: *reg.ExpiresAt, Source: SourceRDAP}, nil
 }
 
-func (c *RDAP) query(ctx context.Context, target string) (Result, error) {
+func (c *RDAP) query(ctx context.Context, target string) (rdapDomain, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
-		return Result{}, err
+		return rdapDomain{}, err
 	}
 	req.Header.Set("Accept", rdapMediaType)
 	req.Header.Set("User-Agent", userAgent)
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return Result{}, fmt.Errorf("rdap: %w", unwrapURLError(err))
+		return rdapDomain{}, fmt.Errorf("rdap: %w", unwrapURLError(err))
 	}
 	defer resp.Body.Close()
 	switch {
 	case resp.StatusCode == http.StatusNotFound:
-		return Result{}, &UnavailableError{Reason: "The registry has no record of this domain. It may not be registered.", Final: true}
+		return rdapDomain{}, &UnavailableError{Reason: "The registry has no record of this domain. It may not be registered.", Final: true}
 	case resp.StatusCode != http.StatusOK:
-		return Result{}, fmt.Errorf("rdap: HTTP %d", resp.StatusCode)
+		return rdapDomain{}, fmt.Errorf("rdap: HTTP %d", resp.StatusCode)
 	}
 	var d rdapDomain
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxRDAPBody)).Decode(&d); err != nil {
-		return Result{}, fmt.Errorf("rdap: unreadable response: %w", err)
+		return rdapDomain{}, fmt.Errorf("rdap: unreadable response: %w", err)
 	}
+	return d, nil
+}
+
+func (d rdapDomain) registration() Registration {
+	var r Registration
 	for _, e := range d.Events {
-		if !strings.EqualFold(e.Action, "expiration") {
+		t, err := time.Parse(time.RFC3339, e.Date)
+		if err != nil {
 			continue
 		}
-		if t, err := time.Parse(time.RFC3339, e.Date); err == nil {
-			return Result{ExpiresAt: t.UTC(), Source: SourceRDAP}, nil
+		t = t.UTC()
+		switch strings.ToLower(e.Action) {
+		case "expiration":
+			if r.ExpiresAt == nil {
+				r.ExpiresAt = &t
+			}
+		case "registration":
+			if r.CreatedAt == nil {
+				r.CreatedAt = &t
+			}
+		case "last changed":
+			if r.UpdatedAt == nil {
+				r.UpdatedAt = &t
+			}
 		}
 	}
-	return Result{}, &UnavailableError{Reason: "The registry does not publish an expiry date for this domain."}
+	for _, s := range d.Status {
+		if s = strings.ToLower(strings.TrimSpace(s)); s != "" && len(r.Statuses) < 20 {
+			r.Statuses = append(r.Statuses, s)
+		}
+	}
+	for _, ns := range d.Nameservers {
+		if n := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(ns.LDHName), ".")); n != "" && len(r.Nameservers) < 20 {
+			r.Nameservers = append(r.Nameservers, n)
+		}
+	}
+	if d.SecureDNS != nil {
+		r.DNSSEC = d.SecureDNS.DelegationSigned
+	}
+	for _, e := range d.Entities {
+		if slicesContainsFold(e.Roles, "registrar") {
+			r.Registrar = vcardName(e.VCardArray)
+			break
+		}
+	}
+	return r
+}
+
+// vcardName reads the formatted name ("fn") from a jCard (RFC 7095), the only part of an entity kept: never addresses, emails or phones.
+func vcardName(card []json.RawMessage) string {
+	if len(card) < 2 {
+		return ""
+	}
+	var props [][]json.RawMessage
+	if json.Unmarshal(card[1], &props) != nil {
+		return ""
+	}
+	for _, p := range props {
+		var name, value string
+		if len(p) < 4 || json.Unmarshal(p[0], &name) != nil || !strings.EqualFold(name, "fn") || json.Unmarshal(p[3], &value) != nil {
+			continue
+		}
+		value = strings.TrimSpace(value)
+		if r := []rune(value); len(r) > 200 {
+			value = string(r[:200])
+		}
+		return value
+	}
+	return ""
+}
+
+func slicesContainsFold(list []string, want string) bool {
+	for _, s := range list {
+		if strings.EqualFold(s, want) {
+			return true
+		}
+	}
+	return false
 }

@@ -366,6 +366,22 @@ queries, and responses are capped (64 KiB, 50 records per type, 1,024 characters
 name and our server's address, nothing about the visitor; the privacy policy says so. Tests: `internal/dnslookup`, `internal/httpapi/tools_integration_test.go`,
 `DNSLOOKUP_LIVE=1`.
 
+### Domain expiry checker (public, outbound to registries)
+
+`POST /api/v1/tools/domain-check` (`internal/domaincheck`) reads a registration from the domain's registry with the clients the worker's expiry
+job uses (`internal/domains`): RDAP through a `safehttp` client (registry addresses come from IANA's bootstrap file and redirects, so every
+address must be public), and WHOIS on port 43 to public addresses only, for the expiry date where RDAP has none. The visitor names only the
+domain: input passes `publichost.Parse`, is reduced to the registrable domain, and names under a non-ICANN suffix (`github.io`) are refused.
+
+- **No contact details.** Only the registrar's name, the dates, status codes, name servers and DNSSEC are read from a record
+  (`domains.Registration`); registrant, admin and technical contacts are never kept, even where a registry publishes them. A test fails if one is.
+- **Customers share the registries.** The API and the worker run on one server, so a registry that rate-limits this tool's address would delay
+  customers' expiry warnings. Besides the shared limits (4 lookups at once, 5 fresh lookups per domain per 10 minutes, a 10-minute cache, a 25 s
+  deadline; per IP 10/minute and 40/hour), each top-level domain gets 20 fresh lookups per minute from the tool, whoever asks (`REGISTRY_BUSY`).
+- Registries receive the domain name and our server's address, as for the expiry job; the privacy policy says so.
+
+Tests: `internal/domaincheck`, `internal/domains/lookup_test.go`, `internal/httpapi/tools_integration_test.go`, `DOMAINCHECK_LIVE=1`.
+
 ### Set up from a domain (signed in, outbound)
 
 `POST /api/v1/monitors/suggestions` (`internal/discovery`, also MCP `suggest_monitors`) needs a signed-in session or API key, and sends up to about a dozen requests to the named site and its `api.` subdomain, so it has the website checker's protections and more: like that checker it sends every request through the monitoring engine's `checks.Checker`, so through `safehttp` (public addresses only, ports 80 and 443, every redirect revalidated); only `GET` to fixed paths (`/`, a random path that detects sites answering every path, `/readyz`, `/healthz`, `/health`, `/api/health`), whatever the input contained; no custom headers or body; response bodies are drained by the checker (at most 64 KB) and never read, returned or stored, and an endpoint is judged by its status and content type alone; one MX lookup through the system resolver. The User-Agent is `HawkEye-Setup/1.0 (+https://hawkeye.observer/docs/getting-started)`. Limits: `internal/toolguard` (4 concurrent, 5 fresh lookups per host per 10 minutes, 60 s cache, 15 s deadline), 10/minute per IP and 30/hour per organization (shared with MCP). The cached report is shared across organizations, so the per-organization `already_monitored` flags are added to a copy. Nothing is created: the person picks, and each monitor is created through `POST /monitors` with its usual validation and plan limits. The domain is not stored. Tests: `internal/discovery`, `internal/httpapi/setup_integration_test.go`.
