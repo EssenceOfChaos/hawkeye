@@ -4,6 +4,7 @@ import { trackEvent } from '../../analytics'
 import { Alert } from '../../components/Alert'
 import { Field } from '../../components/Field'
 import { ToolShell } from '../../components/ToolShell'
+import { useHostParam } from '../../tools/useHostParam'
 import { useToolUse } from '../../tools/useToolTracking'
 
 const HEADLINE: Record<SslReport['status'], string> = {
@@ -92,7 +93,7 @@ function Report({ r }: { r: SslReport }) {
 
 export function SslCheckerPage() {
   const used = useToolUse('ssl-certificate-checker')
-  const [host, setHost] = useState('')
+  const [host, setHost] = useState(useHostParam())
   const [busy, setBusy] = useState(false)
   const [report, setReport] = useState<SslReport | null>(null)
   const [error, setError] = useState<string | null>(null)

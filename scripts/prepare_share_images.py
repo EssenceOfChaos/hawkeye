@@ -38,6 +38,7 @@ DEFAULT_OUT = ROOT / "web/public/share"
 IMAGES = {
     "home": ("Website &amp; API monitoring", "Know Before<br><em>Your Customers Do.</em>", "Uptime checks, instant alerts, and SSL and domain expiry warnings.", 46),
     "tools": ("Free tools", "Free Website<br>Monitoring <em>Tools</em>", "Check certificates, plan uptime and estimate what downtime costs.", 50),
+    "website-audit": ("Free tool", "Website<br><em>Audit</em>", "Uptime, SSL, domain expiry, DNS and security headers in one check."),
     "is-website-down": ("Free tool", "Is My Website<br><em>Down?</em>", "Check if a site is up, with its status code and response time."),
     "ssl-certificate-checker": ("Free tool", "SSL Certificate<br><em>Checker</em>", "See when a certificate expires, who issued it and whether browsers trust it."),
     "dns-lookup": ("Free tool", "DNS<br><em>Lookup</em>", "A, MX, TXT, CAA and more for any domain, from a public resolver."),

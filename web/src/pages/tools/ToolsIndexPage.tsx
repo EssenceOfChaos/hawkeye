@@ -1,4 +1,4 @@
-import { BanknotesIcon, CalculatorIcon, CalendarDaysIcon, GlobeAltIcon, LockClosedIcon, ShieldCheckIcon, SignalIcon } from '@heroicons/react/24/outline'
+import { BanknotesIcon, CalculatorIcon, CalendarDaysIcon, ClipboardDocumentCheckIcon, GlobeAltIcon, LockClosedIcon, ShieldCheckIcon, SignalIcon } from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
 import { trackEvent } from '../../analytics'
 import { useAuth } from '../../auth'
@@ -6,6 +6,7 @@ import { brand } from '../../brand'
 import { CookieSettingsButton } from '../../components/CookieBanner'
 
 const TOOLS = [
+  { to: '/tools/website-audit', Icon: ClipboardDocumentCheckIcon, title: 'Website Audit', text: 'Check a site’s uptime, SSL certificate, domain expiry, DNS and security headers at once, with what to fix.' },
   { to: '/tools/is-website-down', Icon: SignalIcon, title: 'Is My Website Down?', text: 'Check whether a website answers right now, with its HTTP status code and response time.' },
   { to: '/tools/ssl-certificate-checker', Icon: LockClosedIcon, title: 'SSL Certificate Checker', text: 'Enter a domain to see when its SSL certificate expires, who issued it and whether browsers will trust it.' },
   { to: '/tools/dns-lookup', Icon: GlobeAltIcon, title: 'DNS Lookup', text: 'See a domain’s A, AAAA, CNAME, MX, NS, TXT, SOA and CAA records, with their TTLs, as a public resolver sees them.' },
@@ -27,7 +28,7 @@ export function ToolsIndexPage() {
       </header>
       <main>
         <h1>Free website monitoring tools</h1>
-        <p className="tool-intro">Free tools from HawkEye for checking whether a site is up, checking certificates and security headers, looking up DNS records, seeing when a domain expires, planning uptime and understanding what downtime costs. No sign-up needed.</p>
+        <p className="tool-intro">Free tools from HawkEye for auditing a website, checking whether a site is up, checking certificates and security headers, looking up DNS records, seeing when a domain expires, planning uptime and understanding what downtime costs. No sign-up needed.</p>
         <ul className="tool-list">
           {TOOLS.map(({ to, Icon, title, text }) => (
             <li key={to} className="card tool-card">

@@ -6,6 +6,7 @@ import { Alert } from '../../components/Alert'
 import { Field } from '../../components/Field'
 import { ToolShell } from '../../components/ToolShell'
 import { REGISTRY_STATUS } from '../../tools/registryStatus'
+import { useHostParam } from '../../tools/useHostParam'
 import { useToolUse } from '../../tools/useToolTracking'
 
 const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: 'long' })
@@ -74,7 +75,7 @@ function Result({ r }: { r: DomainReport }) {
 
 export function DomainExpiryPage() {
   const used = useToolUse('domain-expiry-checker')
-  const [host, setHost] = useState('')
+  const [host, setHost] = useState(useHostParam())
   const [busy, setBusy] = useState(false)
   const [report, setReport] = useState<DomainReport | null>(null)
   const [error, setError] = useState<string | null>(null)
