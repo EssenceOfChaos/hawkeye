@@ -329,6 +329,78 @@ end`}</Code>
   )
 }
 
+export function JaegerMonitoring() {
+  return (
+    <>
+      <p>
+        Jaeger shows what happened inside your services; HawkEye watches them from outside. Used together, an outage alert opens the trace of the
+        request that failed, and you hear about it when Jaeger itself stops working.
+      </p>
+
+      <h2 id="trace-links">Open a failed check’s trace in Jaeger</h2>
+      <ol>
+        <li>Edit a website, API or multi-step monitor and open its <strong>Advanced</strong> section.</li>
+        <li>Turn on <strong>Send a trace context header with each check</strong>.</li>
+        <li>
+          In <strong>Trace link</strong>, enter your Jaeger UI’s trace address with <code>{'{trace_id}'}</code> where the ID goes, such as{' '}
+          <code>{'https://jaeger.example.com/trace/{trace_id}'}</code>. The UI listens on port 16686 unless you have changed it.
+        </li>
+      </ol>
+      <p>
+        Each check then sends a W3C <code>traceparent</code> header with a new trace ID, marked as sampled, so services that follow their caller’s
+        sampling decision (the OpenTelemetry SDKs’ default) keep the trace. A multi-step API check sends one trace per run, with each step as its own
+        span. The check history, the incident’s <Link to="/docs/alerts#snapshot">What HawkEye saw</Link> and outage alerts by email, chat, PagerDuty and
+        webhook then link straight to the trace of the check that failed.
+      </p>
+      <p>
+        HawkEye only shows the link and never opens it, so Jaeger can stay on your private network: the link works for anyone on your team who can
+        reach it. Jaeger may say the trace’s parent span is missing. That parent is HawkEye’s own request, which isn’t sent to Jaeger.
+      </p>
+
+      <h2 id="is-jaeger-up">Know when Jaeger stops working</h2>
+      <p>
+        HawkEye checks from the public internet, on ports 80 and 443. Jaeger’s own ports (16686 for the UI, 4317 and 4318 for OTLP, 13133 for its
+        health check) are usually reachable only inside your network, so monitor what you publish over HTTPS, such as through a reverse proxy or an
+        ingress.
+      </p>
+      <ul>
+        <li>
+          <strong>The UI.</strong> A website monitor on <code>https://jaeger.example.com/</code>. If a sign-in proxy sits in front of Jaeger and accepts
+          a token, add it under <strong>Authentication</strong>, so the check reaches Jaeger and not only the proxy.
+        </li>
+        <li>
+          <strong>Queries.</strong> An API monitor on <code>https://jaeger.example.com/api/v3/services</code>, Jaeger’s documented query API. Add a JSON
+          check that <code>services</code> contains the name of one of your services, such as <code>checkout</code>. It fails when Jaeger can’t answer
+          from its storage or no longer lists that service.
+        </li>
+        <li>
+          <strong>Trace intake.</strong> If you publish an OTLP/HTTP receiver over HTTPS, for example for browser or mobile apps, add an API monitor that
+          sends <code>POST</code> to <code>https://otlp.example.com/v1/traces</code> with the body <code>{'{}'}</code>. The OTLP specification asks
+          receivers to answer an empty request with 200, so the check confirms the receiver accepts data without adding a trace. Add the receiver’s
+          token as a header if it needs one. Checks that send <code>POST</code> need a verified email address and run at most every 5 minutes.
+        </li>
+      </ul>
+      <p>
+        Don’t publish the health check on port 13133 (<code>/status</code>) to monitor it: it shows the collector’s internal state, and the
+        OpenTelemetry documentation warns against exposing it outside the host.
+      </p>
+
+      <h2 id="cron-jobs">Index cleaner and rollover jobs</h2>
+      <p>
+        With Elasticsearch or OpenSearch storage and no index lifecycle management (ILM), Jaeger’s documentation runs <code>jaeger-es-index-cleaner</code>,
+        and with rollover also <code>jaeger-es-rollover</code>, as cron jobs. If one quietly stops, old indices pile up until the storage fills and
+        Jaeger stops saving traces. A <Link to="/docs/cron-job-monitoring">heartbeat monitor</Link> alerts you when a run is missed or fails:
+      </p>
+      <Code>{`# Every night at 1:00, delete indices older than 14 days, and report the run to HawkEye.
+0 1 * * * curl -fsS -m 10 --retry 5 -o /dev/null ${PING}/start; docker run --rm jaegertracing/jaeger-es-index-cleaner:2.23.0 14 http://elasticsearch:9200; curl -fsS -m 10 --retry 5 -o /dev/null ${PING}/$?`}</Code>
+      <p>
+        Give the heartbeat the same cron schedule as the job. With ILM, Elasticsearch deletes old indices itself and there are no such jobs to
+        watch.
+      </p>
+    </>
+  )
+}
+
 export function TcpMonitoring() {
   return (
     <>

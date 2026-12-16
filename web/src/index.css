@@ -560,6 +560,7 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .docs-nav .d-menu a:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
 .docs h2 { font-size: 1.3rem; margin-top: 2rem; }
 .docs h3 { font-size: 1.05rem; margin-top: 1.25rem; }
+.docs :not(pre) > code { overflow-wrap: anywhere; } /* a long address in a sentence wraps on a phone instead of widening the page */
 .doc-code { background: #08172b; border: 1px solid var(--line); border-radius: .5rem; padding: .75rem 1rem; overflow-x: auto; font-size: .85rem; }
 /* The copy button (CodeBlock) sits in the box's top-right corner, on the wrapper so it doesn't scroll away; the code leaves room for it. */
 .doc-code-wrap { position: relative; }
