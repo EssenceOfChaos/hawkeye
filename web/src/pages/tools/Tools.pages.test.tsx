@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../../AuthProvider'
 import { trackEvent } from '../../analytics'
 import { ttlText } from '../../tools/dnsTtl'
+import { CronExplainerPage } from './CronExplainerPage'
 import { DnsLookupPage } from './DnsLookupPage'
 import { DomainExpiryPage } from './DomainExpiryPage'
 import { DowntimeCostCalculatorPage } from './DowntimeCostCalculatorPage'
@@ -45,6 +46,7 @@ describe('ToolsIndexPage', () => {
     expect(screen.getByRole('link', { name: 'Domain Expiry Checker' })).toHaveAttribute('href', '/tools/domain-expiry-checker')
     expect(screen.getByRole('link', { name: 'Security Headers Checker' })).toHaveAttribute('href', '/tools/security-headers-checker')
     expect(screen.getByRole('link', { name: 'Website Audit' })).toHaveAttribute('href', '/tools/website-audit')
+    expect(screen.getByRole('link', { name: 'Cron Expression Explainer' })).toHaveAttribute('href', '/tools/cron-expression-explainer')
   })
 
   it('ends with a sign-up prompt', () => {
@@ -717,5 +719,54 @@ describe('WebsiteAuditPage', () => {
     expect(await screen.findByText('We couldn’t find nope.example. The registry has no record of that domain, so it is probably not registered.')).toBeInTheDocument()
     expect(document.querySelector('.audit-parts')).toBeNull()
     expect(trackEvent).toHaveBeenCalledWith('tool_result', { tool: 'website-audit', status: 'error' })
+  })
+})
+
+describe('CronExplainerPage', () => {
+  it('explains the example straight away, field by field, and lists the next runs once in a browser', async () => {
+    renderPage(<CronExplainerPage />)
+    expect(screen.getByRole('heading', { level: 1, name: 'Cron Expression Explainer' })).toBeInTheDocument()
+    expect(screen.getByText('At 9:00 AM, on weekdays')).toBeInTheDocument()
+    const fields = screen.getByRole('table', { name: 'Each field of the expression' })
+    expect(within(within(fields).getByRole('row', { name: /Day of week/ })).getByText('Monday through Friday')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /^Next runs/ })).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem').filter((li) => li.closest('.schedule-preview'))).toHaveLength(5)
+    expect(screen.getByRole('heading', { name: 'Know when a cron job doesn’t run' })).toBeInTheDocument()
+    expect(trackEvent).not.toHaveBeenCalledWith('tool_use', expect.anything()) // the example isn't a use
+  })
+
+  it('explains as you type, says what is wrong, and never sends the expression anywhere', async () => {
+    const fetchMock = vi.fn((_url: string) => Promise.resolve(new Response(JSON.stringify({ error: { code: 'UNAUTHENTICATED', message: 'x' } }), { status: 401, headers: { 'Content-Type': 'application/json' } })))
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    renderPage(<CronExplainerPage />)
+    const input = screen.getByLabelText('Cron expression')
+    await user.clear(input)
+    await user.type(input, '0 9 * * 7')
+    expect(screen.getByRole('alert')).toHaveTextContent('Use 0 (or SUN) for Sunday.')
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    await user.clear(input)
+    await user.type(input, '0 12 13 * 5')
+    expect(screen.getByText('At noon, on the 13th of the month, and on Fridays')).toBeInTheDocument()
+    expect(screen.getByText(/a day matching either one counts/)).toBeInTheDocument()
+    expect(trackEvent).toHaveBeenCalledWith('tool_use', { tool: 'cron-expression-explainer' })
+    expect(trackEvent).toHaveBeenCalledWith('tool_result', { tool: 'cron-expression-explainer', status: 'valid' }) // never the expression
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/tools/'))).toHaveLength(0)
+  })
+
+  it('fills in an example, says a schedule that never runs, and reads ?cron= from a shared link', async () => {
+    const user = userEvent.setup()
+    renderPage(<CronExplainerPage />, '/tools/cron-expression-explainer?cron=0%200%2030%202%20*')
+    expect(screen.getByLabelText('Cron expression')).toHaveValue('0 0 30 2 *')
+    expect(await screen.findByRole('alert')).toHaveTextContent('This never runs in the next year.')
+    await user.click(screen.getByRole('button', { name: 'Every 5 minutes' }))
+    expect(screen.getByLabelText('Cron expression')).toHaveValue('*/5 * * * *')
+    expect(screen.getByText('Every 5 minutes', { selector: '.cron-sentence' })).toBeInTheDocument()
+  })
+
+  it('shows a shortcut’s five fields', () => {
+    renderPage(<CronExplainerPage />, '/tools/cron-expression-explainer?cron=@weekly')
+    expect(screen.getByText('At midnight, on Sundays')).toBeInTheDocument()
+    expect(screen.getByText('0 0 * * 0')).toBeInTheDocument()
   })
 })

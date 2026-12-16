@@ -85,10 +85,13 @@ func TestClockChangesFollowCron(t *testing.T) {
 			back, forward = at(t, tz, 2027, 10, 30, 12, 0), at(t, tz, 2027, 3, 27, 12, 0)
 		}
 		daily := mustParse(t, "30 1 * * *", tz)
-		runs := daily.NextRuns(back, 3)
-		for i := 1; i < len(runs); i++ {
-			if gap := runs[i].Sub(runs[i-1]); gap < 23*time.Hour {
-				t.Errorf("%s: a 1:30 job runs twice when clocks go back: %v", tz, runs)
+		// The same whatever zone the caller's times are in: the sweeper's come from the database and the server's clock, in UTC.
+		for _, from := range []time.Time{back, back.UTC()} {
+			runs := daily.NextRuns(from, 3)
+			for i := 1; i < len(runs); i++ {
+				if gap := runs[i].Sub(runs[i-1]); gap < 23*time.Hour {
+					t.Errorf("%s from %v: a 1:30 job runs twice when clocks go back: %v", tz, from.Location(), runs)
+				}
 			}
 		}
 		half := mustParse(t, "*/30 * * * *", tz)

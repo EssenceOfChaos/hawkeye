@@ -17,6 +17,8 @@ Read with the root `CLAUDE.md`.
 - Test with the real code path (the real scheduler, worker and queries), not a model of it.
 - Don't set a time to an exact offset from `now()` when the code rounds to schedule boundaries: it flakes when the run lands near one
   (a heartbeat test failed at 22:59:36 because a ping 30 s before the hour counts for that hour). Pin it to a fixed minute instead.
+- Test time-zone code with times in UTC as well as in the zone: callers pass UTC (the server's clock, the database), and robfig/cron's `Next`
+  returns its answer in the caller's zone, so a wall-clock check on it needs `.In(zone)` first (the repeated-hour check in `cronschedule` didn't).
 - A migration that fills in data for existing rows gets a test that migrates down to the version before it (by number, not one step: later
   migrations move the top), inserts the old rows, and migrates up again (`internal/milestones/backfill_integration_test.go`).
 

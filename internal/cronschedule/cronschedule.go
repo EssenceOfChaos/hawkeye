@@ -91,7 +91,8 @@ func Location(tz string) (*time.Location, error) {
 // after the change): an extra ping never alerts, so this can only miss that one day's missed run, never raise a false alert.
 func (s *Schedule) Next(t time.Time) time.Time {
 	n := s.spec.Next(t)
-	if !s.everyHour && !n.IsZero() && repeated(n) {
+	// robfig returns n in t's zone; whether its wall clock reading repeats is a question about the schedule's zone (callers pass UTC).
+	if !s.everyHour && !n.IsZero() && repeated(n.In(s.spec.Location)) {
 		return s.spec.Next(n)
 	}
 	return n

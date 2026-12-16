@@ -621,6 +621,11 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .header-warn .header-icon { color: var(--warn); }
 .header-fail .header-icon { color: var(--down); }
 .header-info .header-icon { color: var(--muted); }
+.cron-input { font-size: 1.15rem; }
+.cron-answer { margin-top: 1rem; }
+.cron-sentence { font-size: 1.25rem; color: var(--gold-hi); margin: 0 0 .5rem; }
+.cron-fields td.mono { white-space: nowrap; }
+.tool-table.cron-fields th, .tool-table.cron-fields td:last-child { white-space: normal; }
 .audit-parts { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: .6rem; }
 .audit-part { display: flex; gap: .8rem; align-items: flex-start; border: 1px solid var(--line); border-radius: .5rem; padding: .7rem .9rem;
   background: #08172b99; }

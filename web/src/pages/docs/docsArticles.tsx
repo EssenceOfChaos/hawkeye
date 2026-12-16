@@ -150,7 +150,8 @@ export function HeartbeatMonitoring() {
         A schedule uses the same five fields as a crontab or a Kubernetes CronJob: minute, hour, day of month, month and day of week, with names
         (<code>MON</code>, <code>JAN</code>), ranges, lists and steps. <code>@hourly</code>, <code>@daily</code>, <code>@weekly</code>,{' '}
         <code>@monthly</code> and <code>@yearly</code> work too. Pick the time zone the job’s scheduler uses; leave it at UTC for GitHub Actions and
-        most cloud schedulers.
+        most cloud schedulers. To check what an expression means first, paste it into the free{' '}
+        <Link to="/tools/cron-expression-explainer">cron expression explainer</Link>: it reads cron the same way.
       </p>
       <ul>
         <li>A weekday job isn’t expected on weekends. If Friday’s run is missed, the next one is due Monday.</li>
