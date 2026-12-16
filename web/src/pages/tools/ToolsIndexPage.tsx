@@ -1,13 +1,15 @@
+import { BanknotesIcon, CalculatorIcon, LockClosedIcon, SignalIcon } from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
+import { trackEvent } from '../../analytics'
 import { useAuth } from '../../auth'
 import { brand } from '../../brand'
 import { CookieSettingsButton } from '../../components/CookieBanner'
 
 const TOOLS = [
-  { to: '/tools/is-website-down', title: 'Is My Website Down?', text: 'Check whether a website answers right now, with its HTTP status code and response time.' },
-  { to: '/tools/ssl-certificate-checker', title: 'SSL Certificate Checker', text: 'Enter a domain to see when its SSL certificate expires, who issued it and whether browsers will trust it.' },
-  { to: '/tools/uptime-sla-calculator', title: 'Uptime SLA Calculator', text: 'Turn 99%, 99.9% or 99.99% into the downtime it allows per day, week, month, quarter and year, or work out the uptime you delivered.' },
-  { to: '/tools/downtime-cost-calculator', title: 'Downtime Cost Calculator', text: 'Estimate the revenue a website outage puts at risk from your daily revenue, trading hours and outage length.' },
+  { to: '/tools/is-website-down', Icon: SignalIcon, title: 'Is My Website Down?', text: 'Check whether a website answers right now, with its HTTP status code and response time.' },
+  { to: '/tools/ssl-certificate-checker', Icon: LockClosedIcon, title: 'SSL Certificate Checker', text: 'Enter a domain to see when its SSL certificate expires, who issued it and whether browsers will trust it.' },
+  { to: '/tools/uptime-sla-calculator', Icon: CalculatorIcon, title: 'Uptime SLA Calculator', text: 'Turn 99%, 99.9% or 99.99% into the downtime it allows per day, week, month, quarter and year, or work out the uptime you delivered.' },
+  { to: '/tools/downtime-cost-calculator', Icon: BanknotesIcon, title: 'Downtime Cost Calculator', text: 'Estimate the revenue a website outage puts at risk from your daily revenue, trading hours and outage length.' },
 ]
 
 export function ToolsIndexPage() {
@@ -24,13 +26,23 @@ export function ToolsIndexPage() {
         <h1>Free website monitoring tools</h1>
         <p className="tool-intro">Free tools from HawkEye for checking whether a site is up, checking certificates, planning uptime and understanding what downtime costs. No sign-up needed.</p>
         <ul className="tool-list">
-          {TOOLS.map((t) => (
-            <li key={t.to} className="card">
-              <h2><Link to={t.to}>{t.title}</Link></h2>
-              <p>{t.text}</p>
+          {TOOLS.map(({ to, Icon, title, text }) => (
+            <li key={to} className="card tool-card">
+              <span className="tool-card-icon"><Icon aria-hidden="true" /></span>
+              <h2><Link to={to}>{title}</Link></h2>
+              <p>{text}</p>
             </li>
           ))}
         </ul>
+        <section className="card tool-cta" aria-labelledby="tool-cta-h">
+          <h2 id="tool-cta-h">Keep watching, not just checking</h2>
+          <p>These tools check once. HawkEye checks your websites, APIs, cron jobs and DNS records on a schedule and alerts you when an outage is confirmed, then tells you when it is back.</p>
+          <p>
+            <Link className="button primary" to={signedIn ? '/dashboard' : '/register'} onClick={() => trackEvent('tool_cta_click', { tool: 'tools_index' })}>
+              {signedIn ? 'Open dashboard' : 'Create free account'}
+            </Link>
+          </p>
+        </section>
         <p className="hint">
           <Link to="/">Home</Link> · <Link to="/contact">Contact us</Link> · <Link to="/privacy">Privacy policy</Link> · <Link to="/terms">Terms of service</Link> · <CookieSettingsButton />
         </p>

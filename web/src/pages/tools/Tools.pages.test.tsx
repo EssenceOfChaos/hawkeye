@@ -37,6 +37,12 @@ describe('ToolsIndexPage', () => {
     expect(screen.getByRole('link', { name: 'Uptime SLA Calculator' })).toHaveAttribute('href', '/tools/uptime-sla-calculator')
     expect(screen.getByRole('link', { name: 'Downtime Cost Calculator' })).toHaveAttribute('href', '/tools/downtime-cost-calculator')
   })
+
+  it('ends with a sign-up prompt', () => {
+    renderPage(<ToolsIndexPage />)
+    expect(screen.getByRole('heading', { name: 'Keep watching, not just checking' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Create free account' })).toHaveAttribute('href', '/register')
+  })
 })
 
 describe('UptimeSlaCalculatorPage', () => {

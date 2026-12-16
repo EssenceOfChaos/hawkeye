@@ -574,6 +574,19 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .doc-table th, .doc-table td { text-align: left; padding: .4rem .7rem; border-bottom: 1px solid var(--line); }
 @media (max-width: 48rem) { .docs-layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; } .docs-nav { position: static; } } /* minmax: a long code line scrolls in its box instead of widening the page */
 .tool-list h2 { margin: 0 0 .25rem; font-size: 1.2rem; }
+/* The tools index: one card per tool, two to a row on wide screens. The heading's link covers the whole card, so the card is one big target. */
+.tool-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1rem; margin: 1.5rem 0 0; }
+.tool-card { position: relative; margin: 0; transition: border-color .2s, transform .2s; }
+.tool-card h2 a { color: inherit; text-decoration: none; }
+.tool-card h2 a::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.tool-card:hover, .tool-card:focus-within { border-color: var(--gold-lo); transform: translateY(-2px); }
+.tool-card:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
+.tool-card h2 a:focus-visible { outline: none; }
+.tool-card p { margin: 0; color: var(--muted); }
+.tool-card-icon { display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; margin-bottom: .85rem;
+  border-radius: .65rem; color: var(--gold); background: color-mix(in srgb, var(--gold) 12%, transparent); border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent); }
+.tool-card-icon svg { width: 1.5rem; height: 1.5rem; }
+@media (prefers-reduced-motion: reduce) { .tool-card { transition: none; } .tool-card:hover, .tool-card:focus-within { transform: none; } }
 
 /* Type roles: Sora for headlines and brand moments, Inter for reading and UI, JetBrains Mono for data (URLs, figures, timestamps). */
 h1, h2, h3, .price strong, .step-no, .eyebrow { font-family: var(--font-display); }
