@@ -64,7 +64,9 @@ type Metrics struct {
 
 	AdConversions *prometheus.CounterVec // result=sent|rejected|retry|failed|expired: events sent to OpenAI Ads' Conversions API (internal/adconversions)
 
-	WorkerErrors *prometheus.CounterVec // stage=claim|load|record|complete|sample|schedule|secrets|tcp|rollup|baseline|shadow
+	OTLPSpans *prometheus.CounterVec // outcome=queued|dropped_full|sent|retried|dropped|dropped_off|expired: checks sent as spans to customers' tracing (internal/otlpexport)
+
+	WorkerErrors *prometheus.CounterVec // stage=claim|load|record|complete|sample|schedule|secrets|tcp|rollup|baseline|shadow|otlp
 	LastPollUnix prometheus.Gauge
 }
 
@@ -140,13 +142,15 @@ func newOn(r *prometheus.Registry) *Metrics {
 		BillingFailed:        prometheus.NewGauge(prometheus.GaugeOpts{Name: "hawkeye_billing_events_failed", Help: "Billing events that gave up and need manual attention."}),
 		AdConversions: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_ad_conversions_total",
 			Help: "Conversion events sent to OpenAI Ads from the server, by result."}, []string{"result"}),
+		OTLPSpans: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_otlp_spans_total",
+			Help: "Checks exported as spans to customers' OpenTelemetry endpoints, by outcome."}, []string{"outcome"}),
 		WorkerErrors: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_worker_errors_total",
 			Help: "Internal errors by stage."}, []string{"stage"}),
 		CanaryUp:     prometheus.NewGauge(prometheus.GaugeOpts{Name: "hawkeye_canary_up", Help: "1 if this worker reaches independent public sites (the canary), 0 if its own network looks impaired."}),
 		LastPollUnix: prometheus.NewGauge(prometheus.GaugeOpts{Name: "hawkeye_worker_last_poll_timestamp_seconds", Help: "Unix time of the last queue poll."}),
 	}
 	for _, c := range []prometheus.Collector{m.ChecksTotal, m.CheckDuration, m.Rechecks, m.Scheduled, m.Skipped, m.Missed, m.Backpressure,
-		m.SchedulerLag, m.QueueDepth, m.OldestQueuedAge, m.JobsReclaimed, m.JobsDropped, m.WorkerErrors, m.LastPollUnix, m.CanaryUp, m.NotificationsTotal, m.NotificationGroups, m.NotificationsPending, m.NotificationsOldest, m.DomainLookups, m.StatusPageDomainChecks, m.AIAnalyses, m.AIAnalysisTokens, m.ImportGaps, m.Imports, m.AIAnalysisModel, m.AIAnalysisLatency, m.LifecycleEmails, m.MonthlyReportEmails, m.RetentionDeleted, m.RetentionRuns, m.RetentionErrors, m.RetentionLastSuccess, m.RetentionDuration, m.RollupLag, m.Baselines, m.ShadowSlowdowns, m.BillingEvents, m.BillingRisk, m.BillingPending, m.BillingOldest, m.BillingFailed, m.BillingPriceMismatch, m.AdConversions} {
+		m.SchedulerLag, m.QueueDepth, m.OldestQueuedAge, m.JobsReclaimed, m.JobsDropped, m.WorkerErrors, m.LastPollUnix, m.CanaryUp, m.NotificationsTotal, m.NotificationGroups, m.NotificationsPending, m.NotificationsOldest, m.DomainLookups, m.StatusPageDomainChecks, m.AIAnalyses, m.AIAnalysisTokens, m.ImportGaps, m.Imports, m.AIAnalysisModel, m.AIAnalysisLatency, m.LifecycleEmails, m.MonthlyReportEmails, m.RetentionDeleted, m.RetentionRuns, m.RetentionErrors, m.RetentionLastSuccess, m.RetentionDuration, m.RollupLag, m.Baselines, m.ShadowSlowdowns, m.BillingEvents, m.BillingRisk, m.BillingPending, m.BillingOldest, m.BillingFailed, m.BillingPriceMismatch, m.AdConversions, m.OTLPSpans} {
 		f(c)
 	}
 	for _, status := range []string{"done", "declined", "failed", "retry", "over_limit", "off"} { // exported from the start, for HawkEyeAIAnalysisFailing
@@ -155,11 +159,19 @@ func newOn(r *prometheus.Registry) *Metrics {
 	for _, result := range []string{"sent", "rejected", "retry", "failed", "expired"} { // exported from the start, so the alert rule's series exists
 		m.AdConversions.WithLabelValues(result).Add(0)
 	}
+	for _, outcome := range []string{"queued", "dropped_full", "sent", "retried", "dropped", "dropped_off", "expired"} {
+		m.OTLPSpans.WithLabelValues(outcome).Add(0)
+	}
 	m.CanaryUp.Set(1)                                                               // no verdict yet counts as healthy
 	for _, plan := range []string{"pro", "agency", "pro_annual", "agency_annual"} { // billing.PriceKeys (not imported: billing depends on metrics)
 		m.BillingPriceMismatch.WithLabelValues(plan).Set(0) // a labeled gauge is not exported until it has a value; the alert rule needs it to exist
 	}
 	return m
+}
+
+// OTLPExport counts exported checks by outcome; it is an otlpexport.Counter.
+func (m *Metrics) OTLPExport(outcome string, n int) {
+	m.OTLPSpans.WithLabelValues(outcome).Add(float64(n))
 }
 
 // Handler serves the registry in Prometheus text format.

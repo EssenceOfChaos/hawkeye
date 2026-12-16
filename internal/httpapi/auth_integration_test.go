@@ -101,6 +101,7 @@ type envOpts struct {
 	admins     []string                   // ADMINS: staff email addresses
 	logw       io.Writer                  // where the server logs (nil: discarded)
 	uptimeURL  string                     // a stand-in for UptimeRobot's API (empty: the real one)
+	otlp       *http.Client               // sends OTLP test spans (nil: the real client, public addresses only)
 }
 
 func newEnv(t *testing.T, rateLimit int) *env { return newEnvOpts(t, rateLimit, envOpts{}) }
@@ -181,6 +182,7 @@ func buildApp(t *testing.T, pool *pgxpool.Pool, mail *email.Memory, rateLimit in
 		opts.SocialProviders = o.social.providers()
 	}
 	opts.UptimeRobotBaseURL = o.uptimeURL
+	opts.OTLPClient = o.otlp
 	opts.AdConversions = adconversions.NewRecorder(pool, o.adConv)
 	if !o.noAPIKeys {
 		opts.OAuth = oauth.NewService(pool, planSvc, tf, mail, log, "http://app.test")

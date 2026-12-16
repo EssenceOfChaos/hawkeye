@@ -99,6 +99,11 @@ export const sentences: Record<string, (e: LogEvent) => string> = {
   'organization.ai_analysis_changed': (e) => (e.details.enabled ? 'Turned on AI incident analysis' : 'Turned off AI incident analysis'),
   'organization.alert_grouping_changed': (e) =>
     e.details.enabled ? 'Turned on grouping of alerts that arrive together' : 'Turned off grouping of alerts that arrive together',
+  'organization.otlp_export_changed': (e) =>
+    e.details.enabled
+      ? `Set HawkEye to send its spans to ${String(e.details.endpoint ?? 'an OpenTelemetry endpoint')}`
+      : `Turned off sending spans to ${String(e.details.endpoint ?? 'an OpenTelemetry endpoint')}`,
+  'organization.otlp_export_removed': (e) => `Stopped sending spans to ${String(e.details.endpoint ?? 'an OpenTelemetry endpoint')}`,
   'billing.subscription_canceled': () => 'Canceled the subscription',
   'member.invited': (e) => `Invited ${plain(e)} to the team`,
   'member.invitation_resent': (e) => `Sent the invitation to ${plain(e)} again`,

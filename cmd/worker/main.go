@@ -41,6 +41,7 @@ import (
 	"hawkeye/internal/monthlyreport"
 	"hawkeye/internal/notifications"
 	"hawkeye/internal/oauth"
+	"hawkeye/internal/otlpexport"
 	"hawkeye/internal/plans"
 	"hawkeye/internal/retention"
 	"hawkeye/internal/rollups"
@@ -273,6 +274,10 @@ func run() error {
 				From: cfg.EmailFromAddress}, log).WithReporter(reporter).WithMetrics(m.StatusPageDomainChecks)
 			spawn(func() { job.Run(ctx) })
 		}
+		// OTLP export: sends the spans of checks that workers queued to each organization's OpenTelemetry endpoint. It runs here, not on
+		// regional workers, because it opens the endpoints' sealed headers (internal/otlpexport).
+		otlpJob := otlpexport.NewJob(pool, otlpexport.NewService(pool, box), nil, m.OTLPExport, log).WithReporter(reporter)
+		spawn(func() { otlpJob.Run(ctx) })
 	}
 	spawn(func() {
 		jobs.Loop{Name: "metrics sampling", Interval: 15 * time.Second, Log: log, Reporter: reporter}.Every(ctx, func(ctx context.Context) error {

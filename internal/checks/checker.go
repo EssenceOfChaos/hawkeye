@@ -90,6 +90,9 @@ type Result struct {
 	FinalURL string
 	// TraceID is the trace ID sent in the traceparent header (32 lower-case hex digits), when the target asked for trace context.
 	TraceID string
+	// SpanID is the span ID sent with it (16 hex digits): the parent of the site's own server span, which OTLP export sends as the request's span.
+	// A workflow run's is empty: each step has its own (StepOutcome.SpanID). Never stored.
+	SpanID string
 	// ContentType is the response's media type (lower case, without parameters such as charset), when a response arrived. Not stored.
 	ContentType string
 	// Steps is set for multi-step API checks: what each step that ran did (workflow.go). Stored with the result; never response content.
@@ -237,7 +240,7 @@ func (c *Checker) run(ctx context.Context, t Target, jar http.CookieJar, keep bo
 			traceID = randomHex(16)
 		}
 		req.Header.Set("Traceparent", "00-"+traceID+"-"+spanID+"-01")
-		res.TraceID = traceID
+		res.TraceID, res.SpanID = traceID, spanID
 	}
 
 	// Watch the TLS handshake with the monitored host (not hosts it redirects to) to learn when its certificate expires, and time each phase

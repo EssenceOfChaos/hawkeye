@@ -124,6 +124,10 @@ export function GettingStarted() {
         HawkEye only shows the link; it never opens it, so it works for a tracing tool on your private network too. Without a link, they show the
         trace ID to search for.
       </p>
+      <p>
+        On the Pro and Agency plans, HawkEye can also send its own spans for each check (the request and its DNS, connect, TLS and server time) to
+        your OpenTelemetry endpoint. See <Link to="/docs/jaeger-monitoring#send-hawkeye-spans">Send HawkEye’s spans to your tracing</Link>.
+      </p>
     </>
   )
 }
@@ -354,7 +358,27 @@ export function JaegerMonitoring() {
       </p>
       <p>
         HawkEye only shows the link and never opens it, so Jaeger can stay on your private network: the link works for anyone on your team who can
-        reach it. Jaeger may say the trace’s parent span is missing. That parent is HawkEye’s own request, which isn’t sent to Jaeger.
+        reach it. Jaeger may say the trace’s parent span is missing. That parent is HawkEye’s own request: on the Pro and Agency plans, HawkEye can
+        send it too.
+      </p>
+
+      <h2 id="send-hawkeye-spans">Send HawkEye’s spans to your tracing</h2>
+      <p>
+        With HawkEye’s spans, the trace starts with the check itself: a span for the check, one for each request, and under each request the DNS
+        lookup, connection, TLS handshake and server wait. Your server’s span hangs under HawkEye’s request, so you see the time spent before your
+        service saw it. This is on the Pro and Agency plans.
+      </p>
+      <ol>
+        <li>On the <strong>API keys</strong> page, under <strong>Send spans to your tracing</strong>, enter your OTLP/HTTP endpoint, such as{' '}
+          <code>https://otlp.example.com</code>. HawkEye adds <code>/v1/traces</code>.</li>
+        <li>If the endpoint needs a key, add it as a header, such as <code>Authorization</code>. Values are stored encrypted and never shown again.</li>
+        <li>Choose <strong>Send a test span</strong> and look for the service <code>hawkeye</code>.</li>
+      </ol>
+      <p>
+        Every monitor with trace context turned on is then sent, a few seconds after each check. Only the method, host and path go with the spans:
+        never query strings, headers, bodies or credentials. The endpoint must be reachable from the internet on https port 443, such as an
+        OpenTelemetry Collector behind your ingress or a hosted service; a Jaeger collector reachable only inside your network, or only on port 4318,
+        can’t receive them. If the endpoint stops answering, HawkEye tries again for up to an hour and shows the last error on the same page.
       </p>
 
       <h2 id="is-jaeger-up">Know when Jaeger stops working</h2>

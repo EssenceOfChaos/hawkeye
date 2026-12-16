@@ -94,6 +94,11 @@ type StepOutcome struct {
 	// Facts is what the step saw of its response, for failure snapshots: never stored with the result (hence no JSON), with secrets and saved
 	// values hidden.
 	Facts *ResponseFacts `json:"-"`
+	// StartedAt, Method, Host and Path describe the step's request, and SpanID is the span ID it sent (trace context on), for OTLP export. Path
+	// has no query string. Never stored.
+	StartedAt          time.Time `json:"-"`
+	Method, Host, Path string    `json:"-"`
+	SpanID             string    `json:"-"`
 }
 
 // RunWorkflow runs w and returns the monitor's result: the failing step's (named in ErrorSummary), or the last step's when all passed, with
@@ -175,6 +180,10 @@ func (c *Checker) runWorkflow(ctx context.Context, w Workflow, preview bool) (Re
 		t.Timeout = min(t.Timeout, left)
 		t.CaptureBody = w.CaptureBody
 		t.TraceContext, t.traceID = w.TraceContext, out.TraceID
+		step.StartedAt, step.Method = c.now(), t.Method
+		if u, err := url.Parse(t.URL); err == nil {
+			step.Host, step.Path = u.Hostname(), red.clean(u.EscapedPath())
+		}
 		res, resp, err := c.run(ctx, t, jar, preview || len(st.Extractions) > 0)
 		if err != nil {
 			return Result{}, nil, err // shutting down
@@ -190,6 +199,7 @@ func (c *Checker) runWorkflow(ctx context.Context, w Workflow, preview bool) (Re
 			out.CertExpiresAt = res.CertExpiresAt // the first step's host is the one the workflow is about
 		}
 		step.StatusCode, step.ResponseTimeMs, step.Timings, step.Facts = res.StatusCode, res.ResponseTimeMs, res.Timings, red.facts(res.Facts)
+		step.SpanID = res.SpanID
 		if e := res.Excerpt; e != nil {
 			out.Excerpt = &Excerpt{Text: red.trimPartial(red.clean(e.Text)), Truncated: e.Truncated, Binary: e.Binary} // only a failing step has one
 		}

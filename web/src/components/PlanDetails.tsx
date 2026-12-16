@@ -34,6 +34,7 @@ const ADDITIONS: { has: (p: Plan) => boolean; label: (p: Plan) => string }[] = [
   { has: (p) => !!p.maintenance_enabled, label: () => 'Maintenance windows and quiet deploys from CI' },
   { has: (p) => !!p.tcp_enabled, label: () => 'TCP port monitors' },
   { has: (p) => !!p.api_write_enabled, label: () => 'API and Claude can make changes, not just read' },
+  { has: (p) => !!p.otlp_export_enabled, label: () => 'Checks sent as spans to your OpenTelemetry tracing' },
   { has: (p) => !!p.status_page_branding, label: () => 'Status pages with your clients’ logos and colors' },
   { has: (p) => !!p.status_page_white_label, label: () => 'White-label status pages, no HawkEye branding' },
   { has: (p) => (p.max_status_page_domains ?? 0) > 0, label: () => 'Status pages on your clients’ own domains' },

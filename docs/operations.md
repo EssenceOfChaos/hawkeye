@@ -26,7 +26,8 @@ Starts with Phase 4; extended in Phase 8.
 | `hawkeye_rechecks_total{result}` | immediate re-checks after a first failure: `failed` confirmed it, `passed` was a false alarm avoided. `passed` far above `failed` for one site usually means it is flapping |
 | `hawkeye_jobs_reclaimed_total` | jobs picked up after a worker died or a retry; a steady trickle after deploys is normal, a sustained rate is not |
 | `hawkeye_jobs_dropped_total` | jobs given up after `JOB_MAX_ATTEMPTS` — investigate worker errors |
-| `hawkeye_worker_errors_total{stage}` | internal errors (`claim`, `load`, `record`, `complete`, `sample`, `schedule`; `tcp`: a worker built without TCP checks claimed a TCP monitor's job, which goes back to the queue unrecorded) |
+| `hawkeye_worker_errors_total{stage}` | internal errors (`claim`, `load`, `record`, `complete`, `sample`, `schedule`; `otlp`: a recorded check could not be queued for OTLP export, which is logged and skipped; `tcp`: a worker built without TCP checks claimed a TCP monitor's job, which goes back to the queue unrecorded) |
+| `hawkeye_otlp_spans_total{outcome}` | checks exported as spans to customers' OpenTelemetry endpoints: `queued` (by any worker), `dropped_full` (the organization had 10,000 waiting), `sent`, `retried`, `dropped` (refused by the endpoint or given up after 5 attempts), `dropped_off` (turned off, or no longer in the plan) and `expired` (waited over an hour). Mostly the customers' own endpoints failing, so no alert: see *OTLP export* |
 | `hawkeye_worker_last_poll_timestamp_seconds` | alert if older than ~1 minute: workers are not polling |
 
 Monitor the engine from outside the application (an external uptime check on `/healthz` and `/readyz`); the product must never be the
@@ -496,6 +497,22 @@ Deploy, secrets only). The account needs a verified email address and two-factor
 on (sign out and back in after turning it on); without these, the page stays a 404. Each
 opening is recorded in that person's own security log (`account.staff_page_viewed`), and each announcement as
 `account.waitlist_launch_announced`.
+
+### OTLP export
+
+Pro and Agency organizations can have HawkEye send each check of a monitor with trace context to their own OpenTelemetry endpoint (API keys page,
+`internal/otlpexport`, `docs/plan-tracing.md`). Workers, regional ones too, add each recorded check to `otlp_span_queue` (at most 10,000 per
+organization); the primary's `otlp_export` job sends them, up to 100 checks of one organization per request, and is the only process that opens the
+endpoints' encrypted headers. Nothing to set: it runs whenever the primary does.
+
+- **A customer says nothing arrives.** Their setting (`otlp_exports`) shows `last_success_at` and `last_error` in the app, where they can also send a
+  test span; most problems are theirs to fix (a wrong path, a refused key, an endpoint on a private network or on port 4318, which HawkEye can't
+  reach). Check the monitor has trace context on: only those are exported.
+- **The queue grows.** `SELECT organization_id, count(*), min(created_at) FROM otlp_span_queue GROUP BY 1`. One organization's slow or failing
+  endpoint waits in backoff without holding up the others; spans over an hour old are dropped. Rows with a `locked_until` long past mean the job
+  stopped mid-batch: they are claimed again on their own.
+- **`dropped_full` rises.** An organization's endpoint has been failing for a while and its queue is full; its new checks are not exported until it
+  drains. Nothing to do on our side.
 
 ### Monthly PDF reports
 
