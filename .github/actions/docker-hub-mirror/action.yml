@@ -1,0 +1,15 @@
+name: Pull Docker Hub images through a mirror
+description: >-
+  Sets mirror.gcr.io (Google's public Docker Hub mirror) as the runner's registry mirror. Docker Hub limits anonymous pulls per IP and
+  GitHub-hosted runners share IPs, so jobs failed with "429 Too Many Requests". Docker falls back to Docker Hub for an image the mirror lacks.
+  Covers pulls made by steps (docker run, docker compose, image builds), not a job's service containers, which start before any step.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        conf=/etc/docker/daemon.json
+        current=$(sudo cat "$conf" 2>/dev/null || echo '{}')
+        echo "$current" | jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' | sudo tee "$conf" > /dev/null
+        sudo systemctl restart docker
+        docker info --format '{{json .RegistryConfig.Mirrors}}' | grep -q mirror.gcr.io
