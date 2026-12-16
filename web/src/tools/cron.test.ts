@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import agreement from '../../../internal/cronschedule/testdata/agreement.json'
+// ?raw, as seo.test.ts reads the Caddyfile: the web image is built from web/ alone, where type-checking a JSON import outside it fails.
+import agreementText from '../../../internal/cronschedule/testdata/agreement.json?raw'
 import { clock, explain, fieldText, firstRunWithin, nextRuns, ordinal, parseCron } from './cron'
 
 type Case = { expr: string; tz?: string; from: string; invalid?: boolean; next?: string[] }
+
+const agreement = JSON.parse(agreementText) as Case[]
 
 const iso = (t: number) => new Date(t).toISOString().replace('.000Z', 'Z')
 
@@ -14,10 +17,10 @@ function read(expr: string) {
 
 describe('the explainer agrees with heartbeat monitors (internal/cronschedule)', () => {
   it('has the cases', () => {
-    expect((agreement as Case[]).length).toBeGreaterThan(100)
+    expect(agreement.length).toBeGreaterThan(100)
   })
 
-  it.each((agreement as Case[]).map((c) => [`${c.expr || '(empty)'}${c.tz ? ` in ${c.tz}` : ''} from ${c.from}`, c] as const))('%s', (_, c) => {
+  it.each(agreement.map((c) => [`${c.expr || '(empty)'}${c.tz ? ` in ${c.tz}` : ''} from ${c.from}`, c] as const))('%s', (_, c) => {
     const from = Date.parse(c.from)
     const zone = c.tz || 'UTC'
     const r = parseCron(c.expr)
