@@ -1,6 +1,7 @@
 # Plan: checks that land in your tracing (Jaeger and OpenTelemetry)
 
-Status: steps 1, 2 and 3 built (December 2026), and step 4's guide written (`/docs/jaeger-monitoring`, with a section on OTLP export).
+Status: done (December 2026). Steps 1, 2 and 3 built, step 4's guide written (`/docs/jaeger-monitoring`, with a section on OTLP export) and the
+post published. Left: posting in CNCF Slack, and a follow-up about OTLP export once it is live.
 
 ## Why
 
@@ -84,6 +85,10 @@ Design:
   page, beside the connected apps.
 - **Reach.** Hosted backends (Grafana Cloud, Honeycomb, Datadog's OTLP intake, an OpenTelemetry Collector behind HTTPS) work; a Jaeger on a
   private network doesn't until private locations exist (`docs/plan-private-locations.md`).
+- **Checked against a real Jaeger** (2026-12-16, Jaeger 2.23.0 on a laptop, through the real worker and export job): Jaeger accepted the batch;
+  the site's server span sat under HawkEye's request span with no missing-parent warning; a failed check (503) showed as errors on the check
+  and the request, with "Received HTTP 503" and the status code; the monitor's query string (`?api_key=…`) was in no span. DNS, connect and TLS
+  spans need a real https site to appear (on a laptop they take 0 ms, and empty phases are skipped).
 
 ## Step 4: content
 
@@ -94,8 +99,12 @@ Design:
   health check (13133, `/status`): the healthcheckv2 README warns that it exposes the collector's internal state. Heartbeats for the
   Elasticsearch index cleaner and rollover cron jobs (not needed with ILM). Private locations would reach the ports directly; the guide doesn't
   mention them until they are built.
-- **A post** for the Jaeger and OpenTelemetry communities: "Open the trace of a failed uptime check in one click." Written (December 2026), to be
-  posted by the owner now that the guide is live.
+- **A post** for the Jaeger and OpenTelemetry communities: "Open the trace of a failed uptime check in one click." Posted by the owner on
+  2026-12-16 in Jaeger's GitHub Discussions ("Show and tell"), about trace links and the guide only. Still to do: `#jaeger` on CNCF Slack (join
+  through https://slack.cncf.io: the workspace's own sign-in page accepts only Linux Foundation addresses), and a follow-up in the same thread
+  about OTLP export once it is deployed. `#opentelemetry` is for project-wide news, so it gets only the OTLP export follow-up, if anything.
+  CNCF Slack forbids off-topic or repeated posts and direct messages offering services; OpenTelemetry's marketing guidelines ask vendors not to
+  imply they are part of OpenTelemetry. Say HawkEye wrote it, and keep it a how-to.
 
 ## Not changed
 
