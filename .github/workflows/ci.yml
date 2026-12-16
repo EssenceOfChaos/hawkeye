@@ -123,6 +123,15 @@ jobs:
     needs: [backend, frontend, scripts]
     steps:
       - uses: actions/checkout@v4
+      # Docker Hub limits anonymous pulls per IP, and runners share IPs: smoke failed with "429 Too Many Requests" while pulling postgres and
+      # mailpit. Pull through Google's public Docker Hub mirror instead; Docker falls back to Docker Hub for an image the mirror doesn't have.
+      - name: Pull Docker Hub images through a mirror
+        run: |
+          conf=/etc/docker/daemon.json
+          current=$(sudo cat "$conf" 2>/dev/null || echo '{}')
+          echo "$current" | jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' | sudo tee "$conf" > /dev/null
+          sudo systemctl restart docker
+          docker info --format '{{json .RegistryConfig.Mirrors}}' | grep -q mirror.gcr.io
       - name: Start the stack
         run: make smoke-up
       - name: Smoke test
