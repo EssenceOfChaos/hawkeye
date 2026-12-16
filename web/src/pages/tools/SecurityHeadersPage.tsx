@@ -1,0 +1,196 @@
+import { useState } from 'react'
+import { Link } from 'react-router'
+import { api, ApiError, type HeaderFinding, type HeaderReport } from '../../api'
+import { trackEvent } from '../../analytics'
+import { Alert } from '../../components/Alert'
+import { Field } from '../../components/Field'
+import { ToolShell } from '../../components/ToolShell'
+import { HEADER_ADVICE } from '../../tools/headerAdvice'
+import { useToolUse } from '../../tools/useToolTracking'
+
+const ICON: Record<HeaderFinding['result'], string> = { pass: '✔', warn: '⚠', fail: '✖', info: 'ℹ' }
+const LABEL: Record<HeaderFinding['result'], string> = { pass: 'Good', warn: 'Could be better', fail: 'Missing or ineffective', info: 'Note' }
+
+function gradeTone(g: HeaderReport['grade']): 'valid' | 'expiring' | 'expired' {
+  if (g === 'A+' || g === 'A') return 'valid'
+  if (g === 'B' || g === 'C') return 'expiring'
+  return 'expired'
+}
+
+function Finding({ f }: { f: HeaderFinding }) {
+  const advice = HEADER_ADVICE[f.id]
+  const suggest = advice?.example && (f.result === 'fail' || f.result === 'warn' || (f.id === 'xss_protection' && f.result === 'info'))
+  return (
+    <li className={`header-finding header-${f.result}`}>
+      <span className="header-icon" aria-hidden="true">{ICON[f.result]}</span>
+      <div>
+        <h4>
+          {advice?.title ?? f.header} <span className="hint mono">{f.header}</span>
+          <span className="sr-only"> · {LABEL[f.result]}</span>
+        </h4>
+        <p>{f.detail}</p>
+        {f.value && <p className="header-value mono">{f.value}</p>}
+        {suggest && <p className="hint">For example: <span className="mono">{advice.example}</span></p>}
+      </div>
+    </li>
+  )
+}
+
+function Result({ r }: { r: HeaderReport }) {
+  const graded = r.findings.filter((f) => f.graded)
+  const others = r.findings.filter((f) => !f.graded)
+  const good = graded.filter((f) => f.result === 'pass').length
+  return (
+    <section className="card tool-report" aria-labelledby="headers-result-h">
+      <div className={`tool-status ssl-${gradeTone(r.grade)}`}>
+        <span className="header-grade" aria-hidden="true">{r.grade}</span>
+        <div>
+          <h2 id="headers-result-h">{r.host} scores {r.grade}</h2>
+          <p>{good} of {graded.length} security headers set well.</p>
+        </div>
+      </div>
+      {!r.https && (
+        <Alert tone="warning">
+          {r.https_error === 'tls'
+            ? 'HTTPS failed (the certificate may be invalid or expired), so these are the headers sent over plain http.'
+            : 'The site doesn’t answer over HTTPS, so these are the headers sent over plain http.'}{' '}
+          Without HTTPS, the grade is F. <Link to="/tools/ssl-certificate-checker">Check the certificate</Link>.
+        </Alert>
+      )}
+      {r.final_url && <p className="hint">Redirected to <span className="mono">{r.final_url}</span>: these are its headers.</p>}
+      {r.status_code >= 400 && (
+        <p className="hint">The page answered with status {r.status_code}. Error pages sometimes send different headers from the rest of the site.</p>
+      )}
+
+      <h3>Graded headers</h3>
+      <ul className="header-findings">{graded.map((f) => <Finding key={f.id} f={f} />)}</ul>
+      <h3>Also checked</h3>
+      <ul className="header-findings">{others.map((f) => <Finding key={f.id} f={f} />)}</ul>
+
+      {r.cookies && r.cookies.length > 0 && (
+        <>
+          <h3>Cookies the page sets</h3>
+          <div className="table-wrap">
+            <table className="tool-table">
+              <thead>
+                <tr><th scope="col">Name</th><th scope="col">Secure</th><th scope="col">HttpOnly</th><th scope="col">SameSite</th></tr>
+              </thead>
+              <tbody>
+                {r.cookies.map((c, i) => (
+                  <tr key={`${c.name}-${i}`}>
+                    <th scope="row" className="mono">{c.name}</th>
+                    <td>{c.secure ? <span className="tool-pass">Yes</span> : <span className="tool-fail">No</span>}</td>
+                    <td>{c.http_only ? 'Yes' : 'No'}</td>
+                    <td>{c.same_site ?? <span className="hint">Not set (Lax)</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      <details className="explain">
+        <summary>All response headers ({r.headers.length})</summary>
+        <dl className="header-raw mono">
+          {r.headers.map((h, i) => (
+            <div key={`${h.name}-${i}`}><dt>{h.name}</dt><dd>{h.value}</dd></div>
+          ))}
+        </dl>
+        <p className="hint">Cookie values are hidden: we never return or keep them.</p>
+      </details>
+      <p className="hint">Checked {new Date(r.checked_at).toLocaleString()} from <span className="mono">{r.url}</span>.</p>
+    </section>
+  )
+}
+
+export function SecurityHeadersPage() {
+  const used = useToolUse('security-headers-checker')
+  const [host, setHost] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [report, setReport] = useState<HeaderReport | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  async function onSubmit(e: React.SubmitEvent) {
+    e.preventDefault()
+    if (busy) return
+    used()
+    setBusy(true)
+    setError(null)
+    try {
+      const r = await api<HeaderReport>('POST', '/tools/header-check', { host })
+      setReport(r)
+      trackEvent('tool_result', { tool: 'security-headers-checker', status: r.grade })
+    } catch (err) {
+      setReport(null)
+      setError(err instanceof ApiError ? err.message : 'We could not reach the checker. Check your connection and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <ToolShell
+      tool="security-headers-checker"
+      title="Security Headers Checker"
+      intro="Grade a website’s HTTP security headers (HSTS, Content Security Policy, clickjacking protection and more), and see what to add."
+      cta={{
+        heading: 'Keep watching your site, not just its headers',
+        text: 'HawkEye checks your website every minute from several locations, alerts you when it goes down, and warns you before its certificate expires.',
+      }}
+    >
+      <form className="card" onSubmit={onSubmit} noValidate aria-labelledby="headers-form-h">
+        <h2 id="headers-form-h">Check a website</h2>
+        <Field
+          label="Website"
+          type="text"
+          inputMode="url"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder="example.com"
+          value={host}
+          onChange={(e) => setHost(e.target.value)}
+          hint="A domain such as example.com. We check its home page; anything after the domain is ignored."
+        />
+        <button type="submit" disabled={busy || host.trim() === ''}>{busy ? 'Checking…' : 'Check headers'}</button>
+      </form>
+
+      <div aria-live="polite">
+        {busy && <p role="status"><span className="d-loading d-loading-spinner d-loading-sm" aria-hidden="true" /> Requesting the home page…</p>}
+        {error && <Alert>{error}</Alert>}
+        {report && !busy && <Result r={report} />}
+      </div>
+
+      <section aria-labelledby="headers-help-h">
+        <h2 id="headers-help-h">What are security headers?</h2>
+        <p>
+          They are lines a web server adds to every response that tell the browser how to protect visitors: to always use HTTPS, which scripts may run,
+          whether other sites may show the page in a frame, and how much to reveal when a visitor follows a link elsewhere. They cost nothing to add, and
+          most are one line in your web server, CDN or framework configuration.
+        </p>
+        <details className="explain">
+          <summary>How is the grade worked out?</summary>
+          <p>
+            Six headers are graded: Strict-Transport-Security, Content-Security-Policy, X-Content-Type-Options, clickjacking protection (X-Frame-Options or
+            the policy’s frame-ancestors), Referrer-Policy and Permissions-Policy. Each set well counts one point, and one with a weakness half. Six points is
+            an A, and an A+ also needs plain http to redirect to https. Five and a half or more is A, then B, C and D a point apart; below that is F. A site
+            that doesn’t serve HTTPS gets F, whatever else it sends.
+          </p>
+        </details>
+        <details className="explain">
+          <summary>How does this check work?</summary>
+          <p>
+            We request the site’s home page once over HTTPS (or plain http, if HTTPS doesn’t answer), follow its redirects, and read the headers of the page
+            it ends on. We also ask for the http address without following it, to see whether it redirects to https. We don’t read the page itself, we never
+            return or keep cookie values, and we don’t save a record of the sites people check. Answers are reused for up to 30 seconds.
+          </p>
+        </details>
+        <p>
+          Checking a certificate? Use the <Link to="/tools/ssl-certificate-checker">SSL Certificate Checker</Link>. Wondering whether a site is up at all?
+          Try <Link to="/tools/is-website-down">Is My Website Down?</Link>
+        </p>
+      </section>
+    </ToolShell>
+  )
+}
