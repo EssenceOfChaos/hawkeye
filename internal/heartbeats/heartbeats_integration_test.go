@@ -462,7 +462,9 @@ func TestScheduledHeartbeats(t *testing.T) {
 	if err := heartbeats.MarkIntake(ctx, e.pool); err != nil {
 		t.Fatal(err)
 	}
-	exec(`UPDATE monitors SET last_ping_at = now() - interval '12 hours', ping_deadline = now() - interval '1 minute' WHERE id = $1`, m.ID)
+	// The last ping is 10 minutes past an hour, about 12 hours ago. Never "exactly 12 hours ago": in the last 30 seconds of an hour that would be an
+	// early ping for the next hour (cronschedule's earlyPing), and the hourly check below would then fairly expect the run after that.
+	exec(`UPDATE monitors SET last_ping_at = date_trunc('hour', now()) - interval '11 hours 50 minutes', ping_deadline = now() - interval '1 minute' WHERE id = $1`, m.ID)
 	if st := e.sweep(); st.Missed != 1 {
 		t.Fatalf("sweep %+v", st)
 	}
