@@ -256,7 +256,8 @@ The owner chose the proposal for each open question below:
 3. **Default allowlist:** everything except cloud metadata and loopback; setup and the docs recommend setting `HAWKEYE_AGENT_ALLOW`.
 4. **Kinds in v1:** `http`, `workflow`, `tcp` and `dns`; only `http` and `tcp` if step 2 runs long.
 5. **Offline:** 90 s to start (tune it from the metrics), and the "private location offline" alert goes to the same destinations as outages,
-   with routing, delays, quiet hours and grouping.
+   with their routing. Delays, quiet hours and grouping were in the proposal but don't apply (changed while building step 3: see "Offline
+   handling").
 
 The decision to go ahead was made from the owner's judgment of demand rather than a fixed sign-up count.
 
