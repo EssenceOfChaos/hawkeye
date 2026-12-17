@@ -59,7 +59,7 @@ func NtfyURL(topic, token string) (*url.URL, string, error) {
 		case u.Scheme != "https":
 			return bad("destination", "must start with https://")
 		case u.User != nil:
-			return bad("destination", "must not contain a username or password; use an access token")
+			return bad("destination", "must not include sign-in details; use an access token instead")
 		case u.Port() != "" && u.Port() != "443":
 			return bad("destination", "must use port 443")
 		case net.ParseIP(u.Hostname()) != nil:
