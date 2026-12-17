@@ -1,6 +1,6 @@
 # Plan: ntfy alerts
 
-Status: **planned** (2026-12-17). Not built yet. Decided with the owner on 2026-12-17: on **every plan**, and the priority mapping below.
+Status: **built, in review** (2026-12-17, branch `feat/ntfy-alerts`). Decided with the owner on 2026-12-17: on **every plan**, and the priority mapping below.
 
 ## Why
 
@@ -78,18 +78,19 @@ That's exactly when alerts matter most.
 
 How the design handles it:
 
-1. **Find out first** (step 1 below): does publishing with an access token count against the token's account instead of our IP? ntfy's docs
-   say tier limits replace the defaults once a user has a tier, but not plainly whether an authenticated publisher stops sharing the IP's
-   bucket. Check ntfy's source (`server/visitor.go`) and send a short burst to ntfy.sh with and without a token from a test machine, within its
-   limits. The answer decides whether the form only *recommends* a token for ntfy.sh or *warns strongly*.
-2. **Pace anonymous ntfy.sh sends ourselves.** The dispatcher keeps a small budget for anonymous posts to `ntfy.sh`, below ntfy's refill rate,
-   and holds the rest for a few seconds instead of sending into a 429. Alerts that wait are sent in order of priority: outages before
-   recoveries. Grouping already turns a wide outage into one message per destination after the first, so in practice this stays small.
+1. **Answered 2026-12-17 from ntfy's source** (`server/visitor.go`): a user **with a paid tier** is limited by their account (`user:<id>`), but
+   a user **without a tier** is keyed by IP and "shares the IP's anonymous count". So a token helps only with a paid ntfy.sh plan; for most
+   customers, our pacing does the work. The form says a token from a paid plan gives alerts their own allowance, and doesn't push tokens
+   otherwise. No test burst was sent to ntfy.sh.
+2. **Pace anonymous ntfy.sh sends ourselves.** The dispatcher keeps a budget for anonymous posts to `ntfy.sh` (a burst of 40, then one every
+   12 seconds), below ntfy's, and holds the rest instead of sending into a 429. A held delivery isn't an attempt. Recoveries wait 10 seconds
+   longer than outages, so outages go first. Grouping already turns a wide outage into one message per destination after the first, so in practice this stays small.
    Self-hosted servers and posts with a token aren't paced by us.
-3. **Honor `Retry-After`.** The dispatcher already retries 429 with its own backoff (`statusError` in `channels.go`). For ntfy, use ntfy's
-   `Retry-After` when given (capped, like `internal/otlpexport`'s `later`).
-4. **Measure it.** Count ntfy sends by outcome and host type (`ntfy.sh` anonymous, `ntfy.sh` token, self-hosted). Alert when 429s from
-   ntfy.sh go beyond a handful an hour, so we know before customers do.
+3. **Honor `Retry-After`.** On a 429 or 503 the retry waits for the receiver's `Retry-After` or the usual backoff, whichever is longer (every
+   channel, capped at 3 hours). A shorter `Retry-After` never shortens the backoff, so a busy receiver can't use up a delivery's attempts in
+   seconds.
+4. **Measure it.** `hawkeye_ntfy_requests_total{server,auth,outcome}`; **HawkEyeNtfyRateLimited** fires on more than 5 posts to ntfy.sh refused
+   in an hour (`docs/operations.md#ntfy-alerts-are-delayed`).
 5. **If it's still a problem, ask ntfy.** Ask its maintainer whether a service sending its customers' alerts should register an account or use
    another arrangement. Don't do this unless step 4 shows it's needed. Never spread sends across addresses to get around their limit.
 
@@ -109,14 +110,14 @@ No new table. A destination is a `notification_settings` row with `channel = 'nt
 
 ### Input and validation (`internal/notifications/ntfy.go`)
 
-The form has three fields: **server** (defaults to `https://ntfy.sh`), **topic**, and **access token** (optional). Also accept a pasted topic
-URL (`https://ntfy.sh/my-topic`) in the topic field and split it.
+The form has two fields: **topic** (a name on ntfy.sh, or the full topic URL on any server) and **access token** (optional). The API takes the
+topic as `destination` and the token as `token`.
 
 - Server: `https`, port 443, a host name rather than an IP address, no user info, no path, at most 2,048 characters. These are the same
   rules as `ParseURL`.
 - Topic: `[-_A-Za-z0-9]`, 1 to 64 characters, ntfy's rule. Topics starting with `up` are ntfy's UnifiedPush topics, which are limited by
   subscriber and fail with 507 when there's none: refuse them with a short explanation.
-- Token: `tk_` followed by 29 characters (32 in all), ntfy's format.
+- Token: `tk_` followed by 29 letters and digits (32 in all), ntfy's format.
 - On ntfy.sh without a token, the form says that public topics can be read by anyone who knows the name, and suggests a long random topic.
   The form offers one, generated in the browser.
 
@@ -128,8 +129,7 @@ A JSON POST to the server's root, the form ntfy recommends for clients:
 - `message`: the chat lines in plain text, without markdown (most ntfy clients show plain text), truncated to fit ntfy's 4,096 bytes with
   "…and N more" for grouped messages.
 - `priority`: from the table above.
-- `tags`: one emoji tag per tone (`rotating_light` down, `white_check_mark` recovered, `warning` slow and expiring, `mag` DNS change). ntfy
-  shows the emoji before the title.
+- No `tags`: the title already starts with the emoji the other chat channels show (🔴, ✅, 🐢, 🔀), so tags would repeat it.
 - `click` and one `view` action, "Open in HawkEye", both pointing to the incident or monitor.
 
 It's built from the same `chatContent` as the other chat channels, so grouped alerts, failure snapshots, AI analysis lines and trace links
@@ -186,4 +186,4 @@ come with it unchanged.
 
 ## Open questions
 
-- Does an access token move a publisher off ntfy.sh's per-IP limit? Build step 1 answers it before any code.
+None. The token question is answered under "ntfy.sh's limits".

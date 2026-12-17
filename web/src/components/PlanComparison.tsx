@@ -60,7 +60,7 @@ const INCLUDED = [
   'Alerts that show what changed: status, headers and timings',
   'Response times split into DNS, connect, TLS and server time',
   'SSL certificate and domain expiry warnings',
-  'Email, Slack, Teams, Discord, Telegram, PagerDuty and webhook alerts',
+  'Email, Slack, Teams, Discord, Telegram, ntfy, PagerDuty and webhook alerts',
   'Two-factor sign-in',
 ]
 

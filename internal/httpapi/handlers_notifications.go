@@ -103,6 +103,7 @@ func (h *handlers) createSetting(c *echo.Context) error {
 		Destination string `json:"destination"`
 		BotToken    string `json:"bot_token"` // Telegram only
 		Region      string `json:"region"`    // PagerDuty only: us (default) or eu
+		Token       string `json:"token"`     // ntfy only: an optional access token
 	}
 	if err := bind(c, &in); err != nil {
 		return err
@@ -112,8 +113,11 @@ func (h *handlers) createSetting(c *echo.Context) error {
 	case notifications.IsURLChannel(in.Channel):
 		// The test message is delivered before anything is saved; the signing secret is shown only in this response.
 		extra := in.BotToken
-		if in.Channel == notifications.ChannelPagerDuty {
+		switch in.Channel {
+		case notifications.ChannelPagerDuty:
 			extra = in.Region
+		case notifications.ChannelNtfy:
+			extra = in.Token
 		}
 		s, secret, err := h.notifications.CreateURL(c.Request().Context(), currentOrg(c), in.Channel, in.Destination, extra)
 		if err != nil {
@@ -126,7 +130,7 @@ func (h *handlers) createSetting(c *echo.Context) error {
 		}
 		return c.JSON(http.StatusCreated, out)
 	default:
-		return mapError(validation.New("channel", "must be email, webhook, slack, discord, teams, telegram or pagerduty"))
+		return mapError(validation.New("channel", "must be email, webhook, slack, discord, teams, telegram, pagerduty or ntfy"))
 	}
 	// Adding a recipient emails a third party: cap how often any one address can be targeted.
 	if !h.emailBudget(c, "alert-confirm", in.Destination) {

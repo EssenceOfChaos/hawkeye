@@ -24,7 +24,7 @@ const PHRASES = ['has one price, no add-ons.', 'checks the JSON your API returns
 const FREE_ROWS = [
   { feature: 'Monitors', hawkeye: `${free.max_monitors}, ${every(free.minimum_check_interval_seconds)}`, them: `${BETTERSTACK.free.monitors}, plus ${BETTERSTACK.free.heartbeats} heartbeats, every ${BETTERSTACK.free.minutes} minutes` },
   { feature: 'Status pages', hawkeye: `${free.max_status_pages}`, them: `${BETTERSTACK.free.statusPages}` },
-  { feature: 'Alert channels', hawkeye: 'Email, Slack, Teams, Discord, Telegram, PagerDuty, webhooks', them: 'Slack and email' },
+  { feature: 'Alert channels', hawkeye: 'Email, Slack, Teams, Discord, Telegram, ntfy, PagerDuty, webhooks', them: 'Slack and email' },
   { feature: 'Domain expiry', hawkeye: `${count(free.max_domains)} domains`, them: 'Paid plans' },
   { feature: 'JSON checks on API responses', hawkeye: 'Included', them: 'Not listed (keyword match)' },
   { feature: 'Multi-step API checks', hawkeye: `${count(free.max_workflows)}`, them: 'Not listed' },
@@ -38,7 +38,7 @@ const BEYOND = [
   { title: 'Multi-step API checks', text: `Sign in, pass the token to the next request and check the answer. ${count(pro.max_workflows)} on ${pro.name}.` },
   { title: 'DNS change alerts', text: 'An alert when a record changes, with before and after. Better Stack’s DNS monitor checks that a DNS server responds.' },
   { title: 'Domain expiry on Free', text: `Warnings before a domain lapses, ${count(free.max_domains)} domains on Free. Better Stack’s need a paid plan.` },
-  { title: 'Every channel on Free', text: 'Teams, Discord, Telegram, PagerDuty and webhooks on every plan. Better Stack Free lists Slack and email.' },
+  { title: 'Every channel on Free', text: 'Teams, Discord, Telegram, ntfy, PagerDuty and webhooks on every plan. Better Stack Free lists Slack and email.' },
 ]
 
 const BETTERSTACK_WINS = [

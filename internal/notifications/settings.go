@@ -413,6 +413,17 @@ func testReason(channel string, err error) string {
 	if channel == ChannelPagerDuty && errors.As(err, &se) && se.code == http.StatusBadRequest {
 		return "PagerDuty did not accept the integration key: check that it is an Events API v2 key and that the region matches your PagerDuty account"
 	}
+	if channel == ChannelNtfy && errors.As(err, &se) {
+		switch se.code {
+		case http.StatusUnauthorized:
+			return reason + "; ntfy did not accept the access token"
+		case http.StatusForbidden:
+			return reason + "; the topic is reserved by another ntfy account, or the access token can't publish to it"
+		case http.StatusTooManyRequests:
+			return reason + "; the ntfy server is limiting messages right now, try again in a minute"
+		}
+		return reason
+	}
 	if channel != ChannelTelegram || !errors.As(err, &se) {
 		return reason
 	}

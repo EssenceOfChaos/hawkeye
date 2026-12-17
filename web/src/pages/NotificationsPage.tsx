@@ -12,9 +12,16 @@ import { useConfirm } from '../components/useConfirm'
 
 type Channel = NotificationSetting['channel']
 
-const channelNames: Record<Channel, string> = { email: 'Email', slack: 'Slack', discord: 'Discord', teams: 'Microsoft Teams', telegram: 'Telegram', pagerduty: 'PagerDuty', webhook: 'Webhook' }
+const channelNames: Record<Channel, string> = { email: 'Email', slack: 'Slack', discord: 'Discord', teams: 'Microsoft Teams', telegram: 'Telegram', pagerduty: 'PagerDuty', ntfy: 'ntfy', webhook: 'Webhook' }
 
 /** How to ask for each channel that takes a URL. */
+/** A topic name nobody can guess: on ntfy.sh, anyone who knows a topic's name can read what is posted to it. */
+function randomNtfyTopic(): string {
+  const alphabet = 'abcdefghijkmnpqrstuvwxyz23456789'
+  const bytes = crypto.getRandomValues(new Uint8Array(20))
+  return 'hawkeye-' + Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('')
+}
+
 const urlFields: Record<'slack' | 'discord' | 'teams' | 'webhook', { label: string; placeholder: string; hint: string }> = {
   slack: {
     label: 'Slack incoming webhook URL',
@@ -243,6 +250,7 @@ export function NotificationsPage() {
   const [address, setAddress] = useState('')
   const [botToken, setBotToken] = useState('') // Telegram, own bot only
   const [region, setRegion] = useState<'us' | 'eu'>('us') // PagerDuty: the account's service region
+  const [ntfyToken, setNtfyToken] = useState('') // ntfy: an optional access token
   const [telegramBot, setTelegramBot] = useState('') // HawkEye's bot, when chats can be connected through it
   const [ownBot, setOwnBot] = useState(false) // the advanced option: the customer's own bot
   const [secret, setSecret] = useState<string | null>(null)
@@ -315,10 +323,12 @@ export function NotificationsPage() {
     try {
       const body = channel === 'telegram' ? { channel, destination: address, bot_token: botToken }
         : channel === 'pagerduty' ? { channel, destination: address, region }
+        : channel === 'ntfy' ? { channel, destination: address, token: ntfyToken }
           : { channel, destination: address }
       const r = await api<{ notification_setting: NotificationSetting; signing_secret?: string }>('POST', '/notification-settings', body)
       setAddress('')
       setBotToken('')
+      setNtfyToken('')
       setSecret(r.signing_secret ?? null)
       setNotice(
         channel !== 'email'
@@ -329,7 +339,7 @@ export function NotificationsPage() {
       )
       await load()
     } catch (err) {
-      if (err instanceof ApiError && (err.fields.destination || err.fields.bot_token || err.fields.region)) setFieldErrors(err.fields)
+      if (err instanceof ApiError && (err.fields.destination || err.fields.bot_token || err.fields.region || err.fields.token)) setFieldErrors(err.fields)
       else setError(err instanceof ApiError ? err.message : 'That did not work. Try again.')
     } finally {
       setBusy(false)
@@ -359,7 +369,7 @@ export function NotificationsPage() {
         <PageIcon src={brand.icons.email} />
         <h1>Alert recipients</h1>
       </div>
-      <p>Everything listed here is told when a monitor is confirmed offline, when it recovers, and when a certificate or domain is about to expire: by email, in Slack, Discord, Microsoft Teams or Telegram, in PagerDuty, or by a signed webhook to your own systems.</p>
+      <p>Everything listed here is told when a monitor is confirmed offline, when it recovers, and when a certificate or domain is about to expire: by email, in Slack, Discord, Microsoft Teams or Telegram, as an ntfy push notification, in PagerDuty, or by a signed webhook to your own systems.</p>
       <p className="hint">
         Each destination gets alerts for all monitors, or only for monitors with chosen tags, so each client can get just their own sites’ alerts. To delay a
         monitor’s alerts or hold them overnight, edit the monitor.
@@ -506,6 +516,20 @@ export function NotificationsPage() {
                   {fieldErrors.region && <small className="error">{fieldErrors.region}</small>}
                   <small className="hint">An outage opens a PagerDuty incident and its recovery resolves it. Slowdowns do the same; certificate and domain warnings stay open until you resolve them.</small>
                 </div>
+              </>
+            ) : channel === 'ntfy' ? (
+              <>
+                <Field label="Topic" required autoComplete="off" spellCheck={false} value={address} onChange={(e) => setAddress(e.target.value)}
+                  error={fieldErrors.destination} disabled={!verified || full} placeholder="hawkeye-alerts, or https://ntfy.example.com/alerts"
+                  hint="A topic name on ntfy.sh, or the full topic address on your own ntfy server. Subscribe to it in the ntfy app, then add it here: we send a test message first." />
+                <p className="hint">
+                  On ntfy.sh, anyone who knows a topic’s name can read it.{' '}
+                  <button type="button" className="linklike" disabled={!verified || full} onClick={() => setAddress(randomNtfyTopic())}>Make up a name nobody can guess</button>
+                </p>
+                <Field label="Access token (optional)" autoComplete="off" spellCheck={false} value={ntfyToken} onChange={(e) => setNtfyToken(e.target.value)}
+                  error={fieldErrors.token} disabled={!verified || full} placeholder="tk_…"
+                  hint="For a protected topic, or your own ntfy.sh account. On ntfy.sh, a token from a paid plan gives your alerts their own allowance." />
+                <p className="hint">Outages arrive as urgent notifications, slowdowns and expiry warnings at normal priority, and recoveries quietly. Your server must be reachable from the internet over HTTPS.</p>
               </>
             ) : (
               <Field label={urlFields[channel].label} type="url" required value={address} onChange={(e) => setAddress(e.target.value)}

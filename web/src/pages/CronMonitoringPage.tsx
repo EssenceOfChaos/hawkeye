@@ -35,7 +35,7 @@ const FEATURES = [
   { title: 'Run times', text: 'Ping when a job starts to see how long each run takes, and hear when one hangs.' },
   { title: 'Failures, not just silence', text: 'Report a failure or an exit status and HawkEye alerts at once, instead of waiting for the deadline.' },
   { title: 'The output, kept', text: 'Send the job’s output with the ping. The last 1,000 characters appear in the monitor’s ping log.' },
-  { title: 'Alerts where you work', text: 'Email, Slack, Teams, Discord, Telegram, PagerDuty or webhook, with routing, delays and quiet hours.' },
+  { title: 'Alerts where you work', text: 'Email, Slack, Teams, Discord, Telegram, ntfy, PagerDuty or webhook, with routing, delays and quiet hours.' },
   { title: 'Any scheduler', text: 'cron, systemd timers, Kubernetes, GitHub Actions or Windows Task Scheduler. One HTTP request is all it takes.' },
   { title: 'Fair to your jobs', text: 'If HawkEye itself was unreachable, every job gets until its next run to ping before it counts as missed.' },
   { title: 'Uptime for every job', text: 'Each job’s uptime appears on status pages, badges and reports, like any other monitor.' },
