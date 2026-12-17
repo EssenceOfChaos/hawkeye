@@ -10,6 +10,12 @@ Read with the root `CLAUDE.md`.
   result (`internal/notifications/dispatcher.go`).
 - Deletes and updates that can touch many rows run in bounded batches (`LIMIT`), like `internal/retention`.
 
+## Code the agent ships
+
+- `internal/checks`, `internal/checkspec` and `internal/safehttp` run on customers' machines inside the private location agent: no database,
+  metrics or error-tracking imports there. Recording results belongs in `internal/results`, loading monitors in `internal/runcheck`
+  (`cmd/agent`'s `TestTheAgentLinksNoServerCode` fails otherwise).
+
 ## Tests
 
 - Integration tests use a real Postgres through `TEST_DATABASE_URL`: `testutil.NewDatabase` for a fresh migrated database, `testutil.NewPool`

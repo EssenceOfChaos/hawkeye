@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"hawkeye/internal/checks"
+	"hawkeye/internal/results"
 	"hawkeye/internal/secrets"
 )
 
@@ -22,14 +23,14 @@ func ExcerptContext(incidentID uuid.UUID) string { return "incident_snapshot:" +
 // Snapshot is an incident's failure snapshot as the app and the API show it. The body excerpt is never part of it: it is fetched on its own,
 // by members, in the app (Excerpt).
 type Snapshot struct {
-	CheckedAt  time.Time              `json:"checked_at"`
-	Region     string                 `json:"region"`
-	Facts      checks.ResponseFacts   `json:"facts"`
-	StepIndex  *int                   `json:"step_index"`
-	StepName   *string                `json:"step_name"`
-	Changes    []checks.Change        `json:"changes"`
-	Locations  []checks.LocationState `json:"locations"`
-	HasExcerpt bool                   `json:"has_body_excerpt"`
+	CheckedAt  time.Time               `json:"checked_at"`
+	Region     string                  `json:"region"`
+	Facts      checks.ResponseFacts    `json:"facts"`
+	StepIndex  *int                    `json:"step_index"`
+	StepName   *string                 `json:"step_name"`
+	Changes    []checks.Change         `json:"changes"`
+	Locations  []results.LocationState `json:"locations"`
+	HasExcerpt bool                    `json:"has_body_excerpt"`
 	// BodyRequested: the monitor kept failed responses when this outage was confirmed; with no excerpt, BodyBinary says the response wasn't
 	// text, otherwise it had no body (or the server can't encrypt).
 	BodyRequested bool `json:"body_requested"`
@@ -44,7 +45,7 @@ type Snapshot struct {
 
 // saveSnapshot stores what the confirming check saw, in the transaction that opens the incident. Checks without facts have no snapshot:
 // heartbeats, DNS monitors, and destinations the address rules refused. A failed DNS lookup of a website does have one (its timings).
-func saveSnapshot(ctx context.Context, tx pgx.Tx, box *secrets.Box, incidentID, monitorID uuid.UUID, o checks.Outage) error {
+func saveSnapshot(ctx context.Context, tx pgx.Tx, box *secrets.Box, incidentID, monitorID uuid.UUID, o results.Outage) error {
 	r := o.Result
 	if r.Facts == nil {
 		return nil
@@ -66,7 +67,7 @@ func saveSnapshot(ctx context.Context, tx pgx.Tx, box *secrets.Box, incidentID, 
 			usual = &checks.Timings{DNSMs: bl.DNSMs, ConnectMs: bl.ConnectMs, TLSMs: bl.TLSMs, WaitMs: bl.WaitMs}
 		}
 	}
-	changes := checks.Compare(checks.LastGoodFor(raw, r.FailedStep), *r.Facts, usual)
+	changes := checks.Compare(results.LastGoodFor(raw, r.FailedStep), *r.Facts, usual)
 	if changes == nil {
 		changes = []checks.Change{}
 	}

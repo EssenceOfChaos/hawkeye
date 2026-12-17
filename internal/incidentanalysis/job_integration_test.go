@@ -21,6 +21,7 @@ import (
 	"hawkeye/internal/incidentanalysis"
 	"hawkeye/internal/incidents"
 	"hawkeye/internal/metrics"
+	"hawkeye/internal/results"
 	"hawkeye/internal/testutil"
 )
 
@@ -49,7 +50,7 @@ func (f *fake) Analyze(_ context.Context, facts incidentanalysis.Facts) (inciden
 
 type env struct {
 	pool  *pgxpool.Pool
-	store *checks.Store
+	store *results.Store
 	org   uuid.UUID
 	ai    *fake
 	job   *incidentanalysis.Job
@@ -59,7 +60,7 @@ type env struct {
 func newEnv(t *testing.T, plan string, enabled bool) *env {
 	t.Helper()
 	pool := testutil.NewPool(t)
-	e := &env{pool: pool, store: checks.NewStore(pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}), ai: &fake{},
+	e := &env{pool: pool, store: results.NewStore(pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}), ai: &fake{},
 		clock: time.Now().UTC().Add(-time.Hour).Truncate(time.Second)}
 	e.job = incidentanalysis.NewJob(pool, e.ai, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err := pool.QueryRow(t.Context(), `INSERT INTO organizations (name, ai_analysis_enabled) VALUES ('o', $1) RETURNING id`, enabled).Scan(&e.org); err != nil {

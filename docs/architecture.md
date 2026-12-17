@@ -29,7 +29,9 @@ internal/imports       importing from another monitoring service: the preview (i
 internal/imports/uptimerobot  UptimeRobot's v3 API: a read-only client (rate limits, its own next links only), reading a whole account, and mapping it to a preview (pure)
 cmd/worker             monitoring engine process: scheduler + check workers + metrics endpoint (:9090)
 internal/safehttp      SSRF-safe HTTP client (see docs/security.md)
-internal/checks        runs one check (`Check` for websites, `CheckDNS` for DNS records, `CheckTCP` for TCP ports (worker only, connect-only, results shared per `IP:port` for 10 s), `RunWorkflow` for multi-step API checks, in workflow.go: values passed between steps, redaction), classifies errors, applies results to monitor state (`Apply`, `Store.Record`)
+internal/checks        runs one check (`Check` for websites, `CheckDNS` for DNS records, `CheckTCP` for TCP ports (worker only, connect-only, results shared per `IP:port` for 10 s), `RunWorkflow` for multi-step API checks, in workflow.go: values passed between steps, redaction), classifies errors, and the pure state rule (`Apply`); no database code, so the private location agent carries none
+internal/checkspec     a loaded check ready to run (`Spec`, which also travels to private location agents as JSON) and `Execute`
+internal/results       records results: `Store.Record` applies them to monitor and location state in one transaction with incidents, slowdowns, DNS changes and re-check decisions
 internal/queue         durable PostgreSQL job queue (claim / lease / complete / release)
 internal/scheduler     finds due monitors, enqueues jobs, jitter, backpressure
 internal/worker        bounded-concurrency polling loops, metrics sampler
@@ -38,10 +40,10 @@ internal/agentapi      the API agents use, `/api/v1/agent/*` (agent keys only): 
 cmd/agent              the private location agent customers run (`internal/agent`): claims and runs checks with `internal/checks` under the customer's own allow and deny lists (`agent.Rules`, enforced on the agent; cloud metadata always refused, loopback only when listed, any port), reports results in batches; released by `.github/workflows/agent-release.yml` on `agent-v*` tags
 internal/metrics       Prometheus metrics
 internal/incidents     incident engine (opened/resolved inside the result transaction), incident queries, and incident updates (notes posted on an incident, shown on status pages; migration `000032`)
-internal/heartbeats    heartbeat (cron job) monitors: records pings from /ping/<token> as check results (`checks.Store.RecordTx`), and a sweeper in the worker records missed deadlines and runs that started (/start) but didn't finish; never schedules a check
+internal/heartbeats    heartbeat (cron job) monitors: records pings from /ping/<token> as check results (`results.Store.RecordTx`), and a sweeper in the worker records missed deadlines and runs that started (/start) but didn't finish; never schedules a check
 internal/clientlinks   client view-only links (docs/plan-client-links.md): one per tag, only a SHA-256 hash of the token stored; the public view (`View`, built from rollups like status pages, cached 30 s by token hash and cleared on any change) behind /api/v1/public/client?token=
 internal/cronschedule  heartbeat cron schedules (Kubernetes' parser, IANA time zones) and when a heartbeat is next due: `Expect.Deadline` after a ping, `AfterMiss` after a missed run; used by pings, the sweeper, edits and resuming
-internal/statuspage public status pages (`/status/<slug>`; migration `000014`, several per organization up to `plans.max_status_pages` since `000022`; 30 s cache; exposes only owner-chosen monitor names, states, daily uptime and incident times), internal/maintenance windows (rule in SQL: `in_maintenance`, migration `000013`; `checks.Store.Record` skips state changes and incidents while one applies), internal/notifications recipients + confirmation, enqueue (idempotent), email rendering, webhook/Slack channels (`channels.go`: sealed URLs, signing, SSRF-safe delivery; migration `000012`), retrying dispatcher
+internal/statuspage public status pages (`/status/<slug>`; migration `000014`, several per organization up to `plans.max_status_pages` since `000022`; 30 s cache; exposes only owner-chosen monitor names, states, daily uptime and incident times), internal/maintenance windows (rule in SQL: `in_maintenance`, migration `000013`; `results.Store.Record` skips state changes and incidents while one applies), internal/notifications recipients + confirmation, enqueue (idempotent), email rendering, webhook/Slack channels (`channels.go`: sealed URLs, signing, SSRF-safe delivery; migration `000012`), retrying dispatcher
 internal/reports       range resolution (plan-clamped), check-based uptime, bucketed series, check history, dashboard summary, monthly report data
 internal/reportpdf     draws a monthly uptime report as a PDF (plain Go, standard fonts, its own charts)
 internal/branding      an organization's report branding (name and logo on PDF reports) and the monthly report email setting
@@ -56,7 +58,7 @@ internal/waitlist      "Get notified" sign-ups for coming-soon features
 internal/imports       imports from other services (docs/plan-uptimerobot-import.md): the preview, its questions and gap counts, storage in `imports` (migration `000071`, credentials sealed for 24 hours) and applying through the monitor, destination, maintenance and status page services, once; `import_source`/`import_source_id` on those tables stop anything being made twice. `internal/imports/uptimerobot` reads an account with a read-only key and maps it
 internal/retention     batched per-plan data retention + credential housekeeping (runs inside cmd/worker)
 internal/rollups       hourly totals of check results (check_rollups, with a response-time histogram) built by a job beside the scheduler, and rollups.Source, which readers use to combine them with raw results
-internal/baselines     what each monitor's response times usually are at each UTC hour (monitor_baselines), learned from the rollups' histograms by a job, for "slower than usual" alerts: with `monitors.slow_usual` on, `checks.Store` uses the hour's limit as the slow-response threshold
+internal/baselines     what each monitor's response times usually are at each UTC hour (monitor_baselines), learned from the rollups' histograms by a job, for "slower than usual" alerts: with `monitors.slow_usual` on, `results.Store` uses the hour's limit as the slow-response threshold
 internal/slowshadow    shadow mode for those alerts until they are released: replays new results against the baselines and records the slowdowns that would have opened (slowdown_shadows), without alerting
 internal/billing       Stripe: provider interface (+ SDK implementation and fake), checkout/portal/cancel/resync, signed webhook intake, event processing
 internal/email         Sender interface (console, in-memory and SMTP senders)
@@ -132,7 +134,7 @@ monitors.next_check_at ──► scheduler.Tick ──► check_jobs ──► w
   (default 2) consecutive successes confirm recovery; `unknown → up` on the first success. `Store.Record` returns the `Transition`
   (`WentDown` / `Recovered`) that Phase 5 will turn into incidents and notifications inside the same transaction.
 - **Immediate re-check (migration `000051`, `docs/plan-immediate-recheck.md`):** a first failure of a healthy location on a healthy monitor sets
-  `Outcome.Recheck` (`checks.wantRecheck`): the worker then calls `queue.Recheck`, which puts the *same* job row back with `run_at = now() +
+  `Outcome.Recheck` (`results.wantRecheck`): the worker then calls `queue.Recheck`, which puts the *same* job row back with `run_at = now() +
   RECHECK_DELAY` (default 15 s), `attempts = 0` and `recheck = true`, instead of deleting it. Reusing the row keeps `UNIQUE (monitor_id, region)`,
   adds nothing to queue depth, and the scheduler skips the region meanwhile; if the worker dies first, the lease expiry runs it as an ordinary check.
   The re-check's result counts toward the streaks as usual (so it confirms or clears the failure), but is stored with `check_results.recheck` and left

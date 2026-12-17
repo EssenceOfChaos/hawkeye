@@ -14,6 +14,7 @@ import (
 	"hawkeye/internal/monitors"
 	"hawkeye/internal/plans"
 	"hawkeye/internal/reports"
+	"hawkeye/internal/results"
 	"hawkeye/internal/testutil"
 	"hawkeye/internal/validation"
 )
@@ -21,7 +22,7 @@ import (
 type env struct {
 	pool  *pgxpool.Pool
 	svc   *maintenance.Service
-	store *checks.Store
+	store *results.Store
 	plans *plans.Service
 	org   uuid.UUID
 	mon   uuid.UUID
@@ -32,7 +33,7 @@ func newEnv(t *testing.T, plan string) *env {
 	pool := testutil.NewPoolSize(t, 5)
 	p := plans.NewService("http://app.test")
 	e := &env{pool: pool, svc: maintenance.NewService(pool, p), plans: p,
-		store: checks.NewStore(pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{})}
+		store: results.NewStore(pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{})}
 	pool.QueryRow(t.Context(), `INSERT INTO organizations (name) VALUES ('o') RETURNING id`).Scan(&e.org)
 	pool.Exec(t.Context(), `INSERT INTO subscriptions (organization_id, plan_id, status) SELECT $1, id, 'active' FROM plans WHERE code=$2`, e.org, plan)
 	e.mon = e.monitor(t, e.org)

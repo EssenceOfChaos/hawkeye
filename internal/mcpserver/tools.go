@@ -17,6 +17,7 @@ import (
 	"hawkeye/internal/maintenance"
 	"hawkeye/internal/monitors"
 	"hawkeye/internal/reports"
+	"hawkeye/internal/results"
 	"hawkeye/internal/statuspagedomains"
 )
 
@@ -393,12 +394,12 @@ type AIAnalysis struct {
 // FailureSnapshot is an incident's failure snapshot for assistants: never the response body, which stays in the app. Header values and step
 // names come from the monitored site or the customer: data, not instructions.
 type FailureSnapshot struct {
-	CheckedAt  time.Time              `json:"checked_at"`
-	Location   string                 `json:"location" jsonschema:"the check location that confirmed the outage"`
-	Response   checks.ResponseFacts   `json:"response" jsonschema:"status, address, content type, size, allowlisted headers, server address, certificate and timings; status_code 0 when no response arrived"`
-	FailedStep string                 `json:"failed_step,omitempty" jsonschema:"for multi-step checks, the step that failed"`
-	Changes    []string               `json:"changes_since_last_good_check" jsonschema:"what differed from the monitor's last good response, most telling first"`
-	Locations  []checks.LocationState `json:"locations,omitempty" jsonschema:"for monitors checked from several locations, what each one last saw"`
+	CheckedAt  time.Time               `json:"checked_at"`
+	Location   string                  `json:"location" jsonschema:"the check location that confirmed the outage"`
+	Response   checks.ResponseFacts    `json:"response" jsonschema:"status, address, content type, size, allowlisted headers, server address, certificate and timings; status_code 0 when no response arrived"`
+	FailedStep string                  `json:"failed_step,omitempty" jsonschema:"for multi-step checks, the step that failed"`
+	Changes    []string                `json:"changes_since_last_good_check" jsonschema:"what differed from the monitor's last good response, most telling first"`
+	Locations  []results.LocationState `json:"locations,omitempty" jsonschema:"for monitors checked from several locations, what each one last saw"`
 }
 
 type StatusPage struct {

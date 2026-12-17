@@ -7,8 +7,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"hawkeye/internal/checks"
 	"hawkeye/internal/incidents"
+	"hawkeye/internal/results"
 )
 
 // tagged creates a tag and puts the monitor in it.
@@ -245,7 +245,7 @@ func TestQuietHoursHoldSlowAlertsToo(t *testing.T) {
 		}
 	}
 	run(func(tx pgx.Tx) error {
-		return incidents.Engine{}.SlowStarted(t.Context(), tx, e.monitor, checks.SlowStart{Kind: checks.SlowKindThreshold, ThresholdMs: 1000, ResponseMs: 2500, At: time.Now()})
+		return incidents.Engine{}.SlowStarted(t.Context(), tx, e.monitor, results.SlowStart{Kind: results.SlowKindThreshold, ThresholdMs: 1000, ResponseMs: 2500, At: time.Now()})
 	})
 	var due time.Time
 	e.pool.QueryRow(t.Context(), `SELECT next_attempt_at FROM notification_deliveries WHERE event_type = 'slow'`).Scan(&due)
@@ -253,7 +253,7 @@ func TestQuietHoursHoldSlowAlertsToo(t *testing.T) {
 		t.Fatalf("slow alert due %v, want %v", due, end)
 	}
 	run(func(tx pgx.Tx) error {
-		return incidents.Engine{}.SlowEnded(t.Context(), tx, e.monitor, time.Now(), checks.SlowEndRecovered)
+		return incidents.Engine{}.SlowEnded(t.Context(), tx, e.monitor, time.Now(), results.SlowEndRecovered)
 	})
 	if got := e.recipientsOf(t, "slow"); got["ops@example.com"] != "skipped" {
 		t.Fatalf("slow alert after recovery: %v", got)

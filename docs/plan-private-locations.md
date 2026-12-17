@@ -89,7 +89,7 @@ route, and API keys are rejected here. Every request sends `HawkEye-Agent-Versio
   logged. A job of a kind or feature the agent doesn't list in its capabilities is never handed out. Instead the monitor shows "update the
   agent to run this check".
 - `POST /api/v1/agent/results`: a batch of results. Each result names its job and lease. The server accepts a result only if that lease is
-  still held by **this location**, then records it through the normal path (`checks.Store.Record`: incidents, notifications, rollups). A
+  still held by **this location**, then records it through the normal path (`results.Store.Record`: incidents, notifications, rollups). A
   result whose lease has expired is dropped, as for our own workers. Sizes are capped (excerpt length, header count, batch size), and
   numbers are bounded (no negative or day-long response times).
 - `GET /api/v1/agent/config`: the minimum supported agent version and the poll settings. It's read on start and once an hour.
@@ -224,14 +224,15 @@ email and alert wording, the copy sync tests, and the Checkly compare page (whic
 
 ## Follow-ups found while building
 
-- **The agent binary carries database code.** `internal/checks` holds both the check engine and the result store (`Store`, pgx), and
-  `runcheck.Execute` sits beside `Load`, so `cmd/agent` links pgx, migrations, Sentry and Prometheus it never calls (16 MB). Before launch,
-  move the engine (or `Store` and its state code) into its own package and `Spec`/`Execute` out of `runcheck`, so the agent carries only
-  what runs checks: fewer findings in customers' image scanners.
+- **The agent binary carried database code** (done, 2026-12-17): the result store moved from `internal/checks` to `internal/results`, and
+  `Spec`/`Execute` from `runcheck` to `internal/checkspec`. The agent now links only the check engine, `safehttp` and `uuid` (16 MB to 7 MB).
 - **The repository is public,** so the agent's source is published whatever is decided about "publishing the source" (decision 2). What is
   left to decide is the license under which customers may run and inspect it.
-- **Saving a monitor for a private location** must accept private host names and addresses (website URLs, TCP hosts, DNS expected answers),
-  which `publichost` and `NormalizeDNSExpected` refuse today; step 4 changes validation for monitors that run only from private locations.
+- **Saving a monitor for a private location** (decided 2026-12-17, built in step 4): a monitor that runs only from private locations accepts
+  private and internal targets: private addresses, internal host names (including single-label names such as `intranet`) and any port, for
+  websites, workflows, TCP and DNS (where the expected answer may be a private address). Monitors on HawkEye's regions keep today's rules. A
+  monitor never mixes the two (see "One kind of location per monitor"), and moving one from private locations to HawkEye's regions validates
+  it again, refusing a private target with a message that says why. The agent's own rules still apply on top.
 
 ## Decisions (2026-12-17)
 

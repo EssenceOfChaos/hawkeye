@@ -1,4 +1,4 @@
-package checks
+package results
 
 import (
 	"context"
@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hawkeye/internal/baselines"
+	"hawkeye/internal/checks"
 	"hawkeye/internal/plans"
 	"hawkeye/internal/regions"
 )
@@ -23,9 +24,9 @@ var ErrDiscarded = errors.New("monitor no longer active; result discarded")
 
 // Outcome describes what recording a result changed.
 type Outcome struct {
-	Before, After State
-	Transition    Transition
-	Speed         SpeedTransition // a confirmed slowdown or return to normal speed (monitors with a slow-response threshold)
+	Before, After checks.State
+	Transition    checks.Transition
+	Speed         checks.SpeedTransition // a confirmed slowdown or return to normal speed (monitors with a slow-response threshold)
 	// Recheck asks the caller to check the monitor again from the same location after the store's re-check delay: the result was a first
 	// failure of a healthy monitor (wantRecheck).
 	Recheck bool
@@ -33,10 +34,10 @@ type Outcome struct {
 
 // Outage is a confirmed outage, as Incidents.Opened receives it.
 type Outage struct {
-	Failures int    // the current failure streak
-	Summary  string // the result's summary, with where it was seen from and how it was confirmed
-	Result   Result // the confirming check, for the failure snapshot (Facts, FailedStep, Excerpt)
-	Region   string // where the confirming check ran
+	Failures int           // the current failure streak
+	Summary  string        // the result's summary, with where it was seen from and how it was confirmed
+	Result   checks.Result // the confirming check, for the failure snapshot (Facts, FailedStep, Excerpt)
+	Region   string        // where the confirming check ran
 	// Locations is what each of a multi-location monitor's locations last saw; nil with one location.
 	Locations []LocationState
 }
@@ -85,10 +86,10 @@ const (
 
 // SlowStart is what opening a slowdown records.
 type SlowStart struct {
-	Kind                    string   // SlowKindThreshold or SlowKindUsual
-	ThresholdMs, ResponseMs int      // the limit that applied, and the confirming check's response time
-	UsualP50Ms, UsualP90Ms  int      // the hour's usual range; 0 for SlowKindThreshold
-	Timings                 *Timings // the confirming check's breakdown (nil when it has none), for explaining what got slower
+	Kind                    string          // SlowKindThreshold or SlowKindUsual
+	ThresholdMs, ResponseMs int             // the limit that applied, and the confirming check's response time
+	UsualP50Ms, UsualP90Ms  int             // the hour's usual range; 0 for SlowKindThreshold
+	Timings                 *checks.Timings // the confirming check's breakdown (nil when it has none), for explaining what got slower
 	At                      time.Time
 }
 
@@ -96,7 +97,7 @@ type SlowStart struct {
 type speedSettings struct {
 	thresholdMs *int // nil: slow-response alerts are off (or "slower than usual" while the baseline is learning)
 	checks      int
-	state       SlowState // Slow is true while a slowdown is open
+	state       checks.SlowState // Slow is true while a slowdown is open
 	// "Slower than usual": thresholdMs is the limit the baseline learned for the result's UTC hour, p50 and p90 that hour's usual range.
 	usual     bool
 	p50, p90  int
@@ -108,7 +109,7 @@ type speedSettings struct {
 const usualHourSQL = `extract(hour from $2::timestamptz AT TIME ZONE 'UTC')::int + 1`
 
 // start is what a slowdown opened by this response records.
-func (sp *speedSettings) start(responseMs int, timings *Timings, at time.Time) SlowStart {
+func (sp *speedSettings) start(responseMs int, timings *checks.Timings, at time.Time) SlowStart {
 	st := SlowStart{Kind: SlowKindThreshold, ThresholdMs: *sp.thresholdMs, ResponseMs: responseMs, Timings: timings, At: at}
 	if sp.usual {
 		st.Kind, st.UsualP50Ms, st.UsualP90Ms = SlowKindUsual, sp.p50, sp.p90
@@ -138,14 +139,14 @@ func (sp *speedSettings) newNormal(at time.Time, responseMs int) bool {
 
 type Store struct {
 	pool       *pgxpool.Pool
-	thresholds Thresholds
+	thresholds checks.Thresholds
 	incidents  Incidents // optional
 	regions    regions.Set
 	recheck    time.Duration // delay before an immediate re-check after a first failure; 0: no re-checks
 }
 
-func NewStore(pool *pgxpool.Pool, th Thresholds, inc Incidents) *Store {
-	return &Store{pool: pool, thresholds: th.normalized(), incidents: inc, regions: regions.Default()}
+func NewStore(pool *pgxpool.Pool, th checks.Thresholds, inc Incidents) *Store {
+	return &Store{pool: pool, thresholds: th.Normalized(), incidents: inc, regions: regions.Default()}
 }
 
 // WithRegions sets the installation's regions (the default is a single "primary" region).
@@ -175,7 +176,7 @@ func (s *Store) RecheckDelay() time.Duration { return s.recheck }
 // the organization, so a second update here (it used to write the certificate and the speed streaks separately) waited for any status page save
 // in progress, and with FOR UPDATE the two deadlocked (TestRecordingACheckDoesNotWaitForAStatusPageSave). Heartbeat callers still update the row
 // themselves in the same transaction, so they must lock it FOR NO KEY UPDATE too.
-func (s *Store) Record(ctx context.Context, monitorID uuid.UUID, r Result) (Outcome, error) {
+func (s *Store) Record(ctx context.Context, monitorID uuid.UUID, r checks.Result) (Outcome, error) {
 	var out Outcome
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
 		out, err = s.RecordTx(ctx, tx, monitorID, r)
@@ -186,7 +187,7 @@ func (s *Store) Record(ctx context.Context, monitorID uuid.UUID, r Result) (Outc
 
 // RecordTx is Record inside the caller's transaction, for callers that change the monitor row in the same transaction (heartbeat pings and missed
 // deadlines). ErrDiscarded leaves the transaction usable.
-func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r Result) (Outcome, error) {
+func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r checks.Result) (Outcome, error) {
 	var out Outcome
 	err := func() error {
 		region := r.Region
@@ -234,7 +235,7 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 		}
 		speed.usualSpeed(usualOn, baselineStatus, usualLimit, usualP50, usualP90)
 
-		summary := truncate(r.ErrorSummary, maxSummaryLen)
+		summary := checks.TruncateSummary(r.ErrorSummary)
 		var steps any // NULL unless a workflow run
 		if len(r.Steps) > 0 {
 			steps = r.Steps
@@ -264,8 +265,8 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 			// result from a region the monitor no longer uses (a job that was still running when the regions were edited).
 			out.After = out.Before
 		case len(effective) == 1:
-			out.After, out.Transition = Apply(out.Before, r.Success, s.thresholds)
-			rf.locationDown = out.After.Status == StatusDown
+			out.After, out.Transition = checks.Apply(out.Before, r.Success, s.thresholds)
+			rf.locationDown = out.After.Status == checks.StatusDown
 		default:
 			var down []string
 			out.After, out.Transition, down, err = s.applyRegional(ctx, tx, monitorID, region, effective, r, out.Before)
@@ -273,22 +274,22 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 				return err
 			}
 			rf.locationDown = slices.Contains(down, region)
-			if out.Transition == WentDown {
-				summary = truncate(fmt.Sprintf("%s (offline from %d of %d locations)", summary, len(down), len(effective)), maxSummaryLen)
+			if out.Transition == checks.WentDown {
+				summary = checks.TruncateSummary(fmt.Sprintf("%s (offline from %d of %d locations)", summary, len(down), len(effective)))
 			}
 		}
 		rf.failed, rf.fromRecheck, rf.counts = !r.Success, r.Recheck, counts
-		rf.locationFailures, rf.monitorDown = out.After.Failures, out.Before.Status == StatusDown
+		rf.locationFailures, rf.monitorDown = out.After.Failures, out.Before.Status == checks.StatusDown
 		rf.untilNextCheck = time.Duration(untilNext * float64(time.Second))
 		out.Recheck = wantRecheck(rf, s.thresholds.Failure, s.recheck)
 
 		// A re-check is an extra sample, not one more interval: it doesn't move the slow-response streaks.
-		var streaks *SlowState // the monitor's own new streaks (one location); nil leaves them as they are
+		var streaks *checks.SlowState // the monitor's own new streaks (one location); nil leaves them as they are
 		switch speedCounts := counts && !r.Recheck && r.Success && r.ResponseTimeMs != nil; {
 		case speedCounts && speed.newNormal(r.FinishedAt, *r.ResponseTimeMs):
 			// Still slower than usual after a week: that is the new normal. The slowdown closes, the baseline learns again (SlowEnded), and the
 			// streaks start over, here and at every location.
-			out.Speed, streaks = NewNormal, &SlowState{}
+			out.Speed, streaks = checks.NewNormal, &checks.SlowState{}
 			if _, err := tx.Exec(ctx, `UPDATE monitor_region_state SET slow = false, slow_streak = 0, normal_streak = 0 WHERE monitor_id = $1`,
 				monitorID); err != nil {
 				return err
@@ -340,24 +341,24 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 		}
 		if s.incidents != nil {
 			switch out.Speed {
-			case BecameSlow:
+			case checks.BecameSlow:
 				if err := s.incidents.SlowStarted(ctx, tx, monitorID, speed.start(*r.ResponseTimeMs, r.Timings, r.FinishedAt)); err != nil {
 					return err
 				}
-			case BackToNormal:
+			case checks.BackToNormal:
 				if err := s.incidents.SlowEnded(ctx, tx, monitorID, r.FinishedAt, SlowEndRecovered); err != nil {
 					return err
 				}
-			case NewNormal:
+			case checks.NewNormal:
 				if err := s.incidents.SlowEnded(ctx, tx, monitorID, r.FinishedAt, SlowEndNewNormal); err != nil {
 					return err
 				}
 			}
 		}
-		if s.incidents == nil || out.Transition == NoTransition && out.After.Status == out.Before.Status {
+		if s.incidents == nil || out.Transition == checks.NoTransition && out.After.Status == out.Before.Status {
 			return nil
 		}
-		if out.Transition == WentDown {
+		if out.Transition == checks.WentDown {
 			o := Outage{Failures: out.After.Failures, Summary: summary, Result: r, Region: region}
 			if len(effective) > 1 {
 				if o.Locations, err = s.locations(ctx, tx, monitorID, effective); err != nil {
@@ -368,7 +369,7 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 		}
 		// Any move into "up" closes an open incident. This covers confirmed recovery and also the case where
 		// editing a monitor reset its state to "unknown" while an incident was open.
-		if out.After.Status == StatusUp && out.Before.Status != StatusUp {
+		if out.After.Status == checks.StatusUp && out.Before.Status != checks.StatusUp {
 			return s.incidents.Resolved(ctx, tx, monitorID, out.After.Successes)
 		}
 		return nil
@@ -380,41 +381,41 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 // are returned for the caller to write with the rest of the monitor row; with several, each location keeps its own streaks and verdict (written
 // here) and the monitor is slow while a quorum (majority) of its locations are, so one slow location alone never raises an alert. It also keeps
 // the open slowdown's slowest response up to date.
-func (s *Store) recordSpeed(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, region string, effective []string, ms int, sp speedSettings) (SpeedTransition, *SlowState, error) {
+func (s *Store) recordSpeed(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, region string, effective []string, ms int, sp speedSettings) (checks.SpeedTransition, *checks.SlowState, error) {
 	threshold := *sp.thresholdMs
 	if sp.state.Slow && ms > threshold {
 		if _, err := tx.Exec(ctx, `UPDATE slowdowns SET peak_ms = GREATEST(peak_ms, $2) WHERE monitor_id = $1 AND status = 'open'`, monitorID, ms); err != nil {
-			return NoSpeedChange, nil, err
+			return checks.NoSpeedChange, nil, err
 		}
 	}
 	if len(effective) == 1 {
-		st, t := ApplySpeed(sp.state, ms, threshold, sp.checks)
+		st, t := checks.ApplySpeed(sp.state, ms, threshold, sp.checks)
 		return t, &st, nil
 	}
 
-	var reg SlowState
+	var reg checks.SlowState
 	if err := tx.QueryRow(ctx, `SELECT slow, slow_streak, normal_streak FROM monitor_region_state WHERE monitor_id = $1 AND region = $2`,
 		monitorID, region).Scan(&reg.Slow, &reg.SlowStreak, &reg.NormalStreak); err != nil {
-		return NoSpeedChange, nil, err // the row was written by applyRegional just before
+		return checks.NoSpeedChange, nil, err // the row was written by applyRegional just before
 	}
-	reg, _ = ApplySpeed(reg, ms, threshold, sp.checks)
+	reg, _ = checks.ApplySpeed(reg, ms, threshold, sp.checks)
 	if _, err := tx.Exec(ctx, `UPDATE monitor_region_state SET slow = $3, slow_streak = $4, normal_streak = $5 WHERE monitor_id = $1 AND region = $2`,
 		monitorID, region, reg.Slow, reg.SlowStreak, reg.NormalStreak); err != nil {
-		return NoSpeedChange, nil, err
+		return checks.NoSpeedChange, nil, err
 	}
 	var slowRegions int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM monitor_region_state WHERE monitor_id = $1 AND region = ANY($2) AND slow`,
 		monitorID, effective).Scan(&slowRegions); err != nil {
-		return NoSpeedChange, nil, err
+		return checks.NoSpeedChange, nil, err
 	}
 	slowNow := slowRegions >= regions.Quorum(len(effective))
 	switch {
 	case slowNow && !sp.state.Slow:
-		return BecameSlow, nil, nil
+		return checks.BecameSlow, nil, nil
 	case !slowNow && sp.state.Slow:
-		return BackToNormal, nil, nil
+		return checks.BackToNormal, nil, nil
 	}
-	return NoSpeedChange, nil, nil
+	return checks.NoSpeedChange, nil, nil
 }
 
 // PrivateRegionPrefix starts a private location's region code ("pl:<location id>", privatelocations.Region). Results from those locations count
@@ -445,27 +446,27 @@ func (s *Store) effectiveRegions(ctx context.Context, tx pgx.Tx, orgID uuid.UUID
 // applyRegional folds one region's result into that region's own streak, then decides the monitor's overall state: it is down while at
 // least a quorum (majority) of its regions are down, so a problem at one location alone never opens an incident. It returns the new
 // overall state (with the reporting region's streaks), the transition, and the regions currently down.
-func (s *Store) applyRegional(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, region string, effective []string, r Result, before State) (State, Transition, []string, error) {
+func (s *Store) applyRegional(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, region string, effective []string, r checks.Result, before checks.State) (checks.State, checks.Transition, []string, error) {
 	// A location's first result starts from "unknown" (the column's only valid starting value): with the zero State, a first result that failed
 	// would have been written with an empty status and rejected by the table's check, so it was never recorded.
-	reg := State{Status: StatusUnknown}
+	reg := checks.State{Status: checks.StatusUnknown}
 	err := tx.QueryRow(ctx, `SELECT status, consecutive_failures, consecutive_successes FROM monitor_region_state
 		WHERE monitor_id = $1 AND region = $2`, monitorID, region).Scan(&reg.Status, &reg.Failures, &reg.Successes)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return State{}, NoTransition, nil, err
+		return checks.State{}, checks.NoTransition, nil, err
 	}
-	reg, _ = Apply(reg, r.Success, s.thresholds)
+	reg, _ = checks.Apply(reg, r.Success, s.thresholds)
 	if _, err := tx.Exec(ctx, `INSERT INTO monitor_region_state (monitor_id, region, status, consecutive_failures, consecutive_successes, last_checked_at, last_error)
 		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''))
 		ON CONFLICT (monitor_id, region) DO UPDATE SET status = EXCLUDED.status, consecutive_failures = EXCLUDED.consecutive_failures,
 			consecutive_successes = EXCLUDED.consecutive_successes, last_checked_at = EXCLUDED.last_checked_at, last_error = EXCLUDED.last_error`,
-		monitorID, region, reg.Status, reg.Failures, reg.Successes, r.FinishedAt, truncate(r.ErrorSummary, maxSummaryLen)); err != nil {
-		return State{}, NoTransition, nil, err
+		monitorID, region, reg.Status, reg.Failures, reg.Successes, r.FinishedAt, checks.TruncateSummary(r.ErrorSummary)); err != nil {
+		return checks.State{}, checks.NoTransition, nil, err
 	}
 
 	rows, err := tx.Query(ctx, `SELECT region, status FROM monitor_region_state WHERE monitor_id = $1 AND region = ANY($2)`, monitorID, effective)
 	if err != nil {
-		return State{}, NoTransition, nil, err
+		return checks.State{}, checks.NoTransition, nil, err
 	}
 	defer rows.Close()
 	var down []string
@@ -473,45 +474,45 @@ func (s *Store) applyRegional(ctx context.Context, tx pgx.Tx, monitorID uuid.UUI
 	for rows.Next() {
 		var name, status string
 		if err := rows.Scan(&name, &status); err != nil {
-			return State{}, NoTransition, nil, err
+			return checks.State{}, checks.NoTransition, nil, err
 		}
 		switch status {
-		case StatusDown:
+		case checks.StatusDown:
 			down = append(down, name)
-		case StatusUp:
+		case checks.StatusUp:
 			anyUp = true
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return State{}, NoTransition, nil, err
+		return checks.State{}, checks.NoTransition, nil, err
 	}
 
-	after := State{Status: before.Status, Failures: reg.Failures, Successes: reg.Successes}
-	var t Transition
+	after := checks.State{Status: before.Status, Failures: reg.Failures, Successes: reg.Successes}
+	var t checks.Transition
 	switch {
 	case len(down) >= regions.Quorum(len(effective)):
-		after.Status = StatusDown
-		if before.Status != StatusDown {
-			t = WentDown
+		after.Status = checks.StatusDown
+		if before.Status != checks.StatusDown {
+			t = checks.WentDown
 		}
-	case before.Status == StatusDown:
-		after.Status, t = StatusUp, Recovered
-	case (before.Status == StatusUnknown || before.Status == "") && anyUp:
-		after.Status = StatusUp
+	case before.Status == checks.StatusDown:
+		after.Status, t = checks.StatusUp, checks.Recovered
+	case (before.Status == checks.StatusUnknown || before.Status == "") && anyUp:
+		after.Status = checks.StatusUp
 	}
 	return after, t, down, nil
 }
 
 // lastGood is what a successful result keeps as the monitor's last good response, and its fingerprint: the facts for a single request, or every
 // step's for a multi-step check. "" when there is nothing to keep (heartbeats, DNS monitors, a step without facts).
-func lastGood(r Result) (any, string) {
+func lastGood(r checks.Result) (any, string) {
 	if len(r.Steps) == 0 {
 		if r.Facts == nil {
 			return nil, ""
 		}
 		return r.Facts, r.Facts.Fingerprint()
 	}
-	facts := make([]*ResponseFacts, len(r.Steps))
+	facts := make([]*checks.ResponseFacts, len(r.Steps))
 	var fps strings.Builder
 	for i, st := range r.Steps {
 		if st.Facts == nil {
@@ -524,18 +525,18 @@ func lastGood(r Result) (any, string) {
 }
 
 // LastGoodFor picks, from a stored monitor_last_good value, the facts to compare a failure with: the monitor's own, or the failing step's.
-func LastGoodFor(raw []byte, step int) *ResponseFacts {
+func LastGoodFor(raw []byte, step int) *checks.ResponseFacts {
 	if len(raw) == 0 {
 		return nil
 	}
 	if step < 0 {
-		var f ResponseFacts
+		var f checks.ResponseFacts
 		if json.Unmarshal(raw, &f) != nil {
 			return nil
 		}
 		return &f
 	}
-	var steps []*ResponseFacts
+	var steps []*checks.ResponseFacts
 	if json.Unmarshal(raw, &steps) != nil || step >= len(steps) {
 		return nil // the workflow changed since, or a single request became one
 	}
@@ -556,7 +557,7 @@ func (s *Store) locations(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, e
 		if err := rows.Scan(&l.Region, &l.Status, &l.Error, &l.CheckedAt); err != nil {
 			return nil, err
 		}
-		if l.Status != StatusDown {
+		if l.Status != checks.StatusDown {
 			l.Error = ""
 		}
 		l.Name = s.regions.Name(l.Region)
@@ -578,7 +579,7 @@ type certNotified struct {
 // saw, and the warning state. It returns the bucket to warn about (30, 14, 7, 1 days, or 0 when expired) when the certificate has entered a new
 // one, and nil otherwise. Renewing the certificate (a new expiry date) starts the schedule again. The caller queues the warning in the same
 // transaction, so the stored state and the queued warnings commit together.
-func (s *Store) certificate(r Result, c *certNotified) *int {
+func (s *Store) certificate(r checks.Result, c *certNotified) *int {
 	if r.CertExpiresAt == nil {
 		return nil
 	}
@@ -586,7 +587,7 @@ func (s *Store) certificate(r Result, c *certNotified) *int {
 	if c.forExpiry == nil || !c.forExpiry.Equal(c.expiry) {
 		c.bucket, c.forExpiry = nil, nil // a different certificate: no warning has been sent for it yet
 	}
-	bucket, warn := SSLBucket(c.expiry, r.FinishedAt)
+	bucket, warn := checks.SSLBucket(c.expiry, r.FinishedAt)
 	if !warn || (c.bucket != nil && bucket >= *c.bucket) || s.incidents == nil {
 		return nil
 	}

@@ -1,4 +1,4 @@
-package checks_test
+package results_test
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 
 	"hawkeye/internal/checks"
 	"hawkeye/internal/incidents"
+	"hawkeye/internal/results"
 	"hawkeye/internal/testutil"
 )
 
@@ -49,7 +50,7 @@ func TestRecordingACheckDoesNotWaitForAStatusPageSave(t *testing.T) {
 	}
 
 	// The worker records an HTTPS result meanwhile. It must finish while the save is still open.
-	store := checks.NewStore(pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{})
+	store := results.NewStore(pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{})
 	now := time.Now()
 	expires := now.Add(90 * 24 * time.Hour)
 	ms := 1500

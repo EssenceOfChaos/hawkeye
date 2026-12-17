@@ -10,6 +10,7 @@ import (
 	"hawkeye/internal/checks"
 	"hawkeye/internal/heartbeats"
 	"hawkeye/internal/incidents"
+	"hawkeye/internal/results"
 )
 
 func TestTraceContextIsOptInAndItsTraceIDsAreListed(t *testing.T) {
@@ -42,7 +43,7 @@ func TestTraceContextIsOptInAndItsTraceIDsAreListed(t *testing.T) {
 	// A recorded check keeps its trace ID, and the results list returns it.
 	traceID := strings.Repeat("ab", 16)
 	now := time.Now()
-	store := checks.NewStore(e.pool, heartbeats.Thresholds, incidents.Engine{})
+	store := results.NewStore(e.pool, heartbeats.Thresholds, incidents.Engine{})
 	if _, err := store.Record(t.Context(), uuid.MustParse(id), checks.Result{CheckedAt: now, FinishedAt: now, Success: false, ErrorCategory: checks.CatHTTPStatus, TraceID: traceID}); err != nil {
 		t.Fatal(err)
 	}

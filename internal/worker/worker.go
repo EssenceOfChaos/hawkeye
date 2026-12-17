@@ -21,6 +21,7 @@ import (
 	"hawkeye/internal/notifications"
 	"hawkeye/internal/otlpexport"
 	"hawkeye/internal/queue"
+	"hawkeye/internal/results"
 	"hawkeye/internal/runcheck"
 	"hawkeye/internal/scheduler"
 	"hawkeye/internal/secrets"
@@ -52,7 +53,7 @@ func (c Config) withDefaults() Config {
 type Worker struct {
 	pool    *pgxpool.Pool
 	checker *checks.Checker
-	store   *checks.Store
+	store   *results.Store
 	cfg     Config
 	m       *metrics.Metrics
 	log     *slog.Logger
@@ -62,7 +63,7 @@ type Worker struct {
 	canary  *canary.Canary // optional: tells our own network trouble apart from a customer's site being down
 }
 
-func New(pool *pgxpool.Pool, checker *checks.Checker, store *checks.Store, cfg Config, m *metrics.Metrics, log *slog.Logger) *Worker {
+func New(pool *pgxpool.Pool, checker *checks.Checker, store *results.Store, cfg Config, m *metrics.Metrics, log *slog.Logger) *Worker {
 	return &Worker{pool: pool, checker: checker, store: store, cfg: cfg.withDefaults(), m: m, log: log, rep: errtrack.Noop{}, region: queue.DefaultRegion}
 }
 
@@ -193,13 +194,13 @@ func (w *Worker) ProcessOne(ctx context.Context) (worked bool, err error) {
 	return true, w.Finish(ctx, job, res)
 }
 
-// Finish records a check's result for its job: the result, incidents and alerts (checks.Store.Record), spans for OTLP export and metrics, then
+// Finish records a check's result for its job: the result, incidents and alerts (results.Store.Record), spans for OTLP export and metrics, then
 // either an immediate re-check from the same place or the job's completion. res.Region and res.Recheck must already be set. Private location
 // results take this path too (internal/agentapi), so a check from an agent is recorded exactly like one from our own regions.
 func (w *Worker) Finish(ctx context.Context, job *queue.Job, res checks.Result) error {
 	out, err := w.store.Record(ctx, job.MonitorID, res)
 	switch {
-	case errors.Is(err, checks.ErrDiscarded):
+	case errors.Is(err, results.ErrDiscarded):
 		return w.complete(ctx, job)
 	case err != nil:
 		w.m.WorkerErrors.WithLabelValues("record").Inc()

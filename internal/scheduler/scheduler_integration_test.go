@@ -13,6 +13,7 @@ import (
 	"hawkeye/internal/checks"
 	"hawkeye/internal/incidents"
 	"hawkeye/internal/metrics"
+	"hawkeye/internal/results"
 	"hawkeye/internal/scheduler"
 	"hawkeye/internal/testutil"
 )
@@ -411,7 +412,7 @@ func TestPlanPauseResetsHealthSoAStillDownMonitorIsAlertedAfterUpgrade(t *testin
 	if _, err := s.Tick(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	store := checks.NewStore(pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{})
+	store := results.NewStore(pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{})
 	at := time.Now()
 	for i := range 2 {
 		r := checks.Result{CheckedAt: at.Add(time.Duration(i) * time.Second), FinishedAt: at.Add(time.Duration(i) * time.Second),

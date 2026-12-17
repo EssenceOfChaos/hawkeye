@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"hawkeye/internal/checks"
+	"hawkeye/internal/results"
 )
 
 func snapshotAlert() Alert {
@@ -19,7 +20,7 @@ func snapshotAlert() Alert {
 				Timings: &checks.Timings{DNSMs: 12, ConnectMs: 31, TLSMs: 48, WaitMs: 2410}},
 			Changes: []checks.Change{{Field: "status", Before: "200", After: "502"}, {Field: "header", Name: "Server", Before: "nginx", After: "cloudflare"},
 				{Field: "timing", Name: "wait", Before: "180 ms", After: "2.4 s"}},
-			Locations: []checks.LocationState{{Region: "eu-central", Name: "Amsterdam", Status: "down", Error: "Received HTTP 502"},
+			Locations: []results.LocationState{{Region: "eu-central", Name: "Amsterdam", Status: "down", Error: "Received HTTP 502"},
 				{Region: "us-east", Name: "New York", Status: "up"}},
 		}}
 }
@@ -67,7 +68,7 @@ func TestSnapshotChatMessagesStayWithinLimits(t *testing.T) {
 	a.Snapshot.StepName = strings.Repeat("s", 300)
 	for i := range 20 {
 		a.Snapshot.Changes = append(a.Snapshot.Changes, checks.Change{Field: "header", Name: "X-" + strconv.Itoa(i), Before: strings.Repeat("b", 200), After: strings.Repeat("a", 200)})
-		a.Snapshot.Locations = append(a.Snapshot.Locations, checks.LocationState{Name: strings.Repeat("L", 40), Status: "down", Error: strings.Repeat("e", 120)})
+		a.Snapshot.Locations = append(a.Snapshot.Locations, results.LocationState{Name: strings.Repeat("L", 40), Status: "down", Error: strings.Repeat("e", 120)})
 	}
 	m := chatContent(a, time.Now())
 	if len(m.Lines) > 2+3 {

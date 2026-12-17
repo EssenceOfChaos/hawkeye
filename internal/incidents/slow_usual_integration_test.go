@@ -12,6 +12,7 @@ import (
 	"hawkeye/internal/baselines"
 	"hawkeye/internal/checks"
 	"hawkeye/internal/incidents"
+	"hawkeye/internal/results"
 	"hawkeye/internal/rollups"
 )
 
@@ -52,8 +53,8 @@ func (e *env) inTx(t *testing.T, f func(tx pgx.Tx) error) {
 	}
 }
 
-func usualStart(at time.Time) checks.SlowStart {
-	return checks.SlowStart{Kind: checks.SlowKindUsual, ThresholdMs: 630, ResponseMs: 2400, UsualP50Ms: 180, UsualP90Ms: 420, At: at}
+func usualStart(at time.Time) results.SlowStart {
+	return results.SlowStart{Kind: results.SlowKindUsual, ThresholdMs: 630, ResponseMs: 2400, UsualP50Ms: 180, UsualP90Ms: 420, At: at}
 }
 
 func TestBothSlowModesAtOnceAreRefused(t *testing.T) {
@@ -86,7 +87,7 @@ func TestAUsualSlowdownRecordsItsRangeAndFreezesTheBaseline(t *testing.T) {
 	}
 
 	e.inTx(t, func(tx pgx.Tx) error {
-		return incidents.Engine{}.SlowEnded(t.Context(), tx, e.monitor, time.Now().UTC(), checks.SlowEndRecovered)
+		return incidents.Engine{}.SlowEnded(t.Context(), tx, e.monitor, time.Now().UTC(), results.SlowEndRecovered)
 	})
 	if n := e.count(t, `SELECT count(*) FROM slowdowns WHERE status = 'resolved' AND ended_reason = 'recovered'`); n != 1 || e.slowAlerts(t, "slow_recovery") != 1 {
 		t.Fatal("it ends as recovered, with one back-to-normal alert")
@@ -115,7 +116,7 @@ func TestTheNewNormalRelearnsAndStoresTheNewRange(t *testing.T) {
 		return incidents.Engine{}.SlowStarted(t.Context(), tx, e.monitor, usualStart(now.Add(-8*24*time.Hour)))
 	})
 	e.inTx(t, func(tx pgx.Tx) error {
-		return incidents.Engine{}.SlowEnded(t.Context(), tx, e.monitor, now, checks.SlowEndNewNormal)
+		return incidents.Engine{}.SlowEnded(t.Context(), tx, e.monitor, now, results.SlowEndNewNormal)
 	})
 
 	var p50, p90 *int
@@ -142,7 +143,7 @@ func TestTheNewNormalRelearnsAndStoresTheNewRange(t *testing.T) {
 		return incidents.Engine{}.SlowStarted(t.Context(), tx, other, usualStart(now.Add(-8*24*time.Hour)))
 	})
 	e.inTx(t, func(tx pgx.Tx) error {
-		return incidents.Engine{}.SlowEnded(t.Context(), tx, other, now, checks.SlowEndNewNormal)
+		return incidents.Engine{}.SlowEnded(t.Context(), tx, other, now, results.SlowEndNewNormal)
 	})
 	if n := e.count(t, `SELECT count(*) FROM slowdowns WHERE monitor_id = $1 AND ended_reason = 'new_normal' AND new_p50_ms IS NULL AND new_p90_ms IS NULL`, other); n != 1 {
 		t.Fatal("no range without hourly totals")
@@ -154,10 +155,10 @@ func TestAThresholdSlowdownLeavesTheBaselineAlone(t *testing.T) {
 	e.baseline(t, e.monitor, "ready", 180, 420, 630)
 	at := time.Now().UTC().Add(-time.Minute)
 	e.inTx(t, func(tx pgx.Tx) error {
-		return incidents.Engine{}.SlowStarted(t.Context(), tx, e.monitor, checks.SlowStart{Kind: checks.SlowKindThreshold, ThresholdMs: 1000, ResponseMs: 2500, At: at})
+		return incidents.Engine{}.SlowStarted(t.Context(), tx, e.monitor, results.SlowStart{Kind: results.SlowKindThreshold, ThresholdMs: 1000, ResponseMs: 2500, At: at})
 	})
 	e.inTx(t, func(tx pgx.Tx) error {
-		return incidents.Engine{}.SlowEnded(t.Context(), tx, e.monitor, time.Now().UTC(), checks.SlowEndRecovered)
+		return incidents.Engine{}.SlowEnded(t.Context(), tx, e.monitor, time.Now().UTC(), results.SlowEndRecovered)
 	})
 	if n := e.count(t, `SELECT count(*) FROM slowdowns WHERE kind = 'threshold' AND ended_reason = 'recovered' AND usual_p50_ms IS NULL`); n != 1 {
 		t.Fatal("a threshold slowdown, ended as recovered, with no usual range")

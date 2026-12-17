@@ -14,6 +14,7 @@ import (
 	"golang.org/x/net/publicsuffix"
 
 	"hawkeye/internal/checks"
+	"hawkeye/internal/results"
 )
 
 // Cause keys say what an outage might share with the organization's other outages (docs/plan-shared-cause-grouping.md). They are worked out once,
@@ -204,7 +205,7 @@ func parseAddr(s string) (netip.Addr, bool) {
 }
 
 // saveCauseKeys stores an outage's cause keys, in the transaction that opens its incident. A workflow's keys come from its failing step's address.
-func saveCauseKeys(ctx context.Context, tx pgx.Tx, orgID, incidentID, monitorID uuid.UUID, startedAt time.Time, o checks.Outage) error {
+func saveCauseKeys(ctx context.Context, tx pgx.Tx, orgID, incidentID, monitorID uuid.UUID, startedAt time.Time, o results.Outage) error {
 	r := o.Result
 	step := -1
 	if len(r.Steps) > 0 {
@@ -217,7 +218,7 @@ func saveCauseKeys(ctx context.Context, tx pgx.Tx, orgID, incidentID, monitorID 
 		FROM monitors m WHERE m.id = $1`, monitorID, o.Region, step).Scan(&in.Kind, &in.URL, &raw); err != nil {
 		return err
 	}
-	in.Category, in.Facts, in.LastGood = r.ErrorCategory, r.Facts, checks.LastGoodFor(raw, step)
+	in.Category, in.Facts, in.LastGood = r.ErrorCategory, r.Facts, results.LastGoodFor(raw, step)
 	keys := CauseKeys(in)
 	if len(keys) == 0 {
 		return nil

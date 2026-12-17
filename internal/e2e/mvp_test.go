@@ -35,6 +35,7 @@ import (
 	"hawkeye/internal/organizations"
 	"hawkeye/internal/plans"
 	"hawkeye/internal/ratelimit"
+	"hawkeye/internal/results"
 	"hawkeye/internal/safehttp"
 	"hawkeye/internal/scheduler"
 	"hawkeye/internal/testutil"
@@ -84,7 +85,7 @@ func newStack(t *testing.T) *stack {
 	return &stack{
 		t: t, pool: pool, srv: srv, mail: mail, m: m, fake: fake,
 		sched:  scheduler.New(pool, scheduler.Config{}, m, log),
-		worker: worker.New(pool, checks.NewChecker(cfg), checks.NewStore(pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}), worker.Config{Concurrency: 1}, m, log),
+		worker: worker.New(pool, checks.NewChecker(cfg), results.NewStore(pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}), worker.Config{Concurrency: 1}, m, log),
 		disp:   notifications.NewDispatcher(pool, mail, notifications.DispatcherConfig{AppBaseURL: "https://app.test", From: "alerts@hawkeye.test"}, m, log),
 	}
 }

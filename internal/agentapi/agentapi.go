@@ -28,6 +28,7 @@ import (
 	"hawkeye/internal/plans"
 	"hawkeye/internal/privatelocations"
 	"hawkeye/internal/queue"
+	"hawkeye/internal/results"
 	"hawkeye/internal/runcheck"
 	"hawkeye/internal/secrets"
 	"hawkeye/internal/worker"
@@ -62,7 +63,7 @@ type Handler struct {
 }
 
 // New builds the agent API. store is the same result store the worker uses (thresholds, incidents, re-check delay).
-func New(pool *pgxpool.Pool, box *secrets.Box, locations *privatelocations.Service, store *checks.Store, cfg Config, m *metrics.Metrics, log *slog.Logger) *Handler {
+func New(pool *pgxpool.Pool, box *secrets.Box, locations *privatelocations.Service, store *results.Store, cfg Config, m *metrics.Metrics, log *slog.Logger) *Handler {
 	if cfg.Lease <= 0 {
 		cfg.Lease = 2 * time.Minute
 	}

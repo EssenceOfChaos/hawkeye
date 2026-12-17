@@ -13,6 +13,7 @@ import (
 	"hawkeye/internal/email"
 	"hawkeye/internal/metrics"
 	"hawkeye/internal/notifications"
+	"hawkeye/internal/results"
 )
 
 // certResult records one successful check that saw a certificate expiring at expiry, finishing at now.
@@ -115,7 +116,7 @@ func TestPausedAndDeletedMonitorsAreNotWarnedAbout(t *testing.T) {
 	now := time.Now().UTC()
 	expiry := now.Add(2 * 24 * time.Hour)
 	r := checks.Result{CheckedAt: now, FinishedAt: now, Success: true, CertExpiresAt: &expiry}
-	if _, err := e.store.Record(t.Context(), e.monitor, r); err != checks.ErrDiscarded {
+	if _, err := e.store.Record(t.Context(), e.monitor, r); err != results.ErrDiscarded {
 		t.Fatalf("paused monitor result must be discarded, got %v", err)
 	}
 	if n := e.sslDeliveries(t); n != 0 {

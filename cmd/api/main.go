@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"hawkeye/internal/agentapi"
 	"hawkeye/internal/privatelocations"
+	"hawkeye/internal/results"
 	"log/slog"
 	"net"
 	"net/http"
@@ -213,10 +214,10 @@ func run() error {
 		PageDomains: statuspagedomains.NewService(pool, planSvc,
 			&statuspagedomains.Verifier{Resolver: net.DefaultResolver, Target: cfg.DomainTarget()}, cfg.AppHost()),
 		Badges:     badges.NewService(pool),
-		Heartbeats: heartbeats.NewService(pool, checks.NewStore(pool, heartbeats.Thresholds, incidents.Engine{}).WithRegions(cfg.Regions())),
+		Heartbeats: heartbeats.NewService(pool, results.NewStore(pool, heartbeats.Thresholds, incidents.Engine{}).WithRegions(cfg.Regions())),
 		// Private location agents report results here; they're recorded with the worker's own store settings (docs/plan-private-locations.md).
 		Agents: agentapi.New(pool, box, privatelocations.NewService(pool, planSvc),
-			checks.NewStore(pool, checks.Thresholds{Failure: cfg.FailureThreshold, Recovery: cfg.RecoveryThreshold}, incidents.Engine{Box: box}).
+			results.NewStore(pool, checks.Thresholds{Failure: cfg.FailureThreshold, Recovery: cfg.RecoveryThreshold}, incidents.Engine{Box: box}).
 				WithRegions(cfg.Regions()).WithRecheck(cfg.RecheckDelay),
 			agentapi.Config{Lease: cfg.JobLease, MaxAttempts: cfg.JobMaxAttempts}, apiMetrics.App, log),
 		Notifications: notifications.NewService(pool, mailer, log, cfg.AppBaseURL, cfg.EmailFromAddress, notifications.WithSecretBox(box), notifications.WithTelegramBot(telegramBot),

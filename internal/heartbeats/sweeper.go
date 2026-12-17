@@ -16,6 +16,7 @@ import (
 	"hawkeye/internal/cronschedule"
 	"hawkeye/internal/errtrack"
 	"hawkeye/internal/jobs"
+	"hawkeye/internal/results"
 )
 
 const (
@@ -57,13 +58,13 @@ type SweeperConfig struct {
 // may have been sent while HawkEye could not receive it.
 type Sweeper struct {
 	pool  *pgxpool.Pool
-	store *checks.Store
+	store *results.Store
 	cfg   SweeperConfig
 	log   *slog.Logger
 	rep   errtrack.Reporter
 }
 
-func NewSweeper(pool *pgxpool.Pool, store *checks.Store, cfg SweeperConfig, log *slog.Logger) *Sweeper {
+func NewSweeper(pool *pgxpool.Pool, store *results.Store, cfg SweeperConfig, log *slog.Logger) *Sweeper {
 	if cfg.Interval <= 0 {
 		cfg.Interval = 15 * time.Second
 	}

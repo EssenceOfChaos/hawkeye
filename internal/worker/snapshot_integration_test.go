@@ -13,6 +13,7 @@ import (
 	"hawkeye/internal/checks"
 	"hawkeye/internal/incidents"
 	"hawkeye/internal/regions"
+	"hawkeye/internal/results"
 	"hawkeye/internal/safehttp"
 	"hawkeye/internal/testutil"
 	"hawkeye/internal/worker"
@@ -21,7 +22,7 @@ import (
 // snapshotWorker is a worker whose store opens incidents (with the secrets box, so excerpts can be sealed).
 func (e *env) snapshotWorker(cfg safehttp.Config) *worker.Worker {
 	box := testutil.SecretBox()
-	return worker.New(e.pool, checks.NewChecker(cfg), checks.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{Box: box}),
+	return worker.New(e.pool, checks.NewChecker(cfg), results.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{Box: box}),
 		worker.Config{Concurrency: 5, PollInterval: 20 * time.Millisecond}, e.m, quiet).WithSecrets(box)
 }
 
@@ -162,7 +163,7 @@ func TestEachLocationIsComparedWithItsOwnLastGoodResponse(t *testing.T) {
 	set, _ := regions.Parse("us,eu")
 	id := e.monitor(t, "https://example.com")
 	e.pool.Exec(t.Context(), `UPDATE monitors SET regions = '{us,eu}' WHERE id = $1`, id)
-	store := checks.NewStore(e.pool, checks.Thresholds{Failure: 1, Recovery: 1}, incidents.Engine{Box: testutil.SecretBox()}).WithRegions(set)
+	store := results.NewStore(e.pool, checks.Thresholds{Failure: 1, Recovery: 1}, incidents.Engine{Box: testutil.SecretBox()}).WithRegions(set)
 	record := func(region string, ok bool, addr, server string) {
 		t.Helper()
 		now := time.Now()

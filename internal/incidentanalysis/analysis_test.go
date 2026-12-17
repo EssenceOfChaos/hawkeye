@@ -16,6 +16,7 @@ import (
 	"hawkeye/internal/checks"
 	"hawkeye/internal/incidents"
 	"hawkeye/internal/monitors"
+	"hawkeye/internal/results"
 )
 
 // fakeAPI answers POST /v1/messages with the given stop reason and text, and keeps the request body.
@@ -57,7 +58,7 @@ func snapshot() incidents.Snapshot {
 			{Field: "header", Name: "Location", Before: "https://a.example.com/", After: "https://b.example.com/"},
 			{Field: "timing", Name: "wait", Before: "180 ms", After: "2.4 s"},
 		},
-		Locations: []checks.LocationState{{Region: "ams", Name: "Amsterdam", Status: "down", Error: "Received HTTP 502"}},
+		Locations: []results.LocationState{{Region: "ams", Name: "Amsterdam", Status: "down", Error: "Received HTTP 502"}},
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 
 	"hawkeye/internal/checks"
 	"hawkeye/internal/incidents"
+	"hawkeye/internal/results"
 	"hawkeye/internal/testutil"
 )
 
@@ -24,7 +25,7 @@ func BenchmarkRecord(b *testing.B) {
 		VALUES ($1, 'Shop', 'https://shop.example.com', 60, 1000) RETURNING id`, orgID).Scan(&monitorID); err != nil {
 		b.Fatal(err)
 	}
-	store := checks.NewStore(pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{})
+	store := results.NewStore(pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{})
 	expires := time.Now().Add(90 * 24 * time.Hour)
 	ms := 120
 	for b.Loop() {
@@ -35,3 +36,5 @@ func BenchmarkRecord(b *testing.B) {
 		}
 	}
 }
+
+func ptr[T any](v T) *T { return &v }

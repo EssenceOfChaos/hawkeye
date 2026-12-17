@@ -14,7 +14,8 @@ type Thresholds struct {
 	Recovery int // consecutive successes before a down monitor is considered up again
 }
 
-func (t Thresholds) normalized() Thresholds {
+// Normalized fills in the defaults for unset thresholds (2 and 2).
+func (t Thresholds) Normalized() Thresholds {
 	if t.Failure < 1 {
 		t.Failure = 2
 	}
@@ -52,7 +53,7 @@ const counterCap = 1 << 20
 //
 // A single failure therefore never changes an "up" monitor, and one success never clears an outage.
 func Apply(s State, success bool, th Thresholds) (State, Transition) {
-	th = th.normalized()
+	th = th.Normalized()
 	if success {
 		s.Failures = 0
 		s.Successes = min(s.Successes+1, counterCap)

@@ -11,6 +11,7 @@ import (
 
 	"hawkeye/internal/checks"
 	"hawkeye/internal/notifications"
+	"hawkeye/internal/results"
 )
 
 // DNS change alerts (docs/plan-dns-change-alerts.md). A change is not an outage: it is handled like a slowdown, with one alert when it is
@@ -102,12 +103,12 @@ func AcceptDNSChange(ctx context.Context, pool *pgxpool.Pool, orgID, monitorID, 
 		if err := closeChange(ctx, tx, monitorID, changeID, "accepted", &userID, now); err != nil {
 			return err
 		}
-		locs, err := checks.LoadDNSLocations(ctx, tx, monitorID)
+		locs, err := results.LoadDNSLocations(ctx, tx, monitorID)
 		if err != nil {
 			return err
 		}
 		for region, loc := range locs {
-			if err := checks.SaveDNSLocation(ctx, tx, monitorID, region, checks.AcceptDNS(loc, recordType, strict, now)); err != nil {
+			if err := results.SaveDNSLocation(ctx, tx, monitorID, region, checks.AcceptDNS(loc, recordType, strict, now)); err != nil {
 				return err
 			}
 		}

@@ -19,6 +19,7 @@ import (
 
 	"hawkeye/internal/checks"
 	"hawkeye/internal/cronschedule"
+	"hawkeye/internal/results"
 )
 
 // ErrNotFound means no live heartbeat monitor has that ping token (or, for Pings, that the monitor is not a heartbeat of the organization).
@@ -63,13 +64,13 @@ type Ping struct {
 	Body       string // the start of the request body; only the first 1000 characters are kept
 }
 
-// Service records pings. store must be a checks.Store built with Thresholds.
+// Service records pings. store must be a results.Store built with Thresholds.
 type Service struct {
 	pool  *pgxpool.Pool
-	store *checks.Store
+	store *results.Store
 }
 
-func NewService(pool *pgxpool.Pool, store *checks.Store) *Service {
+func NewService(pool *pgxpool.Pool, store *results.Store) *Service {
 	return &Service{pool: pool, store: store}
 }
 

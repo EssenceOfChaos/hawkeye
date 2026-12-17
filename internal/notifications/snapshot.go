@@ -6,6 +6,7 @@ import (
 
 	"hawkeye/internal/checks"
 	"hawkeye/internal/email"
+	"hawkeye/internal/results"
 )
 
 // AlertSnapshot is what an outage alert says HawkEye saw (docs/plan-failure-snapshots.md). It never holds the body excerpt: that stays in the
@@ -14,7 +15,7 @@ type AlertSnapshot struct {
 	Facts     checks.ResponseFacts
 	StepName  string // the failing step of a multi-step check
 	Changes   []checks.Change
-	Locations []checks.LocationState
+	Locations []results.LocationState
 	// TraceID is the trace ID the confirming check sent (trace context on), and TraceURL the monitor's trace link with it filled in.
 	TraceID, TraceURL string
 }
@@ -56,7 +57,7 @@ func timingLine(t *checks.Timings) string {
 }
 
 // locationLine is "Amsterdam: Received HTTP 502 · Los Angeles: Received HTTP 502 · New York: OK".
-func locationLine(ls []checks.LocationState) string {
+func locationLine(ls []results.LocationState) string {
 	parts := make([]string, 0, len(ls))
 	for _, l := range ls {
 		name := l.Name
