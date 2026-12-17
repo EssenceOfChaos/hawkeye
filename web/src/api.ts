@@ -282,8 +282,12 @@ export interface Monitor {
   maintenance_endable?: boolean
   /** When its stats were last reset: uptime, charts, reports and public pages count from it. Null: from the start. */
   stats_since?: string | null
-  /** Where it is checked from; empty means the primary location only. */
+  /** Where it is checked from; empty means the primary location only (or, with private_location_ids, none of HawkEye's regions). */
   regions: string[]
+  /** The organization's private locations it runs from instead of HawkEye's regions; empty when it runs from regions. */
+  private_location_ids?: string[]
+  /** Every private location it runs from is offline, so it isn't being checked. */
+  locations_offline?: boolean
   last_checked_at: string | null
   /** The HTTPS certificate as last seen by a check; null until the first one (and for http:// monitors). */
   ssl: SSLInfo | null
@@ -963,6 +967,39 @@ export interface RegionStatus {
   status: 'unknown' | 'up' | 'down'
   last_checked_at: string | null
   last_error: string | null
+  /** One of the organization's private locations (name is its name). */
+  private?: boolean
+  /** That private location's agent isn't calling in, so nothing is checked from there. */
+  offline?: boolean
+}
+
+/** An agent the organization runs inside its own network (the Private locations page). */
+export interface PrivateLocation {
+  id: string
+  name: string
+  created_at: string
+  last_seen_at: string | null
+  agent_version: string
+  agent_hostname: string
+  agent_address: string
+  capabilities: string[]
+  offline_since: string | null
+  /** Its agent called in within the last 90 seconds. Neither online nor offline_since: its agent has never called in. */
+  online: boolean
+  /** Beyond the plan's number of locations (after a downgrade), so nothing runs from it. */
+  over_plan: boolean
+  monitors: { id: string; name: string }[]
+}
+
+/** A private location's agent key. Only its prefix is ever shown after it is created. */
+export interface AgentKey {
+  id: string
+  prefix: string
+  created_at: string
+  /** Null: it never expires (the default). */
+  expires_at: string | null
+  last_used_at: string | null
+  expired: boolean
 }
 
 export interface CheckResult {
@@ -1011,6 +1048,7 @@ export interface MonitorInput {
   auth?: MonitorAuthInput
   assertions?: Assertion[]
   regions?: string[]
+  private_location_ids?: string[]
   slow_threshold_ms?: number | null
   slow_checks?: number
   slow_usual?: boolean
@@ -1053,6 +1091,7 @@ export interface WorkflowInput {
   cookies: boolean
   check_interval_seconds?: number
   regions?: string[]
+  private_location_ids?: string[]
   tag_ids?: string[]
   alert_delay_minutes?: number
   quiet_hours?: QuietHours | null
@@ -1091,6 +1130,7 @@ export interface TcpInput {
   tcp_port: number
   check_interval_seconds?: number
   regions?: string[]
+  private_location_ids?: string[]
   tag_ids?: string[]
   alert_delay_minutes?: number
   quiet_hours?: QuietHours | null
@@ -1110,6 +1150,7 @@ export interface DnsInput {
   dns_change_strict?: boolean
   check_interval_seconds?: number
   regions?: string[]
+  private_location_ids?: string[]
   tag_ids?: string[]
   alert_delay_minutes?: number
   quiet_hours?: QuietHours | null

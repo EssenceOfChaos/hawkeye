@@ -19,6 +19,7 @@ import {
   type Monitor,
   type MonitorInput,
   type MonitorType,
+  type PrivateLocation,
   type RegionInfo,
   type RequestHeader,
   type QuietHours,
@@ -146,6 +147,14 @@ export function MonitorFormPage() {
   const [allRegions, setAllRegions] = useState<RegionInfo[]>([])
   const [maxRegions, setMaxRegions] = useState(1)
   const [chosen, setChosen] = useState<string[]>([])
+  // The organization's private locations (null until loaded, or when they can't be), and the ones this monitor runs from instead of regions.
+  const [locations, setLocations] = useState<PrivateLocation[] | null>(null)
+  const [maxPerMonitor, setMaxPerMonitor] = useState(5)
+  const [privateIDs, setPrivateIDs] = useState<string[]>([])
+  const [wasPrivate, setWasPrivate] = useState(false) // it ran from private locations when the form opened
+  const hasLocations = locations !== null && locations.length > 0
+  // The regions show when there is a choice to make: several regions, or a region instead of private locations.
+  const showRegions = allRegions.length > 1 || (hasLocations && allRegions.length > 0)
   const [error, setError] = useState<ApiError | null>(null)
   const [busy, setBusy] = useState(false)
   const [slowMode, setSlowMode] = useState<SlowMode>('off')
@@ -186,6 +195,12 @@ export function MonitorFormPage() {
       .then((r) => {
         setAllRegions(r.regions ?? [])
         setMaxRegions(r.max_regions ?? 1)
+      })
+      .catch(() => undefined)
+    api<{ locations: PrivateLocation[]; max_per_monitor: number }>('GET', '/private-locations')
+      .then((r) => {
+        setLocations(r.locations ?? [])
+        setMaxPerMonitor(r.max_per_monitor ?? 5)
       })
       .catch(() => undefined)
     api<{ ports: TcpPort[] }>('GET', '/tcp-ports')
@@ -246,6 +261,8 @@ export function MonitorFormPage() {
         setNotContains(all.filter((a) => a.type === 'body_not_contains').map(phrase))
         setAssertions(all.filter((a) => a.type === 'json_path'))
         setChosen(m.regions ?? [])
+        setPrivateIDs(m.private_location_ids ?? [])
+        setWasPrivate((m.private_location_ids ?? []).length > 0)
         setSlowMode(m.slow_usual ? 'usual' : m.slow_threshold_ms != null ? 'threshold' : 'off')
         if (m.slow_threshold_ms != null) setSlowMs(String(m.slow_threshold_ms))
         setSlowChecks(String(m.slow_checks ?? 3))
@@ -315,13 +332,26 @@ export function MonitorFormPage() {
     }
   }
 
+  /**
+   * Where the monitor runs from: its private locations, or HawkEye's regions. Never both: sending the empty list of the other kind clears it,
+   * so moving a monitor between them takes one save.
+   */
+  function applyLocations(p: { regions?: string[]; private_location_ids?: string[] }) {
+    if (privateIDs.length > 0) {
+      p.private_location_ids = privateIDs
+      return
+    }
+    if (showRegions) p.regions = chosen
+    if (hasLocations || wasPrivate) p.private_location_ids = []
+  }
+
   async function onSubmitDns() {
     const payload: DnsInput = {
       name, url: host, dns_record_type: recordType, dns_expected: dnsExpected.trim() === '' ? null : dnsExpected,
       dns_change_alerts: dnsChangeAlerts, dns_change_strict: dnsChangeAlerts && (recordType === 'A' || recordType === 'AAAA') && dnsChangeStrict,
       tag_ids: tagIDs, alert_delay_minutes: alertDelay, quiet_hours: quiet, recheck, flap_suppression: flap,
     }
-    if (allRegions.length > 1) payload.regions = chosen
+    applyLocations(payload)
     if (intervalSeconds() !== undefined) payload.check_interval_seconds = intervalSeconds()
     try {
       const r = editing ? await api<{ monitor: Monitor }>('PATCH', `/monitors/${monitorID}`, payload)
@@ -338,7 +368,7 @@ export function MonitorFormPage() {
     const payload: TcpInput = {
       name, url: host, tcp_port: Number(tcpPort), tag_ids: tagIDs, alert_delay_minutes: alertDelay, quiet_hours: quiet, recheck, flap_suppression: flap,
     }
-    if (allRegions.length > 1) payload.regions = chosen
+    applyLocations(payload)
     if (intervalSeconds() !== undefined) payload.check_interval_seconds = intervalSeconds()
     try {
       const r = editing ? await api<{ monitor: Monitor }>('PATCH', `/monitors/${monitorID}`, payload)
@@ -370,7 +400,7 @@ export function MonitorFormPage() {
       name, steps: stepsInput(steps), secrets: secretsInput(secrets), cookies, tag_ids: tagIDs, alert_delay_minutes: alertDelay, quiet_hours: quiet, recheck, flap_suppression: flap,
       capture_failure_body: captureBody, trace_context: traceOn, trace_url: traceURL.trim(),
     }
-    if (allRegions.length > 1) payload.regions = chosen
+    applyLocations(payload)
     if (intervalSeconds() !== undefined) payload.check_interval_seconds = intervalSeconds()
     try {
       if (editing) {
@@ -411,7 +441,7 @@ export function MonitorFormPage() {
       flap_suppression: flap,
       capture_failure_body: captureBody,
     }
-    if (allRegions.length > 1) payload.regions = chosen
+    applyLocations(payload)
     if (intervalSeconds() !== undefined) payload.check_interval_seconds = intervalSeconds()
     try {
       const r = editing ? await api<{ monitor: Monitor }>('PATCH', `/monitors/${monitorID}`, payload)
@@ -560,8 +590,9 @@ export function MonitorFormPage() {
   const rowErrors = (list: Origin['list'], n: number) => Object.fromEntries(Array.from({ length: n }, (_, row) => [row, errorAt(list, row)]))
   const generic = error && !Object.keys(f).length
   const secretLabel = authType === 'basic' ? 'Password' : authType === 'bearer' ? 'Token' : 'Header value'
-  // Nothing chosen means the first location, which is shown ticked: it counts against the plan's limit like a chosen one.
-  const ticked = chosen.length === 0 ? 1 : chosen.length
+  // Nothing chosen means the first location, which is shown ticked: it counts against the plan's limit like a chosen one. A monitor that
+  // runs from private locations has none.
+  const ticked = privateIDs.length > 0 ? 0 : chosen.length === 0 ? 1 : chosen.length
   const saveError = saveFailed && error && (
     <Alert>
       {generic
@@ -569,28 +600,55 @@ export function MonitorFormPage() {
         : `${editing ? 'Your changes weren’t saved.' : 'The monitor wasn’t added.'} Fix the highlighted fields above.`}
     </Alert>
   )
-  const regionPicker = allRegions.length > 1 && (
+  const regionPicker = (showRegions || hasLocations) && (
     <fieldset className="group location-picker">
       <legend>Check from</legend>
+      {hasLocations && <p className="location-group">HawkEye’s locations</p>}
       {allRegions.map((r, i) => {
-        const on = chosen.includes(r.code) || (chosen.length === 0 && i === 0)
+        const on = privateIDs.length === 0 && (chosen.includes(r.code) || (chosen.length === 0 && i === 0))
         return (
           <label key={r.code}>
             <input type="checkbox" checked={on} disabled={!on && ticked >= maxRegions}
               onChange={(e) => {
                 // Leaving everything unticked would mean "primary", so the list always starts from what is shown.
-                const current = chosen.length === 0 ? [allRegions[0].code] : chosen
+                const current = privateIDs.length > 0 ? [] : chosen.length === 0 ? [allRegions[0].code] : chosen
+                setPrivateIDs([])
                 setChosen(e.target.checked ? [...current, r.code] : current.filter((c) => c !== r.code))
               }} /> <LocationName name={r.name} country={r.country} />
           </label>
         )
       })}
       {f.regions && <small className="error">{f.regions}</small>}
-      <small className="hint">
-        {maxRegions > 1
-          ? `Your plan can check each monitor from up to ${maxRegions} locations. A monitor counts as offline only when most of its locations agree, so a problem at one location never raises an alert.`
-          : 'Checking from several locations is available on paid plans. A monitor counts as offline only when most of its locations agree.'}
-      </small>
+      {allRegions.length > 1 && (
+        <small className="hint">
+          {maxRegions > 1
+            ? `Your plan can check each monitor from up to ${maxRegions} locations. A monitor counts as offline only when most of its locations agree, so a problem at one location never raises an alert.`
+            : 'Checking from several locations is available on paid plans. A monitor counts as offline only when most of its locations agree.'}
+        </small>
+      )}
+      {hasLocations && (
+        <>
+          <p className="location-group">Your private locations</p>
+          {locations.map((l) => {
+            const on = privateIDs.includes(l.id)
+            const state = l.over_plan ? 'beyond your plan' : l.online ? null : l.last_seen_at ? 'offline' : 'waiting for its agent'
+            return (
+              <label key={l.id}>
+                <input type="checkbox" checked={on} disabled={!on && (l.over_plan || privateIDs.length >= maxPerMonitor)}
+                  onChange={(e) => {
+                    setChosen([])
+                    setPrivateIDs(e.target.checked ? [...privateIDs, l.id] : privateIDs.filter((id) => id !== l.id))
+                  }} /> {l.name}{state && <span className="hint"> ({state})</span>}
+              </label>
+            )
+          })}
+          {f.private_location_ids && <small className="error">{f.private_location_ids}</small>}
+          <small className="hint">
+            A monitor runs from HawkEye’s locations or from your private locations, not both, so choosing one clears the other. From a private
+            location it can check private addresses and internal names. <Link to="/private-locations">Manage private locations</Link>
+          </small>
+        </>
+      )}
     </fieldset>
   )
   return (

@@ -120,8 +120,12 @@ type Monitor struct {
 	SSL                           *SSLInfo           `json:"ssl"` // null until a check has seen the monitor's TLS certificate
 	Enabled                       bool               `json:"enabled"`
 	CurrentStatus                 string             `json:"current_status"`
-	Regions                       []string           `json:"regions"`        // where it is checked from; empty means the primary region only
-	InMaintenance                 bool               `json:"in_maintenance"` // a maintenance window covers it right now: checks run but raise no alerts
+	Regions                       []string           `json:"regions"` // where it is checked from; empty means the primary region only
+	// PrivateLocationIDs are the organization's private locations it runs from instead of HawkEye's regions (then regions is empty).
+	PrivateLocationIDs []uuid.UUID `json:"private_location_ids"`
+	// LocationsOffline: it runs from private locations and none of them is online, so it isn't being checked ("location offline").
+	LocationsOffline bool `json:"locations_offline"`
+	InMaintenance    bool `json:"in_maintenance"` // a maintenance window covers it right now: checks run but raise no alerts
 	// StatsSince is when its stats were last reset: uptime, charts, reports and public pages count from it. Null: from the start.
 	StatsSince *time.Time `json:"stats_since"`
 	// MaintenanceUntil is when its maintenance ends (the latest end of the windows covering it now); null when not in maintenance.
@@ -321,6 +325,7 @@ type CreateInput struct {
 	Auth                 *AuthInput         `json:"auth"`
 	Assertions           []checks.Assertion `json:"assertions"`
 	Regions              []string           `json:"regions"`
+	PrivateLocationIDs   []uuid.UUID        `json:"private_location_ids"` // run from these private locations instead of regions
 	SlowThresholdMs      *int               `json:"slow_threshold_ms"`
 	SlowChecks           *int               `json:"slow_checks"`
 	SlowUsual            *bool              `json:"slow_usual"` // alert when slower than usual instead of over a threshold
@@ -344,38 +349,41 @@ type CreateInput struct {
 }
 
 type UpdateInput struct {
-	Name                 *string              `json:"name"`
-	URL                  *string              `json:"url"`
-	Method               *string              `json:"method"`
-	ExpectedStatusCode   Nullable[int]        `json:"expected_status_code"`
-	ExpectedStatusCodes  Nullable[[]string]   `json:"expected_status_codes"`
-	CheckIntervalSeconds *int                 `json:"check_interval_seconds"`
-	TimeoutSeconds       *int                 `json:"timeout_seconds"`
-	Headers              *[]checks.Header     `json:"headers"`
-	Body                 Nullable[string]     `json:"body"`
-	Auth                 *AuthInput           `json:"auth"`
-	Assertions           *[]checks.Assertion  `json:"assertions"`
-	Regions              *[]string            `json:"regions"`
-	SlowThresholdMs      Nullable[int]        `json:"slow_threshold_ms"`
-	SlowChecks           *int                 `json:"slow_checks"`
-	SlowUsual            *bool                `json:"slow_usual"`
-	TraceContext         *bool                `json:"trace_context"`
-	TraceURL             Nullable[string]     `json:"trace_url"` // null or "" removes it
-	CaptureFailureBody   *bool                `json:"capture_failure_body"`
-	Recheck              *string              `json:"recheck"`
-	TagIDs               *[]uuid.UUID         `json:"tag_ids"` // replaces the monitor's tags
-	AlertDelayMinutes    *int                 `json:"alert_delay_minutes"`
-	QuietHours           Nullable[QuietHours] `json:"quiet_hours"` // null turns quiet hours off
-	FlapSuppression      *bool                `json:"flap_suppression"`
-	GraceSeconds         *int                 `json:"grace_seconds"`
-	Schedule             Nullable[string]     `json:"schedule"`        // heartbeats: a cron expression; null goes back to check_interval_seconds
-	Timezone             Nullable[string]     `json:"timezone"`        // heartbeats with a schedule: an IANA time zone; null is UTC
-	MaxRunSeconds        Nullable[int]        `json:"max_run_seconds"` // heartbeats: null goes back to the grace time
-	DNSRecordType        *string              `json:"dns_record_type"`
-	DNSExpected          Nullable[string]     `json:"dns_expected"` // null or empty: any answer will do
-	DNSChangeAlerts      *bool                `json:"dns_change_alerts"`
-	DNSChangeStrict      *bool                `json:"dns_change_strict"`
-	TCPPort              *int                 `json:"tcp_port"` // TCP monitors only
+	Name                 *string             `json:"name"`
+	URL                  *string             `json:"url"`
+	Method               *string             `json:"method"`
+	ExpectedStatusCode   Nullable[int]       `json:"expected_status_code"`
+	ExpectedStatusCodes  Nullable[[]string]  `json:"expected_status_codes"`
+	CheckIntervalSeconds *int                `json:"check_interval_seconds"`
+	TimeoutSeconds       *int                `json:"timeout_seconds"`
+	Headers              *[]checks.Header    `json:"headers"`
+	Body                 Nullable[string]    `json:"body"`
+	Auth                 *AuthInput          `json:"auth"`
+	Assertions           *[]checks.Assertion `json:"assertions"`
+	Regions              *[]string           `json:"regions"`
+	// PrivateLocationIDs replaces the private locations it runs from. Choosing some without sending regions clears the regions; choosing
+	// regions without sending this clears the private locations ([] moves it back to HawkEye's regions).
+	PrivateLocationIDs *[]uuid.UUID         `json:"private_location_ids"`
+	SlowThresholdMs    Nullable[int]        `json:"slow_threshold_ms"`
+	SlowChecks         *int                 `json:"slow_checks"`
+	SlowUsual          *bool                `json:"slow_usual"`
+	TraceContext       *bool                `json:"trace_context"`
+	TraceURL           Nullable[string]     `json:"trace_url"` // null or "" removes it
+	CaptureFailureBody *bool                `json:"capture_failure_body"`
+	Recheck            *string              `json:"recheck"`
+	TagIDs             *[]uuid.UUID         `json:"tag_ids"` // replaces the monitor's tags
+	AlertDelayMinutes  *int                 `json:"alert_delay_minutes"`
+	QuietHours         Nullable[QuietHours] `json:"quiet_hours"` // null turns quiet hours off
+	FlapSuppression    *bool                `json:"flap_suppression"`
+	GraceSeconds       *int                 `json:"grace_seconds"`
+	Schedule           Nullable[string]     `json:"schedule"`        // heartbeats: a cron expression; null goes back to check_interval_seconds
+	Timezone           Nullable[string]     `json:"timezone"`        // heartbeats with a schedule: an IANA time zone; null is UTC
+	MaxRunSeconds      Nullable[int]        `json:"max_run_seconds"` // heartbeats: null goes back to the grace time
+	DNSRecordType      *string              `json:"dns_record_type"`
+	DNSExpected        Nullable[string]     `json:"dns_expected"` // null or empty: any answer will do
+	DNSChangeAlerts    *bool                `json:"dns_change_alerts"`
+	DNSChangeStrict    *bool                `json:"dns_change_strict"`
+	TCPPort            *int                 `json:"tcp_port"` // TCP monitors only
 	// Multi-step API checks only. Steps replace all the steps (a step's credentials are kept by position when not sent again). Secrets set the
 	// listed values; null removes one; names left out are kept.
 	Steps   *[]StepInput       `json:"steps"`
@@ -489,7 +497,8 @@ const cols = `id, organization_id, name, url, method, expected_status_code, expe
 	(SELECT detected_at FROM dns_changes WHERE monitor_id = monitors.id AND status = 'open'),
 	flap_suppression, (SELECT started_at FROM flap_episodes WHERE monitor_id = monitors.id AND status = 'open'), capture_failure_body,
 	COALESCE(tcp_port, 0), plan_paused, heartbeat_schedule, heartbeat_timezone, heartbeat_max_run_seconds, run_started_at,
-	stats_since, monitor_maintenance_until(organization_id, id, now()), monitor_maintenance_endable(organization_id, id, now()), trace_url`
+	stats_since, monitor_maintenance_until(organization_id, id, now()), monitor_maintenance_endable(organization_id, id, now()), trace_url,
+	private_location_ids, locations_offline`
 
 func scan(row pgx.Row, minInterval int) (Monitor, error) {
 	var m Monitor
@@ -507,7 +516,7 @@ func scan(row pgx.Row, minInterval int) (Monitor, error) {
 		&m.SlowThresholdMs, &m.SlowChecks, &m.SlowUsual, &m.SlowSince, &m.SlowCause, &m.BadgeToken, &m.Tags, &m.AlertDelayMinutes, &quietStart, &quietEnd, &quietTZ,
 		&m.Type, &hb.PingToken, &hb.GraceSeconds, &hb.LastPingAt, &hb.DueBy, &dns.RecordType, &dns.Expected, &m.TraceContext, &m.Recheck, &dns.ChangeAlerts, &dns.ChangeStrict, &dns.ChangedSince,
 		&m.FlapSuppression, &m.FlappingSince, &m.CaptureFailureBody, &tcp.Port, &tcp.PausedForPlan, &hb.Schedule, &hb.Timezone, &hb.MaxRunSeconds, &hb.RunningSince,
-		&m.StatsSince, &m.MaintenanceUntil, &m.MaintenanceEndable, &m.TraceURL)
+		&m.StatsSince, &m.MaintenanceUntil, &m.MaintenanceEndable, &m.TraceURL, &m.PrivateLocationIDs, &m.LocationsOffline)
 	m.ExpectedStatusCodes = checks.StatusCodesFrom(m.ExpectedStatusCode, codes)
 	m.ExpectedStatusCode = m.ExpectedStatusCodes.Single()
 	if quietStart != nil && quietEnd != nil && quietTZ != nil {
@@ -565,7 +574,8 @@ type fields struct {
 	keepSecret        bool        // the stored secret stays: auth type unchanged and no new secret
 	assertions        []checks.Assertion
 	regions           []string
-	slowThreshold     *int // ms; nil: slow-response alerts off
+	private           []uuid.UUID // private locations it runs from (then regions is empty); checked against the database by cleanPrivateLocations
+	slowThreshold     *int        // ms; nil: slow-response alerts off
 	slowChecks        int
 	slowUsual         bool   // alert when slower than usual (never with slowThreshold)
 	traceContext      bool   // website, API and multi-step monitors: send a traceparent header
@@ -799,6 +809,7 @@ func (f *fields) validate() error {
 	if f.kind == TypeHeartbeat && f.recheck != checks.RecheckAuto {
 		bad["recheck"] = "is not used by heartbeat monitors: HawkEye waits for their pings instead of checking them"
 	}
+	f.validatePrivate(bad)
 	switch f.kind {
 	case TypeHeartbeat:
 		f.validateHeartbeat(bad)
@@ -887,8 +898,17 @@ func (f *fields) validateDNS(bad map[string]string) {
 	host, err := publichost.ParseDNSName(f.url)
 	var invalid *publichost.InvalidHostError
 	switch {
+	case f.isPrivate():
+		if h, reason := privateDNSName(f.url); reason != "" {
+			bad["url"] = reason
+		} else {
+			f.url = h
+		}
 	case errors.As(err, &invalid):
 		bad["url"] = invalid.Reason
+		if _, r := privateDNSName(f.url); r == "" {
+			bad["url"] += privateHint
+		}
 	case err != nil:
 		bad["url"] = "must be a public host name"
 	default:
@@ -896,7 +916,7 @@ func (f *fields) validateDNS(bad map[string]string) {
 	}
 	f.dnsType = strings.ToUpper(strings.TrimSpace(f.dnsType))
 	if slices.Contains(checks.RecordTypes, f.dnsType) {
-		expected, reason := checks.NormalizeDNSExpected(f.dnsType, f.dnsExpected)
+		expected, reason := checks.NormalizeDNSExpectedFor(f.dnsType, f.dnsExpected, f.isPrivate())
 		if reason != "" {
 			bad["dns_expected"] = reason
 		}
@@ -929,7 +949,7 @@ func (f *fields) validateWorkflowMonitor(bad map[string]string) {
 	if len(f.headers) > 0 || f.body != nil && *f.body != "" || len(f.assertions) > 0 || f.auth.Type != checks.AuthNone || f.hasExpected() {
 		bad["type"] = "multi-step API checks send their requests from their steps: leave out the headers, body, authentication, assertions and expected status"
 	}
-	f.draft = validateWorkflow(f.steps, f.newSecrets, f.declared, f.cookies, f.curWorkflow, bad)
+	f.draft = validateWorkflow(f.steps, f.newSecrets, f.declared, f.cookies, f.curWorkflow, f.isPrivate(), bad)
 	if f.traceContext && slices.ContainsFunc(f.draft.steps, func(st draftStep) bool {
 		return slices.ContainsFunc(st.Headers, func(h checks.Header) bool { return strings.EqualFold(strings.TrimSpace(h.Name), "traceparent") })
 	}) {
@@ -1087,7 +1107,7 @@ func nilIfEmpty(codes checks.StatusCodes) []string {
 }
 
 func (f *fields) validateHTTP(bad map[string]string) {
-	if u, reason := NormalizeURL(f.url); reason != "" {
+	if u, reason := normalizeTarget(f.url, f.isPrivate()); reason != "" {
 		bad["url"] = reason
 	} else {
 		f.url = u
@@ -1241,11 +1261,15 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 		if f.regions, err = s.cleanRegions(in.Regions); err != nil {
 			return err
 		}
+		f.private = slices.Clone(in.PrivateLocationIDs)
 		f.setAuth(in.Auth, checks.AuthNone, false)
 		if in.Auth == nil {
 			f.auth.Type = checks.AuthNone
 		}
 		if err := f.validate(); err != nil {
+			return err
+		}
+		if f.private, err = s.cleanPrivateLocations(ctx, tx, orgID, f.private); err != nil {
 			return err
 		}
 		if err := s.plans.CanCreateMonitor(ctx, tx, orgID); err != nil {
@@ -1309,6 +1333,11 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.schedule, f.timezone, f.maxRun, f.expectedColumn(), f.slowUsual, f.traceURL), minInterval)
 		if err != nil {
 			return err
+		}
+		if f.isPrivate() {
+			if out.PrivateLocationIDs, out.LocationsOffline, err = savePrivateLocations(ctx, tx, id, f.private); err != nil {
+				return err
+			}
 		}
 		if in.Paused {
 			if err := tx.QueryRow(ctx, `UPDATE monitors SET enabled = false WHERE id = $1 RETURNING enabled`, id).Scan(&out.Enabled); err != nil {
@@ -1497,6 +1526,17 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 				return err
 			}
 		}
+		// A monitor runs from regions or from private locations: choosing one kind without sending the other leaves the other.
+		f.private = slices.Clone(cur.PrivateLocationIDs)
+		switch {
+		case in.PrivateLocationIDs != nil:
+			f.private = slices.Clone(*in.PrivateLocationIDs)
+			if len(f.private) > 0 && in.Regions == nil {
+				f.regions = []string{}
+			}
+		case in.Regions != nil && len(f.regions) > 0:
+			f.private = []uuid.UUID{}
+		}
 		if in.Name != nil {
 			f.name = *in.Name
 		}
@@ -1643,9 +1683,20 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 				return err
 			}
 		}
-		// Only a requested change of regions is checked against the plan, like the interval.
-		regionsChanged := in.Regions != nil && !slices.Equal(f.regions, cur.Regions)
-		if regionsChanged {
+		// Only a requested change of private locations is checked against the plan and the locations, like the regions below.
+		locationsChanged := !slices.Equal(f.private, cur.PrivateLocationIDs)
+		if locationsChanged {
+			if f.private, err = s.cleanPrivateLocations(ctx, tx, orgID, f.private); err != nil {
+				return err
+			}
+			if _, _, err = savePrivateLocations(ctx, tx, id, f.private); err != nil {
+				return err
+			}
+		}
+		// Only a requested change of regions is checked against the plan, like the interval. Moving to or from private locations is a change
+		// of where it runs too.
+		regionsChanged := !slices.Equal(f.regions, cur.Regions) || locationsChanged
+		if in.Regions != nil && !slices.Equal(f.regions, cur.Regions) {
 			if err := s.plans.CheckRegions(ctx, tx, orgID, len(f.regions)); err != nil {
 				return err
 			}
@@ -1750,7 +1801,7 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 				return err
 			}
 		}
-		if f.url != cur.URL {
+		if f.url != cur.URL || locationsChanged {
 			return s.lockedDomainSync(ctx, tx, orgID)
 		}
 		return nil
@@ -2003,6 +2054,10 @@ type RegionStatus struct {
 	Status        string     `json:"status"`            // unknown, up or down
 	LastCheckedAt *time.Time `json:"last_checked_at"`
 	LastError     *string    `json:"last_error"`
+	// Private is set for one of the organization's private locations (region pl:<id>, Name its name); Offline when its agent isn't calling
+	// in, so nothing is checked from there.
+	Private bool `json:"private,omitempty"`
+	Offline bool `json:"offline,omitempty"`
 }
 
 // RegionStatuses lists the regions the monitor runs in now, in the order chosen, with each region's own status.
@@ -2032,6 +2087,9 @@ func (s *Service) RegionStatuses(ctx context.Context, orgID, id uuid.UUID) ([]Re
 		return nil, err
 	}
 	out := []RegionStatus{}
+	if len(m.PrivateLocationIDs) > 0 {
+		return s.privateStatuses(ctx, m, known)
+	}
 	for _, code := range s.regs.Effective(m.Regions, p.MaxRegions) {
 		r, ok := known[code]
 		if !ok {

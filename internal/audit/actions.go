@@ -87,6 +87,16 @@ const (
 	IncidentUpdateDeleted = "incident_update.deleted"
 	DomainAdded           = "domain.added"
 	DomainRemoved         = "domain.removed"
+	// Private locations (docs/plan-private-locations.md) and their agent keys (details: prefix, expires_at). An agent connecting from an address
+	// its location hasn't used before is recorded by HawkEye itself (actor: system; details: address, previous, hostname, version), so the
+	// owner can spot a key used somewhere it shouldn't be.
+	PrivateLocationCreated  = "private_location.created"
+	PrivateLocationRenamed  = "private_location.renamed" // details: from, to
+	PrivateLocationDeleted  = "private_location.deleted"
+	PrivateLocationNewAgent = "private_location.agent_new_address"
+	AgentKeyCreated         = "agent_key.created"
+	AgentKeyExpiryChanged   = "agent_key.expiry_changed"
+	AgentKeyRevoked         = "agent_key.revoked"
 )
 
 // AccountActions and OrganizationActions list every action of each log.
@@ -99,7 +109,9 @@ var (
 		MonitorResumed, MonitorStatsReset, MonitorStatsRestored, BadgeEnabled, BadgeDisabled, PingAddressRotated, DNSChangeAccepted, ClientLinkCreated, ClientLinkChanged, ClientLinkReplaced,
 		ClientLinkRevoked, StatusPageCreated, StatusPageChanged, StatusPageDeleted, StatusPageDomainSet,
 		StatusPageDomainRemoved, StatusPageDomainVerified, StatusPageDomainFailing, StatusPageDomainDisabled, MaintenanceScheduled,
-		MaintenanceDeleted, MaintenanceEnded, DeployStarted, DeployFinished, DeployChecked, IncidentUpdatePosted, IncidentUpdateDeleted, DomainAdded, DomainRemoved}
+		MaintenanceDeleted, MaintenanceEnded, DeployStarted, DeployFinished, DeployChecked, IncidentUpdatePosted, IncidentUpdateDeleted, DomainAdded, DomainRemoved,
+		PrivateLocationCreated, PrivateLocationRenamed, PrivateLocationDeleted, PrivateLocationNewAgent, AgentKeyCreated, AgentKeyExpiryChanged,
+		AgentKeyRevoked}
 )
 
 // The categories each log can be filtered by.

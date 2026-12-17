@@ -38,7 +38,8 @@ func (s *Service) Clone(ctx context.Context, orgID, id uuid.UUID) (Monitor, erro
 
 // cloneInput is the CreateInput that recreates src, with its secrets opened. Each kind gets only the fields it accepts.
 func (s *Service) cloneInput(ctx context.Context, src Monitor) (CreateInput, error) {
-	in := CreateInput{Type: src.Type, Name: cloneName(src.Name), Paused: true, Regions: slices.Clone(src.Regions), Recheck: &src.Recheck,
+	in := CreateInput{Type: src.Type, Name: cloneName(src.Name), Paused: true, Regions: slices.Clone(src.Regions),
+		PrivateLocationIDs: slices.Clone(src.PrivateLocationIDs), Recheck: &src.Recheck,
 		AlertDelayMinutes: &src.AlertDelayMinutes, QuietHours: src.QuietHours, FlapSuppression: &src.FlapSuppression}
 	for _, tag := range src.Tags {
 		in.TagIDs = append(in.TagIDs, tag.ID)

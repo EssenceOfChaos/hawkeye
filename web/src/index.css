@@ -1524,3 +1524,4 @@ fieldset.heartbeat-timing legend { padding: 0; margin-bottom: .35rem; }
 .otlp-header > .field { flex: 1 1 12rem; }
 .otlp-header > button { margin-top: 1.6rem; }
 
+.location-picker > .location-group { margin: .5rem 0 .25rem; font-weight: 600; font-size: .9rem; } /* HawkEye's locations, then the organization's own */

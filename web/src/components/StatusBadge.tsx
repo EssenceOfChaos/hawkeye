@@ -1,6 +1,6 @@
 import type { Monitor } from '../api'
 
-type Kind = 'up' | 'slow' | 'changed' | 'flapping' | 'down' | 'paused' | 'maintenance' | 'unknown'
+type Kind = 'up' | 'slow' | 'changed' | 'flapping' | 'down' | 'paused' | 'maintenance' | 'unknown' | 'unreached'
 
 const LOOK: Record<Kind, { text: string; tip: string; dot: string }> = {
   up: { text: 'Online', tip: 'Active · Online', dot: 'd-status-success' },
@@ -11,6 +11,7 @@ const LOOK: Record<Kind, { text: string; tip: string; dot: string }> = {
   paused: { text: 'Paused', tip: 'Inactive · Paused', dot: 'd-status-warning' },
   maintenance: { text: 'Maintenance', tip: 'Active · In a maintenance window, no alerts', dot: 'd-status-info' },
   unknown: { text: 'Pending first check', tip: 'Active · Waiting for the first check', dot: 'd-status-neutral' },
+  unreached: { text: 'Location offline', tip: 'Active · Every private location it runs from is offline, so it isn’t being checked', dot: 'd-status-warning' },
 }
 
 /** A heartbeat (cron job) has no website to be online or offline: it is on time, or late or failing. */
@@ -32,13 +33,15 @@ const DNS: Partial<Record<Kind, { text: string; tip: string }>> = {
  */
 export function StatusBadge({ monitor }: {
   monitor: Pick<Monitor, 'enabled' | 'current_status'> & { in_maintenance?: boolean; slow_since?: string | null; type?: Monitor['type'] }
-    & { dns?: Monitor['dns']; tcp?: Monitor['tcp']; flapping_since?: string | null }
+    & { dns?: Monitor['dns']; tcp?: Monitor['tcp']; flapping_since?: string | null; locations_offline?: boolean }
 }) {
   // A TCP monitor the plan no longer covers shows exactly like one the customer paused.
   const kind: Kind = !monitor.enabled || monitor.tcp?.paused_for_plan
     ? 'paused'
     : monitor.in_maintenance
       ? 'maintenance'
+      : monitor.locations_offline
+      ? 'unreached'
       : monitor.flapping_since
         ? 'flapping'
         : monitor.current_status === 'up'

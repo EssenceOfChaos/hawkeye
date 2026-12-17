@@ -39,6 +39,7 @@ const AccountPage = lazyNamed(loadSignedIn, 'AccountPage')
 // ordinary not-found page rather than a sign-in prompt that would show the page exists.
 const AdminPage = lazy(() => import('./pages/AdminPage'))
 const ApiKeysPage = lazyNamed(loadSignedIn, 'ApiKeysPage')
+const PrivateLocationsPage = lazyNamed(loadSignedIn, 'PrivateLocationsPage')
 const BillingPage = lazyNamed(loadSignedIn, 'BillingPage')
 const ConnectPage = lazyNamed(loadSignedIn, 'ConnectPage')
 const DomainsPage = lazyNamed(loadSignedIn, 'DomainsPage')
@@ -189,6 +190,7 @@ export function AppRoutes() {
         <Route path="/incidents" element={<IncidentsPage />} />
         <Route path="/team" element={<TeamPage />} />
         <Route path="/api-keys" element={<ApiKeysPage />} />
+        <Route path="/private-locations" element={<PrivateLocationsPage />} />
         <Route path="/security-log" element={<SecurityLogPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/domains" element={<DomainsPage />} />

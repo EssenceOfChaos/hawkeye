@@ -206,6 +206,7 @@ describe('the account menu', () => {
     expect(screen.getByRole('link', { name: 'Billing' })).toBeInTheDocument()
     await userEvent.tab() // Team
     await userEvent.tab() // API keys
+    await userEvent.tab() // Private locations
     await userEvent.tab() // Security log (owners)
     expect(screen.getByRole('link', { name: 'Security log' })).toHaveFocus()
     await userEvent.tab() // Billing

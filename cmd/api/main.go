@@ -133,6 +133,7 @@ func run() error {
 	}
 
 	planSvc := plans.NewService(cfg.AppBaseURL)
+	locations := privatelocations.NewService(pool, planSvc).WithAudit(auditLog)
 	monitorSvc := monitors.NewService(pool, planSvc, monitors.WithSecretBox(box), monitors.WithRegions(cfg.Regions()), monitors.WithDomainSync(domains.SyncTx))
 	// Credentials saved in plain text by an earlier version are encrypted once, here, before any request is served.
 	if n, err := monitorSvc.EncryptLegacySecrets(ctx); err != nil {
@@ -213,10 +214,12 @@ func run() error {
 		ClientLinks: clientlinks.NewService(pool, planSvc),
 		PageDomains: statuspagedomains.NewService(pool, planSvc,
 			&statuspagedomains.Verifier{Resolver: net.DefaultResolver, Target: cfg.DomainTarget()}, cfg.AppHost()),
-		Badges:     badges.NewService(pool),
-		Heartbeats: heartbeats.NewService(pool, results.NewStore(pool, heartbeats.Thresholds, incidents.Engine{}).WithRegions(cfg.Regions())),
+		Badges: badges.NewService(pool),
+		// The Private locations page and the API's read-only list (docs/plan-private-locations.md).
+		PrivateLocations: locations,
+		Heartbeats:       heartbeats.NewService(pool, results.NewStore(pool, heartbeats.Thresholds, incidents.Engine{}).WithRegions(cfg.Regions())),
 		// Private location agents report results here; they're recorded with the worker's own store settings (docs/plan-private-locations.md).
-		Agents: agentapi.New(pool, box, privatelocations.NewService(pool, planSvc),
+		Agents: agentapi.New(pool, box, locations,
 			results.NewStore(pool, checks.Thresholds{Failure: cfg.FailureThreshold, Recovery: cfg.RecoveryThreshold}, incidents.Engine{Box: box}).
 				WithRegions(cfg.Regions()).WithRecheck(cfg.RecheckDelay),
 			agentapi.Config{Lease: cfg.JobLease, MaxAttempts: cfg.JobMaxAttempts}, apiMetrics.App, log),

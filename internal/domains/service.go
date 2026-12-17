@@ -55,7 +55,8 @@ func NewService(pool *pgxpool.Pool, p *plans.Service) *Service {
 func monitorDomains(ctx context.Context, db interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }, orgID uuid.UUID) (map[string]int, error) {
-	rows, err := db.Query(ctx, `SELECT url FROM monitors WHERE organization_id = $1 AND deleted_at IS NULL`, orgID)
+	rows, err := db.Query(ctx, `SELECT url FROM monitors WHERE organization_id = $1 AND deleted_at IS NULL
+		AND cardinality(private_location_ids) = 0`, orgID)
 	if err != nil {
 		return nil, err
 	}

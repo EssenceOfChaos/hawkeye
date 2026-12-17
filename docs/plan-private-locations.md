@@ -232,7 +232,10 @@ email and alert wording, the copy sync tests, and the Checkly compare page (whic
 3. **Scheduler and offline handling** (built: migration `000080`, `privatelocations.Sweeper`, `location_offline`/`location_online` alerts
    in `internal/notifications/location.go`): queuing `pl:` jobs, the sweeper, offline and back-online alerts, the "location offline" display
    state (stored; shown in step 4), uptime treating offline time as no data, and plan pause.
-4. **App, API and MCP**: the Private locations page, monitor form, monitor page, API fields.
+4. **App, API and MCP** (built: migration `000081`, `internal/httpapi/handlers_private_locations.go`, `internal/monitors/private.go`,
+   `privatelocations.KeyExpiryJob`, `list_private_locations` in `internal/mcpserver`, `web/src/pages/PrivateLocationsPage.tsx`): the Private
+   locations page, monitor form, monitor page, API fields. Decided 2026-12-17: no feature gating; the pull request is held open until step 5
+   and both merge together at launch.
 5. **Sweep and launch**: docs, legal pages, pricing, landing page, compare page, and announcing it to the waitlist.
 
 ## Follow-ups found while building

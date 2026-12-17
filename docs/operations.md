@@ -285,6 +285,9 @@ API keys (`Authorization: Bearer hk_…`) let scripts use the API as a person in
    browser sessions and the app are unaffected, and the API keys page says keys are turned off. Keys work again when it is unset.
 4. Expiry emails: the worker emails people 7 days before a key expires and when it does (`apitokens.ExpiryJob`, every 15 minutes, on the primary
    worker only). A missing email is in the worker log as `send API key expiry email failed`.
+5. Private location agent keys never expire unless the owner sets a date; then the organization's owner is emailed 7 days before and on
+   expiry (`privatelocations.KeyExpiryJob`, every 15 minutes, primary worker only). A missing email is in the worker log as `send agent key
+   expiry email failed`.
 
 ### OAuth clients (connecting Claude)
 

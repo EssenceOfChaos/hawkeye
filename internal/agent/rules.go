@@ -8,22 +8,6 @@ import (
 	"hawkeye/internal/safehttp"
 )
 
-// alwaysDenied are addresses no check from an agent may reach, whatever the customer's lists say: the cloud metadata services (which hand out
-// the host's credentials) and addresses that are never a real destination. HawkEye's server can't change this: it is enforced on the agent.
-var alwaysDenied = []netip.Prefix{
-	netip.MustParsePrefix("169.254.0.0/16"),         // link-local, including 169.254.169.254 (AWS, GCP, Azure, Oracle and others)
-	netip.MustParsePrefix("100.100.100.200/32"),     // Alibaba Cloud metadata
-	netip.MustParsePrefix("fd00:ec2::254/128"),      // AWS metadata over IPv6
-	netip.MustParsePrefix("fe80::/10"),              // IPv6 link-local
-	netip.MustParsePrefix("0.0.0.0/8"),              // "this network"
-	netip.MustParsePrefix("224.0.0.0/4"),            // multicast
-	netip.MustParsePrefix("240.0.0.0/4"),            // reserved, including broadcast
-	netip.MustParsePrefix("::/128"),                 // unspecified
-	netip.MustParsePrefix("ff00::/8"),               // IPv6 multicast
-	netip.MustParsePrefix("64:ff9b::a9fe:0/112"),    // NAT64 forms of 169.254.0.0/16
-	netip.MustParsePrefix("64:ff9b::6464:64c8/128"), // NAT64 form of 100.100.100.200
-}
-
 var loopback = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")}
 
 // Rules decide which destinations the agent's checks may reach (docs/plan-private-locations.md, "Network rules on the agent"):
@@ -86,7 +70,7 @@ func (r Rules) Restricted() bool { return len(r.allowNets) > 0 || len(r.allowNam
 // AllowIP is the part of the rules that needs no host name. It is checked on the socket itself as a second guard.
 func (r Rules) AllowIP(ip netip.Addr) bool {
 	ip = ip.Unmap()
-	if !ip.IsValid() || in(alwaysDenied, ip) || in(r.denyNets, ip) {
+	if !ip.IsValid() || safehttp.NeverReachable(ip) || in(r.denyNets, ip) {
 		return false
 	}
 	// Loopback needs an allow entry; which one is decided with the host name (Permit). Without any entry that could allow it, refuse it here.

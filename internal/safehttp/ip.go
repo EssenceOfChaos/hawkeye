@@ -66,3 +66,34 @@ func IsPublicIP(addr netip.Addr) bool {
 // IsAllowedPort permits only the default web ports; other ports are an extra abuse path
 // (port scanning of public hosts, reaching non-HTTP services).
 func IsAllowedPort(port int) bool { return port == 80 || port == 443 }
+
+// neverReachable are addresses no check from a private location agent may reach, whatever the customer's lists say: the cloud metadata
+// services (which hand out the host's credentials) and addresses that are never a real destination. The agent enforces it (HawkEye's server
+// can't change it there); the server uses it too, to refuse such a target when a monitor is saved.
+var neverReachable = []netip.Prefix{
+	netip.MustParsePrefix("169.254.0.0/16"),         // link-local, including 169.254.169.254 (AWS, GCP, Azure, Oracle and others)
+	netip.MustParsePrefix("100.100.100.200/32"),     // Alibaba Cloud metadata
+	netip.MustParsePrefix("fd00:ec2::254/128"),      // AWS metadata over IPv6
+	netip.MustParsePrefix("fe80::/10"),              // IPv6 link-local
+	netip.MustParsePrefix("0.0.0.0/8"),              // "this network"
+	netip.MustParsePrefix("224.0.0.0/4"),            // multicast
+	netip.MustParsePrefix("240.0.0.0/4"),            // reserved, including broadcast
+	netip.MustParsePrefix("::/128"),                 // unspecified
+	netip.MustParsePrefix("ff00::/8"),               // IPv6 multicast
+	netip.MustParsePrefix("64:ff9b::a9fe:0/112"),    // NAT64 forms of 169.254.0.0/16
+	netip.MustParsePrefix("64:ff9b::6464:64c8/128"), // NAT64 form of 100.100.100.200
+}
+
+// NeverReachable reports whether addr is one of the addresses a private location agent never contacts (neverReachable).
+func NeverReachable(addr netip.Addr) bool {
+	addr = addr.Unmap()
+	if !addr.IsValid() {
+		return true
+	}
+	for _, p := range neverReachable {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}

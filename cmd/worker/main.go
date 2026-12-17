@@ -216,6 +216,9 @@ func run() error {
 		// Emails before and when API keys expire (account mail, from the alert address).
 		expiryJob := apitokens.NewExpiryJob(pool, mailer, log, cfg.AppBaseURL, 15*time.Minute).WithReporter(reporter)
 		spawn(func() { expiryJob.Run(ctx) })
+		// And before and when private location agent keys expire (only those whose owner set a date).
+		agentKeyJob := privatelocations.NewKeyExpiryJob(pool, mailer, log, cfg.AppBaseURL, 15*time.Minute).WithReporter(reporter)
+		spawn(func() { agentKeyJob.Run(ctx) })
 		// Used and expired OAuth codes and refresh tokens, and connections revoked long ago.
 		oauthPurge := oauth.NewService(pool, nil, nil, mailer, log, cfg.AppBaseURL)
 		spawn(func() {

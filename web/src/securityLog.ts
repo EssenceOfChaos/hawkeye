@@ -39,6 +39,8 @@ export const categoryNames: Record<string, string> = {
   incident_update: 'Incident updates',
   domain: 'Domains',
   import: 'Imports',
+  private_location: 'Private locations',
+  agent_key: 'Agent keys',
 }
 
 const quoted = (s: string | null | undefined) => (s ? `“${s}”` : '')
@@ -165,6 +167,20 @@ export const sentences: Record<string, (e: LogEvent) => string> = {
   'domain.removed': (e) => `Removed the domain ${plain(e)}`,
   'import.applied': (e) =>
     `Imported from UptimeRobot: ${plural(Number(e.details.created ?? 0), 'item')} created, ${String(e.details.existing ?? 0)} already here, ${String(e.details.skipped ?? 0)} skipped, ${String(e.details.failed ?? 0)} failed`,
+  'private_location.created': (e) => `Added the private location ${name(e)}`,
+  'private_location.renamed': (e) => `Renamed the private location ${quoted(String(e.details.from ?? ''))} to ${quoted(String(e.details.to ?? ''))}`,
+  'private_location.deleted': (e) => `Deleted the private location ${name(e)}`,
+  'private_location.agent_new_address': (e) =>
+    `The agent at ${name(e)} called in from a new address, ${String(e.details.address ?? 'unknown')}${e.details.previous ? ` (it was ${String(e.details.previous)})` : ''}${e.details.hostname ? `, on ${quoted(String(e.details.hostname))}` : ''}`,
+  'agent_key.created': (e) => {
+    const exp = typeof e.details.expires_at === 'string' ? `, expires ${new Date(e.details.expires_at).toLocaleDateString([], { dateStyle: 'medium' })}` : ', never expires'
+    return `Created an agent key for ${name(e)} (${String(e.details.prefix ?? '')}…${exp})`
+  },
+  'agent_key.expiry_changed': (e) =>
+    typeof e.details.expires_at === 'string'
+      ? `Set an agent key for ${name(e)} (${String(e.details.prefix ?? '')}…) to expire ${new Date(e.details.expires_at).toLocaleDateString([], { dateStyle: 'medium' })}`
+      : `Set an agent key for ${name(e)} (${String(e.details.prefix ?? '')}…) to never expire`,
+  'agent_key.revoked': (e) => `Revoked an agent key for ${name(e)} (${String(e.details.prefix ?? '')}…)`,
 }
 
 export function describe(e: LogEvent): string {

@@ -57,6 +57,7 @@ export function AccountMenu({ email, owner = false, onLogout }: { email: string;
           <NavLink to="/account" className={link} onClick={() => setOpenAt(null)}>Account settings</NavLink>
           <NavLink to="/team" className={link} onClick={() => setOpenAt(null)}>Team</NavLink>
           <NavLink to="/api-keys" className={link} onClick={() => setOpenAt(null)}>API keys</NavLink>
+          <NavLink to="/private-locations" className={link} onClick={() => setOpenAt(null)}>Private locations</NavLink>
           {owner && <NavLink to="/security-log" className={link} onClick={() => setOpenAt(null)}>Security log</NavLink>}
           <NavLink to="/billing" className={link} onClick={() => setOpenAt(null)}>Billing</NavLink>
           <button type="button" className="account-logout" onClick={onLogout}>Sign out</button>

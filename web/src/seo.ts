@@ -569,6 +569,7 @@ export const PAGES: readonly PageMeta[] = [
   { path: '/notifications', title: 'Notifications | HawkEye', description: 'Your HawkEye alert channels.', index: false },
   { path: '/team', title: 'Team | HawkEye', description: 'The people on your HawkEye team.', index: false },
   { path: '/api-keys', title: 'API keys | HawkEye', description: 'Your HawkEye API keys.', index: false },
+  { path: '/private-locations', title: 'Private locations | HawkEye', description: 'Your HawkEye private locations.', index: false },
   // The staff page: titled like the not-found page, because to anyone but staff it is one (docs/plan-admin-and-ai-feedback.md).
   { path: '/admin', title: 'Page Not Found (404) | HawkEye', description: 'This page does not exist.', index: false, staffOnly: true },
   { path: '/security-log', title: 'Security log | HawkEye', description: 'Who changed what in your HawkEye organization.', index: false },

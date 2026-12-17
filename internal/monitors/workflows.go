@@ -91,7 +91,7 @@ type workflowDraft struct {
 
 // validateWorkflow checks a workflow's steps and secrets. cur is the stored workflow on update (nil on create); its step secrets are kept by
 // position and its secrets by name. Field errors go into bad, prefixed "steps[i]." or "secrets.".
-func validateWorkflow(steps []StepInput, newSecrets map[string]*string, declared []string, cookies bool, cur *storedWorkflow, bad map[string]string) workflowDraft {
+func validateWorkflow(steps []StepInput, newSecrets map[string]*string, declared []string, cookies bool, cur *storedWorkflow, private bool, bad map[string]string) workflowDraft {
 	d := workflowDraft{secrets: newSecrets, cookies: cookies}
 	if len(steps) == 0 || len(steps) > checks.MaxWorkflowSteps {
 		bad["steps"] = fmt.Sprintf("must have between 1 and %d steps", checks.MaxWorkflowSteps)
@@ -165,7 +165,7 @@ func validateWorkflow(steps []StepInput, newSecrets map[string]*string, declared
 		if !slices.Contains(Methods, f.method) {
 			put("method", "must be one of "+strings.Join(Methods, ", "))
 		}
-		if u, reason := normalizeStepURL(f.url); reason != "" {
+		if u, reason := normalizeStepURL(f.url, private); reason != "" {
 			put("url", reason)
 		} else {
 			f.url = u
@@ -239,14 +239,14 @@ func validateWorkflow(steps []StepInput, newSecrets map[string]*string, declared
 
 // normalizeStepURL checks a step's address. Placeholders may appear in the path and query, never in the scheme or host: where a step goes is
 // written down, not taken from a response (the SSRF-safe client checks it again after substitution in any case).
-func normalizeStepURL(raw string) (string, string) {
+func normalizeStepURL(raw string, private bool) (string, string) {
 	raw = strings.TrimSpace(raw)
 	a, b := placeholderFill(raw, "hawkeyea"), placeholderFill(raw, "hawkeyeb")
-	ua, ra := NormalizeURL(a)
+	ua, ra := normalizeTarget(a, private)
 	if ra != "" {
 		return "", ra
 	}
-	ub, rb := NormalizeURL(b)
+	ub, rb := normalizeTarget(b, private)
 	pa, errA := url.Parse(ua)
 	pb, errB := url.Parse(ub)
 	if rb != "" || errA != nil || errB != nil || pa.Scheme != pb.Scheme || pa.Host != pb.Host {
@@ -526,7 +526,7 @@ func (s *Service) TryWorkflow(ctx context.Context, orgID uuid.UUID, in Draft) (c
 		newSecrets[k] = &v
 	}
 	bad := map[string]string{}
-	d := validateWorkflow(in.Steps, newSecrets, nil, in.Cookies, nil, bad)
+	d := validateWorkflow(in.Steps, newSecrets, nil, in.Cookies, nil, false, bad)
 	if len(bad) > 0 {
 		return checks.Workflow{}, &validation.Error{Fields: bad}
 	}

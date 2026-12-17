@@ -44,7 +44,10 @@ func tcpLabel(port int) string {
 // ParseTCPHost reads the host a TCP monitor connects to: a host name or a public IPv4 address, optionally with a port (db.example.com:5432),
 // a tcp:// prefix or a pasted http(s) URL, which is reduced to its host. port is 0 when none was given; reason is a field error, "" when the
 // host is accepted. Like NormalizeURL this is early feedback, not the SSRF control: every dialed address is checked at connect time.
-func ParseTCPHost(raw string) (host string, port int, reason string) {
+func ParseTCPHost(raw string) (host string, port int, reason string) { return parseTCPHost(raw, false) }
+
+// parseTCPHost is ParseTCPHost, with private's rules for a monitor on private locations (privateHost) instead of the public ones.
+func parseTCPHost(raw string, private bool) (host string, port int, reason string) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || len(raw) > maxURLLen {
 		return "", 0, "must be a host name or IPv4 address, such as db.example.com"
@@ -90,9 +93,18 @@ func ParseTCPHost(raw string) (host string, port int, reason string) {
 		}
 		port = n
 	}
+	if private {
+		h, reason := privateHost(host, false)
+		return h, port, reason
+	}
+	_, _, privateReason := parseTCPHost(raw, true)
+	hint := ""
+	if privateReason == "" {
+		hint = privateHint
+	}
 	if ip, err := netip.ParseAddr(host); err == nil {
 		if !safehttp.IsPublicIP(ip) {
-			return "", 0, "must be a publicly reachable address"
+			return "", 0, "must be a publicly reachable address" + hint
 		}
 		return ip.String(), port, ""
 	}
@@ -100,9 +112,9 @@ func ParseTCPHost(raw string) (host string, port int, reason string) {
 	var invalid *publichost.InvalidHostError
 	switch {
 	case errors.As(err, &invalid):
-		return "", 0, invalid.Reason
+		return "", 0, invalid.Reason + hint
 	case err != nil:
-		return "", 0, "must be a publicly reachable host"
+		return "", 0, "must be a publicly reachable host" + hint
 	}
 	return t.Host, port, ""
 }
@@ -154,7 +166,7 @@ func (f *fields) tcpColumn() any {
 // validateTCP checks the host and port of a TCP monitor and the settings every checked monitor has. A TCP monitor only opens a connection, so the
 // request fields were refused before this (tcpRejected) and are reset here.
 func (f *fields) validateTCP(bad map[string]string) {
-	host, hostPort, reason := ParseTCPHost(f.url)
+	host, hostPort, reason := parseTCPHost(f.url, f.isPrivate())
 	if reason != "" {
 		bad["url"] = reason
 	} else {
@@ -171,6 +183,10 @@ func (f *fields) validateTCP(bad map[string]string) {
 		switch {
 		case f.tcpPort == 0 && !f.tcpPortSet:
 			bad["tcp_port"] = "is required"
+		case f.isPrivate(): // an agent may connect to any port inside its network (internal/agent)
+			if f.tcpPort < 1 || f.tcpPort > 65535 {
+				bad["tcp_port"] = "must be between 1 and 65535"
+			}
 		case f.tcpPort == 25:
 			bad["tcp_port"] = tcpPort25Reason
 		case !checks.IsTCPPort(f.tcpPort):
