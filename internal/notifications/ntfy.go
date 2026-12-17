@@ -118,7 +118,7 @@ func ntfyPriority(a Alert) int {
 	switch a.Event {
 	case EventOutage, EventFlapping:
 		return 5
-	case EventDNSChange:
+	case EventDNSChange, EventLocationOffline:
 		return 4
 	case EventSSLExpiry:
 		if a.SSLBucket == 0 {
@@ -128,7 +128,7 @@ func ntfyPriority(a Alert) int {
 		if a.DomainBucket == 0 {
 			return 4
 		}
-	case EventRecovery, EventSlowRecovery, EventFlappingEnded, EventDNSChangeClosed:
+	case EventRecovery, EventSlowRecovery, EventFlappingEnded, EventDNSChangeClosed, EventLocationOnline:
 		return 2
 	}
 	return 3

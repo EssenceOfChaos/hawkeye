@@ -3,6 +3,7 @@ package notifications
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 	_ "time/tzdata" // quiet hours name IANA time zones; embed the database so they work on any host
 
@@ -33,6 +34,17 @@ const routedRecipients = `WITH eligible AS (
 		UNION ALL
 		SELECT e.id FROM eligible e JOIN organization_members om ON om.organization_id = $1 AND om.user_id = e.user_id
 		WHERE e.channel = 'email' AND NOT EXISTS (SELECT 1 FROM routed))`
+
+// routedLocationRecipients is routedRecipients for a private location ($2): a destination routed by tags receives the location's alerts when
+// any monitor running from the location has one of its tags.
+var routedLocationRecipients = func() string {
+	const one = `mt.monitor_id = $2::uuid`
+	if strings.Count(routedRecipients, one) != 1 {
+		panic("routedRecipients changed: update routedLocationRecipients")
+	}
+	return strings.Replace(routedRecipients, one, `mt.monitor_id IN (SELECT lm.id FROM monitors lm WHERE lm.organization_id = $1
+				AND lm.deleted_at IS NULL AND $2::uuid = ANY(lm.private_location_ids))`, 1)
+}()
 
 // QuietHours is a daily local-time window during which a monitor's alerts are held until it ends. Start and End are minutes after midnight in
 // Location; a window with Start > End crosses midnight (22:00 to 07:00).

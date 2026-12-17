@@ -72,6 +72,8 @@ func TestNtfyPriorityByEvent(t *testing.T) {
 		{Alert{Event: EventSlowRecovery}, 2},
 		{Alert{Event: EventFlappingEnded}, 2},
 		{Alert{Event: EventDNSChangeClosed}, 2},
+		{Alert{Event: EventLocationOffline}, 4},
+		{Alert{Event: EventLocationOnline}, 2},
 	}
 	for _, c := range cases {
 		if got := ntfyPriority(c.a); got != c.want {

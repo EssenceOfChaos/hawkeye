@@ -61,6 +61,12 @@ func pagerDutyEvent(key string, a Alert, m chatMessage) map[string]any {
 	if a.Event == EventDomainExpiry {
 		source = clean(a.DomainName)
 	}
+	if a.isLocation() {
+		source = clean(a.LocationName)
+		if host := clean(a.LocationHost); host != "" {
+			source = host
+		}
+	}
 	if source == "" {
 		source = "HawkEye"
 	}
@@ -103,6 +109,10 @@ func pagerDutyKeys(a Alert) (dedup, action, severity string) {
 		}
 	}
 	switch a.Event {
+	case EventLocationOffline:
+		return "hawkeye:location:" + a.LocationID + ":" + unix(a.StartedAt), "trigger", "error"
+	case EventLocationOnline:
+		return "hawkeye:location:" + a.LocationID + ":" + unix(a.StartedAt), "resolve", ""
 	case EventTest:
 		return "hawkeye:test:" + a.TestID, "trigger", "info"
 	case EventRecovery:

@@ -93,6 +93,8 @@ type Agent struct {
 	OrganizationID uuid.UUID
 	KeyID          uuid.UUID
 	Name           string
+	// OverPlan: the location is beyond the organization's plan (after a downgrade), so it is given no work.
+	OverPlan bool
 }
 
 // Region is the agent's location's region code.
@@ -275,7 +277,17 @@ func (s *Service) Delete(ctx context.Context, orgID, locationID uuid.UUID) error
 		if _, err := tx.Exec(ctx, `DELETE FROM check_jobs WHERE region = $1`, Region(locationID)); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE private_locations SET deleted_at = now() WHERE id = $1`, locationID)
+		// An open outage ends here, quietly: the location is gone, not back. Its alerts not yet sent are skipped, so the dispatcher never
+		// holds a delivery for a location it can no longer load.
+		if _, err := tx.Exec(ctx, `UPDATE notification_deliveries SET status = 'skipped' WHERE status = 'pending'
+			AND location_outage_id IN (SELECT id FROM private_location_outages WHERE location_id = $1)`, locationID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE private_location_outages SET ended_at = GREATEST(started_at, now())
+			WHERE location_id = $1 AND ended_at IS NULL`, locationID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE private_locations SET deleted_at = now(), offline_since = NULL WHERE id = $1`, locationID)
 		return err
 	})
 }
@@ -312,10 +324,10 @@ func (s *Service) Authenticate(ctx context.Context, raw string, r Report) (Agent
 	}
 	var a Agent
 	var expiresAt, lastUsed *time.Time
-	err := s.pool.QueryRow(ctx, `SELECT k.id, k.expires_at, k.last_used_at, l.id, l.organization_id, l.name
+	err := s.pool.QueryRow(ctx, `SELECT k.id, k.expires_at, k.last_used_at, l.id, l.organization_id, l.name, l.over_plan
 		FROM private_location_keys k JOIN private_locations l ON l.id = k.location_id
 		WHERE k.key_hash = $1 AND k.revoked_at IS NULL AND l.deleted_at IS NULL`, auth.HashToken(raw)).
-		Scan(&a.KeyID, &expiresAt, &lastUsed, &a.LocationID, &a.OrganizationID, &a.Name)
+		Scan(&a.KeyID, &expiresAt, &lastUsed, &a.LocationID, &a.OrganizationID, &a.Name, &a.OverPlan)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Agent{}, ErrInvalid
 	}

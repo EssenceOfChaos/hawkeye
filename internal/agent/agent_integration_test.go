@@ -147,7 +147,12 @@ func TestTheAgentChecksItsLocationsMonitors(t *testing.T) {
 	if version != agent.Version || host != "probe-1" || len(caps) != len(agent.Capabilities) {
 		t.Fatalf("the location shows %q on %q with %v", version, host, caps)
 	}
-	if h := a.Health(); !h.Healthy || h.Recorded != 2 {
+	// The rows are committed before the API's answer reaches the agent, so its count can lag them for a moment.
+	h := a.Health()
+	for deadline := time.Now().Add(5 * time.Second); h.Recorded < 2 && time.Now().Before(deadline); h = a.Health() {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !h.Healthy || h.Recorded != 2 {
 		t.Fatalf("health %+v", h)
 	}
 	start := time.Now()
