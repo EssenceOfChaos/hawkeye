@@ -202,6 +202,34 @@ describe('NotificationsPage', () => {
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ channel: 'pagerduty', destination: 'R0123456789abcdefABCDEF012345678', region: 'eu' })
   })
 
+  it('sends an ntfy topic with its optional token, and shows a refused token next to its field', async () => {
+    setup({
+      items: [mk('1', 'me@example.com', { user_id: 'u' })],
+      onPost: () => json(400, { error: { code: 'VALIDATION_ERROR', message: 'Invalid input', details: { fields: { token: 'must be an ntfy access token (tk_ followed by 29 letters and digits)' } } } }),
+    })
+    const fetchMock = vi.mocked(fetch)
+    await screen.findByText('me@example.com')
+    await userEvent.selectOptions(screen.getByLabelText('Channel'), 'ntfy')
+    expect(screen.getByText(/Outages arrive as urgent notifications/)).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Topic'), 'https://ntfy.example.com/ops')
+    await userEvent.type(screen.getByLabelText('Access token (optional)'), 'tk_nope')
+    await userEvent.click(screen.getByRole('button', { name: 'Add destination' }))
+    expect(await screen.findByText(/must be an ntfy access token/)).toBeInTheDocument()
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ channel: 'ntfy', destination: 'https://ntfy.example.com/ops', token: 'tk_nope' })
+  })
+
+  it('makes up an ntfy topic nobody can guess', async () => {
+    setup({ items: [mk('1', 'me@example.com', { user_id: 'u' })] })
+    await screen.findByText('me@example.com')
+    await userEvent.selectOptions(screen.getByLabelText('Channel'), 'ntfy')
+    await userEvent.click(screen.getByRole('button', { name: 'Make up a name nobody can guess' }))
+    const first = (screen.getByLabelText('Topic') as HTMLInputElement).value
+    expect(first).toMatch(/^hawkeye-[a-z2-9]{20}$/)
+    await userEvent.click(screen.getByRole('button', { name: 'Make up a name nobody can guess' }))
+    expect((screen.getByLabelText('Topic') as HTMLInputElement).value).not.toBe(first)
+  })
+
   describe('sending a test alert', () => {
     it('emails a confirmed recipient and says where to look', async () => {
       const calls = setup({ items: [mk('1', 'me@example.com', { user_id: 'u' }), mk('2', 'ops@example.com')] })

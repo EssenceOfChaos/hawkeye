@@ -49,6 +49,13 @@ Limits are enforced in the service layer inside the same transaction as the writ
 - Email subjects/bodies are plain text built from monitor names and URLs with control characters stripped, so a malicious monitor name cannot inject headers or extra lines (`TestRenderCannotInjectHeadersOrLines`).
 - Stored delivery errors are truncated and sanitized; check results never contain response bodies. Failure snapshots in alerts carry allowlisted
   headers and facts only, never the opt-in body excerpt (see [Failure snapshots](#failure-snapshots)).
+- **ntfy destinations** (`internal/notifications/ntfy.go`): on a public ntfy server the topic name is a password (anyone who knows it can subscribe), so
+  the topic and the optional access token are sealed with the other destination URLs, the label shows only the server and the topic's last four
+  characters, the token travels only in the `Authorization` header (never the URL or body), and errors never contain the topic. The duplicate check's
+  fingerprint is an HMAC keyed from `SECRETS_ENCRYPTION_KEY` over the server and topic (`secrets.Box.Fingerprint`), not a plain hash, so a short topic
+  can't be guessed from a database copy. The server must be a
+  public host name on port 443 and is reached through the same `safehttp` client as webhooks. Anonymous posts to ntfy.sh are paced below its per-IP
+  limit, since every customer shares HawkEye's address there (`docs/operations.md#ntfy-alerts-are-delayed`).
 - **Not yet implemented:** one-click unsubscribe links in alert emails (recipients can only be removed by an owner), and bounce/complaint handling (needs a real email provider).
 
 ## SSRF controls (Phase 4)

@@ -141,6 +141,10 @@ groups:
         expr: sum(increase(hawkeye_notification_deliveries_total{result=~"retry|failed"}[15m])) > 3
         labels: {severity: page}
         annotations: {summary: "Alert emails are failing or being retried repeatedly", runbook: "docs/operations.md#alerts-are-not-arriving"}
+      - alert: HawkEyeNtfyRateLimited
+        expr: sum(increase(hawkeye_ntfy_requests_total{server="ntfy.sh",outcome="rate_limited"}[1h])) > 5
+        labels: {severity: ticket}
+        annotations: {summary: "ntfy.sh is refusing customers' alerts with HTTP 429 despite HawkEye's pacing; they are delayed", runbook: "docs/operations.md#ntfy-alerts-are-delayed"}
       - alert: HawkEyeBillingEventFailed
         expr: hawkeye_billing_events_failed > 0
         labels: {severity: page}

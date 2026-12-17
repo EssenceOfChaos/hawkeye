@@ -289,11 +289,11 @@ func TestChatContentCoversEveryEvent(t *testing.T) {
 
 func TestTelegramFailuresExplainTheLikelyMistake(t *testing.T) {
 	for code, want := range map[int]string{400: "chat ID", 401: "bot token", 404: "bot token", 403: "not allowed"} {
-		if r := testReason(ChannelTelegram, statusError{code}); !strings.Contains(r, want) || !strings.Contains(r, "HTTP") {
+		if r := testReason(ChannelTelegram, statusError{code: code}); !strings.Contains(r, want) || !strings.Contains(r, "HTTP") {
 			t.Errorf("%d: %q", code, r)
 		}
 	}
-	if r := testReason(ChannelDiscord, statusError{400}); r != "receiver returned HTTP 400" {
+	if r := testReason(ChannelDiscord, statusError{code: 400}); r != "receiver returned HTTP 400" {
 		t.Errorf("other channels get the plain reason: %q", r)
 	}
 }

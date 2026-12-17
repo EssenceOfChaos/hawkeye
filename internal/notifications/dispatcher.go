@@ -105,10 +105,11 @@ type Dispatcher struct {
 	http *http.Client // reaches webhook and chat URLs
 	box  *secrets.Box // opens stored webhook and chat URLs and signing secrets
 	bot  *TelegramBot // sends to chats connected through HawkEye's own Telegram bot
+	ntfy *ntfyPacer   // keeps anonymous posts to ntfy.sh under its per-IP limit
 }
 
 func NewDispatcher(pool *pgxpool.Pool, mail email.Sender, cfg DispatcherConfig, m *metrics.Metrics, log *slog.Logger) *Dispatcher {
-	return &Dispatcher{pool: pool, mail: mail, cfg: cfg.withDefaults(), m: m, log: log, rep: errtrack.Noop{}, http: NewHTTPClient()}
+	return &Dispatcher{pool: pool, mail: mail, cfg: cfg.withDefaults(), m: m, log: log, rep: errtrack.Noop{}, http: NewHTTPClient(), ntfy: newNtfyPacer()}
 }
 
 // WithSecrets sets the key that opens stored webhook and chat URLs. Without it those deliveries fail permanently.
@@ -186,7 +187,14 @@ func (d *Dispatcher) ProcessOne(ctx context.Context) (bool, error) {
 		attempts = max(attempts, batch[i].attempts)
 	}
 	sendErr := d.send(ctx, batch)
+	var paced pacedError
+	var status statusError
 	switch {
+	case errors.As(sendErr, &paced):
+		// Not an attempt: the alert waits its turn for ntfy.sh's limit (ntfy.go). Undo the claim's attempt and try again when a turn is free.
+		_, err := d.pool.Exec(context.WithoutCancel(ctx), `UPDATE notification_deliveries
+			SET next_attempt_at = now() + $2::interval, attempt_count = greatest(attempt_count - 1, 0) WHERE id = ANY($1)`, ids(batch), paced.wait)
+		return true, err
 	case sendErr == nil:
 		d.finish(ctx, batch, StatusSent, "")
 		if len(batch) > 1 {
@@ -205,11 +213,24 @@ func (d *Dispatcher) ProcessOne(ctx context.Context) (bool, error) {
 		d.m.NotificationsTotal.WithLabelValues(c.alert.Event, "retry").Add(float64(len(batch)))
 		_, err := d.pool.Exec(context.WithoutCancel(ctx), `UPDATE notification_deliveries
 			SET next_attempt_at = now() + $2::interval, last_error = $3 WHERE id = ANY($1)`,
-			ids(batch), d.cfg.Backoff(attempts), truncate(sendErr.Error()))
+			ids(batch), retryDelay(d.cfg.Backoff(attempts), sendErr, &status), truncate(sendErr.Error()))
 		return true, err
 	}
 	return true, nil
 }
+
+// retryDelay is the backoff for the attempt, or longer when the receiver asked us to wait longer (Retry-After on a 429 or 503).
+func retryDelay(backoff time.Duration, err error, status *statusError) time.Duration {
+	if errors.As(err, status) && status.retryAfter > backoff {
+		return status.retryAfter
+	}
+	return backoff
+}
+
+// pacedError means a delivery was not sent, only held back for wait to stay under a receiver's rate limit.
+type pacedError struct{ wait time.Duration }
+
+func (e pacedError) Error() string { return "waiting for the receiver's rate limit" }
 
 func ids(batch []claimed) []uuid.UUID {
 	out := make([]uuid.UUID, len(batch))
@@ -402,11 +423,42 @@ func (d *Dispatcher) send(ctx context.Context, batch []claimed) error {
 			return permanent("stored signing secret cannot be opened")
 		}
 	}
+	if c.channel == ChannelNtfy {
+		return d.sendNtfy(ctx, c, target)
+	}
 	to, body, header, err := buildRequest(c.channel, target, c.alert, secret, c.id.String(), time.Now())
 	if err != nil {
 		return permanent("message could not be built")
 	}
 	return post(ctx, d.http, to, body, header)
+}
+
+// sendNtfy paces anonymous posts to ntfy.sh, sends, and counts the outcome by kind of server, so a shared limit being reached shows up.
+func (d *Dispatcher) sendNtfy(ctx context.Context, c claimed, target string) error {
+	server, auth := ntfyKind(target)
+	public := server == ntfyPublicHost && auth == "none"
+	count := func(outcome string) { d.m.NtfyRequests.WithLabelValues(server, auth, outcome).Inc() }
+	if public {
+		if wait := d.ntfy.wait(time.Now(), ntfyPriority(c.alert)); wait > 0 {
+			count("paced")
+			return pacedError{wait}
+		}
+	}
+	to, body, header, err := buildRequest(c.channel, target, c.alert, "", c.id.String(), time.Now())
+	if err != nil {
+		return permanent("message could not be built")
+	}
+	err = post(ctx, d.http, to, body, header)
+	var se statusError
+	switch {
+	case err == nil:
+		count("sent")
+	case errors.As(err, &se) && se.code == http.StatusTooManyRequests:
+		count("rate_limited")
+	default:
+		count("failed")
+	}
+	return err
 }
 
 func (d *Dispatcher) finish(ctx context.Context, batch []claimed, status, errText string) {

@@ -34,6 +34,7 @@ const (
 	ChannelTeams     = "teams"
 	ChannelTelegram  = "telegram"
 	ChannelPagerDuty = "pagerduty"
+	ChannelNtfy      = "ntfy"
 )
 
 // EventTest is sent once when a webhook or chat destination is added, to prove it works.
@@ -66,7 +67,7 @@ func NewHTTPClient() *http.Client { return safehttp.New(safehttp.Config{}, postT
 // IsURLChannel reports whether a channel delivers by HTTPS request (everything but email).
 func IsURLChannel(channel string) bool {
 	switch channel {
-	case ChannelWebhook, ChannelSlack, ChannelDiscord, ChannelTeams, ChannelTelegram, ChannelPagerDuty:
+	case ChannelWebhook, ChannelSlack, ChannelDiscord, ChannelTeams, ChannelTelegram, ChannelPagerDuty, ChannelNtfy:
 		return true
 	}
 	return false
@@ -80,13 +81,16 @@ var (
 
 // ParseDestination validates what the customer entered for a URL channel and returns the URL to store (sealed) with a label that
 // is safe to display. Most channels take a URL. extra is what a channel needs besides its destination: for Telegram, destination is the chat ID
-// and extra the bot's token; for PagerDuty, destination is the integration key and extra the service region (us or eu).
+// and extra the bot's token; for PagerDuty, destination is the integration key and extra the service region (us or eu); for ntfy, destination is
+// the topic (a name on ntfy.sh, or a topic URL) and extra an optional access token.
 func ParseDestination(channel, destination, extra string) (*url.URL, string, error) {
 	switch channel {
 	case ChannelTelegram:
 		return TelegramURL(extra, destination)
 	case ChannelPagerDuty:
 		return PagerDutyURL(destination, extra)
+	case ChannelNtfy:
+		return NtfyURL(destination, extra)
 	}
 	return ParseURL(channel, destination)
 }
@@ -633,6 +637,15 @@ func buildRequest(channel, target string, a Alert, secret, deliveryID string, no
 		key := u.Query().Get("routing_key")
 		u.RawQuery = ""
 		target, msg = u.String(), pagerDutyEvent(key, a, chatContent(a, now))
+	case ChannelNtfy:
+		root, topic, token, err := ntfyTarget(target)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		if token != "" {
+			h["Authorization"] = "Bearer " + token
+		}
+		target, msg = root, ntfyMessage(topic, a, chatContent(a, now))
 	default:
 		return "", nil, nil, fmt.Errorf("unknown channel %q", channel)
 	}
@@ -665,11 +678,27 @@ func post(ctx context.Context, c *http.Client, target string, body []byte, heade
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return nil
 	}
-	return statusError{resp.StatusCode}
+	return statusError{code: resp.StatusCode, retryAfter: retryAfter(resp)}
 }
 
-// statusError is a non-2xx answer from the receiver. 408, 429 and 5xx are worth retrying; any other status is permanent.
-type statusError struct{ code int }
+// retryAfter reads a 429 or 503 answer's Retry-After in seconds (the form ntfy, Slack and Discord use), or returns 0.
+func retryAfter(resp *http.Response) time.Duration {
+	if resp.StatusCode != http.StatusTooManyRequests && resp.StatusCode != http.StatusServiceUnavailable {
+		return 0
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(resp.Header.Get("Retry-After")))
+	if err != nil || n <= 0 {
+		return 0
+	}
+	return time.Duration(min(n, 3*3600)) * time.Second
+}
+
+// statusError is a non-2xx answer from the receiver. 408, 429 and 5xx are worth retrying; any other status is permanent. retryAfter is how long
+// the receiver asked us to wait, when it said.
+type statusError struct {
+	code       int
+	retryAfter time.Duration
+}
 
 func (e statusError) Error() string { return fmt.Sprintf("receiver returned HTTP %d", e.code) }
 

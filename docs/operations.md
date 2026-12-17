@@ -34,6 +34,7 @@ Monitor the engine from outside the application (an external uptime check on `/h
 only thing that can notice its own outage. Both probes answer GET and HEAD, so checkers that default to HEAD (UptimeRobot) work as is.
 
 | `hawkeye_notification_deliveries_total{event,result}` | `sent`, `retry`, `failed`, `skipped`. Alert on a sustained `failed` or `retry` rate: email provider trouble |
+| `hawkeye_ntfy_requests_total{server,auth,outcome}` | alert posts to ntfy: `server` is `ntfy.sh` or `self_hosted`, `auth` is `token` or `none`, `outcome` is `sent`, `rate_limited` (HTTP 429), `failed` or `paced` (held back by HawkEye to stay under ntfy.sh's per-IP limit). **HawkEyeNtfyRateLimited** fires on more than 5 rate-limited posts to ntfy.sh in an hour: see *ntfy alerts are delayed* |
 | `hawkeye_notification_pending`, `hawkeye_notification_oldest_pending_seconds` | alerts waiting; the oldest due one should stay under a minute or two. Alerts held for grouping wait up to `ALERT_GROUP_WINDOW` but are not due, so they don't raise the oldest age |
 | `hawkeye_notification_groups_total{event,cause}` | messages that combined several alerts to one destination; a jump means many monitors failed together (a shared host, or our own network: check the canary). `cause` is the kind of shared cause the message named (`server`, `network`, `domain`, `provider_answer`, `provider`, `failure`), or `none` (`docs/plan-shared-cause-grouping.md`) |
 
@@ -675,6 +676,18 @@ monitor was flapping (`incidents.alerts_paused`; its `flapping` alert is on the 
 To retry a failed delivery now: `UPDATE notification_deliveries SET status='pending', attempt_count=0, next_attempt_at=now() WHERE id='…';`
 
 These are customers' alerts. For our own alerts not reaching Telegram, see *Metrics unreachable* below and `docker logs hawkeye-alertmanager-1`.
+
+### ntfy alerts are delayed
+
+Anonymous posts to ntfy.sh (no access token) all come from HawkEye's server address, and ntfy.sh limits each address (a burst of 60, then one
+every 5 to 10 seconds). So the dispatcher paces them itself, `internal/notifications/ntfy.go`: a burst of 40, then one every 12 seconds, outages
+before recoveries. A paced delivery isn't an attempt: it stays `pending` with a later `next_attempt_at` and no `last_error`.
+`hawkeye_ntfy_requests_total{outcome="paced"}` counts them. A few during a wide outage are expected; a steady rate means ntfy.sh customers have
+outgrown the shared allowance. **HawkEyeNtfyRateLimited** means ntfy.sh refused posts anyway (another sender on our address, or ntfy.sh lowered its limit):
+the deliveries retry after ntfy's `Retry-After` or the usual backoff, whichever is longer. Lower the pacing in `newNtfyPacer` if it persists,
+and recommend an access token from a paid ntfy.sh plan to the customers affected (a paid ntfy account is limited by its own allowance; a free
+account still shares the address's). Self-hosted ntfy servers and posts with a token are never paced. Find the destinations:
+`SELECT organization_id, label FROM notification_settings WHERE channel = 'ntfy' AND label LIKE 'ntfy.sh%' AND label NOT LIKE '%with a token';`
 
 ### What did HawkEye see? (failure snapshots)
 

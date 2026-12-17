@@ -293,6 +293,15 @@ func (s *Service) CreateURL(ctx context.Context, orgID uuid.UUID, channel, desti
 	if err != nil {
 		return Setting{}, "", err
 	}
+	var fingerprint string
+	if channel == ChannelNtfy {
+		// A topic name can be short and is a password on public servers: hash it with a key, and leave the token out (the same topic is a duplicate).
+		if fingerprint, err = s.box.Fingerprint(ntfyIdentity(u), ChannelNtfy); err != nil {
+			return Setting{}, "", err
+		}
+	} else {
+		fingerprint = Fingerprint(u)
+	}
 	var sealedSecret *string
 	if channel == ChannelWebhook {
 		signingSecret = NewSigningSecret()
@@ -318,7 +327,7 @@ func (s *Service) CreateURL(ctx context.Context, orgID uuid.UUID, channel, desti
 			return ErrTooMany
 		}
 		st, err = scan(tx.QueryRow(ctx, `INSERT INTO notification_settings (id, organization_id, channel, destination, label, fingerprint, signing_secret, verified_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, now()) RETURNING `+cols, id, orgID, channel, sealedURL, label, Fingerprint(u), sealedSecret))
+			VALUES ($1, $2, $3, $4, $5, $6, $7, now()) RETURNING `+cols, id, orgID, channel, sealedURL, label, fingerprint, sealedSecret))
 		return err
 	})
 	if err != nil {
@@ -412,6 +421,17 @@ func testReason(channel string, err error) string {
 	var se statusError
 	if channel == ChannelPagerDuty && errors.As(err, &se) && se.code == http.StatusBadRequest {
 		return "PagerDuty did not accept the integration key: check that it is an Events API v2 key and that the region matches your PagerDuty account"
+	}
+	if channel == ChannelNtfy && errors.As(err, &se) {
+		switch se.code {
+		case http.StatusUnauthorized:
+			return reason + "; ntfy did not accept the access token"
+		case http.StatusForbidden:
+			return reason + "; the topic is reserved by another ntfy account, or the access token can't publish to it"
+		case http.StatusTooManyRequests:
+			return reason + "; the ntfy server is limiting messages right now, try again in a minute"
+		}
+		return reason
 	}
 	if channel != ChannelTelegram || !errors.As(err, &se) {
 		return reason

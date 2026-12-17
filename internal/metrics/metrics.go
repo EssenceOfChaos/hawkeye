@@ -29,6 +29,7 @@ type Metrics struct {
 	JobsDropped     prometheus.Counter // jobs discarded after exhausting attempts
 
 	NotificationsTotal   *prometheus.CounterVec // event=outage|recovery, result=sent|retry|failed|skipped
+	NtfyRequests         *prometheus.CounterVec // server=ntfy.sh|self_hosted, auth=none|token, outcome=sent|rate_limited|failed|paced: alert posts to ntfy
 	NotificationGroups   *prometheus.CounterVec // event, cause: messages that combined several alerts to one destination (grouping), and the kind of shared cause they named (none when none)
 	NotificationsPending prometheus.Gauge
 	NotificationsOldest  prometheus.Gauge
@@ -101,6 +102,9 @@ func newOn(r *prometheus.Registry) *Metrics {
 		OldestQueuedAge: prometheus.NewGauge(prometheus.GaugeOpts{Name: "hawkeye_queue_oldest_job_age_seconds", Help: "Age of the oldest job waiting to run."}),
 		JobsReclaimed:   prometheus.NewCounter(prometheus.CounterOpts{Name: "hawkeye_jobs_reclaimed_total", Help: "Jobs claimed again after a lease expired or a retry."}),
 		JobsDropped:     prometheus.NewCounter(prometheus.CounterOpts{Name: "hawkeye_jobs_dropped_total", Help: "Jobs dropped after exhausting their attempts."}),
+		NtfyRequests: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_ntfy_requests_total",
+			Help: "Alert posts to ntfy servers, by server (ntfy.sh or self_hosted), whether a token was sent, and outcome (paced: held back to stay under ntfy.sh's limit)."},
+			[]string{"server", "auth", "outcome"}),
 		NotificationGroups: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_notification_groups_total",
 			Help: "Alert messages that combined several alerts of one kind to one destination, by the kind of shared cause they named."}, []string{"event", "cause"}),
 		NotificationsTotal: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_notification_deliveries_total",
@@ -150,7 +154,7 @@ func newOn(r *prometheus.Registry) *Metrics {
 		LastPollUnix: prometheus.NewGauge(prometheus.GaugeOpts{Name: "hawkeye_worker_last_poll_timestamp_seconds", Help: "Unix time of the last queue poll."}),
 	}
 	for _, c := range []prometheus.Collector{m.ChecksTotal, m.CheckDuration, m.Rechecks, m.Scheduled, m.Skipped, m.Missed, m.Backpressure,
-		m.SchedulerLag, m.QueueDepth, m.OldestQueuedAge, m.JobsReclaimed, m.JobsDropped, m.WorkerErrors, m.LastPollUnix, m.CanaryUp, m.NotificationsTotal, m.NotificationGroups, m.NotificationsPending, m.NotificationsOldest, m.DomainLookups, m.StatusPageDomainChecks, m.AIAnalyses, m.AIAnalysisTokens, m.ImportGaps, m.Imports, m.AIAnalysisModel, m.AIAnalysisLatency, m.LifecycleEmails, m.MonthlyReportEmails, m.RetentionDeleted, m.RetentionRuns, m.RetentionErrors, m.RetentionLastSuccess, m.RetentionDuration, m.RollupLag, m.Baselines, m.ShadowSlowdowns, m.BillingEvents, m.BillingRisk, m.BillingPending, m.BillingOldest, m.BillingFailed, m.BillingPriceMismatch, m.AdConversions, m.OTLPSpans} {
+		m.SchedulerLag, m.QueueDepth, m.OldestQueuedAge, m.JobsReclaimed, m.JobsDropped, m.WorkerErrors, m.LastPollUnix, m.CanaryUp, m.NotificationsTotal, m.NtfyRequests, m.NotificationGroups, m.NotificationsPending, m.NotificationsOldest, m.DomainLookups, m.StatusPageDomainChecks, m.AIAnalyses, m.AIAnalysisTokens, m.ImportGaps, m.Imports, m.AIAnalysisModel, m.AIAnalysisLatency, m.LifecycleEmails, m.MonthlyReportEmails, m.RetentionDeleted, m.RetentionRuns, m.RetentionErrors, m.RetentionLastSuccess, m.RetentionDuration, m.RollupLag, m.Baselines, m.ShadowSlowdowns, m.BillingEvents, m.BillingRisk, m.BillingPending, m.BillingOldest, m.BillingFailed, m.BillingPriceMismatch, m.AdConversions, m.OTLPSpans} {
 		f(c)
 	}
 	for _, status := range []string{"done", "declined", "failed", "retry", "over_limit", "off"} { // exported from the start, for HawkEyeAIAnalysisFailing

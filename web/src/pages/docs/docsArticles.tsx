@@ -63,7 +63,7 @@ export function GettingStarted() {
       <h2 id="alerts">3. Decide who hears about it</h2>
       <p>
         Your own email address receives alerts from the start. On the <strong>Alerts</strong> page you can add more email addresses and connect
-        Slack, Microsoft Teams, Discord, Telegram or a webhook, then send a test alert to make sure it arrives. See <Link to="/docs/alerts">Alerts</Link>{' '}
+        Slack, Microsoft Teams, Discord, Telegram, ntfy or a webhook, then send a test alert to make sure it arrives. See <Link to="/docs/alerts">Alerts</Link>{' '}
         for routing alerts by client, alert delays and quiet hours.
       </p>
       <h2 id="share">4. Share the status (optional)</h2>
@@ -655,6 +655,10 @@ export function Alerts() {
         <li><strong>Slack, Microsoft Teams and Discord</strong> through an incoming webhook for the channel you choose.</li>
         <li><strong>Telegram</strong> through HawkEye’s bot or your own.</li>
         <li>
+          <strong>ntfy</strong>: push notifications on your phone or desktop through <a href="https://ntfy.sh">ntfy</a>. See{' '}
+          <a href="#ntfy">ntfy alerts</a> below.
+        </li>
+        <li>
           <strong>PagerDuty</strong> through a service’s integration key: in PagerDuty, open the service, choose <strong>Integrations → Add an
           integration → Events API V2</strong>, and copy its Integration Key. An outage opens a PagerDuty incident (so whoever is on call is paged),
           and its recovery resolves that incident by itself. Slowdowns work the same way. Certificate and domain warnings open an incident that stays
@@ -663,6 +667,25 @@ export function Alerts() {
         <li><strong>Webhooks</strong>: a signed JSON request to your own endpoint, for anything else.</li>
       </ul>
       <p>Use <strong>Send test</strong> on the Alerts page to check that a destination works. A test alert says plainly that nothing is wrong.</p>
+
+      <h3 id="ntfy">ntfy alerts</h3>
+      <p>
+        Install the ntfy app on your phone or computer and subscribe to a topic. On the Alerts page, choose <strong>ntfy</strong> and enter the
+        topic’s name (for ntfy.sh) or its full address on your own ntfy server, such as <code>https://ntfy.example.com/alerts</code>. HawkEye sends a
+        test message before saving it.
+      </p>
+      <ul>
+        <li><strong>Priority</strong>: outages and flapping monitors arrive as urgent notifications, DNS changes and expired certificates or domains as
+          high, slowdowns and expiry warnings as normal, and recoveries quietly at low priority.</li>
+        <li><strong>Private topics</strong>: on ntfy.sh, anyone who knows a topic’s name can read it, so use a name nobody can guess (the Alerts page can
+          make one up). For a protected topic, add an access token (<code>tk_…</code>) from ntfy. HawkEye stores the topic and token encrypted and shows only the
+          topic’s last characters.</li>
+        <li><strong>ntfy.sh limits</strong>: ntfy.sh limits how many messages one address can send, and all of HawkEye’s alerts come from the same
+          address. When many alerts go out at once, HawkEye spaces them out and sends outages first, so some can arrive a little later. A token from
+          a paid ntfy.sh plan, or your own ntfy server, avoids this.</li>
+        <li><strong>Your own server</strong> must be reachable from the internet over HTTPS on port 443, with a host name. A server only reachable on
+          your own network can’t be used.</li>
+      </ul>
 
       <h2 id="what">What you are alerted about</h2>
       <ul>
