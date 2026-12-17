@@ -28,6 +28,9 @@ type TCPConfig struct {
 	Deny []netip.Prefix
 	// ShareWindow is how long a connection result is reused for the same IP:port; 0 means 10 seconds.
 	ShareWindow time.Duration
+	// AnyPort accepts every port from 1 to 65535 instead of the TCP list. Only a private location's agent sets it: the list keeps HawkEye's
+	// own addresses out of abuse reports, and inside the customer's network that risk is theirs (docs/plan-private-locations.md).
+	AnyPort bool
 }
 
 const (
@@ -37,8 +40,9 @@ const (
 
 // tcpSupport holds a Checker's TCP settings and the results it shares. Safe for concurrent use.
 type tcpSupport struct {
-	deny   []netip.Prefix
-	window time.Duration
+	deny    []netip.Prefix
+	window  time.Duration
+	anyPort bool
 
 	mu       sync.Mutex
 	entries  map[netip.AddrPort]tcpEntry
@@ -58,6 +62,7 @@ func newTCPSupport(cfg TCPConfig) *tcpSupport {
 	return &tcpSupport{
 		deny:     append([]netip.Prefix(nil), cfg.Deny...),
 		window:   window,
+		anyPort:  cfg.AnyPort,
 		entries:  map[netip.AddrPort]tcpEntry{},
 		inflight: map[netip.AddrPort]chan struct{}{},
 	}
@@ -89,10 +94,10 @@ func isFresh(ctx context.Context) bool {
 // CheckTCP checks that a host accepts a TCP connection on a port, with the same contract as Check: a failed check returns a Result with
 // Success=false, and the error is non-nil only when ctx itself was canceled.
 //
-// The check only connects: it sends nothing, reads nothing and closes the connection at once. The port must be on the TCP list, the host is
-// looked up over IPv4 only, and every answer must be public and outside TCPConfig.Deny. A destination (IP:port) gets at most one connection
-// per share window: checks inside it, from any organization, reuse the last result, with its original time and timings. ResponseTimeMs is
-// DNS plus connect time.
+// The check only connects: it sends nothing, reads nothing and closes the connection at once. The port must be on the TCP list (any port with
+// TCPConfig.AnyPort), the host is looked up over IPv4 only, and every answer must be allowed (public by default) and outside TCPConfig.Deny. A
+// destination (IP:port) gets at most one connection per share window: checks inside it, from any organization, reuse the last result, with
+// its original time and timings. ResponseTimeMs is DNS plus connect time.
 func (c *Checker) CheckTCP(ctx context.Context, t TCPTarget) (Result, error) {
 	res := Result{CheckedAt: c.now(), FailedStep: -1}
 	fail := func(category, summary string) (Result, error) {
@@ -100,14 +105,16 @@ func (c *Checker) CheckTCP(ctx context.Context, t TCPTarget) (Result, error) {
 		res.ErrorCategory, res.ErrorSummary = category, summary
 		return res, nil
 	}
-	if c.tcp == nil || !IsTCPPort(t.Port) || t.Host == "" {
+	if c.tcp == nil || !c.tcp.portOK(t.Port) || t.Host == "" {
 		return fail(Classify(safehttp.ErrBlocked))
 	}
 
 	dialCtx, cancel := context.WithTimeout(ctx, t.Timeout)
 	defer cancel()
 	allow := c.tcp.allowIP(c.cfg.AllowIP)
-	ips, dnsTime, err := c.tcpAddresses(dialCtx, t.Host, allow)
+	ips, dnsTime, err := c.tcpAddresses(dialCtx, t.Host, func(ip netip.Addr) bool {
+		return allow(ip) && (c.cfg.Permit == nil || c.cfg.Permit(t.Host, ip))
+	})
 	if err != nil {
 		if ctx.Err() != nil {
 			return Result{}, ctx.Err() // caller shut down; the outcome says nothing about the host
@@ -206,7 +213,7 @@ func (c *Checker) dialTCP(ctx context.Context, ips []netip.Addr, t TCPTarget, al
 		Resolver:    c.cfg.Resolver,
 		Dial:        c.cfg.Dial,
 		AllowIP:     allow,
-		AllowPort:   IsTCPPort,
+		AllowPort:   c.tcp.portOK,
 		DialTimeout: t.Timeout,
 	})
 	phases := &safehttp.Phases{}
@@ -250,6 +257,14 @@ func classifyTCP(err error, t TCPTarget) (category, summary string) {
 
 func timeoutSummary(t TCPTarget) string {
 	return fmt.Sprintf("No answer on port %d within %d seconds", t.Port, max(1, int(t.Timeout.Round(time.Second)/time.Second)))
+}
+
+// portOK reports whether a TCP check may connect to port.
+func (s *tcpSupport) portOK(port int) bool {
+	if s.anyPort {
+		return port >= 1 && port <= 65535
+	}
+	return IsTCPPort(port)
 }
 
 // allowIP is base (the checker's address rule, public addresses by default) with HawkEye's own addresses taken out. Deny applies whatever

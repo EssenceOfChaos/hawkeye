@@ -1,0 +1,22 @@
+# syntax=docker/dockerfile:1
+# HawkEye's private location agent (cmd/agent), published by .github/workflows/agent-release.yml as a multi-arch image. It is built on the
+# build machine's own platform and cross-compiled (no emulation), then copied into a distroless image that runs as an unprivileged user.
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine3.24 AS build
+ARG TARGETOS
+ARG TARGETARCH
+ARG VERSION=dev
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
+COPY . .
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags="-s -w -X hawkeye/internal/agent.Version=${VERSION}" -o /out/hawkeye-agent ./cmd/agent
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/hawkeye-agent /usr/local/bin/hawkeye-agent
+# The health endpoint listens inside the container only, for the health check below; set HAWKEYE_AGENT_HEALTH_ADDR=:9300 and publish the port
+# to reach it from outside.
+ENV HAWKEYE_AGENT_HEALTH_ADDR=127.0.0.1:9300
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 CMD ["/usr/local/bin/hawkeye-agent", "healthcheck"]
+ENTRYPOINT ["/usr/local/bin/hawkeye-agent"]

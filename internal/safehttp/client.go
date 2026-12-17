@@ -38,6 +38,9 @@ type Config struct {
 	AllowPort    func(int) bool
 	MaxRedirects int
 	DialTimeout  time.Duration
+	// Permit, when set, is asked about every address a host name resolves to (or an address given directly), with that name, after AllowIP
+	// allowed it. A private location's agent uses it for the customer's own allow and deny lists, which can name hosts as well as networks.
+	Permit func(host string, ip netip.Addr) bool
 	// RootCAs replaces the system trust store. Production leaves it nil; tests use it to trust a throwaway certificate authority.
 	RootCAs *x509.CertPool
 }
@@ -176,7 +179,7 @@ func dialContext(ctx context.Context, cfg Config, network, addr string) (net.Con
 	// Strict: one prohibited answer blocks the host, so mixed public/private records cannot be used
 	// to reach an internal address by luck of round-robin ordering.
 	for _, ip := range ips {
-		if !cfg.AllowIP(ip) {
+		if !cfg.AllowIP(ip) || cfg.Permit != nil && !cfg.Permit(host, ip) {
 			return nil, ErrBlocked
 		}
 	}

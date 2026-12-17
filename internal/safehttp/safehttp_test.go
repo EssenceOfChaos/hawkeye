@@ -479,3 +479,32 @@ func TestTCPStillLooksUpBothFamilies(t *testing.T) {
 		t.Fatalf("resolver asked for %v, want [ip]", got)
 	}
 }
+
+// Permit sees the host name each connection is for, including a redirect's, and its refusal stops the dial.
+func TestPermitDecidesByHostName(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host == "ok.example" {
+			http.Redirect(w, r, "http://other.example/", http.StatusFound)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	res := &fakeResolver{answers: map[string][][]netip.Addr{"ok.example": {addrs("198.51.100.10")}, "other.example": {addrs("198.51.100.10")}}}
+	var asked []string
+	var mu sync.Mutex
+	rd := &recordingDial{target: srv.Listener.Addr().String()}
+	c := New(Config{Resolver: res, Dial: rd.dial, AllowIP: testAllowIP, Permit: func(host string, ip netip.Addr) bool {
+		mu.Lock()
+		asked = append(asked, host+"="+ip.String())
+		mu.Unlock()
+		return host == "ok.example"
+	}}, 2*time.Second)
+	_, err := get(c, "http://ok.example/")
+	if !errors.Is(err, ErrBlocked) {
+		t.Fatalf("the redirect to another host: %v", err)
+	}
+	if len(rd.addresses()) != 1 || fmt.Sprint(asked) != "[ok.example=198.51.100.10 other.example=198.51.100.10]" {
+		t.Fatalf("dialed %v, asked %v", rd.addresses(), asked)
+	}
+}
