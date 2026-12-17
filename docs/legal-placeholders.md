@@ -212,6 +212,67 @@ Sub-processors to list: hosting provider, database provider, SMTP provider, Stri
 > 7. Are the disclaimer and liability cap enough for software that runs inside the customer's own network and connects to their internal
 >    systems, or should the Terms add anything specific to it?
 >
+> *Preliminary analysis (written by Claude for the owner to bring to counsel, 2026-12-17; not legal advice: a starting point for counsel's
+> review).*
+>
+> 1. **Proprietary or source-available.** Both work. Publishing the code with "all rights reserved" is a common, coherent position:
+>    copyright protects the code whether or not it is visible, and the `LICENSE` file removes any argument that publishing implied a license.
+>    A standard source-available license would grant clearer, more familiar rights; PolyForm Internal Use and the Elastic License 2.0 are
+>    examples counsel will know. What a customer's security or procurement team usually asks is "may we read it, build it and run it
+>    internally?", and a short standard license answers that faster than a clause in the Terms. Cost: one more document to maintain, and a
+>    license can't be taken back for code already released under it. *Suggestion:* keep the Terms approach for launch, and reconsider if
+>    customers' procurement asks for a standard license.
+> 2. **"Unmodified", and building from source.** As drafted, a customer who builds the agent from our published source runs a copy that isn't
+>    "in the form HawkEye provides it", which a security team that insists on building what it runs could read as a breach. *Suggested
+>    wording:* "copies of the Agent as HawkEye provides it, or built without modification from source code HawkEye publishes for a released
+>    version". Modifying it stays prohibited; the server already checks what any agent sends, so the condition protects support and
+>    reputation, not security.
+> 3. **The installer never accepted the Terms.** The license runs to the customer organization, not to the installer personally. Section 2
+>    already says that a person accepting for an organization binds it, and that "you" includes the organization, so the IT staff run the
+>    agent as the organization's personnel. The notice the agent prints on start (license line, link to the Terms) adds notice without
+>    becoming a separate contract. A click-through on first start would be unusual for server software and impractical in containers.
+>    *Suggestion:* add to the Agent clause "You are responsible for use of the Agent by your personnel and anyone you allow to install it";
+>    no change to the program.
+> 4. **The public server code.** Copyright protection doesn't depend on keeping the code private, but two things do change. (a) Anything
+>    published can't be a trade secret. Keep secrets, keys and confidential business data out of the repository, as today (the secret
+>    manager holds them). (b) Outside contributions: so far only the owner has committed, but a public repository invites pull requests, and
+>    accepting one without terms leaves ownership of that code unclear. *Suggestion:* a short `CONTRIBUTING` note saying outside contributions
+>    aren't accepted, or that they require assigning or licensing the contribution to HawkEye. GitHub's terms let its users view and fork
+>    public repositories; the `LICENSE` file doesn't change that, and forking grants no right to run or distribute the code.
+> 5. **The BSD 3-Clause notices.** Clause 2 requires binary redistributions to reproduce the copyright notice, the conditions and the
+>    disclaimer "in the documentation and/or other materials provided with the distribution". The notices file in each download, in the image
+>    and printed by the program meets that as it is usually read. Clause 3 forbids using the authors' names (Google, the Go Authors) to endorse
+>    or promote the agent, so marketing must not say "built by" or "endorsed by" them. Saying "written in Go" is factual and is normally treated
+>    as fine; counsel can confirm.
+> 6. **Export rules (needs counsel's own check).** The agent encrypts its traffic with standard HTTPS (Go's standard library); it implements
+>    no cryptography of its own. Under the US Export Administration Regulations, software containing encryption is generally in Category 5,
+>    Part 2. Items to verify, not conclusions:
+>    - whether the agent is excluded as a product whose primary function isn't information security (the decontrol notes in Category 5,
+>      Part 2);
+>    - whether it is otherwise "mass market" and needs any self-classification report;
+>    - whether the source code being public makes it "publicly available" and so outside the regulations. As we understand the 2021 changes,
+>      notification for publicly available encryption source code is no longer required unless the cryptography is non-standard.
+>
+>    Separately from classification, sanctions rules apply to who receives it. The Terms have no export or sanctions clause today. *Suggestion:*
+>    a standard clause (no use or download in embargoed countries, by sanctioned persons, or for prohibited end uses), useful for the whole
+>    Service, not only the agent.
+> 7. **Liability for software inside the customer's network.** The realistic claims are:
+>    - load or side effects on the customer's internal systems from checks they configured;
+>    - a vulnerability in the agent being used to reach their network;
+>    - checks reaching systems they had no right to monitor.
+>
+>    The proposed clause already places configuration and authority on the customer, and section 4 covers authority to monitor. *Suggestions:*
+>    (a) say expressly that the customer is responsible for securing the host the agent runs on and for the network access they give it;
+>    (b) keep the agent inside "the Service" for the disclaimer and the liability cap, as drafted. Counsel may want a narrow carve-out promise
+>    instead of silence on security: that HawkEye will publish security fixes and tell customers about vulnerabilities it learns of. Customers'
+>    security reviews tend to ask for that, and the release process (signed releases) already supports it.
+> 8. **One repository or a separate one for the agent** (an extra question, added 2026-12-17). The agent lives in this repository and
+>    shares its check code with the server, so both always behave the same; it has its own releases and links no server code. The owner
+>    plans to keep it here. Two things would change that: making this repository private (customers should be able to read what runs in
+>    their network, so the agent and its check code would move to a public one), or counsel preferring a different license for the agent
+>    than for the server, which a separate repository expresses more cleanly than per-folder licenses. *Question for counsel:* does either
+>    choice under question 1 make a separate repository advisable?
+>
 > When counsel has decided: record the answers here, adjust the `LICENSE` file and the agent's line if they ask, and add the Terms text to
 > `web/src/pages/LegalPages.tsx` at launch (step 5 of the plan). The agent's license line already links to the Terms, which don't mention the
 > agent until then; no agent is released before launch.
