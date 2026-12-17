@@ -102,6 +102,13 @@ func OTLPExportEnabledSQL(orgCol, statusesArg, freeArg string) string {
 		(SELECT p.otlp_export_enabled FROM plans p WHERE p.code = ` + freeArg + `), false)`
 }
 
+// MaxPrivateLocationsSQL is TCPEnabledSQL for plans.max_private_locations, with the same arguments.
+func MaxPrivateLocationsSQL(orgCol, statusesArg, freeArg string) string {
+	return `COALESCE((SELECT p.max_private_locations FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+			WHERE s.organization_id = ` + orgCol + ` AND s.status = ANY(` + statusesArg + `)),
+		(SELECT p.max_private_locations FROM plans p WHERE p.code = ` + freeArg + `), 0)`
+}
+
 // DB is satisfied by *pgxpool.Pool and pgx.Tx, so checks can run inside a caller's transaction.
 type DB interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)

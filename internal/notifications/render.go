@@ -67,6 +67,13 @@ type Alert struct {
 	FlapOutages   int
 	FlapStatus    string
 
+	// Private location alerts (EventLocationOffline, EventLocationOnline): the location, its agent's host name and how many monitors run from it.
+	// StartedAt is the agent's last contact before it went silent, ResolvedAt its first contact afterward.
+	LocationID       string
+	LocationName     string
+	LocationHost     string
+	LocationMonitors int
+
 	// Outage alerts of website and API monitors: what the confirming check saw (nil without a snapshot). Never the body excerpt.
 	Snapshot *AlertSnapshot
 	// Recovery alerts: the AI analysis of the outage's likely cause, when the organization turned analysis on and one was written.
@@ -172,6 +179,9 @@ func Render(a Alert) email.Message {
 	}
 	if a.Event == EventDomainExpiry {
 		return renderDomain(a)
+	}
+	if a.isLocation() {
+		return renderLocation(a)
 	}
 	if a.Event == EventTest {
 		return renderTest(a)

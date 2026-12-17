@@ -181,9 +181,14 @@ func (h *Handler) claim(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if p.MaxPrivateLocations == 0 {
+	switch {
+	case p.MaxPrivateLocations == 0:
 		h.m.AgentClaims.WithLabelValues("refused").Inc()
 		return fail(c, http.StatusForbidden, "NOT_IN_PLAN", "Private locations are not included in this organization's plan.")
+	case a.OverPlan:
+		h.m.AgentClaims.WithLabelValues("refused").Inc()
+		return fail(c, http.StatusForbidden, "NOT_IN_PLAN", "This location is beyond the number of private locations the organization's plan includes. "+
+			"Upgrade, or delete another location.")
 	}
 	n := min(max(in.Max, 1), maxJobs)
 	wait := min(max(time.Duration(in.WaitSeconds)*time.Second, 0), maxWait)

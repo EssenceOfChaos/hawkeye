@@ -43,6 +43,7 @@ import (
 	"hawkeye/internal/oauth"
 	"hawkeye/internal/otlpexport"
 	"hawkeye/internal/plans"
+	"hawkeye/internal/privatelocations"
 	"hawkeye/internal/results"
 	"hawkeye/internal/retention"
 	"hawkeye/internal/rollups"
@@ -147,6 +148,9 @@ func run() error {
 		store := results.NewStore(pool, heartbeats.Thresholds, incidents.Engine{}).WithRegions(cfg.Regions())
 		sweeper := heartbeats.NewSweeper(pool, store, heartbeats.SweeperConfig{}, log).WithReporter(reporter)
 		spawn(func() { sweeper.Run(ctx) })
+		// Private locations whose agent stopped calling in: open and close their outages and alert. Several sweepers share it safely.
+		locations := privatelocations.NewSweeper(pool, m, log).WithReporter(reporter)
+		spawn(func() { locations.Run(ctx) })
 	}
 	if cfg.RunScheduler {
 		// Hourly totals of check results for uptime, status pages, charts and reports. Runs beside the scheduler; instances take turns.

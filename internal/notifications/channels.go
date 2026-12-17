@@ -194,7 +194,8 @@ func Sign(secret string, ts int64, body []byte) string {
 
 // WebhookPayload is the JSON body sent to a webhook destination.
 type WebhookPayload struct {
-	// outage, recovery, ssl_expiry, domain_expiry, slow, slow_recovery, dns_change, dns_change_closed, flapping, flapping_ended or test
+	// outage, recovery, ssl_expiry, domain_expiry, slow, slow_recovery, dns_change, dns_change_closed, flapping, flapping_ended,
+	// location_offline, location_online or test
 	Event   string         `json:"event"`
 	SentAt  time.Time      `json:"sent_at"`
 	Monitor *PayloadTarget `json:"monitor,omitempty"`
@@ -211,6 +212,8 @@ type WebhookPayload struct {
 	// Flapping is set for flapping and flapping_ended events, and for the outage and recovery of an incident that began while the monitor was
 	// flapping (it is alerted once the monitor stays down).
 	Flapping *PayloadFlapping `json:"flapping,omitempty"`
+	// Location is set for location_offline and location_online events (a private location's agent), which have no monitor.
+	Location *PayloadLocation `json:"location,omitempty"`
 	URL      string           `json:"url"` // where to look in HawkEye
 }
 
@@ -302,6 +305,10 @@ func buildWebhook(a Alert, now time.Time) WebhookPayload {
 		p.Domain = &PayloadDomain{Name: a.DomainName, ExpiresAt: a.DomainExpiresAt.UTC(), Bucket: a.DomainBucket}
 		return p
 	}
+	if a.isLocation() {
+		p.URL, p.Location = locationLink(a), locationPayload(a)
+		return p
+	}
 	p.Monitor = &PayloadTarget{ID: a.MonitorID, Name: a.MonitorName, Type: a.monitorType(), URL: a.MonitorURL, Port: a.Port}
 	if a.FlappingSince != nil {
 		p.Flapping = &PayloadFlapping{StartedAt: a.FlappingSince.UTC(), Outages: a.FlapOutages, Status: a.FlapStatus}
@@ -389,6 +396,9 @@ func chatContent(a Alert, now time.Time) chatMessage {
 		m.Lines = []string{name, "Expires " + a.DomainExpiresAt.UTC().Format("2006-01-02 15:04 UTC")}
 		m.Link = a.AppBaseURL + "/domains"
 		return m
+	}
+	if a.isLocation() {
+		return locationChat(a)
 	}
 	if len(a.Group) > 0 {
 		return groupChat(a)

@@ -26,6 +26,10 @@ const (
 	// flap suppression was turned off (internal/incidents/flap.go).
 	EventFlapping      = "flapping"
 	EventFlappingEnded = "flapping_ended"
+	// EventLocationOffline: a private location's agent stopped calling in, so the monitors that run from it aren't being checked.
+	// EventLocationOnline: it called in again (docs/plan-private-locations.md, "Offline handling").
+	EventLocationOffline = "location_offline"
+	EventLocationOnline  = "location_online"
 )
 
 // hold turns "when the alert may go out" into the value stored: NULL (send now, as an alert that was never held) unless it is really later than now.
@@ -131,6 +135,23 @@ func EnqueueFlap(ctx context.Context, tx pgx.Tx, orgID, monitorID, episodeID uui
 			AND o.event_type = 'flapping' AND o.suppressed = 'ended_while_held')
 		ON CONFLICT (flap_episode_id, notification_setting_id, event_type) WHERE flap_episode_id IS NOT NULL DO NOTHING`,
 		orgID, monitorID, episodeID, event, hold(at))
+	if err != nil {
+		return 0, err
+	}
+	return int(tag.RowsAffected()), nil
+}
+
+// EnqueueLocation queues a private location's offline or online alert for one of its outages (private_location_outages). It goes to the
+// destinations that receive alerts for any monitor running from the location (or the fallback), as an outage of those monitors would. "Online"
+// goes only to the destinations that were told it was offline. It is idempotent per outage, recipient and event.
+func EnqueueLocation(ctx context.Context, tx pgx.Tx, orgID, locationID, outageID uuid.UUID, event string) (int, error) {
+	tag, err := tx.Exec(ctx, routedLocationRecipients+`
+		INSERT INTO notification_deliveries (location_outage_id, notification_setting_id, event_type)
+		SELECT $3, r.id, $4 FROM recipients r
+		WHERE $4 <> 'location_online' OR EXISTS (SELECT 1 FROM notification_deliveries o WHERE o.location_outage_id = $3
+			AND o.notification_setting_id = r.id AND o.event_type = 'location_offline')
+		ON CONFLICT (location_outage_id, notification_setting_id, event_type) WHERE location_outage_id IS NOT NULL DO NOTHING`,
+		orgID, locationID, outageID, event)
 	if err != nil {
 		return 0, err
 	}

@@ -132,16 +132,25 @@ useful. Website checks from a private location also accept any port.
 
 ### Offline handling
 
-- The scheduler keeps queuing jobs for `pl:` codes as usual. `UNIQUE (monitor_id, region)` means an offline location holds at most one job
-  per monitor, so there's no backlog to run when it comes back.
-- An **offline sweeper** (in `cmd/worker`, primary only) marks a location offline when `last_seen_at` is older than 90 s (to be tuned: three
-  missed long polls). It sets `offline_since` and enqueues one "private location offline" notification to the organization's alert
-  destinations (a new notification kind in `internal/notifications`, with wording in `render.go` and `internal/email/content.go`). It sends
-  "back online" when the agent returns. Alert delay, quiet hours and grouping apply as they do to other alerts.
-- While a location is offline, its jobs don't run, so nothing is recorded for it. Monitors that run only there show **"location offline"**
-  (a display state worked out from `offline_since`, not a new `current_status`), and their incidents neither open nor resolve. A monitor
-  with several private locations keeps checking from the ones still online. If too few are left for a quorum, it uses the ones it has.
-- Uptime: time while the location is offline counts as "no data", not downtime, like maintenance windows in reports.
+Built in step 3 (migration `000080`, `privatelocations.Sweeper`):
+
+- The scheduler keeps queuing jobs for `pl:` codes as usual, for locations that aren't deleted or over the plan. `UNIQUE (monitor_id, region)`
+  means an offline location holds at most one job per monitor, so there's no backlog to run when it comes back.
+- An **offline sweeper** (in `cmd/worker`, wherever the scheduler runs; several share the work with `SKIP LOCKED`) marks a location offline
+  when `last_seen_at` is older than 90 s (`results.LocationOfflineAfter`: three missed long polls). It sets `offline_since`, opens a row in
+  `private_location_outages`, and enqueues one `location_offline` alert to the destinations of the monitors that run from the location
+  (routing by tags as for those monitors; `notification_deliveries.location_outage_id`). When the agent calls in again it closes the outage
+  and sends `location_online` to the destinations that got the offline alert. A location that never connected isn't offline (it is waiting
+  for its agent), and one with no active monitor, or beyond the plan, goes offline without an alert.
+- Alert delay, quiet hours and grouping don't apply to these alerts (changed from the first sketch): the 90 s detection already is the delay,
+  and a location alert isn't about one monitor, so a monitor's quiet hours don't fit it.
+- While a location is offline, its jobs don't run, so nothing is recorded for it. Monitors none of whose locations is online carry
+  `monitors.locations_offline` (kept by the sweeper; the app shows it as **"location offline"** in step 4, not a new `current_status`), and
+  their incidents neither open nor resolve. A monitor with several private locations is decided by the ones still online (a quorum of what is
+  left: `results` counts only online locations, plus the one reporting). It never falls back to HawkEye's regions.
+- Uptime: time while the location is offline counts as "no data", not downtime, with no extra code: uptime is successes over checks made,
+  and none are made.
+- Deleting a location ends its open outage without a "back online" alert and skips its alerts not yet sent.
 
 ### Versions
 
@@ -154,8 +163,10 @@ two minor versions of the agent. Below the minimum version, `/claim` returns a c
 - A new plan limit `plans.max_private_locations` (migration, `internal/plans`, `PlanDetails.tsx`, `planCopy.ts`). How many per plan is an
   open question. Free gets 0 in the proposal.
 - Monitors on private locations count toward `MaxMonitors` and use the plan's minimum interval, as now.
-- On a downgrade below the location count, the scheduler sets `plan_paused` on monitors that use private locations, as it does for TCP
-  monitors. The agent's `/claim` returns "not included in your plan", and the agent logs it and backs off.
+- On a downgrade below the location count, the scheduler keeps the oldest locations the plan includes and marks the rest
+  `private_locations.over_plan` (built in step 3). Monitors left with no usable location get `plan_paused`, as TCP monitors do, and resume
+  on an upgrade or once a location is deleted. An over-plan agent's `/claim` returns `NOT_IN_PLAN` saying why, and the agent logs it and
+  backs off.
 
 ### App
 
@@ -179,7 +190,8 @@ follows "Defaults customers control": rotation is always possible, and expiry is
 
 ## Operations
 
-- Metrics: `agent_claims_total`, `agent_results_total{outcome}` (recorded, stale lease, rejected), `private_locations_online`, `agent_claim_wait_seconds`, plus
+- Metrics: `agent_claims_total`, `agent_results_total{outcome}` (recorded, stale lease, rejected), `private_locations{state}` and
+  `private_location_transitions_total{to}` (built), `agent_claim_wait_seconds`, plus
   long-poll connection counts. Alert on a spike in rejected results and on agent-API latency.
 - Long polls hold connections open. Check Caddy and the API server's timeouts and connection limits before launch, and load-test with a few
   hundred simulated agents.
@@ -217,8 +229,9 @@ email and alert wording, the copy sync tests, and the Checkly compare page (whic
 2. **`cmd/agent`** and the release pipeline (binaries, image, signing) (built: `internal/agent`, `cmd/agent`, `deploy/Dockerfile.agent`,
    `.github/workflows/agent-release.yml`; `safehttp.Config.Permit` for host-name rules, `checks.TCPConfig.AnyPort`). Test the dialer rules: metadata addresses always denied, loopback
    opt-in, allowlist enforced. End-to-end test: agent ↔ local API ↔ Postgres.
-3. **Scheduler and offline handling**: queuing `pl:` jobs, the sweeper, offline and back-online alerts, the "location offline" display
-   state, uptime treating offline time as no data, and plan pause.
+3. **Scheduler and offline handling** (built: migration `000080`, `privatelocations.Sweeper`, `location_offline`/`location_online` alerts
+   in `internal/notifications/location.go`): queuing `pl:` jobs, the sweeper, offline and back-online alerts, the "location offline" display
+   state (stored; shown in step 4), uptime treating offline time as no data, and plan pause.
 4. **App, API and MCP**: the Private locations page, monitor form, monitor page, API fields.
 5. **Sweep and launch**: docs, legal pages, pricing, landing page, compare page, and announcing it to the waitlist.
 

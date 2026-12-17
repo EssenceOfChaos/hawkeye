@@ -291,6 +291,14 @@ func TestOldAgentsAndPlansWithoutLocationsAreRefused(t *testing.T) {
 	if status != "queued" {
 		t.Fatalf("job %s", status)
 	}
+
+	// On a plan with locations, one beyond its count (the scheduler marks the newest after a downgrade) is refused too, and told why.
+	v.pool.Exec(t.Context(), `UPDATE subscriptions SET plan_id = (SELECT id FROM plans WHERE code = 'pro') WHERE organization_id = $1`, v.org)
+	v.pool.Exec(t.Context(), `UPDATE private_locations SET over_plan = true WHERE id = $1`, loc.ID)
+	code, body = v.do(t, agent{key: key, version: "1.0.0", caps: "http"}, http.MethodPost, agentproto.PathClaim, agentproto.ClaimRequest{})
+	if code != http.StatusForbidden || errorCode(body) != "NOT_IN_PLAN" || !strings.Contains(string(body), "beyond the number of private locations") {
+		t.Fatalf("over plan: %d %s", code, body)
+	}
 }
 
 func TestBrokenResultsAreRejected(t *testing.T) {

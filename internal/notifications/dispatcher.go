@@ -302,7 +302,8 @@ func (d *Dispatcher) claim(ctx context.Context, tx pgx.Tx) (bool, []uuid.UUID, e
 func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]claimed, error) {
 	rows, err := tx.Query(ctx, `SELECT p.id, s.id, s.channel, s.hawkeye_bot, COALESCE(s.signing_secret, ''), p.attempt_count, p.incident_id, p.event_type, s.destination,
 			s.enabled, s.verified_at IS NOT NULL,
-			COALESCE(i.started_at, sd.started_at, dc.detected_at, fe.started_at, now()), COALESCE(i.resolved_at, sd.resolved_at, dc.closed_at, fe.ended_at),
+			COALESCE(i.started_at, sd.started_at, dc.detected_at, fe.started_at, lo.started_at, now()),
+			COALESCE(i.resolved_at, sd.resolved_at, dc.closed_at, fe.ended_at, lo.ended_at),
 			COALESCE(i.summary, fl.summary, ''), COALESCE(m.id::text, ''), COALESCE(m.name, ''), COALESCE(m.url, ''), COALESCE(m.kind, 'http'), COALESCE(m.tcp_port, 0),
 			COALESCE(p.ssl_expires_at, now()), COALESCE(p.ssl_bucket, 0),
 			COALESCE(dm.name, ''), COALESCE(p.domain_expires_at, now()), COALESCE(p.domain_bucket, 0),
@@ -315,7 +316,10 @@ func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]c
 			an.category, an.likely_cause, an.next_step, an.confidence,
 			-- What the outage might share with others (incident_cause_keys), for grouped messages: the episode's latest outage's for flapping.
 			COALESCE((SELECT array_agg(k.key ORDER BY k.key) FROM incident_cause_keys k WHERE k.incident_id = COALESCE(i.id, fl.id)
-				AND p.event_type IN ('outage', 'recovery', 'flapping', 'flapping_ended')), '{}')
+				AND p.event_type IN ('outage', 'recovery', 'flapping', 'flapping_ended')), '{}'),
+			COALESCE(pl.id::text, ''), COALESCE(pl.name, ''), COALESCE(pl.agent_hostname, ''),
+			COALESCE((SELECT count(*) FROM monitors lm WHERE pl.id IS NOT NULL AND lm.organization_id = pl.organization_id AND lm.deleted_at IS NULL
+				AND pl.id = ANY(lm.private_location_ids)), 0)::int
 		FROM unnest($1::uuid[]) WITH ORDINALITY AS c(id, n)
 		JOIN notification_deliveries p ON p.id = c.id
 		JOIN notification_settings s ON s.id = p.notification_setting_id
@@ -332,7 +336,9 @@ func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]c
 			ORDER BY li.started_at DESC LIMIT 1) fl ON true -- the episode's latest outage, for the "flapping" alert's cause
 		LEFT JOIN monitors m ON m.id = COALESCE(i.monitor_id, p.monitor_id, sd.monitor_id, dc.monitor_id, fe.monitor_id)
 		LEFT JOIN domains dm ON dm.id = p.domain_id
-		WHERE COALESCE(m.id, dm.id) IS NOT NULL
+		LEFT JOIN private_location_outages lo ON lo.id = p.location_outage_id
+		LEFT JOIN private_locations pl ON pl.id = lo.location_id
+		WHERE COALESCE(m.id, dm.id, pl.id) IS NOT NULL
 		ORDER BY c.n`, list)
 	if err != nil {
 		return nil, err
@@ -353,7 +359,8 @@ func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]c
 			&c.alert.SlowKind, &c.alert.SlowUsualP50Ms, &c.alert.SlowUsualP90Ms, &c.alert.SlowEndedReason, &c.alert.SlowNewP50Ms, &c.alert.SlowNewP90Ms,
 			&c.alert.DNSRecordType, &c.alert.DNSBefore, &c.alert.DNSAfter, &c.alert.DNSStatus, &c.alert.DNSAcceptedBy,
 			&c.alert.FlapEpisodeID, &c.alert.FlappingSince, &c.alert.FlapOutages, &c.alert.FlapStatus,
-			&facts, &step, &changes, &locations, &traceID, &traceURL, &anCategory, &anCause, &anNext, &anConfidence, &c.alert.CauseKeys); err != nil {
+			&facts, &step, &changes, &locations, &traceID, &traceURL, &anCategory, &anCause, &anNext, &anConfidence, &c.alert.CauseKeys,
+			&c.alert.LocationID, &c.alert.LocationName, &c.alert.LocationHost, &c.alert.LocationMonitors); err != nil {
 			return nil, err
 		}
 		if facts != nil {

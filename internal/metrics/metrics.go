@@ -67,7 +67,10 @@ type Metrics struct {
 
 	AgentClaims  *prometheus.CounterVec // outcome=jobs|empty|refused: private location agents' claims (internal/agentapi)
 	AgentResults *prometheus.CounterVec // outcome=recorded|stale_lease|invalid|error: results agents reported
-	OTLPSpans    *prometheus.CounterVec // outcome=queued|dropped_full|sent|retried|dropped|dropped_off|expired: checks sent as spans to customers' tracing (internal/otlpexport)
+
+	PrivateLocations           *prometheus.GaugeVec   // state=online|offline: private locations by whether their agent is calling in (internal/privatelocations)
+	PrivateLocationTransitions *prometheus.CounterVec // to=offline|online: locations that went offline or came back
+	OTLPSpans                  *prometheus.CounterVec // outcome=queued|dropped_full|sent|retried|dropped|dropped_off|expired: checks sent as spans to customers' tracing (internal/otlpexport)
 
 	WorkerErrors *prometheus.CounterVec // stage=claim|load|record|complete|sample|schedule|secrets|tcp|rollup|baseline|shadow|otlp
 	LastPollUnix prometheus.Gauge
@@ -152,6 +155,10 @@ func newOn(r *prometheus.Registry) *Metrics {
 			Help: "Claims by private location agents: jobs (some handed out), empty (the long poll ended with none) or refused (plan)."}, []string{"outcome"}),
 		AgentResults: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_agent_results_total",
 			Help: "Results reported by private location agents: recorded, stale_lease (dropped, as for our workers), invalid or error."}, []string{"outcome"}),
+		PrivateLocations: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "hawkeye_private_locations",
+			Help: "Private locations whose agent has called in within 90 seconds (online) and those marked offline."}, []string{"state"}),
+		PrivateLocationTransitions: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_private_location_transitions_total",
+			Help: "Private locations that went offline or came back online."}, []string{"to"}),
 		OTLPSpans: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_otlp_spans_total",
 			Help: "Checks exported as spans to customers' OpenTelemetry endpoints, by outcome."}, []string{"outcome"}),
 		WorkerErrors: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_worker_errors_total",
@@ -160,7 +167,7 @@ func newOn(r *prometheus.Registry) *Metrics {
 		LastPollUnix: prometheus.NewGauge(prometheus.GaugeOpts{Name: "hawkeye_worker_last_poll_timestamp_seconds", Help: "Unix time of the last queue poll."}),
 	}
 	for _, c := range []prometheus.Collector{m.ChecksTotal, m.CheckDuration, m.Rechecks, m.Scheduled, m.Skipped, m.Missed, m.Backpressure,
-		m.SchedulerLag, m.QueueDepth, m.OldestQueuedAge, m.JobsReclaimed, m.JobsDropped, m.WorkerErrors, m.LastPollUnix, m.CanaryUp, m.NotificationsTotal, m.NtfyRequests, m.NotificationGroups, m.NotificationsPending, m.NotificationsOldest, m.DomainLookups, m.StatusPageDomainChecks, m.AIAnalyses, m.AIAnalysisTokens, m.ImportGaps, m.Imports, m.AIAnalysisModel, m.AIAnalysisLatency, m.LifecycleEmails, m.MonthlyReportEmails, m.RetentionDeleted, m.RetentionRuns, m.RetentionErrors, m.RetentionLastSuccess, m.RetentionDuration, m.RollupLag, m.Baselines, m.ShadowSlowdowns, m.BillingEvents, m.BillingRisk, m.BillingPending, m.BillingOldest, m.BillingFailed, m.BillingPriceMismatch, m.AdConversions, m.OTLPSpans, m.AgentClaims, m.AgentResults} {
+		m.SchedulerLag, m.QueueDepth, m.OldestQueuedAge, m.JobsReclaimed, m.JobsDropped, m.WorkerErrors, m.LastPollUnix, m.CanaryUp, m.NotificationsTotal, m.NtfyRequests, m.NotificationGroups, m.NotificationsPending, m.NotificationsOldest, m.DomainLookups, m.StatusPageDomainChecks, m.AIAnalyses, m.AIAnalysisTokens, m.ImportGaps, m.Imports, m.AIAnalysisModel, m.AIAnalysisLatency, m.LifecycleEmails, m.MonthlyReportEmails, m.RetentionDeleted, m.RetentionRuns, m.RetentionErrors, m.RetentionLastSuccess, m.RetentionDuration, m.RollupLag, m.Baselines, m.ShadowSlowdowns, m.BillingEvents, m.BillingRisk, m.BillingPending, m.BillingOldest, m.BillingFailed, m.BillingPriceMismatch, m.AdConversions, m.OTLPSpans, m.AgentClaims, m.AgentResults, m.PrivateLocations, m.PrivateLocationTransitions} {
 		f(c)
 	}
 	for _, status := range []string{"done", "declined", "failed", "retry", "over_limit", "off"} { // exported from the start, for HawkEyeAIAnalysisFailing

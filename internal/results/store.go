@@ -197,6 +197,7 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 		var enabled, maintenance bool
 		var orgID uuid.UUID
 		var chosen []string
+		var private bool // the monitor runs from private locations (chosen may then be empty: none is online)
 		var speed speedSettings
 		var rf recheckFacts
 		var untilNext float64
@@ -222,7 +223,7 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 				(SELECT p50_ms[`+usualHourSQL+`] FROM monitor_baselines WHERE monitor_id = monitors.id),
 				(SELECT p90_ms[`+usualHourSQL+`] FROM monitor_baselines WHERE monitor_id = monitors.id)
 			FROM monitors WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE`, monitorID, r.FinishedAt, region).
-			Scan(&out.Before.Status, &out.Before.Failures, &out.Before.Successes, &enabled, &maintenance, &orgID, &chosen,
+			Scan(&out.Before.Status, &out.Before.Failures, &out.Before.Successes, &enabled, &maintenance, &orgID, &chosen, &private,
 				&speed.thresholdMs, &speed.checks, &speed.state.SlowStreak, &speed.state.NormalStreak, &speed.state.Slow,
 				&rf.setting, &rf.readOnly, &untilNext, &dns.recordType, &dns.on, &dns.strict, &lastGoodFP,
 				&cert.bucket, &cert.forExpiry,
@@ -253,7 +254,7 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 			return fmt.Errorf("insert result: %w", err)
 		}
 
-		effective, err := s.effectiveRegions(ctx, tx, orgID, chosen)
+		effective, err := s.effectiveRegions(ctx, tx, orgID, chosen, private)
 		if err != nil {
 			return err
 		}
@@ -422,15 +423,26 @@ func (s *Store) recordSpeed(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID,
 // like any region's, with the same quorum (docs/plan-private-locations.md).
 const PrivateRegionPrefix = "pl:"
 
-// chosenRegionsSQL is where a monitor runs: its private locations' region codes when it has any (a monitor uses those or public regions,
-// never both), otherwise its public regions.
-const chosenRegionsSQL = `CASE WHEN cardinality(private_location_ids) > 0
-	THEN ARRAY(SELECT '` + PrivateRegionPrefix + `' || l::text FROM unnest(private_location_ids) AS l ORDER BY 1) ELSE regions END`
+// LocationOfflineAfter is how long a private location's agent may be silent before the location counts as offline: three missed long polls
+// (docs/plan-private-locations.md, "Offline handling"). An agent that is working calls in at least every 25 seconds.
+const LocationOfflineAfter = 90 * time.Second
 
-// effectiveRegions is where the monitor runs now. The plan's limit is looked up only for monitors that chose several regions. Private locations
-// are used as chosen: the plan's location limit applies when they are created and chosen, not here.
-func (s *Store) effectiveRegions(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, chosen []string) ([]string, error) {
-	if len(chosen) > 0 && strings.HasPrefix(chosen[0], PrivateRegionPrefix) {
+// LocationOnlineSQL is LocationOfflineAfter for queries on private_locations l: the location's agent has called in recently.
+const LocationOnlineSQL = `l.last_seen_at > now() - interval '90 seconds'`
+
+// chosenRegionsSQL is where a monitor runs: its private locations' region codes when it has any (a monitor uses those or public regions,
+// never both), otherwise its public regions. Only the private locations that count are listed: not deleted, within the plan, and online, so
+// an offline location neither holds a quorum up nor leaves the monitor's status stale; the location reporting ($3) always counts. With
+// several locations, the monitor's state is decided by those still online (a quorum of what is left).
+const chosenRegionsSQL = `CASE WHEN cardinality(private_location_ids) > 0
+	THEN ARRAY(SELECT '` + PrivateRegionPrefix + `' || l.id::text FROM private_locations l WHERE l.id = ANY(monitors.private_location_ids)
+		AND l.deleted_at IS NULL AND NOT l.over_plan AND (` + LocationOnlineSQL + ` OR '` + PrivateRegionPrefix + `' || l.id::text = $3) ORDER BY 1)
+	ELSE regions END, cardinality(private_location_ids) > 0`
+
+// effectiveRegions is where the monitor runs now. The plan's limit is looked up only for monitors that chose several regions. A monitor on
+// private locations uses those chosenRegionsSQL listed, possibly none: it never falls back to HawkEye's own regions.
+func (s *Store) effectiveRegions(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, chosen []string, private bool) ([]string, error) {
+	if private {
 		return chosen, nil
 	}
 	if len(chosen) <= 1 {
