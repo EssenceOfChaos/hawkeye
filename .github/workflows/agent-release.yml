@@ -68,7 +68,9 @@ jobs:
               -ldflags "-s -w -X hawkeye/internal/agent.Version=$VERSION" \
               -o "dist/hawkeye-agent_${VERSION}_${os}_${arch}${ext}" ./cmd/agent
           done
-          cd dist && sha256sum hawkeye-agent_* > SHA256SUMS
+          # The license and third-party notices travel with every download (the BSD licenses of the code built in require it).
+          cp LICENSE dist/LICENSE.txt && cp cmd/agent/THIRD_PARTY_NOTICES.txt dist/
+          cd dist && sha256sum hawkeye-agent_* LICENSE.txt THIRD_PARTY_NOTICES.txt > SHA256SUMS
       - name: Check the version the binary reports
         run: test "$(dist/hawkeye-agent_${VERSION}_linux_amd64 version)" = "$VERSION"
       - name: Sign the checksums
