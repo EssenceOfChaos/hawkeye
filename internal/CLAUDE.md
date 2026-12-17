@@ -24,8 +24,8 @@ Read with the root `CLAUDE.md`.
 - A new `plans` column changes `web/src/plans.json`, which the public pricing pages read: regenerate it with `UPDATE_PLANS_JSON=1 go test
   ./internal/plans -run TestWebsitePlansMatchTheDatabase` (with `TEST_DATABASE_URL`) and check the diff is only the new field.
 - Don't set a time to an exact offset from `now()` when the code rounds to schedule boundaries: it flakes when the run lands near one
-  (a heartbeat test failed at 22:59:36 because a ping 30 s before the hour counts for that hour). The rate limiter's windows start on the
-  minute too: a test that fills one must start early in a minute (`TestAPIKeyRateLimits`). Pin it to a fixed minute instead.
+  (a heartbeat test failed at 22:59:36 because a ping 30 s before the hour counts for that hour). Pin it to a fixed minute instead. The
+  rate limiter's windows start on the minute too: a test that fills one must start early in a minute (`TestAPIKeyRateLimits`).
 - Test time-zone code with times in UTC as well as in the zone: callers pass UTC (the server's clock, the database), and robfig/cron's `Next`
   returns its answer in the caller's zone, so a wall-clock check on it needs `.In(zone)` first (the repeated-hour check in `cronschedule` didn't).
 - A migration that fills in data for existing rows gets a test that migrates down to the version before it (by number, not one step: later
