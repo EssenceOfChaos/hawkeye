@@ -15,6 +15,8 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/hawkeye-agent /usr/local/bin/hawkeye-agent
+# The license and the third-party notices the BSD licenses of the code built in require (also printed by `hawkeye-agent licenses`).
+COPY --from=build /src/LICENSE /src/cmd/agent/THIRD_PARTY_NOTICES.txt /usr/share/doc/hawkeye-agent/
 # The health endpoint listens inside the container only, for the health check below; set HAWKEYE_AGENT_HEALTH_ADDR=:9300 and publish the port
 # to reach it from outside.
 ENV HAWKEYE_AGENT_HEALTH_ADDR=127.0.0.1:9300

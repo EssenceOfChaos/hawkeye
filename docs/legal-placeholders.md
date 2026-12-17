@@ -155,3 +155,70 @@ Sub-processors to list: hosting provider, database provider, SMTP provider, Stri
 > status pages. "Last updated" moved to December 6, 2026. New data: the client name the customer types and `last_viewed_at`; nothing about
 > visitors. It is the customer's own monitoring data, shared by the customer's choice like a status page, so the drafting followed the status page
 > and badge sentences. Confirm the wording, or send it to counsel, before release.
+
+> **The private location agent's license (added 2026-12-17; for counsel to decide before launch):** private locations (not launched;
+> `docs/plan-private-locations.md`) let a customer run a small program of ours, the **agent**, on their own machines, so HawkEye can check
+> websites and servers inside their network. It is the first HawkEye software that customers download and run themselves, so it needs a license.
+>
+> *Facts.*
+> - **What it is:** one program (`hawkeye-agent`), distributed from our GitHub releases as signed binaries for Linux, macOS and Windows and as a
+>   container image. Customers download it freely, but it does nothing without an agent key that a member of a paying organization creates in
+>   the app, and it talks only to HawkEye.
+> - **What it does:** it asks HawkEye for checks, runs them against the systems the customer chose (inside the customer's network, within allow
+>   and deny lists the customer sets on the machine), and sends back the results. It never updates itself.
+> - **What it reports about itself:** its version, its host name, and the address its requests come from. The Privacy Policy will need an update
+>   for this at launch, separately from the license.
+> - **The source is public, and stays public (the owner's decision):** this whole repository, server included, is public on GitHub. Making it
+>   private would mean paying for GitHub's security and code-quality checks, which are free for public repositories, and changing every place
+>   that reads the repository today, Claude among them. Until now it had **no license file**, which by default means all rights reserved,
+>   though GitHub's own terms let other users view and fork it on GitHub. It now has one (below).
+> - **Third-party code inside it:** only Go's standard library and `github.com/google/uuid` v1.6.0, both under the BSD 3-Clause license. Its
+>   conditions require their copyright notices to come with binary copies. They now do: `cmd/agent/THIRD_PARTY_NOTICES.txt` is published
+>   beside every release's binaries, copied into the image (`/usr/share/doc/hawkeye-agent/`), built into the program (`hawkeye-agent
+>   licenses` prints it), and a test fails if the agent ever links a module the file doesn't list. No agent release has been published yet.
+>
+> *Recommendation.* Keep the agent proprietary and license it through the Terms, not an open-source license. Items 2 to 4 are built (the
+> owner chose to go ahead before counsel's review, as they are easy to change); item 1 waits for counsel and is published at launch:
+> 1. **The Terms:** a new subsection of section 11 (Intellectual Property), proposed text below.
+> 2. **The repository:** a `LICENSE` file at its root, proposed text below, so nobody reads a public repository as open source.
+> 3. **The notices:** the third-party notices file shipped with each release.
+> 4. **The program:** it prints a one-line license notice with its version.
+>
+> Why not open source: the agent is only useful with a HawkEye subscription, so an open license gains customers little. Their security teams
+> can already read the code, and the signed releases let them verify what they run. Opening it later stays possible; closing it after an open
+> release does not.
+>
+> *Proposed Terms text (section 11, "Agent Software"):* "Some features, such as private locations, require you to install software that HawkEye
+> provides (the "Agent"). Subject to these Terms, while your subscription includes such a feature, HawkEye grants you a limited, non-exclusive,
+> non-transferable, non-sublicensable, revocable license to install and run copies of the Agent, unmodified and in the form HawkEye provides it,
+> on systems you control or are authorized to use, only to use the Service for your organization. You may not modify, distribute, sell, or
+> sublicense the Agent, or use it with any service other than HawkEye. The Agent includes third-party components licensed under their own terms,
+> listed in the notices provided with it; nothing in these Terms limits your rights under those licenses. The Agent connects to the systems you
+> configure it to check; you are responsible for its configuration, including what it is allowed to reach, and for your authority to monitor
+> those systems (Section 4). When the feature is no longer included in your plan or your subscription ends, you must stop running the Agent.
+> The Agent is part of the Service for the purposes of Sections 15 (Disclaimer of Warranties) and 16 (Limitation of Liability)."
+>
+> *The `LICENSE` file (now at the repository's root):* "Copyright (c) 2026 HawkEye Observer, a limited liability company. All rights reserved.
+> This repository is published for transparency. No license is granted to use, copy, modify, or distribute it, except that HawkEye customers
+> may install and run the HawkEye agent (cmd/agent) as the HawkEye Terms (https://hawkeye.observer/terms) allow." It then points to the
+> third-party notices. The agent prints one line when it starts and with `hawkeye-agent licenses`: "Copyright HawkEye Observer, a limited
+> liability company. Licensed under the HawkEye Terms: https://hawkeye.observer/terms"
+>
+> *Questions for counsel.*
+> 1. Is a proprietary license through the Terms the right choice, or would a source-available license (one that lets anyone read and build the
+>    code but limits commercial use) serve better?
+> 2. Does the proposed Terms text cover the agent well enough, in particular the "unmodified" condition? A customer's security team may want to
+>    build the agent from our source themselves to be sure what they run.
+> 3. Often the person who installs the agent (a customer's IT staff) never accepted the Terms; the account member who created the agent key did.
+>    Is that enough, or should the agent show the license notice, or require accepting it, on first start?
+> 4. The repository stays public (see above). Do the `LICENSE` file and the Terms protect the server code in it well enough, or should either
+>    say more?
+> 5. Is a notices file in each download and in the image enough for the BSD 3-Clause conditions?
+> 6. Does publicly distributing a program that uses standard encryption (HTTPS) raise any US export-control step (for example, a notification
+>    under the Export Administration Regulations), or is it covered without one?
+> 7. Are the disclaimer and liability cap enough for software that runs inside the customer's own network and connects to their internal
+>    systems, or should the Terms add anything specific to it?
+>
+> When counsel has decided: record the answers here, adjust the `LICENSE` file and the agent's line if they ask, and add the Terms text to
+> `web/src/pages/LegalPages.tsx` at launch (step 5 of the plan). The agent's license line already links to the Terms, which don't mention the
+> agent until then; no agent is released before launch.

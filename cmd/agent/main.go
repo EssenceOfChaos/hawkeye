@@ -10,7 +10,8 @@
 //	HAWKEYE_AGENT_DENY         what checks may never reach, in the same form
 //	HAWKEYE_AGENT_HEALTH_ADDR  where to serve GET /health for your own orchestrator, such as 127.0.0.1:9300; off when empty
 //
-// `agent version` prints the version, and `agent healthcheck` checks a running agent's health endpoint (for container health checks).
+// `agent version` prints the version, `agent licenses` its license and the third-party notices, and `agent healthcheck` checks a running
+// agent's health endpoint (for container health checks).
 package main
 
 import (
@@ -40,6 +41,11 @@ func main() {
 		case "version", "--version", "-v":
 			fmt.Println(agent.Version)
 			return
+		case "licenses", "--licenses":
+			fmt.Println(licenseLine)
+			fmt.Println()
+			fmt.Print(notices)
+			return
 		case "healthcheck":
 			addr := os.Getenv("HAWKEYE_AGENT_HEALTH_ADDR")
 			if addr == "" {
@@ -61,6 +67,7 @@ func main() {
 		os.Exit(2)
 	}
 	opts.Log = log
+	log.Info(licenseLine, "notices", "hawkeye-agent licenses")
 	a, err := agent.New(opts)
 	if err != nil {
 		log.Error("cannot start", "error", err)
