@@ -29,6 +29,7 @@ const (
 	LimitTCP            = "tcp_monitors"
 	LimitClientLinks    = "client_links"
 	LimitOTLPExport     = "otlp_export"
+	LimitPrivateLocs    = "private_locations"
 )
 
 // LimitError is returned when an operation exceeds the organization's plan.
@@ -81,6 +82,15 @@ func (e *LimitError) Message() string {
 				e.Plan.Name, e.Limit, e.Used, e.Used-e.Limit+1)
 		}
 		return fmt.Sprintf("Your %s plan includes up to %d client links and all of them are in use.", e.Plan.Name, e.Limit)
+	case LimitPrivateLocs:
+		if e.Limit == 0 {
+			return fmt.Sprintf("Private locations are not included in your %s plan. Upgrade to check services inside your own network.", e.Plan.Name)
+		}
+		if e.Used > e.Limit {
+			return fmt.Sprintf("Your %s plan includes %d private location%s but you have %d. Your existing ones keep their settings; delete %d or upgrade to add another.",
+				e.Plan.Name, e.Limit, map[bool]string{true: "", false: "s"}[e.Limit == 1], e.Used, e.Used-e.Limit+1)
+		}
+		return fmt.Sprintf("Your %s plan includes up to %d private location%s and all of them are in use.", e.Plan.Name, e.Limit, map[bool]string{true: "", false: "s"}[e.Limit == 1])
 	case LimitPageDomains:
 		if e.Limit == 0 {
 			return fmt.Sprintf("Status pages on your own domain are not included in your %s plan. Upgrade to serve each client's page at an address on their own domain.", e.Plan.Name)
@@ -319,6 +329,23 @@ func (s *Service) CanCreateClientLink(ctx context.Context, db DB, orgID uuid.UUI
 	}
 	if used >= p.MaxClientLinks {
 		return s.limitError(ctx, db, LimitClientLinks, p.MaxClientLinks, used, p)
+	}
+	return nil
+}
+
+// CanCreatePrivateLocation returns a *LimitError when the organization already has as many private locations as its plan includes. Call it in
+// a transaction that holds the organization row lock.
+func (s *Service) CanCreatePrivateLocation(ctx context.Context, db DB, orgID uuid.UUID) error {
+	p, err := EffectivePlan(ctx, db, orgID)
+	if err != nil {
+		return err
+	}
+	var used int
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM private_locations WHERE organization_id = $1 AND deleted_at IS NULL`, orgID).Scan(&used); err != nil {
+		return err
+	}
+	if used >= p.MaxPrivateLocations {
+		return s.limitError(ctx, db, LimitPrivateLocs, p.MaxPrivateLocations, used, p)
 	}
 	return nil
 }

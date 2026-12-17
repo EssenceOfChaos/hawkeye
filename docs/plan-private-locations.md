@@ -1,7 +1,8 @@
 # Plan: private locations
 
-Status: **proposed** (2026-12-15); step 0 (the waitlist) is built. Nothing else here is decided until the owner signs off on the open questions at
-the end. Not built, so nothing customer-facing may mention it except the waitlist entry.
+Status: **approved** (2026-12-17) with the suggested answer to every open question (see "Decisions" at the end); steps 0 (the waitlist) and 1 (data model, keys and
+the agent API, branch `feat/private-locations`) are built. Not launched, so nothing customer-facing may mention it except the waitlist entry
+until step 5.
 
 ## Why
 
@@ -210,7 +211,8 @@ email and alert wording, the copy sync tests, and the Checkly compare page (whic
 0. **Measure demand** (built: migration `000074`, `waitlist.Features` and `Links`, the card in `web/src/comingSoon.ts`; the staff page counts
    sign-ups). This gives a "Get notified" entry, which is allowed under "Never advertise something not yet built". Decide whether to continue from the
    sign-up count after a set period.
-1. **Data model, keys and the agent API**, with integration tests: leases bound to a location, keys limited to that location, stale
+1. **Data model, keys and the agent API** (built: migration `000079`, `internal/privatelocations`, `internal/agentproto`,
+   `internal/agentapi`; the queue gives no location jobs yet, which is step 3), with integration tests: leases bound to a location, keys limited to that location, stale
    results dropped, no results accepted across organizations, batch and size limits.
 2. **`cmd/agent`** and the release pipeline (binaries, image, signing). Test the dialer rules: metadata addresses always denied, loopback
    opt-in, allowlist enforced. End-to-end test: agent ↔ local API ↔ Postgres.
@@ -219,7 +221,20 @@ email and alert wording, the copy sync tests, and the Checkly compare page (whic
 4. **App, API and MCP**: the Private locations page, monitor form, monitor page, API fields.
 5. **Sweep and launch**: docs, legal pages, pricing, landing page, compare page, and announcing it to the waitlist.
 
-## Open questions for the owner
+## Decisions (2026-12-17)
+
+The owner chose the proposal for each open question below:
+
+1. **Plans:** Free 0, Pro 1, Agency 5 (`plans.max_private_locations`).
+2. **Source:** signed binaries and the image first; decide on publishing the source before launch.
+3. **Default allowlist:** everything except cloud metadata and loopback; setup and the docs recommend setting `HAWKEYE_AGENT_ALLOW`.
+4. **Kinds in v1:** `http`, `workflow`, `tcp` and `dns`; only `http` and `tcp` if step 2 runs long.
+5. **Offline:** 90 s to start (tune it from the metrics), and the "private location offline" alert goes to the same destinations as outages,
+   with routing, delays, quiet hours and grouping.
+
+The decision to go ahead was made from the owner's judgment of demand rather than a fixed sign-up count.
+
+## Open questions as asked
 
 1. **Which plans, and how many locations?** Proposal: Free 0, Pro 1, Agency 5. Monitorion includes private locations on its free plan;
    Checkly includes them only on Team.

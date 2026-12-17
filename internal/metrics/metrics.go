@@ -65,7 +65,9 @@ type Metrics struct {
 
 	AdConversions *prometheus.CounterVec // result=sent|rejected|retry|failed|expired: events sent to OpenAI Ads' Conversions API (internal/adconversions)
 
-	OTLPSpans *prometheus.CounterVec // outcome=queued|dropped_full|sent|retried|dropped|dropped_off|expired: checks sent as spans to customers' tracing (internal/otlpexport)
+	AgentClaims  *prometheus.CounterVec // outcome=jobs|empty|refused: private location agents' claims (internal/agentapi)
+	AgentResults *prometheus.CounterVec // outcome=recorded|stale_lease|invalid|error: results agents reported
+	OTLPSpans    *prometheus.CounterVec // outcome=queued|dropped_full|sent|retried|dropped|dropped_off|expired: checks sent as spans to customers' tracing (internal/otlpexport)
 
 	WorkerErrors *prometheus.CounterVec // stage=claim|load|record|complete|sample|schedule|secrets|tcp|rollup|baseline|shadow|otlp
 	LastPollUnix prometheus.Gauge
@@ -146,6 +148,10 @@ func newOn(r *prometheus.Registry) *Metrics {
 		BillingFailed:        prometheus.NewGauge(prometheus.GaugeOpts{Name: "hawkeye_billing_events_failed", Help: "Billing events that gave up and need manual attention."}),
 		AdConversions: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_ad_conversions_total",
 			Help: "Conversion events sent to OpenAI Ads from the server, by result."}, []string{"result"}),
+		AgentClaims: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_agent_claims_total",
+			Help: "Claims by private location agents: jobs (some handed out), empty (the long poll ended with none) or refused (plan)."}, []string{"outcome"}),
+		AgentResults: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_agent_results_total",
+			Help: "Results reported by private location agents: recorded, stale_lease (dropped, as for our workers), invalid or error."}, []string{"outcome"}),
 		OTLPSpans: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_otlp_spans_total",
 			Help: "Checks exported as spans to customers' OpenTelemetry endpoints, by outcome."}, []string{"outcome"}),
 		WorkerErrors: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_worker_errors_total",
@@ -154,7 +160,7 @@ func newOn(r *prometheus.Registry) *Metrics {
 		LastPollUnix: prometheus.NewGauge(prometheus.GaugeOpts{Name: "hawkeye_worker_last_poll_timestamp_seconds", Help: "Unix time of the last queue poll."}),
 	}
 	for _, c := range []prometheus.Collector{m.ChecksTotal, m.CheckDuration, m.Rechecks, m.Scheduled, m.Skipped, m.Missed, m.Backpressure,
-		m.SchedulerLag, m.QueueDepth, m.OldestQueuedAge, m.JobsReclaimed, m.JobsDropped, m.WorkerErrors, m.LastPollUnix, m.CanaryUp, m.NotificationsTotal, m.NtfyRequests, m.NotificationGroups, m.NotificationsPending, m.NotificationsOldest, m.DomainLookups, m.StatusPageDomainChecks, m.AIAnalyses, m.AIAnalysisTokens, m.ImportGaps, m.Imports, m.AIAnalysisModel, m.AIAnalysisLatency, m.LifecycleEmails, m.MonthlyReportEmails, m.RetentionDeleted, m.RetentionRuns, m.RetentionErrors, m.RetentionLastSuccess, m.RetentionDuration, m.RollupLag, m.Baselines, m.ShadowSlowdowns, m.BillingEvents, m.BillingRisk, m.BillingPending, m.BillingOldest, m.BillingFailed, m.BillingPriceMismatch, m.AdConversions, m.OTLPSpans} {
+		m.SchedulerLag, m.QueueDepth, m.OldestQueuedAge, m.JobsReclaimed, m.JobsDropped, m.WorkerErrors, m.LastPollUnix, m.CanaryUp, m.NotificationsTotal, m.NtfyRequests, m.NotificationGroups, m.NotificationsPending, m.NotificationsOldest, m.DomainLookups, m.StatusPageDomainChecks, m.AIAnalyses, m.AIAnalysisTokens, m.ImportGaps, m.Imports, m.AIAnalysisModel, m.AIAnalysisLatency, m.LifecycleEmails, m.MonthlyReportEmails, m.RetentionDeleted, m.RetentionRuns, m.RetentionErrors, m.RetentionLastSuccess, m.RetentionDuration, m.RollupLag, m.Baselines, m.ShadowSlowdowns, m.BillingEvents, m.BillingRisk, m.BillingPending, m.BillingOldest, m.BillingFailed, m.BillingPriceMismatch, m.AdConversions, m.OTLPSpans, m.AgentClaims, m.AgentResults} {
 		f(c)
 	}
 	for _, status := range []string{"done", "declined", "failed", "retry", "over_limit", "off"} { // exported from the start, for HawkEyeAIAnalysisFailing

@@ -207,7 +207,7 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 		var usualLimit, usualP50, usualP90 *int
 		// Heartbeats are pinged, not checked, so there is nothing to re-check. readOnly: the monitor's own method, and for a multi-step check every
 		// step's. A DNS monitor's method column is the GET default.
-		err := tx.QueryRow(ctx, `SELECT current_status, consecutive_failures, consecutive_successes, enabled AND NOT plan_paused, in_maintenance(organization_id, id, $2), organization_id, regions,
+		err := tx.QueryRow(ctx, `SELECT current_status, consecutive_failures, consecutive_successes, enabled AND NOT plan_paused, in_maintenance(organization_id, id, $2), organization_id, `+chosenRegionsSQL+`,
 				slow_threshold_ms, slow_checks, slow_streak, normal_streak, EXISTS (SELECT 1 FROM slowdowns WHERE monitor_id = monitors.id AND status = 'open'),
 				CASE WHEN kind = 'heartbeat' THEN 'off' ELSE recheck END, upper(method) NOT IN `+writeMethodsSQL+` AND NOT EXISTS (SELECT 1 FROM monitor_steps WHERE monitor_id = monitors.id AND upper(method) IN `+writeMethodsSQL+`),
 				COALESCE(EXTRACT(EPOCH FROM next_check_at - $2), 0)::float8,
@@ -417,8 +417,21 @@ func (s *Store) recordSpeed(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID,
 	return NoSpeedChange, nil, nil
 }
 
-// effectiveRegions is where the monitor runs now. The plan's limit is looked up only for monitors that chose several regions.
+// PrivateRegionPrefix starts a private location's region code ("pl:<location id>", privatelocations.Region). Results from those locations count
+// like any region's, with the same quorum (docs/plan-private-locations.md).
+const PrivateRegionPrefix = "pl:"
+
+// chosenRegionsSQL is where a monitor runs: its private locations' region codes when it has any (a monitor uses those or public regions,
+// never both), otherwise its public regions.
+const chosenRegionsSQL = `CASE WHEN cardinality(private_location_ids) > 0
+	THEN ARRAY(SELECT '` + PrivateRegionPrefix + `' || l::text FROM unnest(private_location_ids) AS l ORDER BY 1) ELSE regions END`
+
+// effectiveRegions is where the monitor runs now. The plan's limit is looked up only for monitors that chose several regions. Private locations
+// are used as chosen: the plan's location limit applies when they are created and chosen, not here.
 func (s *Store) effectiveRegions(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, chosen []string) ([]string, error) {
+	if len(chosen) > 0 && strings.HasPrefix(chosen[0], PrivateRegionPrefix) {
+		return chosen, nil
+	}
 	if len(chosen) <= 1 {
 		return s.regions.Effective(chosen, 1), nil
 	}
