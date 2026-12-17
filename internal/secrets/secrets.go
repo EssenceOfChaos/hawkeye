@@ -8,9 +8,11 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hkdf"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -22,7 +24,10 @@ const prefix = "enc:v1:"
 var ErrNotSealed = errors.New("value is not encrypted")
 
 // Box seals and opens values with one key. It is safe for concurrent use. The zero value is not usable; a nil *Box refuses to seal or open.
-type Box struct{ aead cipher.AEAD }
+type Box struct {
+	aead   cipher.AEAD
+	macKey []byte // for Fingerprint, derived from the key so it is never the encryption key itself
+}
 
 // ErrNoKey is returned when encryption is needed but no key is configured. Callers must fail rather than store plain text.
 var ErrNoKey = errors.New("secrets encryption key is not configured")
@@ -60,7 +65,24 @@ func fromKey(key []byte) (*Box, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Box{aead: aead}, nil
+	macKey, err := hkdf.Key(sha256.New, key, nil, "hawkeye/fingerprint/v1", 32)
+	if err != nil {
+		return nil, err
+	}
+	return &Box{aead: aead, macKey: macKey}, nil
+}
+
+// Fingerprint returns a keyed hash (HMAC-SHA256, hex) of value within context, for finding duplicates of a sealed value without opening every
+// row. Unlike a plain hash, it can't be used to guess a short value (an ntfy topic name) from a database copy without the key.
+func (b *Box) Fingerprint(value, context string) (string, error) {
+	if b == nil {
+		return "", ErrNoKey
+	}
+	mac := hmac.New(sha256.New, b.macKey)
+	mac.Write([]byte(context))
+	mac.Write([]byte{0})
+	mac.Write([]byte(value))
+	return hex.EncodeToString(mac.Sum(nil)), nil
 }
 
 // Seal encrypts plaintext, binding it to context.

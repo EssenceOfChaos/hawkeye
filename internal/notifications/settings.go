@@ -293,6 +293,15 @@ func (s *Service) CreateURL(ctx context.Context, orgID uuid.UUID, channel, desti
 	if err != nil {
 		return Setting{}, "", err
 	}
+	var fingerprint string
+	if channel == ChannelNtfy {
+		// A topic name can be short and is a password on public servers: hash it with a key, and leave the token out (the same topic is a duplicate).
+		if fingerprint, err = s.box.Fingerprint(ntfyIdentity(u), ChannelNtfy); err != nil {
+			return Setting{}, "", err
+		}
+	} else {
+		fingerprint = Fingerprint(u)
+	}
 	var sealedSecret *string
 	if channel == ChannelWebhook {
 		signingSecret = NewSigningSecret()
@@ -318,7 +327,7 @@ func (s *Service) CreateURL(ctx context.Context, orgID uuid.UUID, channel, desti
 			return ErrTooMany
 		}
 		st, err = scan(tx.QueryRow(ctx, `INSERT INTO notification_settings (id, organization_id, channel, destination, label, fingerprint, signing_secret, verified_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, now()) RETURNING `+cols, id, orgID, channel, sealedURL, label, Fingerprint(u), sealedSecret))
+			VALUES ($1, $2, $3, $4, $5, $6, $7, now()) RETURNING `+cols, id, orgID, channel, sealedURL, label, fingerprint, sealedSecret))
 		return err
 	})
 	if err != nil {

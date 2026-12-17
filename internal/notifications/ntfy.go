@@ -99,6 +99,9 @@ func ntfyLabel(host, topic string, token bool) string {
 	return label
 }
 
+// ntfyIdentity is what makes two ntfy destinations the same: the server and the topic, whatever the token.
+func ntfyIdentity(u *url.URL) string { return strings.ToLower(u.Host) + u.Path }
+
 // ntfyTarget splits a stored topic URL into where to post (the server's root, where ntfy takes JSON messages), the topic and the token.
 func ntfyTarget(stored string) (root, topic, token string, err error) {
 	u, err := url.Parse(stored)

@@ -1,7 +1,9 @@
 package secrets
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"strings"
 	"testing"
 )
@@ -94,5 +96,28 @@ func TestPassphraseKeysAreStableAndDistinct(t *testing.T) {
 	}
 	if _, err := b.Open(sealed, "monitor-1"); err == nil {
 		t.Fatal("a different secret must not open the value")
+	}
+}
+
+func TestFingerprintIsStableAndNeedsTheKey(t *testing.T) {
+	a, _ := New(key('a'))
+	b, _ := New(key('b'))
+	one, err := a.Fingerprint("ntfy.sh/alerts", "ntfy")
+	again, _ := a.Fingerprint("ntfy.sh/alerts", "ntfy")
+	otherKey, _ := b.Fingerprint("ntfy.sh/alerts", "ntfy")
+	otherContext, _ := a.Fingerprint("ntfy.sh/alerts", "webhook")
+	if err != nil || one != again || len(one) != 64 {
+		t.Fatalf("stable hex HMAC: %q %q %v", one, again, err)
+	}
+	if one == otherKey || one == otherContext {
+		t.Fatal("the fingerprint must depend on the key and the context")
+	}
+	sum := sha256.Sum256([]byte("ntfy.sh/alerts"))
+	if one == hex.EncodeToString(sum[:]) {
+		t.Fatal("the fingerprint must not be a plain hash")
+	}
+	var none *Box
+	if _, err := none.Fingerprint("x", "c"); err != ErrNoKey {
+		t.Fatalf("without a key: %v", err)
 	}
 }

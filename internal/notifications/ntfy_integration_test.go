@@ -1,7 +1,10 @@
 package notifications_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -122,5 +125,24 @@ func TestNtfyRateLimitIsRetriedAfterTheWaitItAsks(t *testing.T) {
 	}
 	if r.LastErr == nil || strings.Contains(*r.LastErr, "hawkeye-alerts") {
 		t.Fatalf("the error is recorded without the topic: %v", r.LastErr)
+	}
+}
+
+func TestTheSameNtfyTopicIsADuplicateAndIsNotStoredAsAPlainHash(t *testing.T) {
+	e := newEnv(t, 5)
+	svc := newService(t, e, newReceiver(t, 200))
+	st, _, err := svc.CreateURL(t.Context(), e.org, "ntfy", "hawkeye-ops-alerts", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svc.CreateURL(t.Context(), e.org, "ntfy", "https://ntfy.sh/hawkeye-ops-alerts", ntfyToken); !errors.Is(err, notifications.ErrDuplicate) {
+		t.Fatalf("the same topic with a token added is still the same destination: %v", err)
+	}
+	var fp string
+	e.pool.QueryRow(t.Context(), `SELECT fingerprint FROM notification_settings WHERE id = $1`, st.ID).Scan(&fp)
+	for _, v := range []string{"https://ntfy.sh/hawkeye-ops-alerts", "ntfy.sh/hawkeye-ops-alerts", "hawkeye-ops-alerts"} {
+		if sum := sha256.Sum256([]byte(v)); fp == hex.EncodeToString(sum[:]) {
+			t.Fatalf("the fingerprint is a plain hash of %q, so a short topic could be guessed from a database copy", v)
+		}
 	}
 }
