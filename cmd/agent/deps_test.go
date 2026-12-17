@@ -28,3 +28,20 @@ func TestTheAgentLinksNoServerCode(t *testing.T) {
 		}
 	}
 }
+
+// The BSD licenses of the code built into the agent require their notices to travel with every copy: each module the agent links must be in
+// THIRD_PARTY_NOTICES.txt (embedded, printed by `hawkeye-agent licenses` and shipped with each release).
+func TestTheNoticesCoverEveryModule(t *testing.T) {
+	out, err := exec.Command("go", "list", "-deps", "-f", "{{with .Module}}{{.Path}}{{end}}", ".").Output()
+	if err != nil {
+		t.Skipf("go list: %v", err)
+	}
+	if !strings.Contains(notices, "Copyright 2009 The Go Authors") {
+		t.Error("the notices lack Go's own license")
+	}
+	for _, mod := range strings.Fields(string(out)) {
+		if mod != "hawkeye" && !strings.Contains(notices, mod) {
+			t.Errorf("the agent links %s, which is missing from THIRD_PARTY_NOTICES.txt", mod)
+		}
+	}
+}

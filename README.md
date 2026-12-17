@@ -78,3 +78,9 @@ golang-migrate. Never edit an applied migration; add a new one.
 - `/readyz` returns 503 — PostgreSQL is unreachable; check the API log for the underlying error (it is deliberately not in the response).
 - Migration says `dirty` — a migration failed midway; fix the database state manually, then `migrate force <version>` (golang-migrate CLI).
 - Port 5432 already in use — stop the local PostgreSQL or change the port mapping in `deploy/docker-compose.yml`.
+
+## License
+
+Copyright HawkEye Observer, a limited liability company. All rights reserved: see [LICENSE](LICENSE). The repository is published for
+transparency, not as open source. Customers may run the private location agent (`cmd/agent`) as the HawkEye Terms allow; the third-party code
+built into it is listed in [cmd/agent/THIRD_PARTY_NOTICES.txt](cmd/agent/THIRD_PARTY_NOTICES.txt).

@@ -15,6 +15,8 @@ Read with the root `CLAUDE.md`.
 - `internal/checks`, `internal/checkspec` and `internal/safehttp` run on customers' machines inside the private location agent: no database,
   metrics or error-tracking imports there. Recording results belongs in `internal/results`, loading monitors in `internal/runcheck`
   (`cmd/agent`'s `TestTheAgentLinksNoServerCode` fails otherwise).
+- A new module in the agent also needs its license text in `cmd/agent/THIRD_PARTY_NOTICES.txt`, which ships with every release
+  (`TestTheNoticesCoverEveryModule`).
 
 ## Tests
 
