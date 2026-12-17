@@ -136,6 +136,14 @@ the checkout (`sync-secrets.sh`, `regions.py`, `smoke.sh`, `regional-sync.sh`) r
 checkout, and its new copy is first used by that second run. (The release that added this rerun was itself deployed by an older copy, which doesn't
 rerun: it needed one more deploy, the last one by hand.)
 
+## Releasing the private location agent
+
+The agent (`cmd/agent`, docs/plan-private-locations.md) is not deployed: customers run it. Pushing a tag such as `agent-v1.0.0` runs
+`.github/workflows/agent-release.yml`, which tests the agent, publishes binaries for Linux, macOS and Windows with `SHA256SUMS` as a GitHub
+release, and pushes a multi-arch image to `ghcr.io/<owner>/hawkeye-agent` (`:latest` only for versions without a suffix such as `-rc1`). Both
+are signed with cosign's keyless signing, so no signing key is stored. CI builds the agent and its image on every pull request but publishes
+nothing. Raise `agentapi.MinAgentVersion` only after the release it names is out, and keep accepting the last two minor versions.
+
 ## Infrastructure changes (OpenTofu in CI)
 
 The servers, the firewall and the DNS records the site needs are described in `infra/` and changed only by `.github/workflows/infra.yml`; nobody runs

@@ -33,6 +33,9 @@ internal/checks        runs one check (`Check` for websites, `CheckDNS` for DNS 
 internal/queue         durable PostgreSQL job queue (claim / lease / complete / release)
 internal/scheduler     finds due monitors, enqueues jobs, jitter, backpressure
 internal/worker        bounded-concurrency polling loops, metrics sampler
+internal/privatelocations  private locations (docs/plan-private-locations.md, not launched): locations within `plans.max_private_locations`, agent keys (`hka_`, SHA-256 hashes only, two live per location); a location's jobs and results use region `pl:<id>`
+internal/agentapi      the API agents use, `/api/v1/agent/*` (agent keys only): claim (a long poll over `queue.ClaimRegion`), results (accepted only while the location still holds the lease, every field bounded, recorded through `worker.Finish`) and config; `internal/agentproto` is its wire format
+cmd/agent              the private location agent customers run (`internal/agent`): claims and runs checks with `internal/checks` under the customer's own allow and deny lists (`agent.Rules`, enforced on the agent; cloud metadata always refused, loopback only when listed, any port), reports results in batches; released by `.github/workflows/agent-release.yml` on `agent-v*` tags
 internal/metrics       Prometheus metrics
 internal/incidents     incident engine (opened/resolved inside the result transaction), incident queries, and incident updates (notes posted on an incident, shown on status pages; migration `000032`)
 internal/heartbeats    heartbeat (cron job) monitors: records pings from /ping/<token> as check results (`checks.Store.RecordTx`), and a sweeper in the worker records missed deadlines and runs that started (/start) but didn't finish; never schedules a check

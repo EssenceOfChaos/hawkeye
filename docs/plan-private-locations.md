@@ -1,7 +1,7 @@
 # Plan: private locations
 
-Status: **approved** (2026-12-17) with the suggested answer to every open question (see "Decisions" at the end); steps 0 (the waitlist) and 1 (data model, keys and
-the agent API, branch `feat/private-locations`) are built. Not launched, so nothing customer-facing may mention it except the waitlist entry
+Status: **approved** (2026-12-17) with the suggested answer to every open question (see "Decisions" at the end); steps 0 (the waitlist), 1 (data model, keys and
+the agent API) and 2 (`cmd/agent` and its release workflow) are built. Not launched, so nothing customer-facing may mention it except the waitlist entry
 until step 5.
 
 ## Why
@@ -214,12 +214,24 @@ email and alert wording, the copy sync tests, and the Checkly compare page (whic
 1. **Data model, keys and the agent API** (built: migration `000079`, `internal/privatelocations`, `internal/agentproto`,
    `internal/agentapi`; the queue gives no location jobs yet, which is step 3), with integration tests: leases bound to a location, keys limited to that location, stale
    results dropped, no results accepted across organizations, batch and size limits.
-2. **`cmd/agent`** and the release pipeline (binaries, image, signing). Test the dialer rules: metadata addresses always denied, loopback
+2. **`cmd/agent`** and the release pipeline (binaries, image, signing) (built: `internal/agent`, `cmd/agent`, `deploy/Dockerfile.agent`,
+   `.github/workflows/agent-release.yml`; `safehttp.Config.Permit` for host-name rules, `checks.TCPConfig.AnyPort`). Test the dialer rules: metadata addresses always denied, loopback
    opt-in, allowlist enforced. End-to-end test: agent ↔ local API ↔ Postgres.
 3. **Scheduler and offline handling**: queuing `pl:` jobs, the sweeper, offline and back-online alerts, the "location offline" display
    state, uptime treating offline time as no data, and plan pause.
 4. **App, API and MCP**: the Private locations page, monitor form, monitor page, API fields.
 5. **Sweep and launch**: docs, legal pages, pricing, landing page, compare page, and announcing it to the waitlist.
+
+## Follow-ups found while building
+
+- **The agent binary carries database code.** `internal/checks` holds both the check engine and the result store (`Store`, pgx), and
+  `runcheck.Execute` sits beside `Load`, so `cmd/agent` links pgx, migrations, Sentry and Prometheus it never calls (16 MB). Before launch,
+  move the engine (or `Store` and its state code) into its own package and `Spec`/`Execute` out of `runcheck`, so the agent carries only
+  what runs checks: fewer findings in customers' image scanners.
+- **The repository is public,** so the agent's source is published whatever is decided about "publishing the source" (decision 2). What is
+  left to decide is the license under which customers may run and inspect it.
+- **Saving a monitor for a private location** must accept private host names and addresses (website URLs, TCP hosts, DNS expected answers),
+  which `publichost` and `NormalizeDNSExpected` refuse today; step 4 changes validation for monitors that run only from private locations.
 
 ## Decisions (2026-12-17)
 
