@@ -248,8 +248,9 @@ email and alert wording, the copy sync tests, and the Checkly compare page (whic
 
 In order; the owner does the first three, nothing on a server.
 
-1. **Counsel**: the agent's license and its Terms text (`docs/legal-placeholders.md`, "private location agent's license"), and a look at the
-   privacy and acceptable use changes. The Terms text goes into `LegalPages.tsx` before the merge. **Blocker.**
+1. **The agent's license** (done 2026-12-17): decided by the owner (`docs/legal-placeholders.md`, "private location agent's license"); the
+   Terms' "Agent software" part, an export clause, the `LICENSE` exception and `CONTRIBUTING.md` are in this pull request. Counsel has yet to
+   look at the privacy and acceptable use changes (same file, "Private locations").
 2. **Publish the agent**: push an `agent-v1.0.0` tag, then check the release has the binaries, `SHA256SUMS` and its bundle, and that
    `ghcr.io/essenceofchaos/hawkeye-agent:latest` is public. The app and docs point there, so this comes before the merge. **Blocker.**
 3. **Merge steps 4 and 5** and let the deploy run.
@@ -273,6 +274,10 @@ when the scheduler queues their jobs. Rerun on a server sized like production be
 
 
 ## Follow-ups found while building
+
+- **Telling customers about an agent vulnerability** (not built): the Terms promise to notify affected customers of material
+  vulnerabilities. Until there is a staff action that emails the owners of organizations with private locations, a fix means a new
+  `agent-v*` release and an email to those owners (their addresses: owners of organizations that have a row in `private_locations`).
 
 - **"Update needed"** (not built): the server refuses agents older than `agentapi.MinAgentVersion` (426 `AGENT_TOO_OLD`), but the Private
   locations page doesn't say so and the owner isn't emailed (see "Versions"). Build both before raising the minimum above 1.0.

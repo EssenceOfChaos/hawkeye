@@ -244,6 +244,19 @@ describe('legal pages', () => {
     expect(text).toContain('Commonwealth of Pennsylvania')
   })
 
+  it('terms license the private location agent and cover export rules', () => {
+    const { container } = render(<MemoryRouter><TermsPage /></MemoryRouter>)
+    const text = (container.textContent ?? '').replace(/\s+/g, ' ')
+    expect(screen.getByRole('heading', { level: 3, name: 'Agent software' })).toBeInTheDocument()
+    for (const want of [
+      'built without modification from source code HawkEye publishes for a released version',
+      'all intellectual-property rights in the Agent remain with HawkEye',
+      'use of the Agent by your personnel and anyone you allow to install it',
+      'notify affected customers of material vulnerabilities',
+      'US export control and sanctions laws',
+    ]) expect(text).toContain(want)
+  })
+
   it('terms state the refund policy: monthly non-refundable, 14 days on a first annual purchase, 7 days after an annual renewal', () => {
     const { container } = render(<MemoryRouter><TermsPage /></MemoryRouter>)
     const text = (container.textContent ?? '').replace(/\s+/g, ' ')

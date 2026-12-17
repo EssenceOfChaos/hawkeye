@@ -41,8 +41,8 @@
 > **Private locations (added 2026-12-17; confirm with counsel before launch):** the agent reports its version, its machine's host name and the
 > kinds of check it supports, and we see the IP address it connects from (`internal/privatelocations`). The Privacy Policy (section 2B) now
 > lists this, section 6 says our own checks can't reach private networks while a customer's private location reaches what they allow, and the
-> acceptable use rules (Terms section 4) limit private locations to systems the customer may monitor. The agent's license entry below still needs counsel's
-> decision, and its Terms text is published only then: **launch waits for both.**
+> acceptable use rules (Terms section 4) limit private locations to systems the customer may monitor. The agent's license is decided (entry
+> below) and its Terms text is in `LegalPages.tsx`; these privacy and acceptable use changes are the part counsel hasn't looked at.
 
 > **OpenAI Ads conversions from our server (added 2026-11-20; confirm with counsel):** besides the OpenAI pixel in the browser, our server reports the same sign-up, checkout and first-purchase events to OpenAI's Conversions API (`internal/adconversions`), so a blocked or interrupted pixel does not lose a conversion. Each event carries the plan and price (for a checkout or purchase), the page, OpenAI's own two cookie values (`__oppref`, `__obref`) and a one-way SHA-256 hash of the account id; no email, name, phone, IP address or user agent. It obeys the same opt-out (cookie choice and Global Privacy Control), events are kept 30 days, and the data export lists them. The Privacy Policy (Section 2.C, the processor list) says so. Questions for counsel: whether a hashed account id plus OpenAI's cookies is "sharing" under CCPA/CPRA when used only to measure our own ads (we say we do not share for cross-context behavioral advertising), and what must change first if hashed emails, IP addresses or user agents are ever added (OpenAI asks for them; we do not send them).
 >
@@ -156,9 +156,26 @@ Sub-processors to list: hosting provider, database provider, SMTP provider, Stri
 > visitors. It is the customer's own monitoring data, shared by the customer's choice like a status page, so the drafting followed the status page
 > and badge sentences. Confirm the wording, or send it to counsel, before release.
 
-> **The private location agent's license (added 2026-12-17; for counsel to decide before launch):** private locations (not launched;
-> `docs/plan-private-locations.md`) let a customer run a small program of ours, the **agent**, on their own machines, so HawkEye can check
+> **The private location agent's license (added 2026-12-17; decided by the owner 2026-12-17):** private locations
+> (`docs/plan-private-locations.md`) let a customer run a small program of ours, the **agent**, on their own machines, so HawkEye can check
 > websites and servers inside their network. It is the first HawkEye software that customers download and run themselves, so it needs a license.
+>
+> *Decisions (the owner's answers to the questions below, 2026-12-17).*
+> 1. **Source-visible, proprietary.** Customers may inspect the source, build unmodified binaries from published releases and run the agent
+>    internally; they may not redistribute, modify or commercially exploit it without permission, and HawkEye keeps all intellectual
+>    property. The agent is distributed as compiled binaries under the existing Terms, which expressly let customers download, install and run
+>    it in their own infrastructure for use with their subscription.
+> 2. **Building from source** is allowed: the license covers "copies of the Agent as HawkEye provides it, or built without modification from
+>    source code HawkEye publishes for a released version".
+> 3. **The installer:** the Terms add "You are responsible for use of the Agent by your personnel and anyone you allow to install it."
+> 4. **The public repository:** publishing the code keeps HawkEye's copyright; `CONTRIBUTING.md` says outside contributions aren't accepted.
+> 5. **BSD notices:** no further decision; the notices ship as described.
+> 6. **Export and sanctions:** a clause for the whole Service, in Terms section 20 (General Provisions).
+> 7. **Security:** the Terms promise commercially reasonable efforts to address the agent's vulnerabilities, publish security updates when
+>    appropriate, and notify affected customers of material vulnerabilities HawkEye becomes aware of.
+>
+> Built: Terms section 11, "Agent software" (the proposal below with these answers), the export clause, the `LICENSE` exception (building
+> unmodified from a release's source) and `CONTRIBUTING.md`. The agent's license line is unchanged: it already points to the Terms.
 >
 > *Facts.*
 > - **What it is:** one program (`hawkeye-agent`), distributed from our GitHub releases as signed binaries for Linux, macOS and Windows and as a

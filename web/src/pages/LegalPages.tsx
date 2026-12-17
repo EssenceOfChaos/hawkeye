@@ -731,6 +731,26 @@ export function TermsPage() {
         other branding in a way that implies endorsement or affiliation without prior written permission.
       </p>
 
+      <h3>Agent software</h3>
+      <p>
+        Some features, such as private locations, require you to install software that HawkEye provides (the “Agent”). The Agent is proprietary software. HawkEye publishes its source code so that you can inspect it;
+        publishing it grants no rights beyond those in this section, and all intellectual-property rights in the Agent remain with HawkEye.
+      </p>
+      <p>
+        Subject to these Terms, while your subscription includes such a feature, HawkEye grants you a limited, non-exclusive, non-transferable, non-sublicensable, revocable license to download, install, and run copies of
+        the Agent as HawkEye provides it, or built without modification from source code HawkEye publishes for a released version, on systems you control or are authorized to use, only to use the Service for your
+        organization. You may not modify, distribute, sell, sublicense, or otherwise commercially exploit the Agent, or use it with any service other than HawkEye, without HawkEye’s prior written permission. The Agent
+        includes third-party components licensed under their own terms, listed in the notices provided with it; nothing in these Terms limits your rights under those licenses.
+      </p>
+      <p>
+        The Agent connects to the systems you configure it to check. You are responsible for its configuration, including what it is allowed to reach, for your authority to monitor those systems (Section 4), and for
+        use of the Agent by your personnel and anyone you allow to install it. When the feature is no longer included in your plan or your subscription ends, you must stop running the Agent.
+      </p>
+      <p>
+        HawkEye will use commercially reasonable efforts to address identified security vulnerabilities affecting the Agent, publish security updates when appropriate, and notify affected customers of material
+        vulnerabilities that HawkEye becomes aware of. The Agent is part of the Service for the purposes of Sections 15 (Disclaimer of Warranties) and 16 (Limitation of Liability).
+      </p>
+
       <h2>12. Feedback</h2>
       <p>
         If you provide suggestions, ideas, or feedback about the Service, you grant HawkEye permission to use that feedback to improve or develop the Service without compensation or restriction, except where prohibited by
@@ -818,6 +838,11 @@ export function TermsPage() {
         HawkEye expressly conflicts with these Terms, that written agreement will control to the extent of the conflict.
       </p>
       <p>Nothing in these Terms creates a partnership, agency, employment, or joint-venture relationship between you and HawkEye.</p>
+      <p>
+        You may not access, download, use, export, or re-export the Service in violation of applicable US export control and sanctions laws and regulations. You represent that you are not located in, ordinarily
+        resident in, or organized under the laws of a country or territory subject to comprehensive US sanctions, and that you are not a prohibited or restricted party under applicable sanctions or export control
+        laws. You may not use the Service for any prohibited end use.
+      </p>
 
       <h2>21. Contact</h2>
       <p>Questions about these Terms, subscriptions, or the Service can be sent to:</p>

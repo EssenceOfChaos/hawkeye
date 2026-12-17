@@ -1439,6 +1439,10 @@ export function PrivateLocations() {
   --certificate-identity-regexp 'https://github.com/EssenceOfChaos/hawkeye/.github/workflows/agent-release.yml@refs/tags/agent-v.*' \\
   --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS`}</CodeBlock>
+      <p>
+        The agent’s source is published so your security team can read it, and you may build it yourself, unmodified, from a release’s source.
+        It is licensed under our <Link to="/terms">Terms</Link> (“Agent software”) for use with your HawkEye subscription.
+      </p>
 
       <h2 id="allow">Choose what the agent may reach</h2>
       <p>
