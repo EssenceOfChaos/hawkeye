@@ -68,6 +68,16 @@ describe('docs', () => {
     expect(screen.getByText(/on https port 443/)).toBeInTheDocument()
   })
 
+  it('explains private locations: the agent, the allow list, offline handling and keys', () => {
+    page(<DocPage path="/docs/private-locations" />)
+    expect(screen.getByText(/ghcr\.io\/essenceofchaos\/hawkeye-agent:latest/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Choose what the agent may reach' })).toBeInTheDocument()
+    expect(screen.getByText(/169\.254\.0\.0\/16/)).toBeInTheDocument()
+    expect(screen.getByText(/instead of\s+reporting your services as down/)).toBeInTheDocument()
+    expect(screen.getByText(/Agent keys don’t expire unless you set a date/)).toBeInTheDocument()
+    expect(screen.getByText(/cosign verify-blob/)).toBeInTheDocument()
+  })
+
   it('lists the TCP ports and says port 25 is not offered', () => {
     page(<DocPage path="/docs/tcp-monitoring" />)
     for (const p of ['5432', '993', '3389', '25565']) expect(screen.getAllByText(new RegExp(`\\b${p}\\b`)).length).toBeGreaterThan(0)

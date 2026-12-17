@@ -35,7 +35,7 @@ only thing that can notice its own outage. Both probes answer GET and HEAD, so c
 
 | `hawkeye_notification_deliveries_total{event,result}` | `sent`, `retry`, `failed`, `skipped`. Alert on a sustained `failed` or `retry` rate: email provider trouble |
 | `hawkeye_ntfy_requests_total{server,auth,outcome}` | alert posts to ntfy: `server` is `ntfy.sh` or `self_hosted`, `auth` is `token` or `none`, `outcome` is `sent`, `rate_limited` (HTTP 429), `failed` or `paced` (held back by HawkEye to stay under ntfy.sh's per-IP limit). **HawkEyeNtfyRateLimited** fires on more than 5 rate-limited posts to ntfy.sh in an hour: see *ntfy alerts are delayed* |
-| `hawkeye_agent_claims_total{outcome}` | private location agents' claims (`/api/v1/agent/claim`): `jobs`, `empty` (a long poll that found nothing) or `refused` (the plan has no private locations). Not launched yet (`docs/plan-private-locations.md`) |
+| `hawkeye_agent_claims_total{outcome}` | private location agents' claims (`/api/v1/agent/claim`): `jobs`, `empty` (a long poll that found nothing) or `refused` (the plan has no private locations; `docs/plan-private-locations.md`) |
 | `hawkeye_agent_results_total{outcome}` | results agents report: `recorded`, `stale_lease` (the lease expired or moved on: dropped, as for our workers), `invalid` (malformed: the job is run again) or `error` (recording failed) |
 | `hawkeye_private_locations{state}`, `hawkeye_private_location_transitions_total{to}` | private locations `online` (agent called in within 90 s) and `offline` (marked by the sweeper), and how many went `offline` or came back `online`. Customers' own machines, so no alert: a jump in all of them at once, with `hawkeye_agent_claims_total` falling, points at our agent API or Caddy, not at customers |
 | `hawkeye_notification_pending`, `hawkeye_notification_oldest_pending_seconds` | alerts waiting; the oldest due one should stay under a minute or two. Alerts held for grouping wait up to `ALERT_GROUP_WINDOW` but are not due, so they don't raise the oldest age |
@@ -469,6 +469,19 @@ docker exec hawkeye-db-1 psql -U hawkeye -d monitoring -c "
 `next_check_at` empty on a `pending` row means verification gave up after 3 days; the owner presses **Check now** (or you set `next_check_at = now()`).
 Certificates are obtained by Caddy on a name's first visit: `docker compose logs web | grep -i 'obtain'` shows issuance and its errors. Names that
 are not verified never get one (the TLS handshake fails), which is expected for scanners and typos.
+
+### Private location agents
+
+Symptoms: `HawkEyeAgentResultsRefused`, or customers whose private locations all went offline at once. Agents run on customers' machines and
+call `/api/v1/agent` (`docs/plan-private-locations.md`).
+
+1. `hawkeye_agent_results_total{outcome}`: `invalid` is a malformed result (the job runs again), `error` a failure to record it (the API
+   log has the error, as for the worker's own results). Many `invalid` right after an agent release points at that release: compare the
+   agent versions on the Private locations page of affected organizations and fix the agent or the server's checks in a release.
+2. All locations offline together (`hawkeye_private_locations{state="offline"}` jumps while `hawkeye_agent_claims_total` falls): the
+   agent API or Caddy is down for agents, not the customers. Check API errors and Caddy first.
+3. One customer's agent: their key may be revoked or expired (the agent logs "HawkEye refused the agent key"; the security log shows
+   `agent_key.expired`), or their network blocks it. The public troubleshooting page is `/docs/private-locations`.
 
 ### Feature waitlists
 

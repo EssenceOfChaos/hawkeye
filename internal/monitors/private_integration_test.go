@@ -162,9 +162,10 @@ func TestOnlyUsableLocationsCanBeChosen(t *testing.T) {
 func TestPrivateMonitorStatusesNameTheLocations(t *testing.T) {
 	svc, pool, org := setup(t, "agency", "active")
 	ctx := t.Context()
-	a, b := location(t, pool, org, "Office"), location(t, pool, org, "Lab")
+	a, b, c := location(t, pool, org, "Office"), location(t, pool, org, "Lab"), location(t, pool, org, "Warehouse")
 	pool.Exec(ctx, `UPDATE private_locations SET last_seen_at = now() WHERE id = $1`, a)
-	m, err := svc.Create(ctx, org, monitors.CreateInput{Name: "m", URL: "http://intranet", PrivateLocationIDs: []uuid.UUID{b, a}})
+	pool.Exec(ctx, `UPDATE private_locations SET last_seen_at = now() - interval '1 hour' WHERE id = $1`, c)
+	m, err := svc.Create(ctx, org, monitors.CreateInput{Name: "m", URL: "http://intranet", PrivateLocationIDs: []uuid.UUID{b, a, c}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,8 +174,9 @@ func TestPrivateMonitorStatusesNameTheLocations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(st) != 2 || st[0].Name != "Lab" || !st[0].Offline || st[0].Status != "unknown" || st[1].Name != "Office" || st[1].Offline ||
-		st[1].Status != "up" || !st[1].Private {
+	// Lab's agent never called in (waiting), Office's is online, Warehouse's stopped (offline).
+	if len(st) != 3 || st[0].Name != "Lab" || !st[0].Waiting || st[0].Offline || st[0].Status != "unknown" || st[1].Name != "Office" ||
+		st[1].Offline || st[1].Waiting || st[1].Status != "up" || !st[1].Private || st[2].Name != "Warehouse" || !st[2].Offline || st[2].Waiting {
 		t.Fatalf("%+v", st)
 	}
 }

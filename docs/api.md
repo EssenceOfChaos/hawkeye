@@ -667,7 +667,7 @@ Monitors have `regions` (create and PATCH accept it; `[]` means the primary loca
 
 ### Private locations
 
-Agents the organization runs in its own network (`internal/privatelocations`, `docs/plan-private-locations.md`; not launched yet). Listing is
+Agents the organization runs in its own network (`internal/privatelocations`, `docs/plan-private-locations.md`). Listing is
 open to members and API keys; everything else is the owner's and session-only, because creating a location or a key shows an agent key, which
 is never readable again (only its `prefix`).
 
@@ -686,9 +686,10 @@ Monitors have `private_location_ids` (create and PATCH; at most 5, the organizat
 location it runs from is offline). A monitor runs from regions or from private locations, never both: sending one with the other non-empty is a
 400, and a PATCH that sends only one clears the other. A monitor that runs from private locations accepts private addresses, internal host names
 (`intranet`) and any TCP port for websites, multi-step checks, TCP and DNS; moving it back to regions checks its target again. Heartbeats
-take none. `GET /monitors/:id/regions` lists its locations with `private: true`, their names, and `offline` while the agent isn't calling in.
-Changes are in the security log (`private_location.*`, `agent_key.*`, and `private_location.agent_new_address` when an agent calls in from a
-new address).
+take none. `GET /monitors/:id/regions` lists its locations with `private: true`, their names, `offline` while the agent has stopped calling in, and
+`waiting` while it never has.
+Changes are in the security log (`private_location.*`, `agent_key.*`, `private_location.agent_new_address` when an agent calls in from a
+new address, and `agent_key.expired`, recorded by HawkEye, when a key reaches its expiry date).
 
 ## Status pages
 
@@ -997,7 +998,7 @@ Webhook requests are `POST` with `Content-Type: application/json` and these head
 `dns_change: {record_type, before, after, status, detected_at, closed_at, accepted_by}` (PagerDuty gets a warning that the close resolves); `flapping`
 and `flapping_ended` carry `flapping: {started_at, ended_at, outages, status}` (`status` `open`, `settled`, `stayed_down` or `ended`) instead of
 `incident`, and an `outage` or `recovery` of an episode that stayed down carries it next to `incident`; `location_offline` and
-`location_online` (a private location's agent stopped calling in for 90 s, or is back; not launched yet, `docs/plan-private-locations.md`)
+`location_online` (a private location's agent stopped calling in for 90 s, or is back; `docs/plan-private-locations.md`)
 carry `location: {id, name, agent_host?, monitors, offline_at, online_at}` and no `monitor` (`online_at` is null until it is back; PagerDuty
 gets an error that `location_online` resolves; ntfy priority 4 and 2); `test` carries none of them. For a TCP port monitor `monitor.type` is `tcp`, `monitor.url` is the host name and `monitor.port` the port; email and chat alerts name it `host:port`, never as a URL. An `outage`
 of a website, API or multi-step monitor also carries `incident.snapshot: {response, failed_step, changes, locations, trace_id, trace_url}` (as in *Failure snapshots*,
@@ -1100,7 +1101,7 @@ left alone until then (see *Alert routing, alert delay and quiet hours*).
 
 ## Feature waitlists ("Get notified")
 
-Sign-ups for coming-soon features from the landing page's "Coming soon" section (`internal/waitlist`). Features: `status_page_subscribers` (email updates for status page visitors) `browser_checks` (a real browser going through a site like a customer; `docs/plan-browser-checks.md`) and `private_locations` (checks run by an agent inside the customer's own network; `docs/plan-private-locations.md`). Launched features leave the list (`status_page_domains`, `api_workflows`).
+Sign-ups for coming-soon features from the landing page's "Coming soon" section (`internal/waitlist`). Features: `status_page_subscribers` (email updates for status page visitors) `browser_checks` (a real browser going through a site like a customer; `docs/plan-browser-checks.md`) and `private_locations` (launched: the landing page no longer offers it, and the key stays until its waitlist has been told from the staff page). Launched features leave the list (`status_page_domains`, `api_workflows`).
 
 | Method & path | Auth | Notes |
 |---|---|---|

@@ -180,6 +180,7 @@ export const sentences: Record<string, (e: LogEvent) => string> = {
     typeof e.details.expires_at === 'string'
       ? `Set an agent key for ${name(e)} (${String(e.details.prefix ?? '')}…) to expire ${new Date(e.details.expires_at).toLocaleDateString([], { dateStyle: 'medium' })}`
       : `Set an agent key for ${name(e)} (${String(e.details.prefix ?? '')}…) to never expire`,
+  'agent_key.expired': (e) => `An agent key for ${name(e)} (${String(e.details.prefix ?? '')}…) expired, so HawkEye stopped accepting it`,
   'agent_key.revoked': (e) => `Revoked an agent key for ${name(e)} (${String(e.details.prefix ?? '')}…)`,
 }
 

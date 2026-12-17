@@ -1,6 +1,6 @@
-import { ArrowDownTrayIcon, ArrowPathIcon, ArrowsRightLeftIcon, BellAlertIcon, UserGroupIcon, ChatBubbleLeftRightIcon, ClockIcon, CodeBracketIcon, CommandLineIcon, GlobeAltIcon, ServerStackIcon, LinkIcon, RocketLaunchIcon, ShareIcon } from '@heroicons/react/24/outline'
+import { ArrowDownTrayIcon, ArrowPathIcon, ArrowsRightLeftIcon, BellAlertIcon, UserGroupIcon, ChatBubbleLeftRightIcon, ClockIcon, CodeBracketIcon, CommandLineIcon, GlobeAltIcon, HomeModernIcon, ServerStackIcon, LinkIcon, RocketLaunchIcon, ShareIcon } from '@heroicons/react/24/outline'
 import type { ComponentType, ReactNode, SVGProps } from 'react'
-import { Alerts, ApiDocs, ApiWorkflows, ClaudeDocs, ClientLinksDocs, CodexDocs, DeploysDocs, DnsMonitoring, GettingStarted, HeartbeatMonitoring, JaegerMonitoring, MoveFromUptimeRobot, StatusPageDomains, TcpMonitoring } from './docsArticles'
+import { Alerts, ApiDocs, ApiWorkflows, ClaudeDocs, ClientLinksDocs, CodexDocs, DeploysDocs, DnsMonitoring, GettingStarted, HeartbeatMonitoring, JaegerMonitoring, MoveFromUptimeRobot, PrivateLocations, StatusPageDomains, TcpMonitoring } from './docsArticles'
 
 /** A docs article. KEEP IN STEP with the routes in App.tsx, the pages in seo.ts and the @app pattern in deploy/Caddyfile. */
 export interface Doc {
@@ -18,6 +18,7 @@ export const DOCS: readonly Doc[] = [
   { path: '/docs/api-workflows', title: 'Multi-step API checks', summary: 'Check that a sequence of requests works, such as signing in and fetching an account, and see which step failed.', icon: ArrowsRightLeftIcon, body: ApiWorkflows },
   { path: '/docs/dns-monitoring', title: 'DNS monitoring', summary: 'Get alerted when a DNS record disappears or stops matching the value you expect.', icon: GlobeAltIcon, body: DnsMonitoring },
   { path: '/docs/tcp-monitoring', title: 'TCP port monitoring', summary: 'Get alerted when a mail server, database, SSH or game server stops accepting connections.', icon: ServerStackIcon, body: TcpMonitoring },
+  { path: '/docs/private-locations', title: 'Private locations', summary: 'Run a small agent inside your network to monitor intranet sites, internal APIs, databases and private DNS.', icon: HomeModernIcon, body: PrivateLocations },
   { path: '/docs/jaeger-monitoring', title: 'Jaeger and tracing', summary: 'Open the trace of a failed check in Jaeger in one click, and get alerted when Jaeger itself stops working.', icon: ShareIcon, body: JaegerMonitoring },
   { path: '/docs/status-page-domains', title: 'Status pages on your own domain', summary: 'Serve a status page at an address such as status.yourclient.com: the DNS records to add, and what happens if they change.', icon: LinkIcon, body: StatusPageDomains },
   { path: '/docs/client-links', title: 'Client links', summary: 'Give each client a private page with their monitors, uptime, incidents and monthly reports, with no login.', icon: UserGroupIcon, body: ClientLinksDocs },

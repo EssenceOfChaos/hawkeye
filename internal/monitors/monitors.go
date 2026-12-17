@@ -2058,6 +2058,8 @@ type RegionStatus struct {
 	// in, so nothing is checked from there.
 	Private bool `json:"private,omitempty"`
 	Offline bool `json:"offline,omitempty"`
+	// Waiting: that private location's agent has never called in (set up, not started yet); never Offline as well.
+	Waiting bool `json:"waiting,omitempty"`
 }
 
 // RegionStatuses lists the regions the monitor runs in now, in the order chosen, with each region's own status.

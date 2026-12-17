@@ -37,6 +37,8 @@ export interface Plan {
   maintenance_enabled?: boolean
   /** How many locations one monitor may be checked from on this plan (never more than the installation has). */
   max_regions?: number
+  /** How many private locations (agents in the customer's own network) an organization may have on this plan (Pro 1, Agency 5). */
+  max_private_locations?: number
   /** How many domains HawkEye looks up the registration expiry of on this plan. */
   max_domains?: number
   /** How many public status pages an organization may have on this plan. */
@@ -971,6 +973,8 @@ export interface RegionStatus {
   private?: boolean
   /** That private location's agent isn't calling in, so nothing is checked from there. */
   offline?: boolean
+  /** That private location's agent has never called in yet. */
+  waiting?: boolean
 }
 
 /** An agent the organization runs inside its own network (the Private locations page). */

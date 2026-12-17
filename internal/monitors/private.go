@@ -222,8 +222,8 @@ func (s *Service) privateStatuses(ctx context.Context, m Monitor, known map[stri
 	}
 	defer rows.Close()
 	type loc struct {
-		name    string
-		offline bool
+		name             string
+		offline, waiting bool
 	}
 	locs := map[uuid.UUID]loc{}
 	for rows.Next() {
@@ -233,7 +233,8 @@ func (s *Service) privateStatuses(ctx context.Context, m Monitor, known map[stri
 		if err := rows.Scan(&id, &l.name, &offline); err != nil {
 			return nil, err
 		}
-		l.offline = offline == nil || *offline
+		l.waiting = offline == nil
+		l.offline = offline != nil && *offline
 		locs[id] = l
 	}
 	if err := rows.Err(); err != nil {
@@ -250,7 +251,7 @@ func (s *Service) privateStatuses(ctx context.Context, m Monitor, known map[stri
 		if !seen {
 			r = RegionStatus{Region: code, Status: "unknown"}
 		}
-		r.Name, r.Private, r.Offline = l.name, true, l.offline
+		r.Name, r.Private, r.Offline, r.Waiting = l.name, true, l.offline, l.waiting
 		out = append(out, r)
 	}
 	return out, nil

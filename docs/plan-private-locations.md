@@ -1,8 +1,8 @@
 # Plan: private locations
 
 Status: **approved** (2026-12-17) with the suggested answer to every open question (see "Decisions" at the end); steps 0 (the waitlist), 1 (data model, keys and
-the agent API) and 2 (`cmd/agent` and its release workflow) are built. Not launched, so nothing customer-facing may mention it except the waitlist entry
-until step 5.
+the agent API), 2 (`cmd/agent` and its release workflow), 3 (scheduling and offline handling) and 4 (app, API and MCP) are built, and step 5's
+sweep is done. It launches when steps 4 and 5 merge, after the checklist under "Launch" below.
 
 ## Why
 
@@ -192,7 +192,8 @@ follows "Defaults customers control": rotation is always possible, and expiry is
 
 - Metrics: `agent_claims_total`, `agent_results_total{outcome}` (recorded, stale lease, rejected), `private_locations{state}` and
   `private_location_transitions_total{to}` (built), `agent_claim_wait_seconds`, plus
-  long-poll connection counts. Alert on a spike in rejected results and on agent-API latency.
+  long-poll connection counts. Alert on a spike in rejected results (built: `HawkEyeAgentResultsRefused`, runbook "Private location
+agents") and on agent-API latency (not built: a claim's time is mostly its long poll, so latency needs `agent_claim_wait_seconds` first).
 - Long polls hold connections open. Check Caddy and the API server's timeouts and connection limits before launch, and load-test with a few
   hundred simulated agents.
 - Nothing is done by hand: the release CI builds and publishes agent artifacts, and the deploy needs no new server steps.
@@ -236,9 +237,33 @@ email and alert wording, the copy sync tests, and the Checkly compare page (whic
    `privatelocations.KeyExpiryJob`, `list_private_locations` in `internal/mcpserver`, `web/src/pages/PrivateLocationsPage.tsx`): the Private
    locations page, monitor form, monitor page, API fields. Decided 2026-12-17: no feature gating; the pull request is held open until step 5
    and both merge together at launch.
-5. **Sweep and launch**: docs, legal pages, pricing, landing page, compare page, and announcing it to the waitlist.
+5. **Sweep and launch** (sweep done 2026-12-17, in the same pull request as step 4): the public docs page `/docs/private-locations`, the
+   pricing cards and comparison table, a landing card and FAQ entry (shown while a plan includes locations), the Checkly compare page,
+   `llms.txt`, `README.md`, the privacy policy and acceptable use rules, `docs/architecture.md`, `docs/api.md`, `docs/security.md` and
+   `docs/security-review.md`; the coming-soon card is removed. Not changed: `planCopy.ts` (the limit comes from the plans), the emails and
+   alert wording (built in step 3), `docs/operations.md` (done in steps 3 and 4). Gaps closed with it: an expired agent key is logged
+   (`agent_key.expired`), and the monitor page shows a location whose agent has never connected as waiting, not offline.
+
+## Launch
+
+In order; the owner does the first three, nothing on a server.
+
+1. **Counsel**: the agent's license and its Terms text (`docs/legal-placeholders.md`, "private location agent's license"), and a look at the
+   privacy and acceptable use changes. The Terms text goes into `LegalPages.tsx` before the merge. **Blocker.**
+2. **Publish the agent**: push an `agent-v1.0.0` tag, then check the release has the binaries, `SHA256SUMS` and its bundle, and that
+   `ghcr.io/essenceofchaos/hawkeye-agent:latest` is public. The app and docs point there, so this comes before the merge. **Blocker.**
+3. **Merge steps 4 and 5** and let the deploy run.
+4. **Announce** to the waitlist from the staff page; remove `private_locations` from `waitlist.Features` and `Links` in a later release,
+   once it is finished.
+
+Before many agents connect: load-test long polls with a few hundred simulated agents (see "Operations"). `cmd/loadtest` has no agent mode
+yet. Timeouts were checked: a claim waits at most 25 s, under the API's 30 s request and 35 s write timeouts, and Caddy sets no response
+timeout.
 
 ## Follow-ups found while building
+
+- **"Update needed"** (not built): the server refuses agents older than `agentapi.MinAgentVersion` (426 `AGENT_TOO_OLD`), but the Private
+  locations page doesn't say so and the owner isn't emailed (see "Versions"). Build both before raising the minimum above 1.0.
 
 - **The agent binary carried database code** (done, 2026-12-17): the result store moved from `internal/checks` to `internal/results`, and
   `Spec`/`Execute` from `runcheck` to `internal/checkspec`. The agent now links only the check engine, `safehttp` and `uuid` (16 MB to 7 MB).

@@ -11,7 +11,7 @@ const LOOK: Record<Kind, { text: string; tip: string; dot: string }> = {
   paused: { text: 'Paused', tip: 'Inactive · Paused', dot: 'd-status-warning' },
   maintenance: { text: 'Maintenance', tip: 'Active · In a maintenance window, no alerts', dot: 'd-status-info' },
   unknown: { text: 'Pending first check', tip: 'Active · Waiting for the first check', dot: 'd-status-neutral' },
-  unreached: { text: 'Location offline', tip: 'Active · Every private location it runs from is offline, so it isn’t being checked', dot: 'd-status-warning' },
+  unreached: { text: 'Location offline', tip: 'Active · None of the private locations it runs from is online (or started yet), so it isn’t being checked', dot: 'd-status-warning' },
 }
 
 /** A heartbeat (cron job) has no website to be online or offline: it is on time, or late or failing. */

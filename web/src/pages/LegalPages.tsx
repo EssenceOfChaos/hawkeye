@@ -78,6 +78,7 @@ export function PrivacyPage() {
         <li>For heartbeat (cron job) monitors, each ping your job sends to its private ping address: the time, the request method, the IP address and user agent it came from, whether it reported success or failure (and any exit status), and the first 1,000 characters of anything your job sends with it. We keep the last 100 pings of each heartbeat monitor, show them only to your organization, and delete them with the monitor. Do not send passwords or other secrets in a ping.</li>
         <li>Incident and recovery records, alert settings, and records of the notifications we sent.</li>
         <li>For DNS monitors, the host name, record type and any expected value you enter, and whether each lookup succeeded and matched. With DNS change alerts on (the default), we also keep the record’s answers (public DNS data about the domain, such as its mail or name servers) so we can tell when they change and show you the answers before and after. Changes are kept for your plan’s history period; turning change alerts off, or deleting the monitor, removes the stored answers.</li>
+        <li>If you run a private location (our agent inside your own network): the name you give it, when its agent last connected, and what the agent reports about itself each time it does, namely its version, the host name of the machine it runs on, the kinds of check it supports, and the IP address we see it connect from. We keep the latest of these with the location, record a change of address in your organization’s security log, and store agent keys only as hashes. Checks run from a private location send us the same results as other checks; the agent runs on your machine and reaches only what your network and its settings allow.</li>
         <li>If you send HawkEye’s spans to your tracing (OTLP export, Pro and Agency plans): the endpoint address you enter, up to five headers for it (such as an API key; their values are stored encrypted and never shown again), whether it is turned on, and when sending last succeeded or failed, with a short error message. Each check of a monitor with trace context turned on waits in a queue for up to an hour until it is sent.</li>
         <li>Maintenance windows you schedule: their names, times, repeat settings, and the monitors they cover. Checks made during a window are recorded and marked as such.</li>
         <li>Deploys your CI pipeline reports: when they started and ended, the monitors they cover, any note you send with them (such as a commit or version), which API key reported them, and whether the check afterwards passed. We keep them for 30 days.</li>
@@ -334,7 +335,7 @@ export function PrivacyPage() {
         <li>Passwords stored only as Argon2id hashes; one-time tokens stored only as hashes.</li>
         <li>Monitor credentials (passwords, tokens, and API keys you give us for API checks) encrypted before storage, and never returned by our API or included in data exports.</li>
         <li>Strict separation of each customer’s data, and protection against cross-site request forgery.</li>
-        <li>Restrictions that stop monitoring checks from reaching private or internal networks.</li>
+        <li>Restrictions that stop monitoring checks from our servers from reaching private or internal networks. Checks you run from your own private location reach only what you allow, on your own machine.</li>
         <li>Rate limiting and abuse protection on sign-in and email-sending features.</li>
         <li>Application servers that run in containers with minimal privileges.</li>
       </ul>
@@ -497,7 +498,7 @@ export function TermsPage() {
         <li>Publish on a status page anything that is unlawful, infringing, misleading, or that you are not authorized to publish, including another party’s name or marks in a way that suggests their endorsement.</li>
         <li>Conduct denial-of-service attacks, stress tests, or excessive request campaigns.</li>
         <li>Attempt to bypass authentication, access controls, rate limits, or security measures.</li>
-        <li>Probe internal networks, private systems, or infrastructure without explicit authorization. Checks are restricted from reaching private networks, and attempts to get around that restriction are prohibited.</li>
+        <li>Probe internal networks, private systems, or infrastructure without explicit authorization. Checks from our servers are restricted from reaching private networks, and attempts to get around that restriction are prohibited. Use a private location only to check systems you run or are authorized to monitor.</li>
         <li>Interfere with or impair the operation of any website, network, or service.</li>
         <li>Place credentials, confidential data, or sensitive personal information anywhere in a monitor except its Authentication fields. In particular, do not put secrets in the URL, custom headers, or request body: those are not encrypted and are visible to the other members of your organization.</li>
         <li>Send requests that create, change, or delete data on a system you are not authorized to modify.</li>

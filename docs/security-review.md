@@ -92,3 +92,8 @@ more only: a shorter secret could appear in a summary that quotes it.
     Google, GitHub or X account can sign in to the HawkEye account it is connected to (or whose verified address it holds) unless that account has two-factor
     on, the same exposure as a compromised mailbox through password reset. Mitigations: two-factor still applies, connecting emails the person and is
     logged, and accounts whose address was never verified are wiped of earlier credentials when connected.
+23. **Private location agents run checks inside customers' networks** (`docs/security.md#private-locations-agents-in-customers-networks`).
+    A compromised HawkEye server could send an agent checks of any target its rules permit, so the docs recommend `HAWKEYE_AGENT_ALLOW`; without
+    it, that is anything on the network except cloud metadata and loopback. A stolen agent key can claim that location's jobs, receiving the
+    decrypted credentials of the monitors that run there and reporting false results for them, until it is revoked or expires; keys have no
+    expiry unless the owner sets one.

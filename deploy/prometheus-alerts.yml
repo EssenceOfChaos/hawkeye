@@ -49,6 +49,15 @@ groups:
         for: 15m
         labels: {severity: ticket}
         annotations: {summary: "Clients keep hitting the free checkers' per-IP limits: probably a script", runbook: "docs/operations.md#free-tools-abuse"}
+      - alert: HawkEyeAgentResultsRefused
+        # Private location agents' results that can't be recorded (malformed, or recording failed). Stale leases are normal (a slow agent) and not
+        # counted. One agent with a bug sends a few; a share this size across agents points at our agent API or a release that broke the format.
+        expr: |
+          sum(rate(hawkeye_agent_results_total{outcome=~"invalid|error"}[15m])) > 0.01
+          and sum(rate(hawkeye_agent_results_total{outcome=~"invalid|error"}[15m])) > 0.1 * sum(rate(hawkeye_agent_results_total[15m]))
+        for: 15m
+        labels: {severity: ticket}
+        annotations: {summary: "Over 10% of private location agents' results are refused or fail to record", runbook: "docs/operations.md#private-location-agents"}
       - alert: HawkEyeDbPoolSaturated
         expr: hawkeye_db_pool_acquired_connections >= hawkeye_db_pool_max_connections
         for: 5m

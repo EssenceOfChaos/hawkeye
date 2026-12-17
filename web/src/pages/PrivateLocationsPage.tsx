@@ -118,7 +118,8 @@ export function PrivateLocationsPage() {
       <h1>Private locations</h1>
       <p>
         A private location is a small agent you run inside your own network. Monitors that run from it can check private addresses, internal
-        host names and services behind your firewall. The agent only makes outbound HTTPS connections to HawkEye, so you open no ports.
+        host names and services behind your firewall. The agent only makes outbound HTTPS connections to HawkEye, so you open no ports.{' '}
+        <Link to="/docs/private-locations">How to set it up</Link>
       </p>
 
       {error && (
@@ -138,7 +139,7 @@ export function PrivateLocationsPage() {
           <p className="hint">
             Or <a href={AGENT_DOWNLOADS} target="_blank" rel="noreferrer">download the agent</a> for Linux, macOS or Windows and run it with{' '}
             <code>HAWKEYE_AGENT_KEY</code> set. We recommend <code>HAWKEYE_AGENT_ALLOW</code> (such as <code>10.0.0.0/8,*.internal</code>), so
-            the agent checks only what you list.
+            the agent checks only what you list. <Link to="/docs/private-locations#allow">More about the allow list</Link>
           </p>
           <button type="button" onClick={() => setCreated(null)}>I’ve copied it</button>
         </section>

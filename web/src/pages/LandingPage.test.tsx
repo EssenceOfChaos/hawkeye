@@ -26,6 +26,20 @@ function renderLanding(fetchImpl: (url: string) => Promise<Response>) {
 }
 
 describe('LandingPage', () => {
+  it('offers private locations, card and FAQ, only when a plan includes them', async () => {
+    const { unmount } = renderLanding((url) => (url.includes('/plans') ? json(200, { plans }) : json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })))
+    await screen.findByText('50 monitors')
+    expect(screen.queryByRole('heading', { name: 'Private locations' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Can HawkEye monitor services behind my firewall?')).not.toBeInTheDocument()
+    unmount()
+    const withPrivate = [plans[0], { ...plans[1], max_private_locations: 1 }]
+    renderLanding((url) => (url.includes('/plans') ? json(200, { plans: withPrivate }) : json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })))
+    expect(await screen.findByRole('heading', { name: 'Private locations' })).toBeInTheDocument()
+    expect(screen.getByText('Can HawkEye monitor services behind my firewall?')).toBeInTheDocument()
+    expect(screen.getByText('1 private location inside your network')).toBeInTheDocument() // on the Pro card
+    expect(screen.queryByRole('button', { name: 'Get notified about Private locations' })).not.toBeInTheDocument()
+  })
+
   it('advertises team seats only on a plan that has more than one, with the number from the plans table', async () => {
     const withSeats = [plans[0], plans[1], { code: 'agency', name: 'Agency', monthly_price_cents: 5900, max_monitors: 200, minimum_check_interval_seconds: 60, history_retention_days: 365, max_domains: 100, max_team_members: 5 }]
     renderLanding((url) => (url.includes('/plans') ? json(200, { plans: withSeats }) : json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })))
@@ -98,9 +112,10 @@ describe('LandingPage', () => {
     icons.forEach((img) => expect(img).toHaveAttribute('alt', ''))
   })
 
-  it('gives every feature card its own icon, including the locations card', async () => {
-    const { container } = renderLanding(() => json(200, { plans: [{ code: 'pro', max_regions: 3 }] }))
+  it('gives every feature card its own icon, including the locations cards', async () => {
+    const { container } = renderLanding(() => json(200, { plans: [{ code: 'pro', max_regions: 3, max_private_locations: 1 }] }))
     await screen.findByRole('heading', { name: 'Checks from several locations' })
+    await screen.findByRole('heading', { name: 'Private locations' })
     const icons = Array.from(container.querySelectorAll('.feature img')).map((img) => img.getAttribute('src'))
     expect(icons.length).toBeGreaterThanOrEqual(13)
     expect(new Set(icons).size).toBe(icons.length)

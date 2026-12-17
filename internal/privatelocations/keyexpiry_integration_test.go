@@ -41,7 +41,8 @@ func TestTheOwnerIsEmailedBeforeAndWhenAnAgentKeyExpires(t *testing.T) {
 	// A key that never expires (the first one) is never mentioned.
 	mail := &email.Memory{}
 	at := start
-	job := privatelocations.NewKeyExpiryJob(e.pool, mail, slog.Default(), "http://app.test", time.Minute).WithClock(func() time.Time { return at })
+	job := privatelocations.NewKeyExpiryJob(e.pool, mail, slog.Default(), "http://app.test", time.Minute).WithClock(func() time.Time { return at }).
+		WithAudit(audit.New(e.pool, slog.Default()))
 
 	run := func(want int) {
 		t.Helper()
@@ -65,6 +66,13 @@ func TestTheOwnerIsEmailedBeforeAndWhenAnAgentKeyExpires(t *testing.T) {
 	}
 	if !strings.Contains(msgs[0].Text, key.Prefix) {
 		t.Errorf("the warning doesn't name the key: %s", msgs[0].Text)
+	}
+	// The expiry, not the warning, is in the security log, once, as something HawkEye did.
+	var n int
+	var actor, prefix string
+	if err := e.pool.QueryRow(ctx, `SELECT count(*), max(actor_type), max(details->>'prefix') FROM audit_events WHERE organization_id = $1 AND action = $2`,
+		org, audit.AgentKeyExpired).Scan(&n, &actor, &prefix); err != nil || n != 1 || actor != "system" || prefix != key.Prefix {
+		t.Fatalf("security log: %d %q %q (%v)", n, actor, prefix, err)
 	}
 }
 

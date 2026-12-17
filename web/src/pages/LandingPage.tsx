@@ -106,6 +106,17 @@ const LOCATION_FEATURE = {
   lead: 'One network hiccup is not an outage.',
   text: 'On paid plans, a monitor is offline only when most locations agree.',
 }
+// Shown only when a plan includes private locations (docs/plan-private-locations.md).
+const PRIVATE_FEATURE = {
+  icon: brand.icons.monitors,
+  title: 'Private locations',
+  lead: 'Monitor what’s behind your firewall.',
+  text: 'Run a small agent in your network to check internal sites, APIs and databases, on Pro and Agency.',
+}
+const PRIVATE_FAQ = {
+  q: 'Can HawkEye monitor services behind my firewall?',
+  a: 'Yes, on Pro and Agency. Run HawkEye’s small agent on a machine inside your network, with Docker or as a single program for Linux, macOS or Windows. It connects out to HawkEye over HTTPS, so you open no ports, and runs the checks you choose from there: intranet sites, internal APIs, private addresses, TCP ports and DNS records. Pro includes 1 private location and Agency 5. If the agent stops, HawkEye alerts you that the location is offline rather than reporting your services as down.',
+}
 const LOCATION_FAQ = {
   q: 'Can HawkEye check from more than one location?',
   a: 'Yes, on paid plans. Pick the locations for each monitor; HawkEye checks from all of them and raises an incident only when most of them see a failure, which avoids false alarms from a problem at one location. The monitor page shows how each location sees your site. Free monitors are checked from the primary location.',
@@ -178,6 +189,7 @@ export function LandingPage() {
   const { plans, billingEnabled, annualEnabled } = usePlans()
   const [period, setPeriod] = useState<BillingInterval>('month')
   const multiLocation = plans?.some((p) => (p.max_regions ?? 1) > 1) ?? false
+  const privateLocations = plans?.some((p) => (p.max_private_locations ?? 0) > 0) ?? false
 
   const signedIn = status === 'authenticated'
 
@@ -303,7 +315,7 @@ export function LandingPage() {
         <h2 id="features-h">Everything you need to keep watch.</h2>
         <p>Know what’s working, see what isn’t, and understand what happened.</p>
         <Reveal as="ul" className="features">
-          {[...FEATURES, ...(multiLocation ? [LOCATION_FEATURE] : [])].map((f) => (
+          {[...FEATURES, ...(multiLocation ? [LOCATION_FEATURE] : []), ...(privateLocations ? [PRIVATE_FEATURE] : [])].map((f) => (
             <li key={f.title} className="feature" data-reveal>
               <img src={f.icon} alt="" width={64} height={64} />
               <h3>{f.title}</h3>
@@ -384,7 +396,7 @@ export function LandingPage() {
       <section aria-labelledby="faq-h" className="section">
         <h2 id="faq-h" className="centered">Frequently asked questions</h2>
         <Reveal className="faq">
-          {[...FAQ, ...(multiLocation ? [LOCATION_FAQ] : [])].map((f) => (
+          {[...FAQ, ...(multiLocation ? [LOCATION_FAQ] : []), ...(privateLocations ? [PRIVATE_FAQ] : [])].map((f) => (
             <details key={f.q} className="d-collapse d-collapse-arrow border border-base-300 bg-base-100" data-reveal>
               <summary className="d-collapse-title font-semibold">{f.q}</summary>
               <div className="d-collapse-content">

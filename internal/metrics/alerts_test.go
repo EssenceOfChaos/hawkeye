@@ -38,6 +38,7 @@ func TestEveryMetricInTheAlertRulesIsActuallyExported(t *testing.T) {
 	app.BillingEvents.WithLabelValues("received")
 	app.BillingRisk.WithLabelValues("charge.refunded")
 	app.WorkerErrors.WithLabelValues("claim")
+	app.AgentResults.WithLabelValues("invalid")
 	api.Observe("GET", "/x", 200, 0)
 	api.RateLimited.WithLabelValues("global")
 	api.Observe("POST", "/api/v1/tools/ssl-check", 200, 0)

@@ -348,6 +348,32 @@ Every plan; 365 days (`audit.Retention`, purged by the retention job).
 - **Not recorded:** reads; tag changes; report branding; a connected app revoking its own token at `/oauth/revoke` (the disconnect from HawkEye's
   page is recorded); and events with no person or organization behind them (scheduled jobs such as API key expiry).
 
+## Private locations (agents in customers' networks)
+
+A private location is an agent the customer runs inside their own network (`cmd/agent`, `docs/plan-private-locations.md`). It connects out to
+HawkEye over HTTPS, claims its location's check jobs and reports the results. HawkEye never connects in.
+
+- **An agent key does one thing.** Keys (`hka_…`, `internal/privatelocations`) are stored only as SHA-256 hashes, at most two are live per
+  location (for rotation), and they expire only on a date the owner sets. A key works only on `/api/v1/agent` (claim, results, config), outside
+  the session, CSRF and API-key middleware, and only for its own location: it can't list monitors, read results or reach another location.
+  Revoking it, or deleting the location, stops the agent at its next request. Each location's requests are rate limited in memory, and bodies are
+  capped at 1 MiB. An expired key is recorded in the security log (`agent_key.expired`), as is a change in the address an agent connects from.
+- **Where the network rules live.** Checks from our servers keep the `safehttp` rules ([SSRF controls](#ssrf-controls-phase-4)). A monitor that
+  runs only from private locations may name private addresses, internal names and any port, because the agent, not our servers, makes the
+  connection. A monitor never mixes regions and private locations, and moving one back to HawkEye's regions validates it again
+  (`internal/monitors/private.go`). On the agent, `agent.Rules` decides: cloud metadata addresses are always refused, loopback only when listed,
+  and `HAWKEYE_AGENT_ALLOW` / `HAWKEYE_AGENT_DENY` narrow the rest. The rules run on the customer's machine, out of HawkEye's reach, so a
+  compromised HawkEye cannot widen them. The agent warns at start when no allowlist is set, and the docs recommend one.
+- **Which secrets travel.** A claimed job carries the loaded check (`checkspec.Spec`), including the monitor's decrypted credentials, over
+  HTTPS to an agent of a location the monitor runs from, and to no other. The agent refuses a plain `http://` server address unless
+  `HAWKEYE_AGENT_ALLOW_HTTP=1` (for local testing).
+- **Results are untrusted input.** A result is accepted only while the location still holds the job's lease, every field is bounded, and it is
+  recorded through the same code as our own workers' (`worker.Finish`). A customer can at most fake results for their own monitors.
+- **No shared caches across customers.** The agent runs its own check engine, so results it shares (TCP per `IP:port`) stay on that machine;
+  the worker's shared TCP results never include an agent's.
+- **Release.** The image and binaries are built by CI on `agent-v*` tags and signed with cosign (keyless, GitHub's identity), and the docs show
+  how to verify them. The agent never updates itself.
+
 ## Known gaps
 
 - Console email provider (development) logs verification/reset links; it is refused in production.

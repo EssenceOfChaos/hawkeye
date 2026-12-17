@@ -321,9 +321,10 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
                         <td><LocationName name={r.name} country={r.country} /></td>
                         <td>
                           {r.offline && <span className="d-badge d-badge-soft d-badge-warning">Location offline</span>}
-                          {!r.offline && r.status === 'up' && <span className="d-badge d-badge-soft d-badge-success"><span aria-hidden="true">✔</span> Online</span>}
-                          {!r.offline && r.status === 'down' && <span className="d-badge d-badge-soft d-badge-error"><span aria-hidden="true">✖</span> Offline</span>}
-                          {!r.offline && r.status === 'unknown' && <span className="d-badge d-badge-soft d-badge-ghost">Waiting</span>}
+                          {r.waiting && <span className="d-badge d-badge-soft d-badge-ghost">Waiting for its agent</span>}
+                          {!r.offline && !r.waiting && r.status === 'up' && <span className="d-badge d-badge-soft d-badge-success"><span aria-hidden="true">✔</span> Online</span>}
+                          {!r.offline && !r.waiting && r.status === 'down' && <span className="d-badge d-badge-soft d-badge-error"><span aria-hidden="true">✖</span> Offline</span>}
+                          {!r.offline && !r.waiting && r.status === 'unknown' && <span className="d-badge d-badge-soft d-badge-ghost">Waiting</span>}
                         </td>
                         <td>{r.last_checked_at ? formatDateTime(r.last_checked_at) : '—'}</td>
                         <td>{r.status === 'down' ? r.last_error ?? '' : ''}</td>

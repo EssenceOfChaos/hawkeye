@@ -97,6 +97,7 @@ const (
 	AgentKeyCreated         = "agent_key.created"
 	AgentKeyExpiryChanged   = "agent_key.expiry_changed"
 	AgentKeyRevoked         = "agent_key.revoked"
+	AgentKeyExpired         = "agent_key.expired" // recorded by HawkEye (ActorSystem) when it sends the "has expired" email
 )
 
 // AccountActions and OrganizationActions list every action of each log.
@@ -111,7 +112,7 @@ var (
 		StatusPageDomainRemoved, StatusPageDomainVerified, StatusPageDomainFailing, StatusPageDomainDisabled, MaintenanceScheduled,
 		MaintenanceDeleted, MaintenanceEnded, DeployStarted, DeployFinished, DeployChecked, IncidentUpdatePosted, IncidentUpdateDeleted, DomainAdded, DomainRemoved,
 		PrivateLocationCreated, PrivateLocationRenamed, PrivateLocationDeleted, PrivateLocationNewAgent, AgentKeyCreated, AgentKeyExpiryChanged,
-		AgentKeyRevoked}
+		AgentKeyRevoked, AgentKeyExpired}
 )
 
 // The categories each log can be filtered by.

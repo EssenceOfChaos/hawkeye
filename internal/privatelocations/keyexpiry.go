@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"hawkeye/internal/audit"
 	"hawkeye/internal/email"
 	"hawkeye/internal/errtrack"
 	"hawkeye/internal/jobs"
@@ -35,6 +36,7 @@ type KeyExpiryJob struct {
 	batch      int
 	now        func() time.Time
 	rep        errtrack.Reporter
+	audit      *audit.Recorder
 }
 
 func NewKeyExpiryJob(pool *pgxpool.Pool, mail email.Sender, log *slog.Logger, appBaseURL string, interval time.Duration) *KeyExpiryJob {
@@ -44,6 +46,12 @@ func NewKeyExpiryJob(pool *pgxpool.Pool, mail email.Sender, log *slog.Logger, ap
 // WithReporter sends unexpected errors to an error tracker.
 func (j *KeyExpiryJob) WithReporter(r errtrack.Reporter) *KeyExpiryJob {
 	j.rep = r
+	return j
+}
+
+// WithAudit records each expired key in the organization's security log.
+func (j *KeyExpiryJob) WithAudit(r *audit.Recorder) *KeyExpiryJob {
+	j.audit = r
 	return j
 }
 
@@ -67,6 +75,7 @@ type expiringKey struct {
 	address, orgName    string
 	expired             bool
 	locationID, ownerID uuid.UUID
+	orgID               uuid.UUID
 }
 
 // RunOnce sends the emails that are due and returns how many.
@@ -76,7 +85,7 @@ func (j *KeyExpiryJob) RunOnce(ctx context.Context) (int, error) {
 	const recipient = `FROM private_locations l, organizations o, organization_members om, users u
 		WHERE l.id = k.location_id AND l.deleted_at IS NULL AND o.id = l.organization_id
 		  AND om.organization_id = o.id AND om.role = 'owner' AND u.id = om.user_id AND u.disabled_at IS NULL`
-	const returning = `RETURNING k.id, k.prefix, l.name, k.expires_at, u.email, o.name, l.id, u.id`
+	const returning = `RETURNING k.id, k.prefix, l.name, k.expires_at, u.email, o.name, l.id, u.id, o.id`
 	warn, err := j.claim(ctx, false, `UPDATE private_location_keys k SET expiry_warned_at = $1 `+recipient+`
 		AND k.id IN (SELECT id FROM private_location_keys WHERE revoked_at IS NULL AND expiry_warned_at IS NULL AND expires_at > $1
 			AND expires_at <= $1 + $2::interval AND expires_at - created_at > $3::interval ORDER BY expires_at LIMIT $4 FOR UPDATE SKIP LOCKED) `+returning,
@@ -94,6 +103,12 @@ func (j *KeyExpiryJob) RunOnce(ctx context.Context) (int, error) {
 	for _, k := range append(warn, gone...) {
 		j.send(ctx, k)
 	}
+	// The expiry itself goes in the security log, once per key: the claim above already makes it once.
+	for _, k := range gone {
+		j.audit.Record(ctx, audit.Event{Action: audit.AgentKeyExpired, OrganizationID: k.orgID, Actor: audit.Actor{Type: audit.ActorSystem},
+			TargetType: "private_location", TargetID: k.locationID.String(), TargetName: k.location,
+			Details: map[string]any{"prefix": k.prefix, "expired_at": k.expiresAt}})
+	}
 	return len(warn) + len(gone), nil
 }
 
@@ -106,7 +121,7 @@ func (j *KeyExpiryJob) claim(ctx context.Context, expired bool, sql string, args
 	var out []expiringKey
 	for rows.Next() {
 		k := expiringKey{expired: expired}
-		if err := rows.Scan(&k.id, &k.prefix, &k.location, &k.expiresAt, &k.address, &k.orgName, &k.locationID, &k.ownerID); err != nil {
+		if err := rows.Scan(&k.id, &k.prefix, &k.location, &k.expiresAt, &k.address, &k.orgName, &k.locationID, &k.ownerID, &k.orgID); err != nil {
 			return nil, err
 		}
 		out = append(out, k)
