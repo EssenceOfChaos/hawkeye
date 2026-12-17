@@ -53,6 +53,7 @@ import (
 	"hawkeye/internal/plans"
 	"hawkeye/internal/queue"
 	"hawkeye/internal/reports"
+	"hawkeye/internal/results"
 	"hawkeye/internal/rollups"
 	"hawkeye/internal/safehttp"
 	"hawkeye/internal/scheduler"
@@ -303,7 +304,7 @@ func (o *liveOpts) run(ctx context.Context, dsn string) error {
 		AllowPort: func(int) bool { return true },
 	}
 	sched := scheduler.New(pool, scheduler.Config{Interval: time.Second, Batch: o.schedBatch, MaxQueueDepth: o.schedQueueDepth}, m, quiet)
-	w := worker.New(pool, checks.NewChecker(loopback), checks.NewStore(pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}),
+	w := worker.New(pool, checks.NewChecker(loopback), results.NewStore(pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}),
 		worker.Config{Concurrency: o.concurrency}, m, quiet)
 
 	runCtx, cancel := context.WithCancel(ctx)

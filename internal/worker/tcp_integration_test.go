@@ -15,6 +15,7 @@ import (
 	"hawkeye/internal/incidents"
 	"hawkeye/internal/regions"
 	"hawkeye/internal/reports"
+	"hawkeye/internal/results"
 	"hawkeye/internal/safehttp"
 	"hawkeye/internal/worker"
 )
@@ -61,7 +62,7 @@ func (e *env) tcpWorker(d *tcpDial) *worker.Worker {
 		AllowIP:   func(a netip.Addr) bool { return a == netip.MustParseAddr("127.0.0.1") },
 		AllowPort: func(int) bool { return true },
 	}).WithTCP(checks.TCPConfig{})
-	store := checks.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}).WithRecheck(recheckDelay).WithRegions(regions.Default())
+	store := results.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}).WithRecheck(recheckDelay).WithRegions(regions.Default())
 	return worker.New(e.pool, checker, store, worker.Config{Concurrency: 1, PollInterval: 10 * time.Millisecond}, e.m, quiet)
 }
 

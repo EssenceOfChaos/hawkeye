@@ -9,6 +9,7 @@ import (
 	"hawkeye/internal/checks"
 	"hawkeye/internal/heartbeats"
 	"hawkeye/internal/incidents"
+	"hawkeye/internal/results"
 	"hawkeye/internal/testutil"
 )
 
@@ -26,7 +27,7 @@ func TestEveryFailureCategoryCanBeRecorded(t *testing.T) {
 		RETURNING id`, org).Scan(&monitor); err != nil {
 		t.Fatal(err)
 	}
-	store := checks.NewStore(pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{})
+	store := results.NewStore(pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{})
 	at := time.Now().Add(-time.Hour)
 	for _, cat := range []string{
 		checks.CatDNS, checks.CatConnect, checks.CatTLS, checks.CatTimeout, checks.CatRedirect, checks.CatBlocked, checks.CatHTTPStatus,

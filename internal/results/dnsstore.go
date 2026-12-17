@@ -1,4 +1,4 @@
-package checks
+package results
 
 import (
 	"context"
@@ -9,12 +9,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"hawkeye/internal/checks"
 	"hawkeye/internal/regions"
 )
 
 // LoadDNSLocations reads a monitor's change-alert state for every location that has one.
-func LoadDNSLocations(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID) (map[string]DNSLocation, error) {
-	out := map[string]DNSLocation{}
+func LoadDNSLocations(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID) (map[string]checks.DNSLocation, error) {
+	out := map[string]checks.DNSLocation{}
 	rows, err := tx.Query(ctx, `SELECT region, answers, pending, pending_count, last, changed, learn_until, new_sets, rotating
 		FROM dns_baselines WHERE monitor_id = $1`, monitorID)
 	if err != nil {
@@ -22,7 +23,7 @@ func LoadDNSLocations(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID) (map[
 	}
 	for rows.Next() {
 		var region string
-		var l DNSLocation
+		var l checks.DNSLocation
 		var learnUntil *time.Time
 		if err := rows.Scan(&region, &l.Baseline, &l.Pending, &l.PendingCount, &l.Last, &l.Changed, &learnUntil, &l.NewSets, &l.Rotating); err != nil {
 			rows.Close()
@@ -56,8 +57,8 @@ func LoadDNSLocations(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID) (map[
 	return out, rows.Err()
 }
 
-func loadDNSLocation(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, region string) (DNSLocation, error) {
-	var l DNSLocation
+func loadDNSLocation(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, region string) (checks.DNSLocation, error) {
+	var l checks.DNSLocation
 	var learnUntil *time.Time
 	err := tx.QueryRow(ctx, `SELECT answers, pending, pending_count, last, changed, learn_until, new_sets, rotating
 		FROM dns_baselines WHERE monitor_id = $1 AND region = $2`,
@@ -66,22 +67,22 @@ func loadDNSLocation(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, region
 		l.LearnUntil = *learnUntil
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
-		return DNSLocation{}, nil // no baseline yet
+		return checks.DNSLocation{}, nil // no baseline yet
 	}
 	if err != nil {
-		return DNSLocation{}, err
+		return checks.DNSLocation{}, err
 	}
 	l.Seen = map[string]time.Time{}
 	rows, err := tx.Query(ctx, `SELECT answer, last_seen FROM dns_seen WHERE monitor_id = $1 AND region = $2`, monitorID, region)
 	if err != nil {
-		return DNSLocation{}, err
+		return checks.DNSLocation{}, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var a string
 		var at time.Time
 		if err := rows.Scan(&a, &at); err != nil {
-			return DNSLocation{}, err
+			return checks.DNSLocation{}, err
 		}
 		l.Seen[a] = at
 	}
@@ -89,7 +90,7 @@ func loadDNSLocation(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, region
 }
 
 // SaveDNSLocation writes a location's change-alert state, replacing its address pool.
-func SaveDNSLocation(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, region string, l DNSLocation) error {
+func SaveDNSLocation(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, region string, l checks.DNSLocation) error {
 	last := l.Last
 	if last == nil {
 		last = l.Baseline
@@ -141,11 +142,11 @@ func (s *Store) recordDNS(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r
 		return err
 	}
 	before := slices.Clone(loc.Baseline)
-	next, step := FoldDNS(loc, answers, d.recordType, d.strict, at)
+	next, step := checks.FoldDNS(loc, answers, d.recordType, d.strict, at)
 	if err := SaveDNSLocation(ctx, tx, monitorID, region, next); err != nil {
 		return err
 	}
-	if s.incidents == nil || (step != DNSConfirmed && step != DNSBack) {
+	if s.incidents == nil || (step != checks.DNSConfirmed && step != checks.DNSBack) {
 		return nil
 	}
 	var changed int
@@ -155,9 +156,9 @@ func (s *Store) recordDNS(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r
 		return err
 	}
 	switch {
-	case step == DNSConfirmed && !open && changed >= regions.Quorum(len(effective)):
+	case step == checks.DNSConfirmed && !open && changed >= regions.Quorum(len(effective)):
 		return s.incidents.DNSChanged(ctx, tx, monitorID, d.recordType, before, answers, at)
-	case step == DNSBack && open && changed == 0:
+	case step == checks.DNSBack && open && changed == 0:
 		return s.incidents.DNSChangeReverted(ctx, tx, monitorID, at)
 	}
 	return nil

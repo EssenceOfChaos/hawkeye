@@ -10,6 +10,7 @@ import (
 	"hawkeye/internal/checks"
 	"hawkeye/internal/incidents"
 	"hawkeye/internal/regions"
+	"hawkeye/internal/results"
 )
 
 // dnsMonitor turns the env's monitor into an MX DNS monitor.
@@ -21,7 +22,7 @@ func (e *env) dnsMonitor(t *testing.T, recordType string) {
 }
 
 // lookup records one successful lookup with these answers, one minute after the previous check, from region ("" for the primary).
-func (e *env) lookup(t *testing.T, store *checks.Store, region string, answers ...string) {
+func (e *env) lookup(t *testing.T, store *results.Store, region string, answers ...string) {
 	t.Helper()
 	e.clock = e.clock.Add(time.Minute)
 	ms := 12
@@ -121,7 +122,7 @@ func TestADNSChangeNeedsMostLocations(t *testing.T) {
 	e.recipient(t, "ops@example.com", true, true)
 	e.dnsMonitor(t, "A")
 	set, _ := regions.Parse("us,eu,ap")
-	store := checks.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}).WithRegions(set)
+	store := results.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}).WithRegions(set)
 	e.pool.Exec(t.Context(), `UPDATE monitors SET regions = '{us,eu,ap}', dns_change_strict = true WHERE id = $1`, e.monitor)
 	e.pool.Exec(t.Context(), `UPDATE subscriptions SET plan_id = (SELECT id FROM plans WHERE code = 'agency') WHERE organization_id = $1`, e.org)
 

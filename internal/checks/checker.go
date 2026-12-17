@@ -453,6 +453,9 @@ func expiredCertificate(err error, now time.Time) (*time.Time, string) {
 	return &na, leaf.Issuer.CommonName
 }
 
+// TruncateSummary cuts an error summary to the length stored with results.
+func TruncateSummary(s string) string { return truncate(s, maxSummaryLen) }
+
 func truncate(s string, n int) string {
 	r := []rune(s)
 	if len(r) <= n {

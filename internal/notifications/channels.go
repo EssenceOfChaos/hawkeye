@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"hawkeye/internal/checks"
+	"hawkeye/internal/results"
 	"hawkeye/internal/safehttp"
 	"hawkeye/internal/validation"
 )
@@ -246,10 +247,10 @@ type PayloadAnalysis struct {
 }
 
 type PayloadSnapshot struct {
-	Response  checks.ResponseFacts   `json:"response"`
-	Step      string                 `json:"failed_step,omitempty"`
-	Changes   []checks.Change        `json:"changes"`
-	Locations []checks.LocationState `json:"locations,omitempty"`
+	Response  checks.ResponseFacts    `json:"response"`
+	Step      string                  `json:"failed_step,omitempty"`
+	Changes   []checks.Change         `json:"changes"`
+	Locations []results.LocationState `json:"locations,omitempty"`
 	// TraceID and TraceURL: the trace the confirming check sent, and the monitor's trace link to it (trace context on).
 	TraceID  string `json:"trace_id,omitempty"`
 	TraceURL string `json:"trace_url,omitempty"`

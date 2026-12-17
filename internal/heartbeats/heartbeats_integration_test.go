@@ -16,6 +16,7 @@ import (
 	"hawkeye/internal/incidents"
 	"hawkeye/internal/monitors"
 	"hawkeye/internal/plans"
+	"hawkeye/internal/results"
 	"hawkeye/internal/testutil"
 	"hawkeye/internal/validation"
 )
@@ -32,7 +33,7 @@ type env struct {
 func newEnv(t *testing.T) (*env, func(q string, args ...any)) {
 	t.Helper()
 	pool := testutil.NewPool(t)
-	store := checks.NewStore(pool, heartbeats.Thresholds, incidents.Engine{})
+	store := results.NewStore(pool, heartbeats.Thresholds, incidents.Engine{})
 	e := &env{t: t, pool: pool, svc: heartbeats.NewService(pool, store), sweeper: heartbeats.NewSweeper(pool, store, heartbeats.SweeperConfig{}, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		monitors: monitors.NewService(pool, plans.NewService("http://app.test"))}
 	if err := pool.QueryRow(t.Context(), `INSERT INTO organizations (name) VALUES ('o') RETURNING id`).Scan(&e.org); err != nil {
@@ -343,7 +344,7 @@ func count(t *testing.T, e *env, q string, args ...any) int {
 
 // A ping updates the monitor row more than once in its transaction, so, like recording a website check, it needs KEY SHARE on the organization part
 // way through (PostgreSQL re-checks foreign keys on a row's second update). A status page save holds the organization and then needs KEY SHARE on the
-// monitor; the ping must hold the monitor with FOR NO KEY UPDATE so the two can't deadlock (see checks.Store.Record).
+// monitor; the ping must hold the monitor with FOR NO KEY UPDATE so the two can't deadlock (see results.Store.Record).
 func TestPingDoesNotDeadlockWithAStatusPageSave(t *testing.T) {
 	e, _ := newEnv(t)
 	m := e.heartbeat("Backups")

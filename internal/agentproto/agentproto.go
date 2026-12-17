@@ -8,7 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"hawkeye/internal/checks"
-	"hawkeye/internal/runcheck"
+	"hawkeye/internal/checkspec"
 )
 
 // Version is the protocol version this build speaks; an agent sends it on every request.
@@ -17,7 +17,7 @@ const Version = "1.0"
 // Request headers every agent request carries besides Authorization: Bearer hka_….
 const (
 	HeaderVersion      = "HawkEye-Agent-Version"      // the agent's own version, such as "1.0.3"
-	HeaderCapabilities = "HawkEye-Agent-Capabilities" // the check kinds it can run, comma-separated (runcheck.KindHTTP, …)
+	HeaderCapabilities = "HawkEye-Agent-Capabilities" // the check kinds it can run, comma-separated (checkspec.KindHTTP, …)
 	HeaderHostname     = "HawkEye-Agent-Hostname"     // the agent host's name, shown to the customer
 )
 
@@ -37,12 +37,12 @@ type ClaimRequest struct {
 // Job is one check to run. Attempt identifies this lease: a result is accepted only while the lease it names is still this location's.
 // Spec holds the monitor's credentials: the agent keeps it in memory and never logs it.
 type Job struct {
-	ID        int64         `json:"id"`
-	Attempt   int           `json:"attempt"`
-	MonitorID uuid.UUID     `json:"monitor_id"`
-	Recheck   bool          `json:"recheck"`
-	Lease     time.Time     `json:"lease_until"`
-	Spec      runcheck.Spec `json:"spec"`
+	ID        int64          `json:"id"`
+	Attempt   int            `json:"attempt"`
+	MonitorID uuid.UUID      `json:"monitor_id"`
+	Recheck   bool           `json:"recheck"`
+	Lease     time.Time      `json:"lease_until"`
+	Spec      checkspec.Spec `json:"spec"`
 }
 
 type ClaimResponse struct {

@@ -14,12 +14,13 @@ import (
 	"hawkeye/internal/incidents"
 	"hawkeye/internal/monitors"
 	"hawkeye/internal/plans"
+	"hawkeye/internal/results"
 	"hawkeye/internal/testutil"
 )
 
 type env struct {
 	pool    *pgxpool.Pool
-	store   *checks.Store
+	store   *results.Store
 	org     uuid.UUID
 	monitor uuid.UUID
 	clock   time.Time
@@ -28,7 +29,7 @@ type env struct {
 func newEnv(t *testing.T, conns int32) *env {
 	t.Helper()
 	pool := testutil.NewPoolSize(t, conns)
-	e := &env{pool: pool, store: checks.NewStore(pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}),
+	e := &env{pool: pool, store: results.NewStore(pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}),
 		clock: time.Now().UTC().Add(-time.Hour).Truncate(time.Second)}
 	pool.QueryRow(t.Context(), `INSERT INTO organizations (name) VALUES ('o') RETURNING id`).Scan(&e.org)
 	pool.Exec(t.Context(), `INSERT INTO subscriptions (organization_id, plan_id, status) SELECT $1, id, 'active' FROM plans WHERE code='pro'`, e.org)
@@ -58,7 +59,7 @@ func (e *env) recipient(t *testing.T, addr string, enabled, verified bool) uuid.
 }
 
 // result records one check one minute after the previous one.
-func (e *env) result(t *testing.T, monitor uuid.UUID, ok bool) checks.Outcome {
+func (e *env) result(t *testing.T, monitor uuid.UUID, ok bool) results.Outcome {
 	t.Helper()
 	e.clock = e.clock.Add(time.Minute)
 	r := checks.Result{CheckedAt: e.clock, FinishedAt: e.clock.Add(200 * time.Millisecond), Success: ok}
@@ -218,7 +219,7 @@ func TestEngineIsIdempotentAndRaceSafe(t *testing.T) {
 				t.Error(err)
 				return
 			}
-			if err := (incidents.Engine{}).Opened(t.Context(), tx, e.monitor, checks.Outage{Failures: 2, Summary: "DNS lookup failed",
+			if err := (incidents.Engine{}).Opened(t.Context(), tx, e.monitor, results.Outage{Failures: 2, Summary: "DNS lookup failed",
 				Result: checks.Result{ErrorCategory: "dns", FailedStep: -1}}); err != nil {
 				t.Error(err)
 			}
@@ -366,7 +367,7 @@ func TestPlanPauseResolvesOpenIncidentWithoutRecoveryAlert(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := checks.Result{CheckedAt: e.clock.Add(time.Minute), FinishedAt: e.clock.Add(time.Minute), ErrorCategory: checks.CatConnect, ErrorSummary: "Connection refused"}
-	if _, err := e.store.Record(t.Context(), e.monitor, r); !errors.Is(err, checks.ErrDiscarded) {
+	if _, err := e.store.Record(t.Context(), e.monitor, r); !errors.Is(err, results.ErrDiscarded) {
 		t.Fatalf("want ErrDiscarded for a plan-paused monitor, got %v", err)
 	}
 }

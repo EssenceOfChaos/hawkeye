@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hawkeye/internal/checks"
+	"hawkeye/internal/checkspec"
 	"hawkeye/internal/monitors"
 	"hawkeye/internal/plans"
 	"hawkeye/internal/secrets"
@@ -27,26 +28,8 @@ var (
 	ErrSetup = errors.New("monitor can't be prepared for checking")
 	// ErrHeartbeat means the monitor is a heartbeat: HawkEye waits for its pings instead of checking it.
 	ErrHeartbeat = errors.New("heartbeat monitors are not checked")
-	// ErrWorkerOnly means the monitor is a TCP monitor and the checker has no TCP support: only the worker opens TCP connections.
-	ErrWorkerOnly = errors.New("TCP monitors are checked by the worker only")
-)
-
-// Spec is one monitor's check, loaded and ready to run: exactly one of its targets is set. It holds the monitor's opened credentials, so it
-// is never stored or logged. It travels as JSON to private location agents (internal/agentapi), which run it with Execute.
-type Spec struct {
-	Kind     string            `json:"kind"` // KindHTTP, KindWorkflow, KindTCP or KindDNS
-	HTTP     *checks.Target    `json:"http,omitempty"`
-	Workflow *checks.Workflow  `json:"workflow,omitempty"`
-	TCP      *checks.TCPTarget `json:"tcp,omitempty"`
-	DNS      *checks.DNSTarget `json:"dns,omitempty"`
-}
-
-// The kinds of check a Spec holds. They are also the capabilities an agent lists.
-const (
-	KindHTTP     = "http"
-	KindWorkflow = "workflow"
-	KindTCP      = "tcp"
-	KindDNS      = "dns"
+	// ErrWorkerOnly means the monitor is a TCP monitor and the checker has no TCP support (checkspec.ErrWorkerOnly).
+	ErrWorkerOnly = checkspec.ErrWorkerOnly
 )
 
 // Run checks the monitor now: Load, then Execute. As with checks.Checker, a failing website is a Result with Success false; the error is for a
@@ -57,11 +40,11 @@ func Run(ctx context.Context, pool *pgxpool.Pool, checker *checks.Checker, box *
 	if err != nil {
 		return checks.Result{}, err
 	}
-	return Execute(ctx, checker, spec)
+	return checkspec.Execute(ctx, checker, spec)
 }
 
 // Load reads the monitor's check and opens its credentials. Errors as for Run, except ErrWorkerOnly, which only Execute knows.
-func Load(ctx context.Context, pool *pgxpool.Pool, box *secrets.Box, monitorID uuid.UUID, timeout time.Duration) (Spec, error) {
+func Load(ctx context.Context, pool *pgxpool.Pool, box *secrets.Box, monitorID uuid.UUID, timeout time.Duration) (checkspec.Spec, error) {
 	var t checks.Target
 	var enabled bool
 	var timeoutSecs, tcpPort int
@@ -83,19 +66,19 @@ func Load(ctx context.Context, pool *pgxpool.Pool, box *secrets.Box, monitorID u
 	t.ExpectedStatus = checks.StatusCodesFrom(expected, expectedCodes)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows) || err == nil && !enabled:
-		return Spec{}, ErrInactive
+		return checkspec.Spec{}, ErrInactive
 	case err != nil:
-		return Spec{}, err
+		return checkspec.Spec{}, err
 	case kind == monitors.TypeHeartbeat:
-		return Spec{}, ErrHeartbeat
+		return checkspec.Spec{}, ErrHeartbeat
 	case kind == monitors.TypeTCP && (planPaused || !planHasTCP):
 		// The scheduler pauses such monitors; this covers a job queued before it did, so a downgraded plan stops TCP checks at once.
-		return Spec{}, ErrInactive
+		return checkspec.Spec{}, ErrInactive
 	}
 	if t.Auth.Secret != "" {
 		plain, err := box.Open(t.Auth.Secret, monitorID.String())
 		if err != nil {
-			return Spec{}, fmt.Errorf("%w: open credentials: %w", ErrSetup, err)
+			return checkspec.Spec{}, fmt.Errorf("%w: open credentials: %w", ErrSetup, err)
 		}
 		t.Auth.Secret = plain
 	}
@@ -105,38 +88,17 @@ func Load(ctx context.Context, pool *pgxpool.Pool, box *secrets.Box, monitorID u
 	}
 	switch {
 	case kind == monitors.TypeTCP:
-		return Spec{Kind: KindTCP, TCP: &checks.TCPTarget{Host: t.URL, Port: tcpPort, Timeout: t.Timeout}}, nil
+		return checkspec.Spec{Kind: checkspec.KindTCP, TCP: &checks.TCPTarget{Host: t.URL, Port: tcpPort, Timeout: t.Timeout}}, nil
 	case kind == monitors.TypeWorkflow:
 		wf, err := monitors.Runnable(ctx, pool, box, monitorID)
 		if err != nil {
-			return Spec{}, fmt.Errorf("%w: load workflow: %w", ErrSetup, err)
+			return checkspec.Spec{}, fmt.Errorf("%w: load workflow: %w", ErrSetup, err)
 		}
 		wf.CaptureBody, wf.TraceContext = t.CaptureBody, t.TraceContext
-		return Spec{Kind: KindWorkflow, Workflow: &wf}, nil
+		return checkspec.Spec{Kind: checkspec.KindWorkflow, Workflow: &wf}, nil
 	case dnsType != "":
-		return Spec{Kind: KindDNS, DNS: &checks.DNSTarget{Host: t.URL, RecordType: dnsType, Expected: dnsExpected, Timeout: t.Timeout}}, nil
+		return checkspec.Spec{Kind: checkspec.KindDNS, DNS: &checks.DNSTarget{Host: t.URL, RecordType: dnsType, Expected: dnsExpected, Timeout: t.Timeout}}, nil
 	default:
-		return Spec{Kind: KindHTTP, HTTP: &t}, nil
+		return checkspec.Spec{Kind: checkspec.KindHTTP, HTTP: &t}, nil
 	}
-}
-
-// ErrBadSpec means a Spec names no target for its kind (only possible for one that came over the network).
-var ErrBadSpec = errors.New("check spec is incomplete")
-
-// Execute runs a loaded check.
-func Execute(ctx context.Context, checker *checks.Checker, spec Spec) (checks.Result, error) {
-	switch {
-	case spec.Kind == KindTCP && spec.TCP != nil:
-		if !checker.TCPEnabled() {
-			return checks.Result{}, ErrWorkerOnly
-		}
-		return checker.CheckTCP(ctx, *spec.TCP)
-	case spec.Kind == KindWorkflow && spec.Workflow != nil:
-		return checker.RunWorkflow(ctx, *spec.Workflow)
-	case spec.Kind == KindDNS && spec.DNS != nil:
-		return checker.CheckDNS(ctx, *spec.DNS)
-	case spec.Kind == KindHTTP && spec.HTTP != nil:
-		return checker.Check(ctx, *spec.HTTP)
-	}
-	return checks.Result{}, ErrBadSpec
 }

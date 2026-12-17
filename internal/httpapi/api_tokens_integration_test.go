@@ -462,6 +462,18 @@ func TestAPIKeyRateLimits(t *testing.T) {
 	e.setOrgPlan(t, org, "pro")
 	_, token := newKey(t, owner, map[string]any{"name": "Busy", "scope": "write"})
 	k := e.keyClient(t, token)
+	// The limiter counts in windows that start on the minute (database clock): 31 writes that straddle a boundary split across two windows and
+	// none is refused. Start early in a minute, so the writes (a few seconds under -race) all land in one.
+	for {
+		var sec float64
+		if err := e.pool.QueryRow(t.Context(), `SELECT extract(second FROM now())`).Scan(&sec); err != nil {
+			t.Fatal(err)
+		}
+		if sec < 40 {
+			break
+		}
+		time.Sleep(time.Duration((60.5 - sec) * float64(time.Second)))
+	}
 	var limited resp
 	var header http.Header
 	for i := 0; i < 31; i++ {

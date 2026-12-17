@@ -4,7 +4,7 @@
 // and relearns baselines as the alerts will. Nobody is alerted. The staff page reads the results to decide whether the alerts are quiet enough to
 // release.
 //
-// It replays results after they are recorded, instead of in checks.Store, so trying it never adds work to recording a check. The whole package is
+// It replays results after they are recorded, instead of in results.Store, so trying it never adds work to recording a check. The whole package is
 // removed when shadow mode ends.
 package slowshadow
 

@@ -22,7 +22,7 @@ import (
 
 	"hawkeye/internal/agentproto"
 	"hawkeye/internal/checks"
-	"hawkeye/internal/runcheck"
+	"hawkeye/internal/checkspec"
 )
 
 // Version is this agent's version, set at build time (-ldflags "-X hawkeye/internal/agent.Version=1.2.3"). A build without it calls itself a
@@ -30,7 +30,7 @@ import (
 var Version = agentproto.Version + ".0-dev"
 
 // Capabilities are the check kinds this agent runs.
-var Capabilities = []string{runcheck.KindHTTP, runcheck.KindWorkflow, runcheck.KindTCP, runcheck.KindDNS}
+var Capabilities = []string{checkspec.KindHTTP, checkspec.KindWorkflow, checkspec.KindTCP, checkspec.KindDNS}
 
 const (
 	defaultWait        = 25 * time.Second
@@ -254,7 +254,7 @@ func (a *Agent) runJob(ctx context.Context, j agentproto.Job) {
 			a.log.Error("a check failed unexpectedly", "monitor_id", j.MonitorID, "panic", fmt.Sprint(p))
 		}
 	}()
-	res, err := runcheck.Execute(ctx, a.checker, j.Spec)
+	res, err := checkspec.Execute(ctx, a.checker, j.Spec)
 	if err != nil {
 		// Shutting down, past the lease, or a spec this agent can't read: say nothing, and the job runs again when its lease expires.
 		if ctx.Err() == nil {

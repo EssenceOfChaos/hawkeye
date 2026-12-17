@@ -19,6 +19,7 @@ import (
 	"hawkeye/internal/metrics"
 	"hawkeye/internal/plans"
 	"hawkeye/internal/privatelocations"
+	"hawkeye/internal/results"
 	"hawkeye/internal/testutil"
 )
 
@@ -48,7 +49,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := checks.NewStore(pool, checks.Thresholds{Failure: 1, Recovery: 1}, nil)
+	store := results.NewStore(pool, checks.Thresholds{Failure: 1, Recovery: 1}, nil)
 	e := echo.New()
 	agentapi.New(pool, testutil.SecretBox(), locs, store, agentapi.Config{Lease: time.Minute, MaxAttempts: 3}, metrics.New(), quiet).Register(e)
 	api := httptest.NewServer(e)

@@ -43,6 +43,7 @@ import (
 	"hawkeye/internal/oauth"
 	"hawkeye/internal/otlpexport"
 	"hawkeye/internal/plans"
+	"hawkeye/internal/results"
 	"hawkeye/internal/retention"
 	"hawkeye/internal/rollups"
 	"hawkeye/internal/safehttp"
@@ -103,7 +104,7 @@ func run() error {
 	w := worker.New(pool,
 		// Strict production SSRF policy. Dial stays unset: the safe dialer then checks every address again on the socket itself, which TCP checks rely on.
 		checks.NewChecker(safehttp.Config{}).WithTCP(checks.TCPConfig{Deny: cfg.CheckDeny}),
-		checks.NewStore(pool, checks.Thresholds{Failure: cfg.FailureThreshold, Recovery: cfg.RecoveryThreshold}, incidents.Engine{Box: box}).WithRegions(cfg.Regions()).WithRecheck(cfg.RecheckDelay),
+		results.NewStore(pool, checks.Thresholds{Failure: cfg.FailureThreshold, Recovery: cfg.RecoveryThreshold}, incidents.Engine{Box: box}).WithRegions(cfg.Regions()).WithRecheck(cfg.RecheckDelay),
 		worker.Config{Concurrency: cfg.WorkerConcurrency, Lease: cfg.JobLease, MaxAttempts: cfg.JobMaxAttempts, PollInterval: cfg.PollInterval},
 		m, log).WithReporter(reporter).WithSecrets(box).WithRegion(cfg.Region())
 
@@ -143,7 +144,7 @@ func run() error {
 	}
 	if cfg.RunScheduler {
 		// Heartbeat monitors whose job has not pinged in time. It runs wherever the scheduler does; several sweepers share the work safely.
-		store := checks.NewStore(pool, heartbeats.Thresholds, incidents.Engine{}).WithRegions(cfg.Regions())
+		store := results.NewStore(pool, heartbeats.Thresholds, incidents.Engine{}).WithRegions(cfg.Regions())
 		sweeper := heartbeats.NewSweeper(pool, store, heartbeats.SweeperConfig{}, log).WithReporter(reporter)
 		spawn(func() { sweeper.Run(ctx) })
 	}

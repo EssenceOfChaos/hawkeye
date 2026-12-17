@@ -16,6 +16,7 @@ import (
 	"hawkeye/internal/errtrack"
 	"hawkeye/internal/jobs"
 	"hawkeye/internal/metrics"
+	"hawkeye/internal/results"
 	"hawkeye/internal/secrets"
 )
 
@@ -343,7 +344,7 @@ func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]c
 		var facts *checks.ResponseFacts
 		var step, traceID, traceURL string
 		var changes []checks.Change
-		var locations []checks.LocationState
+		var locations []results.LocationState
 		var anCategory, anCause, anNext, anConfidence *string
 		if err := rows.Scan(&c.id, &c.settingID, &c.channel, &c.hawkeyeBot, &c.secret, &c.attempts, &c.incidentID, &c.alert.Event, &c.alert.To, &c.enabled, &c.verified,
 			&c.alert.StartedAt, &c.alert.ResolvedAt, &c.alert.Cause, &c.alert.MonitorID, &c.alert.MonitorName, &c.alert.MonitorURL, &c.alert.MonitorType, &c.alert.Port,

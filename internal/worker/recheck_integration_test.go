@@ -14,6 +14,7 @@ import (
 	"hawkeye/internal/checks"
 	"hawkeye/internal/incidents"
 	"hawkeye/internal/regions"
+	"hawkeye/internal/results"
 	"hawkeye/internal/scheduler"
 	"hawkeye/internal/worker"
 )
@@ -21,7 +22,7 @@ import (
 const recheckDelay = 50 * time.Millisecond
 
 func (e *env) recheckWorker(set regions.Set, region string) *worker.Worker {
-	store := checks.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}).WithRecheck(recheckDelay)
+	store := results.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}).WithRecheck(recheckDelay)
 	w := worker.New(e.pool, checks.NewChecker(loopbackCfg()), store.WithRegions(set), worker.Config{Concurrency: 1, PollInterval: 10 * time.Millisecond}, e.m, quiet)
 	return w.WithRegion(region)
 }
@@ -175,7 +176,7 @@ func TestWriteRequestsAreRecheckedOnlyWhenAllowed(t *testing.T) {
 // Multi-step checks: one write step is enough to keep "auto" from re-checking.
 func TestWorkflowsWithAWriteStepAreNotRecheckedByDefault(t *testing.T) {
 	e := newEnv(t)
-	store := checks.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, nil).WithRecheck(recheckDelay)
+	store := results.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, nil).WithRecheck(recheckDelay)
 	for _, c := range []struct {
 		methods []string
 		want    bool
@@ -280,7 +281,7 @@ func TestAFirstFailureInALocationIsRecorded(t *testing.T) {
 	defer srv.Close()
 	id := e.monitor(t, srv.URL)
 	e.pool.Exec(t.Context(), `UPDATE monitors SET regions = '{us,eu}' WHERE id = $1`, id)
-	store := checks.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, nil).WithRegions(set)
+	store := results.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, nil).WithRegions(set)
 	now := time.Now()
 	if _, err := store.Record(t.Context(), id, checks.Result{CheckedAt: now, FinishedAt: now, Region: "us", ErrorCategory: checks.CatHTTPStatus}); err != nil {
 		t.Fatal(err)

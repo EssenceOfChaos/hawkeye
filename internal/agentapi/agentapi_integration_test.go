@@ -19,10 +19,11 @@ import (
 	"hawkeye/internal/agentapi"
 	"hawkeye/internal/agentproto"
 	"hawkeye/internal/checks"
+	"hawkeye/internal/checkspec"
 	"hawkeye/internal/metrics"
 	"hawkeye/internal/plans"
 	"hawkeye/internal/privatelocations"
-	"hawkeye/internal/runcheck"
+	"hawkeye/internal/results"
 	"hawkeye/internal/safehttp"
 	"hawkeye/internal/testutil"
 )
@@ -48,7 +49,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	locs := privatelocations.NewService(pool, plans.NewService("http://app.test"))
-	store := checks.NewStore(pool, checks.Thresholds{Failure: 1, Recovery: 1}, nil)
+	store := results.NewStore(pool, checks.Thresholds{Failure: 1, Recovery: 1}, nil)
 	h := agentapi.New(pool, testutil.SecretBox(), locs, store, agentapi.Config{Lease: time.Minute, MaxAttempts: 3}, metrics.New(), quiet)
 	e := echo.New()
 	h.Register(e)
@@ -164,7 +165,7 @@ func TestAnAgentRunsItsLocationsChecks(t *testing.T) {
 	a := agent{key: key, version: "1.0.0", caps: "http,workflow,tcp,dns"}
 
 	jobs := v.claim(t, a)
-	if len(jobs) != 1 || jobs[0].MonitorID != mon || jobs[0].Attempt != 1 || jobs[0].Spec.Kind != runcheck.KindHTTP || jobs[0].Spec.HTTP.URL != site.URL {
+	if len(jobs) != 1 || jobs[0].MonitorID != mon || jobs[0].Attempt != 1 || jobs[0].Spec.Kind != checkspec.KindHTTP || jobs[0].Spec.HTTP.URL != site.URL {
 		t.Fatalf("jobs = %+v", jobs)
 	}
 	if again := v.claim(t, a); len(again) != 0 {
@@ -172,7 +173,7 @@ func TestAnAgentRunsItsLocationsChecks(t *testing.T) {
 	}
 
 	// The spec survives the trip as JSON and runs.
-	res, err := runcheck.Execute(t.Context(), loopbackChecker(), jobs[0].Spec)
+	res, err := checkspec.Execute(t.Context(), loopbackChecker(), jobs[0].Spec)
 	if err != nil || !res.Success || res.StatusCode == nil || *res.StatusCode != http.StatusNoContent {
 		t.Fatalf("result = %+v, %v", res, err)
 	}

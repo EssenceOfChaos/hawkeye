@@ -27,6 +27,7 @@ import (
 	"hawkeye/internal/notifications"
 	"hawkeye/internal/queue"
 	"hawkeye/internal/regions"
+	"hawkeye/internal/results"
 	"hawkeye/internal/safehttp"
 	"hawkeye/internal/scheduler"
 	"hawkeye/internal/secrets"
@@ -62,7 +63,7 @@ func newEnv(t *testing.T) *env {
 }
 
 func (e *env) worker(cfg safehttp.Config) *worker.Worker {
-	return worker.New(e.pool, checks.NewChecker(cfg), checks.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, nil),
+	return worker.New(e.pool, checks.NewChecker(cfg), results.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, nil),
 		worker.Config{Concurrency: 5, PollInterval: 20 * time.Millisecond}, e.m, quiet).WithSecrets(testutil.SecretBox())
 }
 
@@ -311,7 +312,7 @@ func TestOutageAndRecoveryEndToEnd(t *testing.T) {
 	e.pool.Exec(t.Context(), `INSERT INTO notification_settings (organization_id, channel, destination, verified_at) VALUES ($1, 'email', 'owner@example.com', now())`, e.org)
 
 	w := worker.New(e.pool, checks.NewChecker(loopbackCfg()),
-		checks.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}),
+		results.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}),
 		worker.Config{Concurrency: 1, PollInterval: 10 * time.Millisecond}, e.m, quiet)
 	mail := &email.Memory{}
 	disp := notifications.NewDispatcher(e.pool, mail, notifications.DispatcherConfig{AppBaseURL: "https://app.example.com"}, e.m, quiet)
@@ -442,7 +443,7 @@ func TestRegionalWorkersRunTheirOwnRegionsAndLabelResults(t *testing.T) {
 	e.pool.Exec(t.Context(), `UPDATE monitors SET regions = '{us,eu}' WHERE id = $1`, id)
 	sched := scheduler.New(e.pool, scheduler.Config{}, e.m, quiet).WithRegions(set)
 	mk := func(region string) *worker.Worker {
-		return worker.New(e.pool, checks.NewChecker(loopbackCfg()), checks.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}).WithRegions(set),
+		return worker.New(e.pool, checks.NewChecker(loopbackCfg()), results.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}).WithRegions(set),
 			worker.Config{Concurrency: 1, PollInterval: 10 * time.Millisecond}, e.m, quiet).WithRegion(region)
 	}
 	us, eu := mk("us"), mk("eu")
@@ -595,7 +596,7 @@ func TestDNSMonitorOpensAndResolvesAnIncident(t *testing.T) {
 	dns := &dnsAnswers{}
 	dns.ip.Store(netip.MustParseAddr("93.184.216.34"))
 	w := worker.New(e.pool, checks.NewChecker(safehttp.Config{}).WithDNSResolver(dns),
-		checks.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}),
+		results.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}),
 		worker.Config{Concurrency: 1, PollInterval: 20 * time.Millisecond}, e.m, quiet).WithSecrets(testutil.SecretBox())
 	var id uuid.UUID
 	if err := e.pool.QueryRow(t.Context(), `INSERT INTO monitors (organization_id, name, url, check_interval_seconds, timeout_seconds, kind, dns_record_type, dns_expected)
@@ -678,7 +679,7 @@ func TestTraceContextIsSentAndItsTraceIDStored(t *testing.T) {
 // panicOnOutage stands in for the incident engine and panics when an outage is confirmed, like a bug in the code that reacts to one would.
 type panicOnOutage struct{ incidents.Engine }
 
-func (panicOnOutage) Opened(context.Context, pgx.Tx, uuid.UUID, checks.Outage) error {
+func (panicOnOutage) Opened(context.Context, pgx.Tx, uuid.UUID, results.Outage) error {
 	panic("incident engine bug")
 }
 
@@ -687,7 +688,7 @@ func TestACheckThatPanicsIsReturnedAsAnErrorAndItsJobRetried(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) }))
 	defer srv.Close()
 	id := e.monitor(t, srv.URL)
-	w := worker.New(e.pool, checks.NewChecker(loopbackCfg()), checks.NewStore(e.pool, checks.Thresholds{Failure: 1, Recovery: 1}, panicOnOutage{}),
+	w := worker.New(e.pool, checks.NewChecker(loopbackCfg()), results.NewStore(e.pool, checks.Thresholds{Failure: 1, Recovery: 1}, panicOnOutage{}),
 		worker.Config{Concurrency: 1, PollInterval: 10 * time.Millisecond}, e.m, quiet)
 	if _, err := e.sched.Tick(t.Context()); err != nil {
 		t.Fatal(err)

@@ -52,6 +52,7 @@ import (
 	"hawkeye/internal/organizations"
 	"hawkeye/internal/plans"
 	"hawkeye/internal/ratelimit"
+	"hawkeye/internal/results"
 	"hawkeye/internal/safehttp"
 	"hawkeye/internal/sitecheck"
 	"hawkeye/internal/sslcheck"
@@ -146,7 +147,7 @@ func buildApp(t *testing.T, pool *pgxpool.Pool, mail *email.Memory, rateLimit in
 		ClientLinks: clientlinks.NewService(pool, planSvc),
 		PageDomains: statuspagedomains.NewService(pool, planSvc, &statuspagedomains.Verifier{Resolver: dnsOrEmpty(o.dns), Target: "domains.app.test"}, "app.test"),
 		Badges:      badges.NewService(pool),
-		Heartbeats:  heartbeats.NewService(pool, checks.NewStore(pool, heartbeats.Thresholds, incidents.Engine{})),
+		Heartbeats:  heartbeats.NewService(pool, results.NewStore(pool, heartbeats.Thresholds, incidents.Engine{})),
 		Billing:     billing.NewService(pool, o.provider, o.billingCfg, metrics.New(), log),
 		Account:     account.NewService(pool, svc, o.provider, mail, log, "https://app.example.com"),
 		Contact:     contact.NewService(mail, log, "support@test.example", "alerts@test.example", "https://app.example.com"),

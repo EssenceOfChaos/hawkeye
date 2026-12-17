@@ -23,8 +23,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hawkeye/internal/auth"
-	"hawkeye/internal/checks"
 	"hawkeye/internal/plans"
+	"hawkeye/internal/results"
 	"hawkeye/internal/validation"
 )
 
@@ -36,7 +36,7 @@ const (
 	shownPrefixLen = 12
 	maxNameLen     = 60
 	// RegionPrefix starts a private location's region code in check_jobs and check_results ("pl:<location id>").
-	RegionPrefix = checks.PrivateRegionPrefix
+	RegionPrefix = results.PrivateRegionPrefix
 	// lastUsedRefresh limits how often an agent's requests write last_used_at and last_seen_at.
 	lastUsedRefresh = 15 * time.Second
 )

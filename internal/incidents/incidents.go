@@ -10,12 +10,12 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"hawkeye/internal/baselines"
-	"hawkeye/internal/checks"
 	"hawkeye/internal/notifications"
+	"hawkeye/internal/results"
 	"hawkeye/internal/secrets"
 )
 
-// Engine implements checks.Incidents. Its methods run inside the transaction that records the check result.
+// Engine implements results.Incidents. Its methods run inside the transaction that records the check result.
 type Engine struct {
 	// Box seals failure snapshots' body excerpts. Without it (heartbeat-only stores, tools), excerpts are not kept; the rest of the snapshot is.
 	Box *secrets.Box
@@ -24,7 +24,7 @@ type Engine struct {
 // Opened records a confirmed outage and what the confirming check saw (snapshot.go). o.Failures is the length of the current failure streak,
 // so the incident starts at the first failed check of the streak rather than at the confirming one.
 // At most one incident is open per monitor (partial unique index); a second call is a no-op.
-func (e Engine) Opened(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, o checks.Outage) error {
+func (e Engine) Opened(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, o results.Outage) error {
 	var orgID uuid.UUID
 	if err := tx.QueryRow(ctx, `SELECT organization_id FROM monitors WHERE id = $1`, monitorID).Scan(&orgID); err != nil {
 		return err
@@ -141,7 +141,7 @@ func (Engine) StoppedForPlan(ctx context.Context, tx pgx.Tx, monitorIDs []uuid.U
 // SlowStarted opens a slowdown for a monitor whose responses have stayed above its limit, and queues the slow-response alerts. At most one
 // slowdown is open per monitor (partial unique index); a second call is a no-op. A "slower than usual" slowdown freezes the monitor's baseline,
 // so the slow responses aren't learned as usual while it lasts.
-func (Engine) SlowStarted(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, s checks.SlowStart) error {
+func (Engine) SlowStarted(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, s results.SlowStart) error {
 	// What got slower, compared with the past week: said in the alert and on the monitor's page.
 	var cause string
 	if s.Timings != nil {
@@ -152,7 +152,7 @@ func (Engine) SlowStarted(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, s
 		cause = SlowCause(s.Timings, usual)
 	}
 	var p50, p90 *int
-	if s.Kind == checks.SlowKindUsual {
+	if s.Kind == results.SlowKindUsual {
 		p50, p90 = &s.UsualP50Ms, &s.UsualP90Ms
 	}
 	var id, orgID uuid.UUID
@@ -167,7 +167,7 @@ func (Engine) SlowStarted(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, s
 	if err != nil {
 		return err
 	}
-	if s.Kind == checks.SlowKindUsual {
+	if s.Kind == results.SlowKindUsual {
 		if _, err := baselines.Freeze(ctx, tx, monitorID); err != nil {
 			return err
 		}
@@ -182,7 +182,7 @@ func (Engine) SlowStarted(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, s
 }
 
 // SlowEnded closes the monitor's open slowdown, if any, and queues the "back to normal" alerts (or cancels a slow alert still held in quiet hours).
-// reason is checks.SlowEndRecovered or, for a "slower than usual" slowdown open for baselines.NewNormalAfter, checks.SlowEndNewNormal: then the
+// reason is results.SlowEndRecovered or, for a "slower than usual" slowdown open for baselines.NewNormalAfter, results.SlowEndNewNormal: then the
 // range the monitor's responses now have is recorded for the alert, and its baseline learns again from the last few days. A "slower than usual"
 // slowdown that recovered unfreezes the baseline.
 func (Engine) SlowEnded(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, at time.Time, reason string) error {
@@ -197,9 +197,9 @@ func (Engine) SlowEnded(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, at 
 	if err != nil {
 		return err
 	}
-	if kind == checks.SlowKindUsual {
+	if kind == results.SlowKindUsual {
 		switch reason {
-		case checks.SlowEndNewNormal:
+		case results.SlowEndNewNormal:
 			p50, p90, ok, err := baselines.Recent(ctx, tx, monitorID, at.Add(-baselines.RelearnWindow), at)
 			if err != nil {
 				return err

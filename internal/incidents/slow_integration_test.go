@@ -7,10 +7,11 @@ import (
 	"github.com/google/uuid"
 
 	"hawkeye/internal/checks"
+	"hawkeye/internal/results"
 )
 
 // timed records one successful check that took ms milliseconds, one minute after the previous check.
-func (e *env) timed(t *testing.T, store *checks.Store, monitor uuid.UUID, region string, ms int) checks.Outcome {
+func (e *env) timed(t *testing.T, store *results.Store, monitor uuid.UUID, region string, ms int) results.Outcome {
 	t.Helper()
 	e.clock = e.clock.Add(time.Minute)
 	r := checks.Result{CheckedAt: e.clock, FinishedAt: e.clock.Add(time.Duration(ms) * time.Millisecond), Success: true, ResponseTimeMs: &ms, Region: region}

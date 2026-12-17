@@ -10,12 +10,13 @@ import (
 	"hawkeye/internal/checks"
 	"hawkeye/internal/incidents"
 	"hawkeye/internal/regions"
+	"hawkeye/internal/results"
 )
 
 // regional records results as seen from named regions.
 type regional struct {
 	e     *env
-	store *checks.Store
+	store *results.Store
 }
 
 func newRegional(t *testing.T, plan string) *regional {
@@ -28,7 +29,7 @@ func newRegional(t *testing.T, plan string) *regional {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &regional{e: e, store: checks.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}).WithRegions(set)}
+	return &regional{e: e, store: results.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}).WithRegions(set)}
 }
 
 func (r *regional) monitor(t *testing.T, chosen ...string) uuid.UUID {
@@ -44,7 +45,7 @@ func (r *regional) monitor(t *testing.T, chosen ...string) uuid.UUID {
 	return id
 }
 
-func (r *regional) record(t *testing.T, monitor uuid.UUID, region string, ok bool) checks.Outcome {
+func (r *regional) record(t *testing.T, monitor uuid.UUID, region string, ok bool) results.Outcome {
 	t.Helper()
 	r.e.clock = r.e.clock.Add(time.Minute)
 	res := checks.Result{CheckedAt: r.e.clock, FinishedAt: r.e.clock.Add(100 * time.Millisecond), Success: ok, Region: region}
