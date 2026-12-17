@@ -41,20 +41,21 @@ type Plan struct {
 	TCPEnabled                  bool      `json:"tcp_enabled"`             // TCP port monitors
 	MaxClientLinks              int       `json:"max_client_links"`        // private view-only links for clients (docs/plan-client-links.md)
 	OTLPExportEnabled           bool      `json:"otlp_export_enabled"`     // each traced check's own spans sent to the organization's OTLP endpoint
+	MaxPrivateLocations         int       `json:"max_private_locations"`   // agents run inside the customer's network (docs/plan-private-locations.md)
 	Active                      bool      `json:"-"`
 }
 
 const planCols = `p.id, p.code, p.name, p.monthly_price_cents, p.annual_price_cents, p.max_monitors, p.minimum_check_interval_seconds,
 	p.history_retention_days, p.max_team_members, p.reports_enabled, p.branded_reports_enabled, p.maintenance_enabled, p.max_regions, p.max_domains, p.max_status_pages,
 	p.status_page_branding, p.status_page_white_label, p.api_write_enabled, p.active, p.max_workflows, p.max_workflow_steps, p.ai_drafts_enabled, p.max_status_page_domains, p.max_ai_analyses, p.tcp_enabled,
-	p.max_client_links, p.otlp_export_enabled`
+	p.max_client_links, p.otlp_export_enabled, p.max_private_locations`
 
 func scanPlan(row pgx.Row, extra ...any) (Plan, error) {
 	var p Plan
 	dest := append([]any{&p.ID, &p.Code, &p.Name, &p.MonthlyPriceCents, &p.AnnualPriceCents, &p.MaxMonitors, &p.MinimumCheckIntervalSeconds,
 		&p.HistoryRetentionDays, &p.MaxTeamMembers, &p.ReportsEnabled, &p.BrandedReportsEnabled, &p.MaintenanceEnabled, &p.MaxRegions, &p.MaxDomains, &p.MaxStatusPages,
 		&p.StatusPageBranding, &p.StatusPageWhiteLabel, &p.APIWriteEnabled, &p.Active, &p.MaxWorkflows, &p.MaxWorkflowSteps, &p.AIDraftsEnabled, &p.MaxStatusPageDomains, &p.MaxAIAnalyses, &p.TCPEnabled,
-		&p.MaxClientLinks, &p.OTLPExportEnabled}, extra...)
+		&p.MaxClientLinks, &p.OTLPExportEnabled, &p.MaxPrivateLocations}, extra...)
 	err := row.Scan(dest...)
 	return p, err
 }

@@ -31,10 +31,37 @@ var (
 	ErrWorkerOnly = errors.New("TCP monitors are checked by the worker only")
 )
 
-// Run checks the monitor now. As with checks.Checker, a failing website is a Result with Success false; the error is for a monitor that can't
-// be checked (ErrInactive, ErrHeartbeat, ErrWorkerOnly, ErrSetup), a database error, or ctx ending first. timeout, when above zero, caps the monitor's own
-// timeout (a deploy check has less time than a scheduled one).
+// Spec is one monitor's check, loaded and ready to run: exactly one of its targets is set. It holds the monitor's opened credentials, so it
+// is never stored or logged. It travels as JSON to private location agents (internal/agentapi), which run it with Execute.
+type Spec struct {
+	Kind     string            `json:"kind"` // KindHTTP, KindWorkflow, KindTCP or KindDNS
+	HTTP     *checks.Target    `json:"http,omitempty"`
+	Workflow *checks.Workflow  `json:"workflow,omitempty"`
+	TCP      *checks.TCPTarget `json:"tcp,omitempty"`
+	DNS      *checks.DNSTarget `json:"dns,omitempty"`
+}
+
+// The kinds of check a Spec holds. They are also the capabilities an agent lists.
+const (
+	KindHTTP     = "http"
+	KindWorkflow = "workflow"
+	KindTCP      = "tcp"
+	KindDNS      = "dns"
+)
+
+// Run checks the monitor now: Load, then Execute. As with checks.Checker, a failing website is a Result with Success false; the error is for a
+// monitor that can't be checked (ErrInactive, ErrHeartbeat, ErrWorkerOnly, ErrSetup), a database error, or ctx ending first. timeout, when above
+// zero, caps the monitor's own timeout (a deploy check has less time than a scheduled one).
 func Run(ctx context.Context, pool *pgxpool.Pool, checker *checks.Checker, box *secrets.Box, monitorID uuid.UUID, timeout time.Duration) (checks.Result, error) {
+	spec, err := Load(ctx, pool, box, monitorID, timeout)
+	if err != nil {
+		return checks.Result{}, err
+	}
+	return Execute(ctx, checker, spec)
+}
+
+// Load reads the monitor's check and opens its credentials. Errors as for Run, except ErrWorkerOnly, which only Execute knows.
+func Load(ctx context.Context, pool *pgxpool.Pool, box *secrets.Box, monitorID uuid.UUID, timeout time.Duration) (Spec, error) {
 	var t checks.Target
 	var enabled bool
 	var timeoutSecs, tcpPort int
@@ -56,21 +83,19 @@ func Run(ctx context.Context, pool *pgxpool.Pool, checker *checks.Checker, box *
 	t.ExpectedStatus = checks.StatusCodesFrom(expected, expectedCodes)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows) || err == nil && !enabled:
-		return checks.Result{}, ErrInactive
+		return Spec{}, ErrInactive
 	case err != nil:
-		return checks.Result{}, err
+		return Spec{}, err
 	case kind == monitors.TypeHeartbeat:
-		return checks.Result{}, ErrHeartbeat
-	case kind == monitors.TypeTCP && !checker.TCPEnabled():
-		return checks.Result{}, ErrWorkerOnly
+		return Spec{}, ErrHeartbeat
 	case kind == monitors.TypeTCP && (planPaused || !planHasTCP):
 		// The scheduler pauses such monitors; this covers a job queued before it did, so a downgraded plan stops TCP checks at once.
-		return checks.Result{}, ErrInactive
+		return Spec{}, ErrInactive
 	}
 	if t.Auth.Secret != "" {
 		plain, err := box.Open(t.Auth.Secret, monitorID.String())
 		if err != nil {
-			return checks.Result{}, fmt.Errorf("%w: open credentials: %w", ErrSetup, err)
+			return Spec{}, fmt.Errorf("%w: open credentials: %w", ErrSetup, err)
 		}
 		t.Auth.Secret = plain
 	}
@@ -80,17 +105,38 @@ func Run(ctx context.Context, pool *pgxpool.Pool, checker *checks.Checker, box *
 	}
 	switch {
 	case kind == monitors.TypeTCP:
-		return checker.CheckTCP(ctx, checks.TCPTarget{Host: t.URL, Port: tcpPort, Timeout: t.Timeout})
+		return Spec{Kind: KindTCP, TCP: &checks.TCPTarget{Host: t.URL, Port: tcpPort, Timeout: t.Timeout}}, nil
 	case kind == monitors.TypeWorkflow:
 		wf, err := monitors.Runnable(ctx, pool, box, monitorID)
 		if err != nil {
-			return checks.Result{}, fmt.Errorf("%w: load workflow: %w", ErrSetup, err)
+			return Spec{}, fmt.Errorf("%w: load workflow: %w", ErrSetup, err)
 		}
 		wf.CaptureBody, wf.TraceContext = t.CaptureBody, t.TraceContext
-		return checker.RunWorkflow(ctx, wf)
+		return Spec{Kind: KindWorkflow, Workflow: &wf}, nil
 	case dnsType != "":
-		return checker.CheckDNS(ctx, checks.DNSTarget{Host: t.URL, RecordType: dnsType, Expected: dnsExpected, Timeout: t.Timeout})
+		return Spec{Kind: KindDNS, DNS: &checks.DNSTarget{Host: t.URL, RecordType: dnsType, Expected: dnsExpected, Timeout: t.Timeout}}, nil
 	default:
-		return checker.Check(ctx, t)
+		return Spec{Kind: KindHTTP, HTTP: &t}, nil
 	}
+}
+
+// ErrBadSpec means a Spec names no target for its kind (only possible for one that came over the network).
+var ErrBadSpec = errors.New("check spec is incomplete")
+
+// Execute runs a loaded check.
+func Execute(ctx context.Context, checker *checks.Checker, spec Spec) (checks.Result, error) {
+	switch {
+	case spec.Kind == KindTCP && spec.TCP != nil:
+		if !checker.TCPEnabled() {
+			return checks.Result{}, ErrWorkerOnly
+		}
+		return checker.CheckTCP(ctx, *spec.TCP)
+	case spec.Kind == KindWorkflow && spec.Workflow != nil:
+		return checker.RunWorkflow(ctx, *spec.Workflow)
+	case spec.Kind == KindDNS && spec.DNS != nil:
+		return checker.CheckDNS(ctx, *spec.DNS)
+	case spec.Kind == KindHTTP && spec.HTTP != nil:
+		return checker.Check(ctx, *spec.HTTP)
+	}
+	return checks.Result{}, ErrBadSpec
 }

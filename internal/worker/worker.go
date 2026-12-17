@@ -190,14 +190,21 @@ func (w *Worker) ProcessOne(ctx context.Context) (worked bool, err error) {
 			"monitor_id", job.MonitorID, "category", res.ErrorCategory)
 		return true, w.complete(ctx, job)
 	}
+	return true, w.Finish(ctx, job, res)
+}
+
+// Finish records a check's result for its job: the result, incidents and alerts (checks.Store.Record), spans for OTLP export and metrics, then
+// either an immediate re-check from the same place or the job's completion. res.Region and res.Recheck must already be set. Private location
+// results take this path too (internal/agentapi), so a check from an agent is recorded exactly like one from our own regions.
+func (w *Worker) Finish(ctx context.Context, job *queue.Job, res checks.Result) error {
 	out, err := w.store.Record(ctx, job.MonitorID, res)
 	switch {
 	case errors.Is(err, checks.ErrDiscarded):
-		return true, w.complete(ctx, job)
+		return w.complete(ctx, job)
 	case err != nil:
 		w.m.WorkerErrors.WithLabelValues("record").Inc()
 		w.retry(ctx, job)
-		return true, err
+		return err
 	}
 
 	w.exportSpans(ctx, job.MonitorID, res)
@@ -215,11 +222,11 @@ func (w *Worker) ProcessOne(ctx context.Context) (worked bool, err error) {
 		// A first failure: check again soon from here, rather than waiting a whole interval to confirm it. The job is reused, not removed.
 		if err := queue.Recheck(ctx, w.pool, job.ID, w.store.RecheckDelay()); err != nil {
 			w.m.WorkerErrors.WithLabelValues("complete").Inc()
-			return true, err // the lease expiry runs it again as an ordinary check
+			return err // the lease expiry runs it again as an ordinary check
 		}
-		return true, nil
+		return nil
 	}
-	return true, w.complete(ctx, job)
+	return w.complete(ctx, job)
 }
 
 // mayBeOurNetwork is true for failures this server's own network trouble could cause. A response from the site (an error status, a failed

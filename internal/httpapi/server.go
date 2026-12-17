@@ -3,6 +3,7 @@ package httpapi
 
 import (
 	"context"
+	"hawkeye/internal/agentapi"
 	"log/slog"
 	"net/http"
 	"time"
@@ -83,6 +84,8 @@ type Options struct {
 	PageDomains   *statuspagedomains.Service // status pages on customers' own domains
 	Badges        *badges.Service            // public uptime badges; nil turns them off
 	Heartbeats    *heartbeats.Service        // heartbeat pings (/ping/<token>) and ping logs; nil turns them off
+	// Agents is the private location agents' API (/api/v1/agent/*, agent keys only, outside the session and CSRF middleware); nil turns it off.
+	Agents        *agentapi.Handler
 	Billing       *billing.Service
 	AdConversions *adconversions.Recorder // server-side conversion reports to OpenAI Ads; nil or disabled records nothing
 	Account       *account.Service
@@ -257,6 +260,9 @@ func registerAPI(e *echo.Echo, o Options) {
 			return &APIError{Status: http.StatusForbidden, Code: "CSRF_INVALID", Message: "Missing or invalid CSRF token."}
 		},
 	})
+	if o.Agents != nil {
+		o.Agents.Register(e)
+	}
 	v1 := e.Group("/api/v1", csrf)
 
 	perMin := o.AuthRateLimitPerMin
