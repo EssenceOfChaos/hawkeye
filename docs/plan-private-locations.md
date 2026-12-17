@@ -256,9 +256,21 @@ In order; the owner does the first three, nothing on a server.
 4. **Announce** to the waitlist from the staff page; remove `private_locations` from `waitlist.Features` and `Links` in a later release,
    once it is finished.
 
-Before many agents connect: load-test long polls with a few hundred simulated agents (see "Operations"). `cmd/loadtest` has no agent mode
-yet. Timeouts were checked: a claim waits at most 25 s, under the API's 30 s request and 35 s write timeouts, and Caddy sets no response
-timeout.
+**Load test (2026-12-17, `cmd/loadtest agents`).** The real agent API with production's server timeouts and API pool (20 connections),
+the real scheduler, worker and sweeper, and 300 real agents (`internal/agent`), all on one Mac with Postgres.app. Timeouts hold: a claim
+waits at most 25 s, under the API's 30 s request and 35 s write timeouts, and Caddy sets no response timeout.
+
+| run | checks on time | claim p95 | results p95 | open connections | API pool in use p95 / max | DB commits/s |
+|---|---|---|---|---|---|---|
+| 300 agents x 10 monitors at 60 s, plus 1,000 on our worker | all (0% late, both kinds) | 18 s (long poll) | 0.01 s | 600 | 6 / 20 | 816 |
+| 300 idle agents (no monitors) | n/a | 24 s (long poll) | n/a | 300 | 2 / 10 | 377 |
+
+No refusals, no stale or invalid results, no location marked offline, no missed checks. The cost is the database: a waiting claim
+looks for jobs every second (`agentapi.pollEvery`), so each connected agent costs about 1.25 transactions a second even when idle, and that
+grows with the number of agents, not with the checks. Fine for launch; before agents reach the thousands, poll less often or wake claims
+when the scheduler queues their jobs. Rerun on a server sized like production before then
+(`go run ./cmd/loadtest -db … agents -agents 300 -per-agent 10 -base 1000`).
+
 
 ## Follow-ups found while building
 

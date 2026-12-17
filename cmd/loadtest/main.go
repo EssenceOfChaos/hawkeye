@@ -3,17 +3,21 @@
 // It never touches real data: each run creates its own scratch database next to the one -db names, migrates it, and drops it at the end
 // (unless -keep). Point -db at a throwaway PostgreSQL sized like production, not at a production server.
 //
-// Two modes:
+// Three modes:
 //
 //	live  runs the real scheduler and worker (production settings) against a local fake site and reports whether monitors were checked on
 //	      time: gaps between checks, queue depth, scheduler lag, missed checks and database work per second.
 //	read  fills check_results with history at an interval and times the queries that read it (dashboard uptime, response-time chart,
 //	      status page, monthly report, history page), and reports storage per monitor-year.
+//	agents runs a few hundred real private location agents (internal/agent) against the real agent API, with production's server
+//	      timeouts and pool size, beside the real scheduler, worker and sweeper, and reports the long polls' cost: claim and result
+//	      timings, open connections, the API's pool, database work and whether the agents' monitors were checked on time.
 //
 // Examples (run each with -interval 60 and -interval 30 and compare):
 //
 //	go run ./cmd/loadtest -db postgres://postgres:pw@localhost:55432/postgres?sslmode=disable live -interval 30 -orgs 5 -duration 5m
 //	go run ./cmd/loadtest -db postgres://postgres:pw@localhost:55432/postgres?sslmode=disable read -interval 30 -monitors 50 -days 90
+//	go run ./cmd/loadtest -db postgres://postgres:pw@localhost:55432/postgres?sslmode=disable agents -agents 300 -per-agent 10 -base 2000
 //
 // An interval under 60 seconds needs the schema change sub-minute checks bring (monitors' CHECK and the Agency plan's minimum); the tool
 // applies that change to its scratch database only.
@@ -67,7 +71,7 @@ func main() {
 	dbURL := global.String("db", os.Getenv("LOADTEST_DATABASE_URL"), "admin URL of a throwaway PostgreSQL (or LOADTEST_DATABASE_URL); a scratch database is created beside it")
 	keep := global.Bool("keep", false, "keep the scratch database afterward (its name is printed)")
 	global.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: loadtest -db URL [-keep] live|read [flags]")
+		fmt.Fprintln(os.Stderr, "usage: loadtest -db URL [-keep] live|read|agents [flags]")
 		global.PrintDefaults()
 	}
 	_ = global.Parse(os.Args[1:])
@@ -86,6 +90,8 @@ func main() {
 		run = parseLive(args).run
 	case "read":
 		run = parseRead(args).run
+	case "agents":
+		run = parseAgents(args).run
 	default:
 		global.Usage()
 		os.Exit(2)

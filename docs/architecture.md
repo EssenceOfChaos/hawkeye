@@ -11,7 +11,7 @@ A modular monolith: one Go module, one PostgreSQL database, and separately runna
 cmd/api        REST API process (Echo)
 cmd/migrate    applies embedded SQL migrations
 cmd/oauthclient registers OAuth clients for the MCP server (Claude's connector)
-cmd/loadtest   measures what the engine and history queries cost at a given check interval, on a scratch database (docs/plan-sub-minute-checks.md)
+cmd/loadtest   measures what the engine and history queries cost at a given check interval (docs/plan-sub-minute-checks.md), and what private location agents' long polls cost (`agents`, docs/plan-private-locations.md), on a scratch database
 internal/auth          register/login/sessions/password reset/email verification (Argon2id, hashed tokens); social.go: sign-in with Google, GitHub and X (linking, confirming, sign-in methods)
 internal/socialauth    the Google, GitHub and X OAuth clients (PKCE): the address to send the browser to, and the code turned into an identity
 internal/organizations tenant access; every query scoped by membership; removing members and leaving
