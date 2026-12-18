@@ -50,8 +50,9 @@ at a third-party API with credentials they hold, as they could with a single API
 5-minute rules for writes, the rate limits and the Terms' "authorized to monitor" clause are the controls. Redaction hides values of 4 characters or
 more only: a shorter secret could appear in a summary that quotes it.
 
-1. **Privacy policy and Terms**: reviewed and approved by counsel on 2026-11-08 (`docs/legal-placeholders.md`). Resolved; have counsel look again
-   when a feature collects a new kind of personal data.
+1. **Privacy policy and Terms**: reviewed and approved by counsel on 2026-11-08, and every later change (including private locations and the
+   agent's license) on 2026-12-17 (`docs/legal-placeholders.md`). Resolved; have counsel look again when a feature collects a new kind of personal
+   data, and when the first EU or UK customer signs up.
 2. **`deploy/egress-filter.sh` is proven on the real hosts by every release.** `scripts/egress-refresh.sh` reloads changed rules and runs `scripts/verify-egress.sh` on production and each regional worker, and a failure alerts through healthchecks.io ("HawkEye egress firewall CODE"). Without the firewall a bug in `safehttp` would be exploitable.
 3. **No independent penetration test.** A security log now records sign-ins and changes (`docs/security.md#security-log`); it is append-only in the
    application, but a database superuser can still change it, and it is not shipped anywhere off the database.
