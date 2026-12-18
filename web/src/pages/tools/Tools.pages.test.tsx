@@ -49,6 +49,22 @@ describe('ToolsIndexPage', () => {
     expect(screen.getByRole('link', { name: 'Cron Expression Explainer' })).toHaveAttribute('href', '/tools/cron-expression-explainer')
   })
 
+  it('marks the website audit and the security report as new, until the date the marker ends', () => {
+    const marked = () => screen.getAllByRole('heading', { level: 2 }).filter((h) => /New$/.test(h.textContent ?? '')).map((h) => h.textContent)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2027-03-17T12:00:00Z'))
+      const { unmount } = renderPage(<ToolsIndexPage />)
+      expect(marked()).toEqual(['Website Audit New', 'Website Security Report New'])
+      unmount()
+      vi.setSystemTime(new Date('2027-03-19T12:00:00Z'))
+      renderPage(<ToolsIndexPage />)
+      expect(marked()).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('ends with a sign-up prompt', () => {
     renderPage(<ToolsIndexPage />)
     expect(screen.getByRole('heading', { name: 'Keep watching, not just checking' })).toBeInTheDocument()
