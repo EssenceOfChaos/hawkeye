@@ -37,6 +37,7 @@ import (
 	"hawkeye/internal/domaincheck"
 	"hawkeye/internal/domains"
 	"hawkeye/internal/email"
+	"hawkeye/internal/emailcheck"
 	"hawkeye/internal/errtrack"
 	"hawkeye/internal/headercheck"
 	"hawkeye/internal/healthcheck"
@@ -183,6 +184,7 @@ func run() error {
 		DNSLookup:     freeTools.dns,
 		DomainCheck:   freeTools.domain,
 		HeaderCheck:   freeTools.headers,
+		EmailCheck:    freeTools.email,
 		// "Set up from your domain" is for signed-in customers, so it stays on when the public free tools are turned off.
 		Discovery: discovery.New(safehttp.Config{}),
 		Drafts:    newDrafts(cfg.AnthropicAPIKey, log),
@@ -313,17 +315,19 @@ type freeToolSet struct {
 	dns     *dnslookup.Service
 	domain  *domaincheck.Service
 	headers *headercheck.Service
+	email   *emailcheck.Service
 }
 
 func newFreeTools(enabled bool, log *slog.Logger) freeToolSet {
 	if !enabled {
-		log.Info("free tools disabled (DISABLE_FREE_TOOLS): the SSL checker, website checker, DNS lookup, domain expiry checker and security headers checker answer 503")
+		log.Info("free tools disabled (DISABLE_FREE_TOOLS): the SSL checker, website checker, DNS lookup, domain expiry checker, security headers checker and email check answer 503")
 		return freeToolSet{}
 	}
 	// The zero safehttp.Config is the strict production destination policy: public addresses only, ports 80 and 443. The DNS lookup asks
-	// public resolvers over HTTPS, never this server's own resolver. The domain expiry checker asks registries with the same clients as the
+	// public resolvers over HTTPS, never this server's own resolver, and the email check reads its records through it. The domain expiry checker asks registries with the same clients as the
 	// worker's expiry job.
-	return freeToolSet{ssl: sslcheck.New(safehttp.Config{}), site: sitecheck.New(safehttp.Config{}), dns: dnslookup.New(dnslookup.PublicResolvers()),
+	dns := dnslookup.New(dnslookup.PublicResolvers())
+	return freeToolSet{ssl: sslcheck.New(safehttp.Config{}), site: sitecheck.New(safehttp.Config{}), dns: dns, email: emailcheck.New(dns),
 		domain:  domaincheck.New(domains.NewRDAP(safehttp.New(safehttp.Config{}, 20*time.Second)), domains.NewWHOIS()),
 		headers: headercheck.New(safehttp.Config{})}
 }
