@@ -238,11 +238,11 @@ export function PrivacyPage() {
         <li><strong>OpenAI (Ads measurement)</strong>: measurement of our own advertising in ChatGPT, unless you opt out, as described in Section 2.C and E. OpenAI receives page addresses that contain no personal information, page-view, sign-up and checkout events, your IP address, browser and device information, and, when a payment is confirmed, a subscription event with the plan and the price paid. From our servers it also receives the sign-up, checkout and purchase events with OpenAI’s own cookie values and a one-way hash of your account identifier.</li>
       </ul>
       <p>
-        To find when a domain’s registration expires, for your monitors and in our free domain expiry checker, we ask the public registry that runs the domain’s top-level domain (and the Internet Assigned Numbers Authority, which tells us which registry to ask). Those requests contain the domain name
+        To find when a domain’s registration expires, for your monitors and in our free tools, we ask the public registry that runs the domain’s top-level domain (and the Internet Assigned Numbers Authority, which tells us which registry to ask). Those requests contain the domain name
         and our server’s address, but nothing about your account, and registries handle them under their own policies.
       </p>
       <p>
-        Our free DNS lookup tool asks Cloudflare’s public DNS resolver, and Google Public DNS if Cloudflare does not answer, for the records of the domain you
+        Our free DNS lookup and website security report ask Cloudflare’s public DNS resolver, and Google Public DNS if Cloudflare does not answer, for the records of the domain you
         enter. Those requests contain the domain name and our server’s address, but nothing about you, and Cloudflare and Google handle them under their own policies.
       </p>
 

@@ -28,7 +28,7 @@ type Outcome = { state: 'loading' } | { state: 'done'; verdict: Verdict; host: s
 const ICON: Record<Tone | 'error', string> = { good: '✔', warn: '⚠', bad: '✖', none: '•', error: '?' }
 const TONE_TEXT: Record<Tone | 'error', string> = { good: 'Good', warn: 'Needs attention', bad: 'Problem', none: 'Note', error: 'Not checked' }
 
-function Part({ name, outcome, href }: { name: string; outcome: Outcome; href: string }) {
+function Part({ name, outcome, href, also }: { name: string; outcome: Outcome; href: string; also?: React.ReactNode }) {
   const tone = outcome.state === 'done' ? outcome.verdict.tone : outcome.state === 'error' ? 'error' : null
   return (
     <li className={`audit-part${tone ? ` audit-${tone}` : ''}`} aria-busy={outcome.state === 'loading'}>
@@ -44,6 +44,7 @@ function Part({ name, outcome, href }: { name: string; outcome: Outcome; href: s
         {outcome.state === 'loading' && <p className="hint">Checking…</p>}
         {outcome.state === 'done' && <p>{outcome.verdict.detail}</p>}
         {outcome.state === 'error' && <p>{outcome.message}</p>}
+        {outcome.state !== 'loading' && also}
       </div>
       {outcome.state !== 'loading' && <Link className="audit-more" to={href} aria-label={`Full report: ${name}`}>Full report</Link>}
     </li>
@@ -158,7 +159,8 @@ export function WebsiteAuditPage() {
             <ul className="audit-parts">
               {PARTS.map((p) => {
                 const o = outcomes[p.key]
-                return o ? <Part key={p.key} name={p.name} outcome={o} href={toolLink(p.path, checked)} /> : null
+                const also = p.key === 'headers' && <p>What else is exposed? <Link to={toolLink('/tools/security-report', checked)}>Security report</Link></p>
+                return o ? <Part key={p.key} name={p.name} outcome={o} href={toolLink(p.path, checked)} also={also} /> : null
               })}
             </ul>
           </section>

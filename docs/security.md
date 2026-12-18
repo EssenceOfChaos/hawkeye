@@ -448,6 +448,13 @@ cookie a site sets is never returned or kept. Values are cut at 400 characters, 
 so each request goes through that tool's parsing, `safehttp` client, per-IP and per-host limits and cache, and an audit costs one request of each
 tool's budget. The checker pages accept `?host=` only to fill in their field; a link never starts a check by itself.
 
+### Website security report (public, in the browser)
+
+`/tools/security-report` calls `ssl-check`, `header-check`, `domain-check` and `email-check` at once with the same input and orders what they found
+(`web/src/tools/securityReport.ts`), so each request has that tool's protections and limits, and a report costs one of each. It only requests the
+home page and reads public records; it never probes for files, ports or weaknesses, which would need proof that the visitor owns the site. The
+site isn't stored, isn't sent to analytics and isn't attached to a waitlist sign-up made from the page.
+
 ### Set up from a domain (signed in, outbound)
 
 `POST /api/v1/monitors/suggestions` (`internal/discovery`, also MCP `suggest_monitors`) needs a signed-in session or API key, and sends up to about a dozen requests to the named site and its `api.` subdomain, so it has the website checker's protections and more: like that checker it sends every request through the monitoring engine's `checks.Checker`, so through `safehttp` (public addresses only, ports 80 and 443, every redirect revalidated); only `GET` to fixed paths (`/`, a random path that detects sites answering every path, `/readyz`, `/healthz`, `/health`, `/api/health`), whatever the input contained; no custom headers or body; response bodies are drained by the checker (at most 64 KB) and never read, returned or stored, and an endpoint is judged by its status and content type alone; one MX lookup through the system resolver. The User-Agent is `HawkEye-Setup/1.0 (+https://hawkeye.observer/docs/getting-started)`. Limits: `internal/toolguard` (4 concurrent, 5 fresh lookups per host per 10 minutes, 60 s cache, 15 s deadline), 10/minute per IP and 30/hour per organization (shared with MCP). The cached report is shared across organizations, so the per-organization `already_monitored` flags are added to a copy. Nothing is created: the person picks, and each monitor is created through `POST /monitors` with its usual validation and plan limits. The domain is not stored. Tests: `internal/discovery`, `internal/httpapi/setup_integration_test.go`.

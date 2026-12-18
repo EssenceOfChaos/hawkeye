@@ -25,6 +25,7 @@ import { DnsLookupPage } from './pages/tools/DnsLookupPage'
 import { DomainExpiryPage } from './pages/tools/DomainExpiryPage'
 import { SecurityHeadersPage } from './pages/tools/SecurityHeadersPage'
 import { WebsiteAuditPage } from './pages/tools/WebsiteAuditPage'
+import { SecurityReportPage } from './pages/tools/SecurityReportPage'
 import { CronExplainerPage } from './pages/tools/CronExplainerPage'
 import { useScrollToTopOnNavigation } from './scroll'
 import { findPage, usePageMeta } from './usePageMeta'
@@ -136,6 +137,7 @@ export function AppRoutes() {
       <Route path="/tools" element={<ToolsIndexPage />} />
       <Route path="/tools/cron-expression-explainer" element={<CronExplainerPage />} />
       <Route path="/tools/website-audit" element={<WebsiteAuditPage />} />
+      <Route path="/tools/security-report" element={<SecurityReportPage />} />
       <Route path="/tools/is-website-down" element={<WebsiteStatusPage />} />
       <Route path="/tools/dns-lookup" element={<DnsLookupPage />} />
       <Route path="/tools/domain-expiry-checker" element={<DomainExpiryPage />} />

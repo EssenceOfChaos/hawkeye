@@ -1,4 +1,4 @@
-import { BanknotesIcon, CalculatorIcon, CalendarDaysIcon, ClipboardDocumentCheckIcon, ClockIcon, GlobeAltIcon, LockClosedIcon, ShieldCheckIcon, SignalIcon } from '@heroicons/react/24/outline'
+import { BanknotesIcon, CalculatorIcon, CalendarDaysIcon, ClipboardDocumentCheckIcon, ClockIcon, GlobeAltIcon, LockClosedIcon, ShieldCheckIcon, ShieldExclamationIcon, SignalIcon } from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
 import { trackEvent } from '../../analytics'
 import { useAuth } from '../../auth'
@@ -7,6 +7,7 @@ import { CookieSettingsButton } from '../../components/CookieBanner'
 
 const TOOLS = [
   { to: '/tools/website-audit', Icon: ClipboardDocumentCheckIcon, title: 'Website Audit', text: 'Check a site’s uptime, SSL certificate, domain expiry, DNS and security headers at once, with what to fix.' },
+  { to: '/tools/security-report', Icon: ShieldExclamationIcon, title: 'Website Security Report', text: 'See what’s exposed on a live site, from its certificate and headers to email spoofing, and how to fix it.' },
   { to: '/tools/is-website-down', Icon: SignalIcon, title: 'Is My Website Down?', text: 'Check whether a website answers right now, with its HTTP status code and response time.' },
   { to: '/tools/ssl-certificate-checker', Icon: LockClosedIcon, title: 'SSL Certificate Checker', text: 'Enter a domain to see when its SSL certificate expires, who issued it and whether browsers will trust it.' },
   { to: '/tools/dns-lookup', Icon: GlobeAltIcon, title: 'DNS Lookup', text: 'See a domain’s A, AAAA, CNAME, MX, NS, TXT, SOA and CAA records, with their TTLs, as a public resolver sees them.' },

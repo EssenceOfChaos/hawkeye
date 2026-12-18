@@ -636,13 +636,17 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .audit-part { display: flex; gap: .8rem; align-items: flex-start; border: 1px solid var(--line); border-radius: .5rem; padding: .7rem .9rem;
   background: #08172b99; }
 .audit-part > div { flex: 1; min-width: 0; }
-.audit-part h3 { margin: 0; font-size: 1rem; }
+.audit-part h3, .audit-part h4 { margin: 0; font-size: 1rem; }
 .audit-part p { margin: .15rem 0 0; overflow-wrap: anywhere; }
 .audit-icon { width: 1.3rem; flex: none; text-align: center; font-weight: 700; line-height: 1.5; }
 .audit-good .audit-icon, .audit-good .audit-headline { color: var(--up); }
 .audit-warn .audit-icon, .audit-warn .audit-headline { color: var(--warn); }
 .audit-bad .audit-icon, .audit-bad .audit-headline { color: var(--down); }
 .audit-none .audit-icon, .audit-error .audit-icon { color: var(--muted); }
+.report-fix p { margin-top: .4rem; }
+.tool-report > h3 { margin: 1.4rem 0 0; font-size: 1rem; }
+.tool-report > h3 button.linklike { font: inherit; }
+.report-today { margin-top: 1rem; }
 .audit-more { flex: none; align-self: center; font-size: .9rem; white-space: nowrap; }
 @media (max-width: 540px) {
   .audit-part { flex-wrap: wrap; row-gap: .3rem; }
