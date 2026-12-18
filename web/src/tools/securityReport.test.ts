@@ -165,7 +165,7 @@ describe('singleFailure', () => {
 
   it('says a mistyped subdomain doesn’t exist, though its domain does', () => {
     const f = failed('HOST_NOT_FOUND', 'We could not find that domain.')
-    expect(singleFailure({ ...good, ssl: f, headers: f }, 'wwww.example.com')).toBe('We couldn’t find wwww.example.com. We could not find that domain.')
+    expect(singleFailure({ ...good, ssl: f, headers: f }, 'wwww.example.com')).toBe('We couldn’t find wwww.example.com. Check the spelling and try again.')
   })
 
   it('says when the name isn’t registered at all', () => {

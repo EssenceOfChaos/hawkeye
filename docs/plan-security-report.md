@@ -1,6 +1,6 @@
 # Plan: free security report
 
-Status: **approved** (2026-12-18), not built yet. Build plan: `docs/superpowers/plans/2026-12-18-security-report.md`.
+Status: **built** (2026-12-18), not in production yet. The 60 days of the decision rule start the day it is. Build plan (local only): `docs/superpowers/plans/2026-12-18-security-report.md`.
 
 Step 1 of HawkEye Security: a free page that tells someone what is exposed on their live site and how to fix it, and measures whether people want
 HawkEye to keep watching. Steps 2 (paid security monitoring) and later are not designed here; they depend on what this step shows.
@@ -77,9 +77,10 @@ COULDN'T CHECK (1)
 - If no problems are found: "No problems found in what we checked", never "secure" or "safe". With a failed check: "No problems found in the
   checks that ran."
 - If every check fails for the same reason (a typo, a private address, a name that doesn't exist), show one message, as the audit does.
+- Within each group the order is by urgency and effect: certificate, registration, HTTPS, redirect, DMARC, SPF, then the browser protections.
 - If the site itself can't be found, show that one message, even when the domain's other checks answered.
 - If the home page answers with an error (a 403 from a bot blocker, say), its headers may describe the error page and not the site, so browser
-  protection goes under "Couldn't check" with that reason.
+  protection goes under "Couldn't check" with that reason, and a missing http to https redirect isn't reported (the blocker answers plain http too).
 - A site on a provider's domain (`name.github.io`) has no registration or email of its own: those two are listed as not checked, with the reason.
 - `?host=` fills in the field but never starts a check, as on the other tools.
 - "How to fix" opens in place, with the `button.disclosure` chevron. It has one or two sentences, and an example where one is safe to copy.
@@ -89,7 +90,7 @@ COULDN'T CHECK (1)
 
 | Area | Finding | Fix first | Worth fixing |
 |---|---|---|---|
-| Connection | Certificate | expired or not trusted | expires soon (the SSL checker's own rule) |
+| Connection | Certificate | expired or not trusted | expires soon (the SSL checker's own rule), or a weak key or signature |
 | Connection | HTTPS | not served over HTTPS | |
 | Connection | http to https redirect | plain http serves the site or redirects elsewhere | |
 | Browser protection | The six graded headers | | missing or weak |
@@ -140,7 +141,7 @@ With A, the audit stays as it is, except that its headers line also links to the
 - The feature is **not** added to the landing page's "Coming soon" cards: the waitlist doesn't record where a sign-up came from, so only the
   report page may feed this count. The failed-confirmation message, which sends people back to the home page, becomes neutral.
 
-**Privacy.** The site checked is not stored, logged or sent to analytics, and is not attached to the waitlist sign-up. So at launch HawkEye can't
+**Privacy.** The site checked is not stored, sent to analytics or logged above debug level, and is not attached to the waitlist sign-up. So at launch HawkEye can't
 start watching the site for them; the launch email links to setting it up. The waitlist address is already covered by the privacy policy. The
 policy's sentence about asking domain registries names only the domain expiry checker, and should say "free tools".
 

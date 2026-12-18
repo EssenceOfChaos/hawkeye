@@ -214,7 +214,7 @@ export function singleFailure(a: Answers, host: string): string | null {
   if (ssl.ok || site.ok) return null
   if (!domain.ok && !mail.ok && [site, domain, mail].every((x) => x.code === ssl.code)) return site.message
   if (ssl.code === 'HOST_NOT_FOUND' && site.code === 'HOST_NOT_FOUND') {
-    return `We couldn’t find ${host}. ${!domain.ok && domain.code === 'DOMAIN_NOT_REGISTERED' ? domain.message : site.message}`
+    return `We couldn’t find ${host}. ${!domain.ok && domain.code === 'DOMAIN_NOT_REGISTERED' ? domain.message : 'Check the spelling and try again.'}`
   }
   return null
 }
