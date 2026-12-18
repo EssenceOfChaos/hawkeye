@@ -68,9 +68,9 @@ describe('SecurityReportPage', () => {
     expect(screen.getByRole('button', { name: 'Check security' })).toBeDisabled()
   })
 
-  it('runs the four checks on what was typed and lists the problems, what to fix first at the top', async () => {
+  it('runs the four checks on the host that was typed and lists the problems, what to fix first at the top', async () => {
     const posts = stub(answers())
-    await check('https://example.com/account')
+    await check('http://example.com/account')
     expect(await screen.findByRole('heading', { name: 'example.com: 4 things to fix' })).toBeInTheDocument()
     const groups = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
     expect(groups).toEqual(['Fix first', 'Worth fixing', 'Looks good (6)'])
@@ -78,7 +78,7 @@ describe('SecurityReportPage', () => {
       'Anyone can send email that looks like it’s from example.com', 'No Content Security Policy', 'Cookies can be sent without encryption', 'The server shows its software version',
     ])
     expect(posts.map((p) => p.url.replace(/.*\/tools\//, '')).sort()).toEqual(['domain-check', 'email-check', 'header-check', 'ssl-check'])
-    for (const p of posts) expect(p.body).toEqual({ host: 'https://example.com/account' })
+    for (const p of posts) expect(p.body).toEqual({ host: 'example.com' }) // only the host: http:// would have the header check read the site without https
     expect(trackEvent).toHaveBeenCalledWith('tool_use', { tool: 'security-report' })
     expect(trackEvent).toHaveBeenCalledWith('tool_result', { tool: 'security-report', status: '4' })
     expect(JSON.stringify(vi.mocked(trackEvent).mock.calls)).not.toContain('example.com') // never the site

@@ -180,11 +180,19 @@ func TestServerInfoAndXSSProtection(t *testing.T) {
 	if f := find(t, fs, IDXSSProtection); f.Result != Info {
 		t.Errorf("xss: %+v", f)
 	}
-	// A name without a version says nothing worth noting, and X-XSS-Protection: 0 is the advice.
-	fs, _ = Analyze(headers("Server", "cloudflare", "X-XSS-Protection", "0"), true, redirectOK)
-	for _, f := range fs {
-		if f.ID == IDServerInfo || f.ID == IDXSSProtection {
-			t.Errorf("unexpected %+v", f)
+	// A name without a version says nothing worth noting, though it may have a digit in it, and X-XSS-Protection: 0 is the advice.
+	for _, server := range []string{"cloudflare", "AmazonS3", "ECS (nyb/1D2E)"} {
+		fs, _ = Analyze(headers("Server", server, "X-XSS-Protection", "0"), true, redirectOK)
+		for _, f := range fs {
+			if f.ID == IDServerInfo || f.ID == IDXSSProtection {
+				t.Errorf("unexpected %+v", f)
+			}
+		}
+	}
+	for _, server := range []string{"Microsoft-IIS/10.0", "PHP/8", "Apache/2.4.1 (Unix)", "Phusion Passenger 6.0.4", "Werkzeug/2 Python/3"} {
+		fs, _ = Analyze(headers("Server", server), true, redirectOK)
+		if f := find(t, fs, IDServerInfo); f.Result != Warn {
+			t.Errorf("%s: %+v", server, f)
 		}
 	}
 }
@@ -336,6 +344,64 @@ func TestRealPlainHTTPServingTheSiteFailsTheRedirect(t *testing.T) {
 	}
 	if f := find(t, r.Findings, IDHTTPSRedirect); f.Result != Info {
 		t.Errorf("port 80 closed: %+v", f)
+	}
+}
+
+// The http redirect is judged by where it ends, as a visitor's browser would.
+func TestRealHTTPRedirectIsFollowedToItsEnd(t *testing.T) {
+	ok := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+	to := func(url string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, url, http.StatusMovedPermanently) }
+	}
+	viaWWW := func(end http.Handler) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if r.Host == "example.com" {
+				to("http://www.example.com/")(w, r)
+				return
+			}
+			end.ServeHTTP(w, r)
+		}
+	}
+	status := func(code int) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(code) }
+	}
+	for name, c := range map[string]struct {
+		plain  http.Handler
+		result string
+	}{
+		"http, then https":              {viaWWW(to("https://www.example.com/")), Pass},
+		"http only":                     {viaWWW(ok), Fail},
+		"http, then an error":           {viaWWW(status(http.StatusNotFound)), Info},
+		"a loop":                        {to("http://example.com/"), Info},
+		"no site on port 80":            {status(http.StatusNotFound), Info},
+		"a bot blocker on port 80":      {status(http.StatusForbidden), Info},
+		"straight to https":             {to("https://example.com/"), Pass},
+		"the site, without redirecting": {ok, Fail},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, err := realService(t, "93.184.216.34", ok, c.plain).Inspect(context.Background(), "example.com")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if f := find(t, r.Findings, IDHTTPSRedirect); f.Result != c.result || f.Detail == "" {
+				t.Errorf("%+v, want %s", f, c.result)
+			}
+		})
+	}
+}
+
+// Someone who asked for http:// must not decide what the next visitor, who asked for the site, is told.
+func TestRealAnAnswerForHTTPIsNotReusedForTheSite(t *testing.T) {
+	ok := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+	s := realService(t, "93.184.216.34", ok, ok)
+	for _, in := range []string{"http://example.com", "example.com", "example.com:80", "https://example.com"} {
+		r, err := s.Inspect(context.Background(), in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := in == "example.com" || in == "https://example.com"; r.HTTPS != want {
+			t.Errorf("%s: https %v, want %v", in, r.HTTPS, want)
+		}
 	}
 }
 

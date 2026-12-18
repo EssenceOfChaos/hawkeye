@@ -9,6 +9,7 @@ package emailcheck
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -40,15 +41,18 @@ const (
 
 // Codes say what was found.
 const (
-	CodeOK          = "ok"
-	CodeMissing     = "missing"
-	CodeUnavailable = "unavailable"
-	CodeInvalid     = "invalid"      // DMARC: several records, or no usable policy
-	CodeMonitorOnly = "monitor_only" // DMARC: p=none
-	CodeMultiple    = "multiple"     // SPF: several records, which mail servers treat as an error
-	CodeAllowAll    = "allow_all"    // SPF: +all
-	CodeNeutral     = "neutral"      // SPF: ?all
-	CodeNoAll       = "no_all"       // SPF: no all and no redirect=
+	CodeOK             = "ok"
+	CodeMissing        = "missing"
+	CodeUnavailable    = "unavailable"
+	CodeInvalid        = "invalid"         // DMARC: several records, or no usable version or policy
+	CodeMonitorOnly    = "monitor_only"    // DMARC: p=none, with reports sent somewhere
+	CodeNoReports      = "no_reports"      // DMARC: p=none and no rua, so nobody hears about fakes either
+	CodePartial        = "partial"         // DMARC: p=quarantine for only a share of the mail
+	CodeSubdomainsOpen = "subdomains_open" // DMARC: the domain is protected, but sp=none leaves its subdomains out
+	CodeMultiple       = "multiple"        // SPF: several records, which mail servers treat as an error
+	CodeAllowAll       = "allow_all"       // SPF: +all
+	CodeNeutral        = "neutral"         // SPF: ?all
+	CodeNoAll          = "no_all"          // SPF: no all and no redirect=
 )
 
 // Finding is the verdict on one of the two records.
@@ -135,16 +139,26 @@ func (s *Service) run(ctx context.Context, domain string) (Report, error) {
 	return Report{Domain: domain, CheckedAt: s.now().UTC(), Findings: []Finding{dmarcFinding, spfFinding}}, nil
 }
 
-// dmarc judges the TXT records of _dmarc.<domain> (RFC 7489). A domain with several DMARC records is treated as having none.
+// dmarc judges the TXT records of _dmarc.<domain> (RFC 7489). A domain with several DMARC records is treated as having none. The version must be
+// exactly DMARC1: mail servers skip a record that writes it any other way.
 func dmarc(values []string) Finding {
 	var found []string
+	miswritten := ""
 	for _, v := range values {
 		first, _, _ := strings.Cut(v, ";")
-		if tag, val := tagValue(first); tag == "v" && strings.EqualFold(val, "DMARC1") {
+		switch tag, val := tagValue(first); {
+		case tag != "v":
+		case val == "DMARC1":
 			found = append(found, v)
+		case strings.EqualFold(val, "DMARC1"):
+			miswritten = v
 		}
 	}
 	f := Finding{ID: IDDMARC}
+	if len(found) == 0 && miswritten != "" {
+		f.Result, f.Code, f.Value = Fail, CodeInvalid, shorten(miswritten)
+		return f
+	}
 	if len(found) == 0 {
 		f.Result, f.Code = Fail, CodeMissing
 		return f
@@ -154,20 +168,31 @@ func dmarc(values []string) Finding {
 		f.Result, f.Code = Fail, CodeInvalid
 		return f
 	}
-	policy := ""
+	tags := map[string]string{}
 	for _, part := range strings.Split(found[0], ";") {
-		if tag, val := tagValue(part); tag == "p" {
-			policy = strings.ToLower(val)
-			break
+		tag, val := tagValue(part)
+		if _, seen := tags[tag]; !seen {
+			tags[tag] = val
 		}
 	}
-	switch policy {
-	case "quarantine", "reject":
-		f.Result, f.Code = Pass, CodeOK
-	case "none":
+	policy := strings.ToLower(tags["p"])
+	pct, err := strconv.Atoi(tags["pct"])
+	if err != nil {
+		pct = 100 // absent, or not a number
+	}
+	switch {
+	case policy == "none" && tags["rua"] == "":
+		f.Result, f.Code = Warn, CodeNoReports
+	case policy == "none":
 		f.Result, f.Code = Warn, CodeMonitorOnly
-	default:
+	case policy != "quarantine" && policy != "reject":
 		f.Result, f.Code = Fail, CodeInvalid
+	case policy == "quarantine" && pct < 100: // the rest is delivered; with p=reject it is quarantined, which still protects (section 6.6.4)
+		f.Result, f.Code = Warn, CodePartial
+	case strings.EqualFold(tags["sp"], "none"):
+		f.Result, f.Code = Warn, CodeSubdomainsOpen
+	default:
+		f.Result, f.Code = Pass, CodeOK
 	}
 	return f
 }

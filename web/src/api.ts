@@ -1338,7 +1338,7 @@ export interface HeaderReport {
 export interface EmailFinding {
   id: 'dmarc' | 'spf'
   result: 'pass' | 'warn' | 'fail' | 'unknown'
-  code: 'ok' | 'missing' | 'unavailable' | 'invalid' | 'monitor_only' | 'multiple' | 'allow_all' | 'neutral' | 'no_all'
+  code: 'ok' | 'missing' | 'unavailable' | 'invalid' | 'monitor_only' | 'no_reports' | 'partial' | 'subdomains_open' | 'multiple' | 'allow_all' | 'neutral' | 'no_all'
   /** The record, shortened. */
   value?: string
 }

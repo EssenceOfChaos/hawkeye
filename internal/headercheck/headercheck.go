@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -149,7 +150,11 @@ func (s *Service) Inspect(ctx context.Context, input string) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	return s.guard.Do(ctx, t.Host, func(ctx context.Context) (Report, error) { return s.run(ctx, t) })
+	key := t.Host
+	if t.Scheme == "http" || (t.Scheme == "" && t.Port == "80") {
+		key = "http://" + t.Host // asked for plain http: not the answer for someone who asked for the site
+	}
+	return s.guard.Do(ctx, key, func(ctx context.Context) (Report, error) { return s.run(ctx, t) })
 }
 
 func (s *Service) run(ctx context.Context, t publichost.Target) (Report, error) {
@@ -235,7 +240,8 @@ func classify(err error) error {
 	return &UnreachableError{Reason: ReasonOther}
 }
 
-// httpRedirect asks for http://host/ without following redirects, to see whether plain http sends visitors to https.
+// httpRedirect asks for http://host/ to see whether plain http sends visitors to https, at once or after other http addresses
+// (http://example.com, http://www.example.com, https://www.example.com is common).
 func (s *Service) httpRedirect(ctx context.Context, host string) Finding {
 	f := Finding{ID: IDHTTPSRedirect, Header: "http:// → https://"}
 	res, err := s.get(ctx, "http://"+host+"/", false)
@@ -246,8 +252,21 @@ func (s *Service) httpRedirect(ctx context.Context, host string) Finding {
 		f.Result, f.Value = Pass, strconv.Itoa(res.StatusCode)+" → "+shorten(res.Header.Get("Location"))
 		f.Detail = "Plain http redirects to https."
 	case res.StatusCode >= 300 && res.StatusCode < 400:
-		f.Result, f.Value = Fail, strconv.Itoa(res.StatusCode)+" → "+shorten(res.Header.Get("Location"))
-		f.Detail = "Plain http redirects, but not to an https address."
+		f.Value = strconv.Itoa(res.StatusCode) + " → " + shorten(res.Header.Get("Location"))
+		end, err := s.get(ctx, "http://"+host+"/", true)
+		switch {
+		case err != nil:
+			f.Result, f.Detail = Info, "Plain http redirects, but we couldn’t follow it to the end, so we can’t tell whether it leads to https."
+		case end.Request.URL.Scheme == "https":
+			f.Result, f.Detail = Pass, "Plain http redirects to https, after another http address. Redirecting straight to https is better."
+		case end.StatusCode >= 400:
+			f.Result, f.Detail = Info, fmt.Sprintf("Plain http redirects to an http address that answers with status %d, so it doesn’t serve the site.", end.StatusCode)
+		default:
+			f.Result, f.Detail = Fail, "Plain http redirects, but not to an https address."
+		}
+	case res.StatusCode >= 400: // nothing there, or a bot blocker
+		f.Result, f.Value = Info, strconv.Itoa(res.StatusCode)
+		f.Detail = fmt.Sprintf("Plain http answered our check with status %d, not the site, so we can’t tell where it sends visitors.", res.StatusCode)
 	default:
 		f.Result, f.Value = Fail, strconv.Itoa(res.StatusCode)
 		f.Detail = "Plain http serves the site instead of redirecting to https, so a visitor who types the address without https:// isn’t protected."
@@ -543,11 +562,14 @@ func coop(h http.Header) Finding {
 	return f
 }
 
+// versionRE finds a version number (nginx/1.18.0, PHP/8, 4.0.30319), and not any digit: "AmazonS3" announces none.
+var versionRE = regexp.MustCompile(`\d+\.\d|/\d+(?:$|[\s;,)])`)
+
 // serverInfo reports software versions the site announces; absent, or without a version, there is nothing to say.
 func serverInfo(h http.Header) (Finding, bool) {
 	var shown []string
 	for _, name := range []string{"Server", "X-Powered-By", "X-AspNet-Version", "X-AspNetMvc-Version"} {
-		if v, ok := get(h, name); ok && strings.ContainsAny(v, "0123456789") {
+		if v, ok := get(h, name); ok && versionRE.MatchString(v) {
 			shown = append(shown, name+": "+v)
 		}
 	}

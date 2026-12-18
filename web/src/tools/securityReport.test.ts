@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DomainReport, EmailFinding, EmailReport, HeaderFinding, HeaderReport, SslReport } from '../api'
-import { reportHeading, reportHost, reportItems, singleFailure, type Answer, type Answers, type Item } from './securityReport'
+import { reportHeading, reportHost, reportItems, singleFailure, siteHost, type Answer, type Answers, type Item } from './securityReport'
 
 const ok = <T,>(report: T): Answer<T> => ({ ok: true, report })
 const failed = (code: string, message = `${code} message`) => ({ ok: false as const, code, message })
@@ -24,7 +24,7 @@ const domain: DomainReport = { domain: 'example.com', checked_at: '', source: 'r
 const email = (dmarc: EmailFinding['code'] = 'ok', spf: EmailFinding['code'] = 'ok'): EmailReport => ({
   domain: 'example.com', checked_at: '',
   findings: [
-    { id: 'dmarc', code: dmarc, result: dmarc === 'ok' ? 'pass' : dmarc === 'unavailable' ? 'unknown' : dmarc === 'monitor_only' ? 'warn' : 'fail' },
+    { id: 'dmarc', code: dmarc, result: dmarc === 'ok' ? 'pass' : dmarc === 'unavailable' ? 'unknown' : ['monitor_only', 'no_reports', 'partial', 'subdomains_open'].includes(dmarc) ? 'warn' : 'fail' },
     { id: 'spf', code: spf, result: spf === 'ok' ? 'pass' : spf === 'unavailable' ? 'unknown' : spf === 'multiple' || spf === 'allow_all' ? 'fail' : 'warn' },
   ],
 })
@@ -54,6 +54,9 @@ describe('reportItems', () => {
     ['dmarc', { email: ok(email('missing')) }, 'first', 'Anyone can send email that looks like it’s from example.com'],
     ['dmarc', { email: ok(email('invalid')) }, 'first', 'Anyone can send email that looks like it’s from example.com'],
     ['dmarc', { email: ok(email('monitor_only')) }, 'worth', 'Fake email from example.com is watched, not blocked'],
+    ['dmarc', { email: ok(email('no_reports')) }, 'worth', 'Fake email from example.com isn’t blocked'],
+    ['dmarc', { email: ok(email('partial')) }, 'worth', 'Not all fake email from example.com is blocked'],
+    ['dmarc', { email: ok(email('subdomains_open')) }, 'worth', 'Fake email from subdomains of example.com isn’t blocked'],
     ['spf', { email: ok(email('ok', 'multiple')) }, 'first', 'The list of servers allowed to send email for example.com doesn’t work'],
     ['spf', { email: ok(email('ok', 'allow_all')) }, 'first', 'The list of servers allowed to send email for example.com doesn’t work'],
     ['spf', { email: ok(email('ok', 'missing')) }, 'worth', 'No list of servers allowed to send email for example.com'],
@@ -89,6 +92,19 @@ describe('reportItems', () => {
     expect(spf.fix?.example).toBeUndefined()
   })
 
+  it('tells someone with no DMARC reports to ask for them before blocking anything', () => {
+    const [dmarc] = items({ email: ok(email('no_reports')) })
+    expect(dmarc.detail).not.toContain('reports fakes')
+    expect(dmarc.fix?.text).toMatch(/^First add rua=mailto:/)
+  })
+
+  it('says to replace the SPF record’s all, since a second one after it is never read', () => {
+    const fix = (code: EmailFinding['code']) => items({ email: ok(email('ok', code)) }).find((i) => i.id === 'spf')?.fix?.text
+    expect(fix('allow_all')).toMatch(/^Replace /)
+    expect(fix('neutral')).toMatch(/^Replace \?all /)
+    expect(fix('no_all')).toMatch(/^End the record with ~all/)
+  })
+
   it('names the registered domain in the email findings, not the host', () => {
     const r = { ...email('missing'), domain: 'example.co.uk', host: 'shop.example.co.uk' }
     const dmarc = items({ email: ok(r) })[0]
@@ -107,6 +123,16 @@ describe('reportItems', () => {
     const list = items({ ssl: failed('CONNECT_FAILED'), headers: ok(plain) })
     expect(problems(list).map((i) => i.id)).toEqual(['https'])
     expect(at('unchecked', list)).toEqual([])
+  })
+
+  it('says the certificate wasn’t checked when that check didn’t run, though the page came over http', () => {
+    const plain = ok(headers([], { https: false, https_error: 'tls' }))
+    for (const code of ['HOST_RATE_LIMITED', 'BUSY', 'HOST_TIMEOUT']) expect(at('unchecked', items({ ssl: failed(code), headers: plain }))).toEqual(['certificate'])
+    for (const code of ['CONNECT_FAILED', 'NO_TLS']) expect(at('unchecked', items({ ssl: failed(code), headers: plain }))).toEqual([])
+  })
+
+  it('doesn’t call cookies good on a page read over http, where Secure isn’t judged', () => {
+    expect(items({ headers: ok(headers([], { https: false })) }).map((i) => i.id)).not.toContain('cookies')
   })
 
   it('doesn’t judge the headers of an error page', () => {
@@ -143,7 +169,7 @@ describe('reportItems', () => {
     const every: Partial<Answers>[] = [
       {}, { ssl: ok({ ...ssl, status: 'expired' }) }, { ssl: ok({ ...ssl, status: 'invalid' }) }, { ssl: ok({ ...ssl, status: 'expiring' }) },
       { headers: ok(headers([], { https: false })) }, { headers: ok(headers([...HEADER_IDS, 'server_info' as const].map((id) => header(id, 'fail')))) },
-      ...(['missing', 'invalid', 'monitor_only', 'unavailable'] as const).map((c) => ({ email: ok(email(c)) })),
+      ...(['missing', 'invalid', 'monitor_only', 'no_reports', 'partial', 'subdomains_open', 'unavailable'] as const).map((c) => ({ email: ok(email(c)) })),
       ...(['missing', 'multiple', 'allow_all', 'neutral', 'no_all', 'unavailable'] as const).map((c) => ({ email: ok(email('ok', c)) })),
       ...(['expired', 'expiring', 'unknown'] as const).map((status) => ({ domain: ok({ ...domain, status }) })),
     ]
@@ -168,6 +194,14 @@ describe('singleFailure', () => {
     expect(singleFailure({ ...good, ssl: f, headers: f }, 'wwww.example.com')).toBe('We couldn’t find wwww.example.com. Check the spelling and try again.')
   })
 
+  it('says so when only one of the two site checks could tell, rather than reporting on the parent domain', () => {
+    const f = failed('HOST_NOT_FOUND')
+    const message = 'We couldn’t find wwww.example.com. Check the spelling and try again.'
+    expect(singleFailure({ ...good, ssl: f, headers: failed('BUSY') }, 'wwww.example.com')).toBe(message)
+    expect(singleFailure({ ...good, ssl: failed('HOST_RATE_LIMITED'), headers: f }, 'wwww.example.com')).toBe(message)
+    expect(singleFailure({ ...good, ssl: f }, 'example.com')).toBeNull()
+  })
+
   it('says when the name isn’t registered at all', () => {
     const f = failed('HOST_NOT_FOUND', 'We could not find that domain.')
     expect(singleFailure({ ssl: f, headers: f, email: f, domain: failed('DOMAIN_NOT_REGISTERED', 'The registry has no record of it.') }, 'nope-example.com'))
@@ -178,6 +212,15 @@ describe('singleFailure', () => {
     expect(singleFailure(good, 'example.com')).toBeNull()
     expect(singleFailure({ ...good, ssl: failed('HOST_TIMEOUT'), headers: failed('HOST_TIMEOUT') }, 'example.com')).toBeNull()
   })
+})
+
+describe('siteHost', () => {
+  it.each([
+    ['example.com', 'example.com'], [' http://example.com ', 'example.com'], ['HTTPS://example.com/account?token=x#y', 'example.com'],
+    ['example.com:80', 'example.com'], ['https://example.com:443/', 'example.com'], ['example.com/a', 'example.com'], ['example.com?a', 'example.com'],
+    // Left for the server to refuse, with its reason.
+    ['example.com:8080', 'example.com:8080'], ['ftp://example.com', 'ftp://example.com'], ['me@example.com', 'me@example.com'], ['https://', 'https://'],
+  ])('%s', (typed, host) => expect(siteHost(typed)).toBe(host))
 })
 
 describe('reportHost', () => {

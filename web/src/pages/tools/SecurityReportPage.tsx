@@ -9,7 +9,7 @@ import { CodeBlock } from '../../components/CodeBlock'
 import { Field } from '../../components/Field'
 import { NotifyMe } from '../../components/NotifyMe'
 import { ToolShell } from '../../components/ToolShell'
-import { isProblem, reportHeading, reportHost, reportItems, singleFailure, type Answer, type Answers, type Item, type Level } from '../../tools/securityReport'
+import { isProblem, reportHeading, reportHost, reportItems, singleFailure, siteHost, type Answer, type Answers, type Item, type Level } from '../../tools/securityReport'
 import { useHostParam } from '../../tools/useHostParam'
 import { useToolUse } from '../../tools/useToolTracking'
 
@@ -122,7 +122,7 @@ export function SecurityReportPage() {
     e.preventDefault()
     if (busy) return
     used()
-    const typed = host.trim()
+    const typed = siteHost(host)
     const id = ++runs.current
     setRun({ id, typed, done: 0 })
     const counted = <T,>(answer: Promise<Answer<T>>) => answer.then((a) => {

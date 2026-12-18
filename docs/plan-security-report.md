@@ -78,6 +78,7 @@ COULDN'T CHECK (1)
   checks that ran."
 - If every check fails for the same reason (a typo, a private address, a name that doesn't exist), show one message, as the audit does.
 - Within each group the order is by urgency and effect: certificate, registration, HTTPS, redirect, DMARC, SPF, then the browser protections.
+- Only the host that was typed is sent to the checks: a typed `http://` would have the header check read the site without HTTPS.
 - If the site itself can't be found, show that one message, even when the domain's other checks answered.
 - If the home page answers with an error (a 403 from a bot blocker, say), its headers may describe the error page and not the site, so browser
   protection goes under "Couldn't check" with that reason, and a missing http to https redirect isn't reported (the blocker answers plain http too).
@@ -92,11 +93,11 @@ COULDN'T CHECK (1)
 |---|---|---|---|
 | Connection | Certificate | expired or not trusted | expires soon (the SSL checker's own rule), or a weak key or signature |
 | Connection | HTTPS | not served over HTTPS | |
-| Connection | http to https redirect | plain http serves the site or redirects elsewhere | |
+| Connection | http to https redirect | plain http serves the site, or its redirects end on an http address | |
 | Browser protection | The six graded headers | | missing or weak |
-| Browser protection | Cookie flags | | sent without `Secure` |
+| Browser protection | Cookie flags (over HTTPS only) | | sent without `Secure` |
 | Browser protection | Software versions shown | | shown |
-| Email spoofing | DMARC | missing or invalid | `p=none` (watches but blocks nothing) |
+| Email spoofing | DMARC | missing or invalid | `p=none` (blocks nothing; with no `rua`, the advice is to ask for reports first), `p=quarantine` with `pct` below 100, or `sp=none` |
 | Email spoofing | SPF | `+all`, or more than one record | missing, `?all`, or no `all` and no `redirect=` |
 | Domain | Registration | expired | expires soon (the domain checker's own rule) |
 

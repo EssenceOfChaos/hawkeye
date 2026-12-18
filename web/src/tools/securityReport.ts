@@ -85,6 +85,24 @@ function email(r: EmailReport): Item[] {
             detail: 'The DMARC record is set to p=none, which reports fakes but still delivers them.',
             fix: { text: 'Once the reports look right, change p=none to p=quarantine, then p=reject.' },
           }
+        case 'no_reports':
+          return {
+            id, level: 'worth', title: `Fake email from ${r.domain} isn’t blocked`,
+            detail: 'The DMARC record is set to p=none, which delivers fakes, and it has no address for reports, so nobody hears about them.',
+            fix: { text: 'First add rua=mailto: and an address you read to the record. Once the reports show that your own email passes, change p=none to p=quarantine, then p=reject.' },
+          }
+        case 'partial':
+          return {
+            id, level: 'worth', title: `Not all fake email from ${r.domain} is blocked`,
+            detail: 'The DMARC record’s pct is below 100, so mail servers deliver some or all fakes as usual.',
+            fix: { text: 'Once you’re sure all your own email passes DMARC, remove pct so the policy covers everything.' },
+          }
+        case 'subdomains_open':
+          return {
+            id, level: 'worth', title: `Fake email from subdomains of ${r.domain} isn’t blocked`,
+            detail: `The DMARC record protects ${r.domain} itself, but sp=none lets through fakes from names under it, such as billing.${r.domain}.`,
+            fix: { text: 'Once you’re sure email you send from subdomains passes DMARC, remove sp=none so they follow the main policy.' },
+          }
         default:
           return {
             id, level: 'first', title: `Anyone can send email that looks like it’s from ${r.domain}`,
@@ -107,8 +125,12 @@ function email(r: EmailReport): Item[] {
           id, level: 'first', title: `The list of servers allowed to send email for ${r.domain} doesn’t work`,
           detail: code === 'multiple'
             ? 'There is more than one SPF record, so mail servers ignore them all.'
-            : 'The SPF record ends in +all, which allows every server in the world.',
-          fix: { text: 'Keep one record that starts with v=spf1, listing each service that sends your email, and end it with ~all or -all.' },
+            : 'The SPF record has +all (or all on its own), which allows every server in the world.',
+          fix: {
+            text: code === 'multiple'
+              ? 'Keep one record that starts with v=spf1, listing each service that sends your email, and end it with ~all or -all.'
+              : 'Replace it with ~all, or -all, after making sure the record lists each service that sends your email.',
+          },
         }
       case 'missing':
         // No example: the right record depends on who sends the domain's mail, and a copied one could block it.
@@ -121,7 +143,7 @@ function email(r: EmailReport): Item[] {
         return {
           id, level: 'worth', title: `The list of servers allowed to send email for ${r.domain} isn’t enforced`,
           detail: 'The SPF record doesn’t say what to do with other senders.',
-          fix: { text: 'End the record with ~all, or -all once you’re sure the list is complete.' },
+          fix: { text: `${code === 'neutral' ? 'Replace ?all with ~all' : 'End the record with ~all'}, or -all once you’re sure the list is complete.` },
         }
     }
   })
@@ -177,7 +199,8 @@ function headers(r: HeaderReport, certificateBroken: boolean): Item[] {
   for (const f of r.findings) {
     const problem = HEADER_PROBLEMS[f.id]
     if (!problem || f.result === 'info' || errorPage) continue
-    if (!r.https && (f.id === 'hsts' || f.id === 'https_redirect')) continue // the missing HTTPS, or its certificate, is the problem to show
+    // Without HTTPS, that or its certificate is the problem to show, and the check doesn't judge whether cookies are Secure.
+    if (!r.https && (f.id === 'hsts' || f.id === 'https_redirect' || f.id === 'cookies')) continue
     if (f.result === 'pass') {
       items.push({ id: f.id, level: 'good', title: HEADER_ADVICE[f.id].title, detail: f.detail })
       continue
@@ -201,7 +224,8 @@ export function reportItems(a: Answers): Item[] {
   const noHTTPS = a.headers.ok && !a.headers.report.https
   const items: Item[] = []
   if (a.ssl.ok) items.push(certificate(a.ssl.report))
-  else if (!noHTTPS) items.push(unchecked('certificate', 'Certificate', a.ssl.message)) // without HTTPS there is no certificate to check
+  // Without HTTPS there is no certificate to check; any other failure means it wasn't.
+  else if (!(noHTTPS && (a.ssl.code === 'CONNECT_FAILED' || a.ssl.code === 'NO_TLS'))) items.push(unchecked('certificate', 'Certificate', a.ssl.message))
   items.push(...(a.headers.ok ? headers(a.headers.report, certificateBroken) : [unchecked('headers', 'Browser protection', a.headers.message)]))
   items.push(a.domain.ok ? registration(a.domain.report) : unchecked('registration', 'Domain registration', a.domain.message))
   items.push(...(a.email.ok ? email(a.email.report) : [unchecked('email', 'Email spoofing', a.email.message)]))
@@ -213,10 +237,20 @@ export function singleFailure(a: Answers, host: string): string | null {
   const { ssl, headers: site, domain, email: mail } = a
   if (ssl.ok || site.ok) return null
   if (!domain.ok && !mail.ok && [site, domain, mail].every((x) => x.code === ssl.code)) return site.message
-  if (ssl.code === 'HOST_NOT_FOUND' && site.code === 'HOST_NOT_FOUND') {
+  if (ssl.code === 'HOST_NOT_FOUND' || site.code === 'HOST_NOT_FOUND') { // one is enough: the other may have been busy
     return `We couldn’t find ${host}. ${!domain.ok && domain.code === 'DOMAIN_NOT_REGISTERED' ? domain.message : 'Check the spelling and try again.'}`
   }
   return null
+}
+
+/**
+ * What was typed, without http(s)://, the path and a standard port: the report is about the site, and a typed http:// would have the header check
+ * read it without HTTPS. Anything else unusual is left for the server to refuse with its reason.
+ */
+export function siteHost(typed: string): string {
+  const s = typed.trim()
+  const host = s.replace(/^https?:\/\//i, '').replace(/[/?#].*$/s, '').replace(/:(80|443)$/, '')
+  return host === '' || /[:@]/.test(host) ? s : host
 }
 
 /** The host the checks read out of what was typed, or what was typed when none of them answered. */

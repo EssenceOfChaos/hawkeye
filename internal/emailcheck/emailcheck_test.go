@@ -56,9 +56,20 @@ func TestDMARC(t *testing.T) {
 		"an unknown policy":       {[]string{"v=DMARC1; p=block"}, "invalid", "fail"},
 		"a subdomain policy only": {[]string{"v=DMARC1; sp=reject"}, "invalid", "fail"},
 		"watching":                {[]string{"v=DMARC1; p=none; rua=mailto:a@example.com"}, "monitor_only", "warn"},
+		"watching, unreported":    {[]string{"v=DMARC1; p=none"}, "no_reports", "warn"},
+		"watching, empty rua":     {[]string{"v=DMARC1; p=none; rua="}, "no_reports", "warn"},
 		"quarantine":              {[]string{"v=DMARC1; p=quarantine"}, "ok", "pass"},
+		"quarantine some":         {[]string{"v=DMARC1; p=quarantine; pct=20"}, "partial", "warn"},
+		"quarantine none":         {[]string{"v=DMARC1; p=quarantine; pct=0"}, "partial", "warn"},
+		"quarantine all":          {[]string{"v=DMARC1; p=quarantine; pct=100"}, "ok", "pass"},
+		"an unreadable pct":       {[]string{"v=DMARC1; p=quarantine; pct=x"}, "ok", "pass"},
+		"reject some":             {[]string{"v=DMARC1; p=reject; pct=20"}, "ok", "pass"}, // the rest is quarantined
+		"subdomains left open":    {[]string{"v=DMARC1; p=reject; sp=none"}, "subdomains_open", "warn"},
+		"subdomains quarantined":  {[]string{"v=DMARC1; p=reject; sp=quarantine"}, "ok", "pass"},
 		"reject":                  {[]string{"v=DMARC1;p=reject"}, "ok", "pass"},
-		"odd case and spaces":     {[]string{"V=dmarc1 ; P = Reject"}, "ok", "pass"},
+		"odd case and spaces":     {[]string{"V=DMARC1 ; P = Reject"}, "ok", "pass"},
+		"version in small type":   {[]string{"v=dmarc1; p=reject"}, "invalid", "fail"}, // must be exactly DMARC1
+		"small type and a good":   {[]string{"v=dmarc1; p=none", "v=DMARC1; p=reject"}, "ok", "pass"},
 		"beside another record":   {[]string{"something else", "v=DMARC1; p=reject;"}, "ok", "pass"},
 	} {
 		t.Run(name, func(t *testing.T) {
