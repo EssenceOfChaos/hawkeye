@@ -393,7 +393,7 @@ func TestEmailCheckReportsSPFAndDMARC(t *testing.T) {
 		t.Fatalf("%v", r.Body)
 	}
 	dmarc, spf := fs[0].(map[string]any), fs[1].(map[string]any)
-	if dmarc["id"] != "dmarc" || dmarc["code"] != "monitor_only" || dmarc["result"] != "warn" || dmarc["value"] != "v=DMARC1; p=none" {
+	if dmarc["id"] != "dmarc" || dmarc["code"] != "no_reports" || dmarc["result"] != "warn" || dmarc["value"] != "v=DMARC1; p=none" {
 		t.Errorf("%v", dmarc)
 	}
 	if spf["id"] != "spf" || spf["code"] != "allow_all" || spf["result"] != "fail" || spf["value"] != "v=spf1 +all" {
