@@ -248,9 +248,9 @@ email and alert wording, the copy sync tests, and the Checkly compare page (whic
 
 In order; the owner does the first three, nothing on a server.
 
-1. **The agent's license** (done 2026-12-17): decided by the owner (`docs/legal-placeholders.md`, "private location agent's license"); the
-   Terms' "Agent software" part, an export clause, the `LICENSE` exception and `CONTRIBUTING.md` are in this pull request. Counsel has yet to
-   look at the privacy and acceptable use changes (same file, "Private locations").
+1. **The agent's license** (done 2026-12-17): decided by the owner and approved by counsel, as were the privacy and acceptable use changes
+   (`docs/legal-placeholders.md`); the Terms' "Agent software" part, an export clause, the `LICENSE` exception and `CONTRIBUTING.md` are in
+   this pull request.
 2. **Publish the agent**: push an `agent-v1.0.0` tag, then check the release has the binaries, `SHA256SUMS` and its bundle, and that
    `ghcr.io/essenceofchaos/hawkeye-agent:latest` is public. The app and docs point there, so this comes before the merge. **Blocker.**
 3. **Merge steps 4 and 5** and let the deploy run.
@@ -275,9 +275,10 @@ when the scheduler queues their jobs. Rerun on a server sized like production be
 
 ## Follow-ups found while building
 
-- **Telling customers about an agent vulnerability** (not built): the Terms promise to notify affected customers of material
-  vulnerabilities. Until there is a staff action that emails the owners of organizations with private locations, a fix means a new
-  `agent-v*` release and an email to those owners (their addresses: owners of organizations that have a row in `private_locations`).
+- **Telling customers about an agent vulnerability** (built 2026-12-17, migration `000082`): the Terms promise to notify affected
+  customers of material vulnerabilities. Staff send a notice from the staff page ("Agent security notices"); it emails the owner of every
+  organization with an agent older than the fixed version, or one that hasn't reported a version yet, naming its outdated agents
+  (`privatelocations.SendAdvisory`, `AdvisoryJob`). Runbook: `docs/operations.md`, "Private location agents".
 
 - **"Update needed"** (not built): the server refuses agents older than `agentapi.MinAgentVersion` (426 `AGENT_TOO_OLD`), but the Private
   locations page doesn't say so and the owner isn't emailed (see "Versions"). Build both before raising the minimum above 1.0.

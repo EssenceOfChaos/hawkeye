@@ -1417,6 +1417,8 @@ export interface AdminMiss {
   /** Exactly as sent to the model. */
   facts: unknown
 }
+/** A security notice about the private location agent, sent from the staff page (docs/plan-private-locations.md). */
+export interface AgentAdvisory { id: string; title: string; fixed_version: string; created_at: string; recipients: number; sent: number; failed: number; finished_at: string | null }
 export interface WaitlistAnnouncement { announced_at: string; recipients: number; sent: number; failed: number; finished_at: string | null }
 /** Shadow mode for "slower than usual" alerts (docs/plan-anomaly-baselines.md, step 3): over the last 30 days, or since it started. */
 export interface AdminShadow {
@@ -1441,6 +1443,7 @@ export interface AdminOverview {
   glance: { organizations: number; paying_by_plan: Record<string, number>; monitors: Record<string, { active: number; paused: number }>; incidents_last_7_days: number; analyses_last_30_days: number }
   waitlist: { key: string; name: string; confirmed: number; pending: number; customers: number; announcement: WaitlistAnnouncement | null }[]
   imports: { last_30_days: AdminImportPeriod; last_90_days: AdminImportPeriod }
+  agent_advisories: AgentAdvisory[]
 }
 export interface AdminImportPeriod {
   previewed: number

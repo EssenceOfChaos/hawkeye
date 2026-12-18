@@ -482,6 +482,14 @@ call `/api/v1/agent` (`docs/plan-private-locations.md`).
    agent API or Caddy is down for agents, not the customers. Check API errors and Caddy first.
 3. One customer's agent: their key may be revoked or expired (the agent logs "HawkEye refused the agent key"; the security log shows
    `agent_key.expired`), or their network blocks it. The public troubleshooting page is `/docs/private-locations`.
+4. **A vulnerability in the agent.** The Terms ("Agent software") promise to address it, publish an update and notify affected customers
+   of material ones. Fix it, push an `agent-v*` tag (the release workflow publishes the signed binaries and image), and check the release.
+   Then on the staff page, **Agent security notices**: write the title, the details (what was wrong, who could exploit it, any sign it
+   was used) and the fixed version, preview, and send. It emails the owner of every organization with an agent older than that version,
+   or one that hasn't reported a version yet, naming that organization's outdated agents, one email a second from the worker
+   (`privatelocations.AdvisoryJob`). The staff page shows progress; one notice is sent at a time. Owners can't turn these emails off,
+   so use it only for security fixes. If the fix also needs the server to refuse old agents, raise `agentapi.MinAgentVersion` only after the
+   "update needed" follow-up in `docs/plan-private-locations.md` is built.
 
 ### Feature waitlists
 
@@ -507,7 +515,7 @@ address is deleted and counted as failed. Unconfirmed sign-ups are deleted witho
 
 `/admin` shows feedback on AI analyses (helpful or not, by category and confidence, with the latest misses and the facts each was given), a few
 numbers about the service (organizations, paying ones by plan, monitors by kind, incidents this week, analyses this month), the feature
-waitlist, with **Announce launch** (above), and **Import gaps**: imports previewed and applied in the last 30 and 90 days, and per reason code
+waitlist, with **Announce launch** (above), **Agent security notices** ("Private location agents" below), and **Import gaps**: imports previewed and applied in the last 30 and 90 days, and per reason code
 in how many imports it came up, for how many items, and how many moved anyway or were left (the order to close gaps in). It is linked from nowhere and answers like a missing page to anyone else: the server returns exactly
 the 404 of an unknown path (same body, no CSRF cookie, because the staff check runs before CSRF), and Caddy serves `/admin` with HTTP 404 (it
 isn't in the `@app` list), so only staff see it render.
@@ -515,8 +523,8 @@ isn't in the `@app` list), so only staff see it render.
 **Granting access:** add the person's email address to `ADMINS` (comma separated) in the secret manager and run a settings-only deploy (Actions,
 Deploy, secrets only). The account needs a verified email address and two-factor sign-in turned on, and the session must be one signed in since two-factor was turned
 on (sign out and back in after turning it on); without these, the page stays a 404. Each
-opening is recorded in that person's own security log (`account.staff_page_viewed`), and each announcement as
-`account.waitlist_launch_announced`.
+opening is recorded in that person's own security log (`account.staff_page_viewed`), each announcement as
+`account.waitlist_launch_announced`, and each agent security notice as `account.agent_advisory_sent`.
 
 ### OTLP export
 

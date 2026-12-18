@@ -23,6 +23,7 @@ const (
 	// The staff page (docs/plan-admin-and-ai-feedback.md), in the staff member's own log.
 	AdminViewed       = "account.staff_page_viewed"
 	WaitlistAnnounced = "account.waitlist_launch_announced" // details: feature, recipients
+	AgentAdvisorySent = "account.agent_advisory_sent"       // a security notice about the agent, from the staff page; details: title, fixed_version, recipients
 )
 
 // Organization log: changes to an organization and the things in it.
@@ -103,7 +104,7 @@ const (
 // AccountActions and OrganizationActions list every action of each log.
 var (
 	AccountActions = []string{SignedUp, SignedIn, SignInFailed, SignedOut, PasswordChanged, PasswordReset, EmailVerified, TwoFactorEnabled,
-		TwoFactorDisabled, RecoveryCodesRegenerated, DataExported, IdentityConnected, IdentityDisconnected, AdminViewed, WaitlistAnnounced}
+		TwoFactorDisabled, RecoveryCodesRegenerated, DataExported, IdentityConnected, IdentityDisconnected, AdminViewed, WaitlistAnnounced, AgentAdvisorySent}
 	OrganizationActions = []string{OrganizationRenamed, OwnershipTransferred, TwoFactorRequirement, AIDraftsSetting, AIAnalysisSetting, AlertGroupingSetting, OTLPExportSetting, OTLPExportRemoved, SubscriptionCanceled, MemberInvited,
 		InvitationResent, InvitationRevoked, MemberJoined, MemberRemoved, MemberLeft, APIKeyCreated, APIKeyRevoked, AppConnected, AppDisconnected,
 		AlertDestinationAdded, AlertDestinationChanged, AlertDestinationRemoved, MonitorCreated, MonitorChanged, MonitorDeleted, ImportApplied, MonitorPaused,

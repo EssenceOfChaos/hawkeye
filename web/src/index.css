@@ -1450,6 +1450,11 @@ button.social-btn-x:hover:not(:disabled) { background: #161616; border-color: #5
 .admin-miss pre { margin: .5rem 0 0; padding: .75rem; overflow-x: auto; border-radius: .5rem; background: var(--navy-deep); font-size: .8rem; }
 .admin-announce { display: grid; gap: .35rem; max-width: 26rem; }
 .admin-announce p { margin: 0; }
+.admin-advisory { display: grid; gap: .75rem; max-width: 40rem; margin-bottom: 1rem; }
+.admin-advisory p { margin: 0; }
+.admin-advisory label { display: grid; gap: .3rem; font-weight: 600; }
+.admin-advisory label small { font-weight: 400; }
+.admin-advisory-text { white-space: pre-wrap; margin: 0; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: .5rem; font-size: .85rem; }
 
 @media (max-width: 40rem) {
   .admin-section { padding: 1rem; }

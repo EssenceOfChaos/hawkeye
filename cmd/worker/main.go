@@ -251,6 +251,10 @@ func run() error {
 		// Launch announcements to a feature's waitlist, queued from the staff page (docs/plan-admin-and-ai-feedback.md). One email a second.
 		announce := waitlist.NewAnnounceJob(pool, mailer, waitlist.AnnounceConfig{Pace: time.Second, AppBaseURL: cfg.AppBaseURL}, log)
 		spawn(func() { announce.Run(ctx) })
+		// Security notices about the private location agent, queued from the staff page (docs/plan-private-locations.md). One email a second.
+		advisories := privatelocations.NewAdvisoryJob(pool, mailer, privatelocations.AdvisoryConfig{Pace: time.Second, AppBaseURL: cfg.AppBaseURL}, log).
+			WithReporter(reporter)
+		spawn(func() { advisories.Run(ctx) })
 		// Milestones worth sharing (30 and 100 days, uptime, first incident resolved), for the one-time share cards in the app.
 		if cfg.RunMilestones {
 			job := milestones.NewJob(pool, cfg.MilestonesInterval, log).WithReporter(reporter)

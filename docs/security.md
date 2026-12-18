@@ -373,7 +373,8 @@ HawkEye over HTTPS, claims its location's check jobs and reports the results. Ha
   the worker's shared TCP results never include an agent's.
 - **Release.** The image and binaries are built by CI on `agent-v*` tags and signed with cosign (keyless, GitHub's identity), and the docs show
   how to verify them. The agent never updates itself. The Terms ("Agent software") promise to address its security vulnerabilities, publish
-  updates and notify affected customers of material ones (how, until a staff action exists: `docs/plan-private-locations.md`, follow-ups).
+  updates and notify affected customers of material ones: staff send a notice from the staff page to the owners of organizations with an
+  outdated agent (`docs/operations.md`, "Private location agents").
 
 ## Known gaps
 

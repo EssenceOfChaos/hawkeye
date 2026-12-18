@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"hawkeye/internal/plans"
+	"hawkeye/internal/privatelocations"
 	"hawkeye/internal/waitlist"
 )
 
@@ -28,6 +29,8 @@ type Overview struct {
 	Shadow   Shadow            `json:"shadow"`
 	Waitlist []WaitlistFeature `json:"waitlist"`
 	Imports  ImportCounts      `json:"imports"`
+	// AgentAdvisories are the security notices about the private location agent sent from the staff page, newest first.
+	AgentAdvisories []privatelocations.Advisory `json:"agent_advisories"`
 }
 
 // ImportCounts is how often people previewed and applied imports from other services, and what those services had that HawkEye couldn't
@@ -135,6 +138,10 @@ func Load(ctx context.Context, db DB) (Overview, error) {
 	}
 	w, err := loadWaitlist(ctx, db)
 	o.Waitlist = w
+	if err != nil {
+		return o, err
+	}
+	o.AgentAdvisories, err = privatelocations.ListAdvisories(ctx, db)
 	return o, err
 }
 

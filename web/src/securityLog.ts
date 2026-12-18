@@ -92,6 +92,7 @@ export const sentences: Record<string, (e: LogEvent) => string> = {
   'account.data_exported': () => 'Downloaded a copy of the account’s data',
   'account.staff_page_viewed': () => 'Opened the staff page',
   'account.waitlist_launch_announced': (e) => `Announced the launch of ${String(e.details.feature ?? 'a feature')} to ${String(e.details.recipients ?? 0)} people on its waitlist`,
+  'account.agent_advisory_sent': (e) => `Sent the agent security notice ${quoted(String(e.details.title ?? ''))} (fixed in ${String(e.details.fixed_version ?? '?')}) to ${String(e.details.recipients ?? 0)} owners`,
 
   'organization.renamed': (e) => `Renamed the organization from ${quoted(String(e.details.from ?? ''))} to ${quoted(String(e.details.to ?? ''))}`,
   'organization.ownership_transferred': (e) => `Made ${plain(e)} the owner`,

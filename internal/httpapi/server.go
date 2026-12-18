@@ -494,6 +494,8 @@ func registerAPI(e *echo.Echo, o Options) {
 	e.GET("/api/v1/admin/overview", h.adminOverview, h.requireStaff, csrf)
 	e.GET("/api/v1/admin/waitlist/:feature/announcement", h.adminAnnouncementPreview, h.requireStaff, csrf)
 	e.POST("/api/v1/admin/waitlist/:feature/announcement", h.adminAnnounce, h.requireStaff, csrf)
+	e.POST("/api/v1/admin/agent-advisories/preview", h.adminAdvisoryPreview, h.requireStaff, csrf)
+	e.POST("/api/v1/admin/agent-advisories", h.adminSendAdvisory, h.requireStaff, csrf)
 
 	scoped := v1.Group("", h.authenticate, h.resolveOrg)
 	api := tokenGroup{g: scoped, h: h}

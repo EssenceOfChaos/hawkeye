@@ -26,7 +26,7 @@ const imports = {
 }
 const noImports = { last_30_days: { previewed: 0, applied: 0, reasons: [] }, last_90_days: { previewed: 0, applied: 0, reasons: [] } }
 
-const overview = (announcement: object | null = null, shadowData: object = shadow, importData: object = imports) => ({
+const overview = (announcement: object | null = null, shadowData: object = shadow, importData: object = imports, advisories: object[] = []) => ({
   shadow: shadowData,
   imports: importData,
   feedback: {
@@ -39,9 +39,10 @@ const overview = (announcement: object | null = null, shadowData: object = shado
   glance: { organizations: 57, paying_by_plan: { pro: 8, agency: 2 }, monitors: { http: { active: 300, paused: 12 }, tcp: { active: 4, paused: 1 } },
     incidents_last_7_days: 23, analyses_last_30_days: 41 },
   waitlist: [{ key: 'browser_checks', name: 'browser checks (a real browser clicking through your site)', confirmed: 3, pending: 1, customers: 2, announcement }],
+  agent_advisories: advisories,
 })
 
-function renderPage(o: { status?: number; announcement?: object | null; after?: object; shadow?: object; imports?: object } = {}) {
+function renderPage(o: { status?: number; announcement?: object | null; after?: object; shadow?: object; imports?: object; advisories?: object[] } = {}) {
   const calls: { method: string; url: string; body?: unknown }[] = []
   let announced = false
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
@@ -49,13 +50,19 @@ function renderPage(o: { status?: number; announcement?: object | null; after?: 
     calls.push({ method, url, body: init?.body ? JSON.parse(init.body as string) : undefined })
     if (url.endsWith('/admin/overview')) {
       if (o.status && o.status !== 200) return json(o.status, { error: { code: 'NOT_FOUND', message: 'Not found.' } })
-      return json(200, overview(announced ? (o.after ?? null) : (o.announcement ?? null), o.shadow, o.imports))
+      return json(200, overview(announced ? (o.after ?? null) : (o.announcement ?? null), o.shadow, o.imports, o.advisories))
     }
     if (url.endsWith('/announcement') && method === 'GET') return json(200, { recipients: 3, subject: 'Browser checks is now in HawkEye', text: 'It’s ready.' })
     if (url.endsWith('/announcement') && method === 'POST') {
       announced = true
       return json(202, { announced_at: '2026-12-02T10:00:00Z', recipients: 3, sent: 0, failed: 0, finished_at: null })
     }
+    if (url.endsWith('/admin/agent-advisories/preview')) {
+      const b = JSON.parse(init?.body as string) as { fixed_version: string }
+      if (b.fixed_version === 'soon') return json(400, { error: { code: 'VALIDATION_ERROR', message: 'One or more fields are invalid.', details: { fields: { fixed_version: 'must be a version such as 1.0.3' } } } })
+      return json(200, { organizations: 2, recipients: 2, subject: 'Security update for the HawkEye agent: Redirect bypass', text: 'Office (example): version 1.0.0' })
+    }
+    if (url.endsWith('/admin/agent-advisories')) return json(202, { id: 'a1', title: 'Redirect bypass', fixed_version: '1.0.3', created_at: '2026-12-17T10:00:00Z', recipients: 2, sent: 0, failed: 0, finished_at: null })
     return json(404, { error: { code: 'NOT_FOUND', message: 'Not found.' } })
   }))
   render(<MemoryRouter initialEntries={['/admin']}><AdminPage /></MemoryRouter>)
@@ -156,6 +163,32 @@ describe('the staff page', () => {
     renderPage({ announcement: { announced_at: '2026-12-02T10:00:00Z', recipients: 3, sent: 2, failed: 1, finished_at: '2026-12-02T10:01:00Z' } })
     expect(await screen.findByText(/2 sent, 1 failed/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Announce launch' })).not.toBeInTheDocument()
+  })
+
+  it('previews an agent security notice and sends it only after confirming', async () => {
+    const calls = renderPage()
+    await userEvent.type(await screen.findByLabelText('Title'), 'Redirect bypass')
+    await userEvent.type(screen.getByLabelText(/^Details/), 'A redirect could reach a denied address.')
+    await userEvent.type(screen.getByLabelText('Fixed in version'), 'soon')
+    await userEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Fixed in version must be a version such as 1.0.3.')
+    await userEvent.clear(screen.getByLabelText('Fixed in version'))
+    await userEvent.type(screen.getByLabelText('Fixed in version'), '1.0.3')
+    await userEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    expect(await screen.findByText('Security update for the HawkEye agent: Redirect bypass')).toBeInTheDocument()
+    expect(screen.getByText(/of 2 organizations/)).toBeInTheDocument()
+    expect(calls.some((c) => c.url.endsWith('/admin/agent-advisories'))).toBe(false)
+    await userEvent.click(screen.getByRole('button', { name: 'Send to 2 owners' }))
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/admin/agent-advisories'))?.body).toEqual({
+      title: 'Redirect bypass', details: 'A redirect could reach a denied address.', fixed_version: '1.0.3', recipients: 2,
+    }))
+  })
+
+  it('lists the notices sent, and holds the next one while one is sending', async () => {
+    renderPage({ advisories: [{ id: 'a1', title: 'Redirect bypass', fixed_version: '1.0.3', created_at: '2026-12-17T10:00:00Z', recipients: 4, sent: 1, failed: 0, finished_at: null }] })
+    expect(await screen.findByText('Sending: 1 of 4')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Preview' })).toBeDisabled()
+    expect(screen.getByRole('row', { name: /Redirect bypass 1\.0\.3/ })).toBeInTheDocument()
   })
 
   it('never links to or lists /admin', () => {
