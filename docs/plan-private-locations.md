@@ -254,8 +254,8 @@ In order; the owner does the first three, nothing on a server.
 2. **Publish the agent**: push an `agent-v1.0.0` tag, then check the release has the binaries, `SHA256SUMS` and its bundle, and that
    `ghcr.io/essenceofchaos/hawkeye-agent:latest` is public. The app and docs point there, so this comes before the merge. **Blocker.**
 3. **Merge steps 4 and 5** and let the deploy run.
-4. **Announce** to the waitlist from the staff page; remove `private_locations` from `waitlist.Features` and `Links` in a later release,
-   once it is finished.
+4. **Announce** to the waitlist from the staff page (done 2026-12-18: no one had signed up), then retire the waitlist (done: migration
+   `000083`, and `private_locations` left `waitlist.Features` and `Links`).
 
 **Load test (2026-12-17, `cmd/loadtest agents`).** The real agent API with production's server timeouts and API pool (20 connections),
 the real scheduler, worker and sweeper, and 300 real agents (`internal/agent`), all on one Mac with Postgres.app. Timeouts hold: a claim
