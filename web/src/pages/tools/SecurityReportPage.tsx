@@ -117,6 +117,9 @@ export function SecurityReportPage() {
   const busy = run !== null && !run.answers
   const failure = run?.answers ? singleFailure(run.answers, reportHost(run.answers, run.typed)) : null
   const runs = useRef(0)
+  let announcement = ''
+  if (busy) announcement = `Checking ${run.typed}…`
+  else if (run?.answers && !failure) announcement = reportHeading(reportHost(run.answers, run.typed), reportItems(run.answers))
 
   async function onSubmit(e: React.SubmitEvent) {
     e.preventDefault()
@@ -166,7 +169,9 @@ export function SecurityReportPage() {
         <button type="submit" disabled={busy || host.trim() === ''}>{busy ? 'Checking…' : 'Check security'}</button>
       </form>
 
-      <div aria-live="polite">
+      {/* Only this line is read out as it changes (a failure's Alert announces itself), not the whole report or a fix someone opens. */}
+      <p role="status" className="sr-only">{announcement}</p>
+      <div>
         {failure && <Alert>{failure}</Alert>}
         {run && !failure && (
           <section className="card tool-report" aria-labelledby="report-result-h">
@@ -175,7 +180,7 @@ export function SecurityReportPage() {
               : (
                 <>
                   <h2 id="report-result-h">Checking {run.typed}…</h2>
-                  <p role="status" className="hint">{run.done} of {CHECKS} checks done.</p>
+                  <p className="hint">{run.done} of {CHECKS} checks done.</p>
                 </>
               )}
           </section>

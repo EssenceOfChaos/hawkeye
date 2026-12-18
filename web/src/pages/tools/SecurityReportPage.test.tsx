@@ -98,6 +98,22 @@ describe('SecurityReportPage', () => {
     expect(screen.queryByText(/checks done/)).not.toBeInTheDocument()
   })
 
+  it('announces the start and the result to screen readers, and not the whole report or a fix that is opened', async () => {
+    let finish = () => {}
+    const slow = new Promise<void>((resolve) => { finish = resolve })
+    stub(answers({ '/tools/domain-check': () => slow.then(reply(domain)) }))
+    const user = await check()
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent(/^Checking example\.com…$/)
+    finish()
+    const heading = await screen.findByRole('heading', { name: 'example.com: 4 things to fix' })
+    expect(screen.getByRole('status')).toBe(status) // the same element: one added with its text already in it may not be read out
+    expect(status).toHaveTextContent(/^example\.com: 4 things to fix$/)
+    expect(heading.closest('[aria-live], [role="status"], [role="alert"]')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'How to fix: No Content Security Policy' }))
+    expect(status).toHaveTextContent(/^example\.com: 4 things to fix$/)
+  })
+
   it('opens and closes how to fix a problem', async () => {
     stub(answers())
     const user = await check()
