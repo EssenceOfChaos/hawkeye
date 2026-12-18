@@ -39,6 +39,7 @@ const AccountPage = lazyNamed(loadSignedIn, 'AccountPage')
 // ordinary not-found page rather than a sign-in prompt that would show the page exists.
 const AdminPage = lazy(() => import('./pages/AdminPage'))
 const ApiKeysPage = lazyNamed(loadSignedIn, 'ApiKeysPage')
+const PrivateLocationsPage = lazyNamed(loadSignedIn, 'PrivateLocationsPage')
 const BillingPage = lazyNamed(loadSignedIn, 'BillingPage')
 const ConnectPage = lazyNamed(loadSignedIn, 'ConnectPage')
 const DomainsPage = lazyNamed(loadSignedIn, 'DomainsPage')
@@ -149,6 +150,7 @@ export function AppRoutes() {
       <Route path="/docs/api-workflows" element={<DocPage path="/docs/api-workflows" />} />
       <Route path="/docs/dns-monitoring" element={<DocPage path="/docs/dns-monitoring" />} />
       <Route path="/docs/tcp-monitoring" element={<DocPage path="/docs/tcp-monitoring" />} />
+      <Route path="/docs/private-locations" element={<DocPage path="/docs/private-locations" />} />
       <Route path="/docs/jaeger-monitoring" element={<DocPage path="/docs/jaeger-monitoring" />} />
       <Route path="/docs/status-page-domains" element={<DocPage path="/docs/status-page-domains" />} />
       <Route path="/docs/client-links" element={<DocPage path="/docs/client-links" />} />
@@ -189,6 +191,7 @@ export function AppRoutes() {
         <Route path="/incidents" element={<IncidentsPage />} />
         <Route path="/team" element={<TeamPage />} />
         <Route path="/api-keys" element={<ApiKeysPage />} />
+        <Route path="/private-locations" element={<PrivateLocationsPage />} />
         <Route path="/security-log" element={<SecurityLogPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/domains" element={<DomainsPage />} />

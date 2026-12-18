@@ -35,7 +35,7 @@ only thing that can notice its own outage. Both probes answer GET and HEAD, so c
 
 | `hawkeye_notification_deliveries_total{event,result}` | `sent`, `retry`, `failed`, `skipped`. Alert on a sustained `failed` or `retry` rate: email provider trouble |
 | `hawkeye_ntfy_requests_total{server,auth,outcome}` | alert posts to ntfy: `server` is `ntfy.sh` or `self_hosted`, `auth` is `token` or `none`, `outcome` is `sent`, `rate_limited` (HTTP 429), `failed` or `paced` (held back by HawkEye to stay under ntfy.sh's per-IP limit). **HawkEyeNtfyRateLimited** fires on more than 5 rate-limited posts to ntfy.sh in an hour: see *ntfy alerts are delayed* |
-| `hawkeye_agent_claims_total{outcome}` | private location agents' claims (`/api/v1/agent/claim`): `jobs`, `empty` (a long poll that found nothing) or `refused` (the plan has no private locations). Not launched yet (`docs/plan-private-locations.md`) |
+| `hawkeye_agent_claims_total{outcome}` | private location agents' claims (`/api/v1/agent/claim`): `jobs`, `empty` (a long poll that found nothing) or `refused` (the plan has no private locations; `docs/plan-private-locations.md`) |
 | `hawkeye_agent_results_total{outcome}` | results agents report: `recorded`, `stale_lease` (the lease expired or moved on: dropped, as for our workers), `invalid` (malformed: the job is run again) or `error` (recording failed) |
 | `hawkeye_private_locations{state}`, `hawkeye_private_location_transitions_total{to}` | private locations `online` (agent called in within 90 s) and `offline` (marked by the sweeper), and how many went `offline` or came back `online`. Customers' own machines, so no alert: a jump in all of them at once, with `hawkeye_agent_claims_total` falling, points at our agent API or Caddy, not at customers |
 | `hawkeye_notification_pending`, `hawkeye_notification_oldest_pending_seconds` | alerts waiting; the oldest due one should stay under a minute or two. Alerts held for grouping wait up to `ALERT_GROUP_WINDOW` but are not due, so they don't raise the oldest age |
@@ -285,6 +285,9 @@ API keys (`Authorization: Bearer hk_…`) let scripts use the API as a person in
    browser sessions and the app are unaffected, and the API keys page says keys are turned off. Keys work again when it is unset.
 4. Expiry emails: the worker emails people 7 days before a key expires and when it does (`apitokens.ExpiryJob`, every 15 minutes, on the primary
    worker only). A missing email is in the worker log as `send API key expiry email failed`.
+5. Private location agent keys never expire unless the owner sets a date; then the organization's owner is emailed 7 days before and on
+   expiry (`privatelocations.KeyExpiryJob`, every 15 minutes, primary worker only). A missing email is in the worker log as `send agent key
+   expiry email failed`.
 
 ### OAuth clients (connecting Claude)
 
@@ -467,6 +470,27 @@ docker exec hawkeye-db-1 psql -U hawkeye -d monitoring -c "
 Certificates are obtained by Caddy on a name's first visit: `docker compose logs web | grep -i 'obtain'` shows issuance and its errors. Names that
 are not verified never get one (the TLS handshake fails), which is expected for scanners and typos.
 
+### Private location agents
+
+Symptoms: `HawkEyeAgentResultsRefused`, or customers whose private locations all went offline at once. Agents run on customers' machines and
+call `/api/v1/agent` (`docs/plan-private-locations.md`).
+
+1. `hawkeye_agent_results_total{outcome}`: `invalid` is a malformed result (the job runs again), `error` a failure to record it (the API
+   log has the error, as for the worker's own results). Many `invalid` right after an agent release points at that release: compare the
+   agent versions on the Private locations page of affected organizations and fix the agent or the server's checks in a release.
+2. All locations offline together (`hawkeye_private_locations{state="offline"}` jumps while `hawkeye_agent_claims_total` falls): the
+   agent API or Caddy is down for agents, not the customers. Check API errors and Caddy first.
+3. One customer's agent: their key may be revoked or expired (the agent logs "HawkEye refused the agent key"; the security log shows
+   `agent_key.expired`), or their network blocks it. The public troubleshooting page is `/docs/private-locations`.
+4. **A vulnerability in the agent.** The Terms ("Agent software") promise to address it, publish an update and notify affected customers
+   of material ones. Fix it, push an `agent-v*` tag (the release workflow publishes the signed binaries and image), and check the release.
+   Then on the staff page, **Agent security notices**: write the title, the details (what was wrong, who could exploit it, any sign it
+   was used) and the fixed version, preview, and send. It emails the owner of every organization with an agent older than that version,
+   or one that hasn't reported a version yet, naming that organization's outdated agents, one email a second from the worker
+   (`privatelocations.AdvisoryJob`). The staff page shows progress; one notice is sent at a time. Owners can't turn these emails off,
+   so use it only for security fixes. If the fix also needs the server to refuse old agents, raise `agentapi.MinAgentVersion` only after the
+   "update needed" follow-up in `docs/plan-private-locations.md` is built.
+
 ### Feature waitlists
 
 "Get notified" sign-ups for coming-soon features (`internal/waitlist`, [API](api.md#feature-waitlists-get-notified)). Only confirmed sign-ups count; unconfirmed ones are dropped by the hourly clean-up once their 48-hour link expires.
@@ -491,7 +515,7 @@ address is deleted and counted as failed. Unconfirmed sign-ups are deleted witho
 
 `/admin` shows feedback on AI analyses (helpful or not, by category and confidence, with the latest misses and the facts each was given), a few
 numbers about the service (organizations, paying ones by plan, monitors by kind, incidents this week, analyses this month), the feature
-waitlist, with **Announce launch** (above), and **Import gaps**: imports previewed and applied in the last 30 and 90 days, and per reason code
+waitlist, with **Announce launch** (above), **Agent security notices** ("Private location agents" below), and **Import gaps**: imports previewed and applied in the last 30 and 90 days, and per reason code
 in how many imports it came up, for how many items, and how many moved anyway or were left (the order to close gaps in). It is linked from nowhere and answers like a missing page to anyone else: the server returns exactly
 the 404 of an unknown path (same body, no CSRF cookie, because the staff check runs before CSRF), and Caddy serves `/admin` with HTTP 404 (it
 isn't in the `@app` list), so only staff see it render.
@@ -499,8 +523,8 @@ isn't in the `@app` list), so only staff see it render.
 **Granting access:** add the person's email address to `ADMINS` (comma separated) in the secret manager and run a settings-only deploy (Actions,
 Deploy, secrets only). The account needs a verified email address and two-factor sign-in turned on, and the session must be one signed in since two-factor was turned
 on (sign out and back in after turning it on); without these, the page stays a 404. Each
-opening is recorded in that person's own security log (`account.staff_page_viewed`), and each announcement as
-`account.waitlist_launch_announced`.
+opening is recorded in that person's own security log (`account.staff_page_viewed`), each announcement as
+`account.waitlist_launch_announced`, and each agent security notice as `account.agent_advisory_sent`.
 
 ### OTLP export
 

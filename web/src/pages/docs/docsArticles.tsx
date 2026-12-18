@@ -1387,3 +1387,135 @@ export function MoveFromUptimeRobot() {
     </>
   )
 }
+
+export function PrivateLocations() {
+  return (
+    <>
+      <p>
+        HawkEye checks your sites from its own servers on the internet, so it can’t reach what only your network can: an intranet, an internal API, a
+        database on a private address, or a host name only your DNS knows. A private location is a small agent you run inside that network. Monitors
+        you assign to it are checked from there, with the same checks, alerts and incidents as any other monitor. Private locations are on the Pro (1
+        location) and Agency (5 locations) plans, and each monitor can run from up to 5 of them.
+      </p>
+
+      <h2 id="how">How it works</h2>
+      <ul>
+        <li>
+          The agent only makes outbound HTTPS connections to HawkEye. It asks for the checks due at its location, runs them, and sends back the
+          results, so you open no ports and nothing on the internet can reach it.
+        </li>
+        <li>
+          A monitor runs from HawkEye’s locations or from your private locations, never both. From a private location it can check private
+          addresses, internal host names (such as <code>intranet</code>) and any port, for websites, multi-step API checks, TCP ports and DNS
+          records. DNS lookups use the resolver of the machine the agent runs on. Heartbeat monitors don’t need a location.
+        </li>
+        <li>The agent’s key belongs to that one location. It can only fetch that location’s checks and report their results.</li>
+      </ul>
+
+      <h2 id="setup">Set up a private location</h2>
+      <ol>
+        <li>
+          As the organization’s owner, open <strong>Private locations</strong> from your account menu, choose <strong>Add a private location</strong>{' '}
+          and give it a name, such as the office or the data center it runs in.
+        </li>
+        <li>
+          Copy the agent key. HawkEye shows it once. Then run the agent on a machine inside the network with Docker:
+          <CodeBlock>{`docker run -d --name hawkeye-agent --restart unless-stopped \\
+  -e HAWKEYE_AGENT_KEY=hka_your_key \\
+  -e HAWKEYE_AGENT_ALLOW=10.0.0.0/8,*.internal.example.com \\
+  ghcr.io/essenceofchaos/hawkeye-agent:latest`}</CodeBlock>
+          Or download it for Linux, macOS or Windows from the <a href="https://github.com/EssenceOfChaos/hawkeye/releases?q=agent&amp;expanded=true">agent releases</a>{' '}
+          and run <code>hawkeye-agent</code> with the same settings, for example as a systemd service.
+        </li>
+        <li>Reload the Private locations page after a few seconds: the location shows as <strong>Online</strong>, with the agent’s host name and version.</li>
+        <li>
+          Add or edit a monitor and, under <strong>Check from</strong>, choose your location under <strong>Your private locations</strong>.
+        </li>
+      </ol>
+      <p>
+        Every release is signed. To check a download, verify <code>SHA256SUMS</code> with cosign, then the file against it:
+      </p>
+      <CodeBlock>{`cosign verify-blob --bundle SHA256SUMS.bundle \\
+  --certificate-identity-regexp 'https://github.com/EssenceOfChaos/hawkeye/.github/workflows/agent-release.yml@refs/tags/agent-v.*' \\
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS`}</CodeBlock>
+      <p>
+        The agent’s source is published so your security team can read it, and you may build it yourself, unmodified, from a release’s source.
+        It is licensed under our <Link to="/terms">Terms</Link> (“Agent software”) for use with your HawkEye subscription.
+      </p>
+
+      <h2 id="allow">Choose what the agent may reach</h2>
+      <p>
+        The agent enforces its own rules, on your machine, where HawkEye can’t change them. We recommend setting <code>HAWKEYE_AGENT_ALLOW</code>{' '}
+        to the networks and host names you want monitored: then the agent checks only those, whatever monitors are added in HawkEye. Entries are
+        separated by commas or spaces, and each is an address (<code>10.1.2.3</code>), a network (<code>10.0.0.0/8</code>), a host name
+        (<code>intranet.example.com</code>) or every name under a domain (<code>*.internal.example.com</code>).
+      </p>
+      <ul>
+        <li>Without an allow list, the agent may reach everything its machine can, except the addresses below.</li>
+        <li><code>HAWKEYE_AGENT_DENY</code> takes entries in the same form, which are never reached even when allowed.</li>
+        <li>Cloud metadata and link-local addresses (<code>169.254.0.0/16</code>) are always refused, so a monitor can’t read the machine’s cloud credentials.</li>
+        <li>
+          The machine itself (<code>localhost</code>, <code>127.0.0.1</code>) is refused unless the allow list names it. Add it to monitor a service
+          running on the agent’s own machine. In Docker, <code>localhost</code> is the container itself.
+        </li>
+      </ul>
+
+      <h2 id="settings">Settings</h2>
+      <ul>
+        <li><code>HAWKEYE_AGENT_KEY</code>: the location’s agent key. Required.</li>
+        <li><code>HAWKEYE_AGENT_ALLOW</code> and <code>HAWKEYE_AGENT_DENY</code>: what checks may and may not reach, as above.</li>
+        <li><code>HAWKEYE_AGENT_CONCURRENCY</code>: how many checks run at once, from 1 to 100. The default is 10.</li>
+        <li>
+          <code>HAWKEYE_AGENT_HEALTH_ADDR</code>: where the agent serves <code>GET /health</code> for your own orchestrator, such as{' '}
+          <code>127.0.0.1:9300</code>. The Docker image turns it on and runs <code>hawkeye-agent healthcheck</code> as its health check.
+        </li>
+        <li><code>HAWKEYE_URL</code>: HawkEye’s address. Leave it out; it is only for testing.</li>
+      </ul>
+      <p>
+        <code>hawkeye-agent version</code> prints the version, and <code>hawkeye-agent licenses</code> the license and third-party notices.
+      </p>
+
+      <h2 id="offline">When the agent stops</h2>
+      <p>
+        If HawkEye hasn’t heard from the agent for 90 seconds, the location counts as offline. You get one alert, at the destinations of the
+        monitors that run from it, and another when it’s back. While it’s offline, its monitors show <strong>Location offline</strong> instead of
+        reporting your services as down, no incidents open or close, and the time counts as no data in uptime rather than downtime. A monitor that
+        runs from several private locations is decided by the ones still online. It never falls back to HawkEye’s own locations.
+      </p>
+
+      <h2 id="keys">Agent keys</h2>
+      <p>
+        Agent keys don’t expire unless you set a date, because an expired key stops monitoring. To replace one without a gap, open{' '}
+        <strong>Keys</strong> on the location, create a second key, restart the agent with it, check the location is online, then revoke the old
+        key. If you set an expiry date, the organization’s owner is emailed a week before and again when it expires. Key changes, and an agent
+        calling in from a new address, are recorded in the security log.
+      </p>
+
+      <h2 id="troubleshooting">Troubleshooting</h2>
+      <ul>
+        <li>
+          <strong>Waiting for its agent:</strong> the agent hasn’t connected yet. Read its log (<code>docker logs hawkeye-agent</code>). “HawkEye
+          refused the agent key” means the key is wrong, revoked or expired: create a new one under <strong>Keys</strong>. The machine needs outbound HTTPS (port 443) to <code>hawkeye.observer</code>.
+        </li>
+        <li>
+          <strong>A check fails with “Destination is not permitted”:</strong> the target isn’t in <code>HAWKEYE_AGENT_ALLOW</code>, or it is in{' '}
+          <code>HAWKEYE_AGENT_DENY</code>. Add it to the allow list and restart the agent.
+        </li>
+        <li>
+          <strong>An internal host name doesn’t resolve:</strong> the agent uses its machine’s resolver. In Docker, start the container on a
+          network that can resolve it, or add <code>--dns</code> with your internal DNS server.
+        </li>
+        <li>
+          <strong>Beyond your plan:</strong> after a downgrade, HawkEye keeps the oldest locations your plan includes and stops giving work to the
+          rest. Upgrade, or delete a location you no longer need.
+        </li>
+        <li>
+          <strong>The agent is too old:</strong> HawkEye refuses agents older than the oldest version it supports, and the agent’s log says which
+          version to install. The agent never updates itself: pull the new image or download the new release.
+        </li>
+      </ul>
+      <p>Only monitor systems you run or are authorized to monitor.</p>
+    </>
+  )
+}

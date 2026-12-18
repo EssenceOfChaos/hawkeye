@@ -45,6 +45,7 @@ import (
 	"hawkeye/internal/organizations"
 	"hawkeye/internal/otlpexport"
 	"hawkeye/internal/plans"
+	"hawkeye/internal/privatelocations"
 	"hawkeye/internal/regions"
 	"hawkeye/internal/secrets"
 	"hawkeye/internal/sitecheck"
@@ -58,59 +59,60 @@ import (
 )
 
 type handlers struct {
-	imports         *imports.Service
-	otlpExport      *otlpexport.Service
-	otlpClient      *http.Client
-	uptimeRobot     func(key string) *uptimerobot.Client
-	perOrg          func(scope string, n int, window time.Duration) echo.MiddlewareFunc
-	admins          []string // staff email addresses (ADMINS)
-	telegramBot     *notifications.TelegramBot
-	auth            *auth.Service
-	orgs            *organizations.Service
-	plans           *plans.Service
-	monitors        *monitors.Service
-	pool            plans.DB
-	db              *pgxpool.Pool
-	notifications   *notifications.Service
-	maintenance     *maintenance.Service
-	deploys         *deploys.Service
-	domains         *domains.Service
-	statusPages     *statuspage.Service
-	clientLinks     *clientlinks.Service
-	pageDomains     *statuspagedomains.Service
-	appBaseURL      string
-	badges          *badges.Service
-	heartbeats      *heartbeats.Service
-	regions         regions.Set
-	billing         *billing.Service
-	adConversions   *adconversions.Recorder
-	account         *account.Service
-	contact         *contact.Service
-	invitations     *invitations.Service
-	lifecycle       *lifecycle.Service
-	milestones      *milestones.Service
-	branding        *branding.Service
-	sslcheck        *sslcheck.Service
-	sitecheck       *sitecheck.Service
-	dnslookup       *dnslookup.Service
-	domaincheck     *domaincheck.Service
-	headercheck     *headercheck.Service
-	discovery       *discovery.Service     // "set up from your domain" suggestions; nil turns them off
-	drafts          *incidentdraft.Service // AI-drafted incident updates; nil when the server has no ANTHROPIC_API_KEY
-	aiAnalysis      bool                   // AI incident analysis is available on this server
-	log             *slog.Logger
-	limits          limiterDeps
-	emailPerHour    int
-	secureCookies   bool
-	apiTokens       *apitokens.Service             // nil turns API keys off (DISABLE_API_KEYS)
-	oauth           *oauth.Service                 // OAuth for the MCP server; nil turns connecting apps off
-	waitlist        *waitlist.Service              // coming-soon feature waitlists; nil turns them off
-	twoFactor       *twofactor.Service             // two-factor sign-in; nil turns its settings off (sign-in still enforces it for accounts that have it)
-	audit           *audit.Recorder                // the security log; nil records nothing
-	workflowChecker *checks.Checker                // test runs of multi-step API checks and test requests; nil turns them off
-	box             *secrets.Box                   // opens failure snapshots' body excerpts; nil turns that off
-	social          map[string]socialauth.Provider // sign-in providers by name (google, github); empty offers none
-	tokenRoutes     map[string]bool                // "METHOD /path" of the routes open to API keys
+	privateLocations *privatelocations.Service
+	imports          *imports.Service
+	otlpExport       *otlpexport.Service
+	otlpClient       *http.Client
+	uptimeRobot      func(key string) *uptimerobot.Client
+	perOrg           func(scope string, n int, window time.Duration) echo.MiddlewareFunc
+	admins           []string // staff email addresses (ADMINS)
+	telegramBot      *notifications.TelegramBot
+	auth             *auth.Service
+	orgs             *organizations.Service
+	plans            *plans.Service
+	monitors         *monitors.Service
+	pool             plans.DB
+	db               *pgxpool.Pool
+	notifications    *notifications.Service
+	maintenance      *maintenance.Service
+	deploys          *deploys.Service
+	domains          *domains.Service
+	statusPages      *statuspage.Service
+	clientLinks      *clientlinks.Service
+	pageDomains      *statuspagedomains.Service
+	appBaseURL       string
+	badges           *badges.Service
+	heartbeats       *heartbeats.Service
+	regions          regions.Set
+	billing          *billing.Service
+	adConversions    *adconversions.Recorder
+	account          *account.Service
+	contact          *contact.Service
+	invitations      *invitations.Service
+	lifecycle        *lifecycle.Service
+	milestones       *milestones.Service
+	branding         *branding.Service
+	sslcheck         *sslcheck.Service
+	sitecheck        *sitecheck.Service
+	dnslookup        *dnslookup.Service
+	domaincheck      *domaincheck.Service
+	headercheck      *headercheck.Service
+	discovery        *discovery.Service     // "set up from your domain" suggestions; nil turns them off
+	drafts           *incidentdraft.Service // AI-drafted incident updates; nil when the server has no ANTHROPIC_API_KEY
+	aiAnalysis       bool                   // AI incident analysis is available on this server
+	log              *slog.Logger
+	limits           limiterDeps
+	emailPerHour     int
+	secureCookies    bool
+	apiTokens        *apitokens.Service             // nil turns API keys off (DISABLE_API_KEYS)
+	oauth            *oauth.Service                 // OAuth for the MCP server; nil turns connecting apps off
+	waitlist         *waitlist.Service              // coming-soon feature waitlists; nil turns them off
+	twoFactor        *twofactor.Service             // two-factor sign-in; nil turns its settings off (sign-in still enforces it for accounts that have it)
+	audit            *audit.Recorder                // the security log; nil records nothing
+	workflowChecker  *checks.Checker                // test runs of multi-step API checks and test requests; nil turns them off
+	box              *secrets.Box                   // opens failure snapshots' body excerpts; nil turns that off
+	social           map[string]socialauth.Provider // sign-in providers by name (google, github); empty offers none
+	tokenRoutes      map[string]bool                // "METHOD /path" of the routes open to API keys
 }
 
 type credentials struct {

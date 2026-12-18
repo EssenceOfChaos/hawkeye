@@ -37,6 +37,8 @@ export interface Plan {
   maintenance_enabled?: boolean
   /** How many locations one monitor may be checked from on this plan (never more than the installation has). */
   max_regions?: number
+  /** How many private locations (agents in the customer's own network) an organization may have on this plan (Pro 1, Agency 5). */
+  max_private_locations?: number
   /** How many domains HawkEye looks up the registration expiry of on this plan. */
   max_domains?: number
   /** How many public status pages an organization may have on this plan. */
@@ -282,8 +284,12 @@ export interface Monitor {
   maintenance_endable?: boolean
   /** When its stats were last reset: uptime, charts, reports and public pages count from it. Null: from the start. */
   stats_since?: string | null
-  /** Where it is checked from; empty means the primary location only. */
+  /** Where it is checked from; empty means the primary location only (or, with private_location_ids, none of HawkEye's regions). */
   regions: string[]
+  /** The organization's private locations it runs from instead of HawkEye's regions; empty when it runs from regions. */
+  private_location_ids?: string[]
+  /** Every private location it runs from is offline, so it isn't being checked. */
+  locations_offline?: boolean
   last_checked_at: string | null
   /** The HTTPS certificate as last seen by a check; null until the first one (and for http:// monitors). */
   ssl: SSLInfo | null
@@ -963,6 +969,41 @@ export interface RegionStatus {
   status: 'unknown' | 'up' | 'down'
   last_checked_at: string | null
   last_error: string | null
+  /** One of the organization's private locations (name is its name). */
+  private?: boolean
+  /** That private location's agent isn't calling in, so nothing is checked from there. */
+  offline?: boolean
+  /** That private location's agent has never called in yet. */
+  waiting?: boolean
+}
+
+/** An agent the organization runs inside its own network (the Private locations page). */
+export interface PrivateLocation {
+  id: string
+  name: string
+  created_at: string
+  last_seen_at: string | null
+  agent_version: string
+  agent_hostname: string
+  agent_address: string
+  capabilities: string[]
+  offline_since: string | null
+  /** Its agent called in within the last 90 seconds. Neither online nor offline_since: its agent has never called in. */
+  online: boolean
+  /** Beyond the plan's number of locations (after a downgrade), so nothing runs from it. */
+  over_plan: boolean
+  monitors: { id: string; name: string }[]
+}
+
+/** A private location's agent key. Only its prefix is ever shown after it is created. */
+export interface AgentKey {
+  id: string
+  prefix: string
+  created_at: string
+  /** Null: it never expires (the default). */
+  expires_at: string | null
+  last_used_at: string | null
+  expired: boolean
 }
 
 export interface CheckResult {
@@ -1011,6 +1052,7 @@ export interface MonitorInput {
   auth?: MonitorAuthInput
   assertions?: Assertion[]
   regions?: string[]
+  private_location_ids?: string[]
   slow_threshold_ms?: number | null
   slow_checks?: number
   slow_usual?: boolean
@@ -1053,6 +1095,7 @@ export interface WorkflowInput {
   cookies: boolean
   check_interval_seconds?: number
   regions?: string[]
+  private_location_ids?: string[]
   tag_ids?: string[]
   alert_delay_minutes?: number
   quiet_hours?: QuietHours | null
@@ -1091,6 +1134,7 @@ export interface TcpInput {
   tcp_port: number
   check_interval_seconds?: number
   regions?: string[]
+  private_location_ids?: string[]
   tag_ids?: string[]
   alert_delay_minutes?: number
   quiet_hours?: QuietHours | null
@@ -1110,6 +1154,7 @@ export interface DnsInput {
   dns_change_strict?: boolean
   check_interval_seconds?: number
   regions?: string[]
+  private_location_ids?: string[]
   tag_ids?: string[]
   alert_delay_minutes?: number
   quiet_hours?: QuietHours | null
@@ -1372,6 +1417,8 @@ export interface AdminMiss {
   /** Exactly as sent to the model. */
   facts: unknown
 }
+/** A security notice about the private location agent, sent from the staff page (docs/plan-private-locations.md). */
+export interface AgentAdvisory { id: string; title: string; fixed_version: string; created_at: string; recipients: number; sent: number; failed: number; finished_at: string | null }
 export interface WaitlistAnnouncement { announced_at: string; recipients: number; sent: number; failed: number; finished_at: string | null }
 /** Shadow mode for "slower than usual" alerts (docs/plan-anomaly-baselines.md, step 3): over the last 30 days, or since it started. */
 export interface AdminShadow {
@@ -1396,6 +1443,7 @@ export interface AdminOverview {
   glance: { organizations: number; paying_by_plan: Record<string, number>; monitors: Record<string, { active: number; paused: number }>; incidents_last_7_days: number; analyses_last_30_days: number }
   waitlist: { key: string; name: string; confirmed: number; pending: number; customers: number; announcement: WaitlistAnnouncement | null }[]
   imports: { last_30_days: AdminImportPeriod; last_90_days: AdminImportPeriod }
+  agent_advisories: AgentAdvisory[]
 }
 export interface AdminImportPeriod {
   previewed: number

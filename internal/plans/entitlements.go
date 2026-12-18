@@ -333,6 +333,18 @@ func (s *Service) CanCreateClientLink(ctx context.Context, db DB, orgID uuid.UUI
 	return nil
 }
 
+// CanUsePrivateLocations returns a *LimitError when the plan includes no private locations, for a monitor that chooses some.
+func (s *Service) CanUsePrivateLocations(ctx context.Context, db DB, orgID uuid.UUID) error {
+	p, err := EffectivePlan(ctx, db, orgID)
+	if err != nil {
+		return err
+	}
+	if p.MaxPrivateLocations == 0 {
+		return s.limitError(ctx, db, LimitPrivateLocs, 0, 0, p)
+	}
+	return nil
+}
+
 // CanCreatePrivateLocation returns a *LimitError when the organization already has as many private locations as its plan includes. Call it in
 // a transaction that holds the organization row lock.
 func (s *Service) CanCreatePrivateLocation(ctx context.Context, db DB, orgID uuid.UUID) error {

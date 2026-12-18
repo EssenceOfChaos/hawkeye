@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { api, ApiError, type AdminOverview, type AdminShadow, type AdminTally } from '../api'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { api, ApiError, type AdminOverview, type AdminShadow, type AdminTally, type AgentAdvisory } from '../api'
 import { NotFoundPage } from './NotFoundPage'
 
 /**
@@ -27,7 +27,8 @@ export default function AdminPage() {
   }, [load])
 
   // While anything is being sent, check again every few seconds.
-  const sending = data !== null && data !== 'missing' && data.waitlist.some((w) => w.announcement && !w.announcement.finished_at)
+  const sending = data !== null && data !== 'missing' &&
+    (data.waitlist.some((w) => w.announcement && !w.announcement.finished_at) || data.agent_advisories.some((a) => !a.finished_at))
   useEffect(() => {
     if (!sending) return
     const timer = setInterval(() => void load(), 5000)
@@ -60,12 +61,14 @@ export default function AdminPage() {
         <a href="#feedback">AI feedback</a>
         <a href="#waitlist">Waitlist</a>
         <a href="#imports">Import gaps</a>
+        <a href="#agent-advisories">Agent security notices</a>
       </nav>
       <Glance data={data.glance} />
       <Shadow data={data.shadow} />
       <Feedback data={data.feedback} />
       <Waitlist data={data.waitlist} onChange={load} />
       <ImportGaps data={data.imports} />
+      <AgentAdvisories data={data.agent_advisories} onChange={load} />
     </main>
   )
 }
@@ -351,5 +354,121 @@ function Announce({ feature, announcement, onChange }: { feature: string; announ
       <button type="button" className="linklike" onClick={() => setPreview(null)}>Cancel</button>
       {error && <small className="error"> {error}</small>}
     </div>
+  )
+}
+
+interface AdvisoryPreview { organizations: number; recipients: number; subject: string; text: string }
+
+/**
+ * Security notices about the private location agent (docs/plan-private-locations.md): the Terms promise to notify affected customers of
+ * material vulnerabilities. A notice goes to the owner of every organization with an agent older than the fixed version, or one that
+ * hasn't reported a version yet, and names that organization's outdated agents.
+ */
+function AgentAdvisories({ data, onChange }: { data: AgentAdvisory[]; onChange: () => Promise<void> }) {
+  const [title, setTitle] = useState('')
+  const [details, setDetails] = useState('')
+  const [fixedVersion, setFixedVersion] = useState('')
+  const [preview, setPreview] = useState<AdvisoryPreview | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const sendingNow = data.some((a) => !a.finished_at)
+  const draft = { title, details, fixed_version: fixedVersion }
+
+  function message(e: unknown, fallback: string) {
+    if (!(e instanceof ApiError)) return fallback
+    const fields = (e.details as { fields?: Record<string, string> } | undefined)?.fields
+    if (!fields) return e.message
+    const names: Record<string, string> = { title: 'Title', details: 'Details', fixed_version: 'Fixed in version' }
+    return Object.entries(fields).map(([f, why]) => `${names[f] ?? f} ${why}.`).join(' ')
+  }
+  async function showPreview(ev: FormEvent) {
+    ev.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      setPreview(await api<AdvisoryPreview>('POST', '/admin/agent-advisories/preview', draft))
+    } catch (e) {
+      setError(message(e, 'Could not load the preview.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function send(recipients: number) {
+    setBusy(true)
+    setError(null)
+    try {
+      await api('POST', '/admin/agent-advisories', { ...draft, recipients })
+      setPreview(null)
+      setTitle('')
+      setDetails('')
+      setFixedVersion('')
+      await onChange()
+    } catch (e) {
+      setError(message(e, 'That did not work. Try again.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section id="agent-advisories" className="admin-section">
+      <h2>Agent security notices</h2>
+      <p className="hint">
+        For a vulnerability in the private location agent, after the fixed version is released. It emails the owner of every organization with an agent
+        older than that version (or none reported yet), naming its outdated agents. Owners can’t turn these off, so use it only for security fixes.
+      </p>
+      {preview ? (
+        <div className="admin-advisory">
+          <p>
+            Goes to <strong>{preview.recipients} {preview.recipients === 1 ? 'owner' : 'owners'}</strong> of {preview.organizations}{' '}
+            {preview.organizations === 1 ? 'organization' : 'organizations'}. Each email names that organization’s own agents; this one shows an example.
+          </p>
+          <p><strong>{preview.subject}</strong></p>
+          <pre className="admin-advisory-text">{preview.text}</pre>
+          <div>
+            <button type="button" onClick={() => void send(preview.recipients)} disabled={busy || preview.recipients === 0}>
+              Send to {preview.recipients} {preview.recipients === 1 ? 'owner' : 'owners'}
+            </button>{' '}
+            <button type="button" className="linklike" onClick={() => setPreview(null)}>Edit</button>
+          </div>
+          {preview.recipients === 0 && <p className="hint">Every agent already reports this version or later: there is nobody to tell.</p>}
+        </div>
+      ) : (
+        <form className="admin-advisory" onSubmit={(ev) => void showPreview(ev)}>
+          <label>Title<input value={title} onChange={(ev) => setTitle(ev.target.value)} maxLength={100} required /></label>
+          <label>
+            Details
+            <textarea value={details} onChange={(ev) => setDetails(ev.target.value)} maxLength={2000} rows={6} required />
+            <small className="hint">What was wrong, who could exploit it and how, and whether there’s any sign it was used. A blank line starts a new paragraph.</small>
+          </label>
+          <label>Fixed in version<input value={fixedVersion} onChange={(ev) => setFixedVersion(ev.target.value)} placeholder="1.0.3" required /></label>
+          <div><button type="submit" disabled={busy || sendingNow}>Preview</button></div>
+          {sendingNow && <p className="hint">The last notice is still being sent.</p>}
+        </form>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+      {data.length > 0 && (
+        <div className="table-wrap">
+          <table className="admin-table">
+            <caption className="sr-only">Notices sent</caption>
+            <thead><tr><th scope="col">Sent</th><th scope="col">Title</th><th scope="col">Fixed in</th><th scope="col">Emails</th></tr></thead>
+            <tbody>
+              {data.map((a) => (
+                <tr key={a.id}>
+                  <td>{new Date(a.created_at).toLocaleDateString()}</td>
+                  <th scope="row">{a.title}</th>
+                  <td>{a.fixed_version}</td>
+                  <td>
+                    {a.finished_at
+                      ? <>{a.sent} sent, {a.failed} failed</>
+                      : <span role="status">Sending: {a.sent + a.failed} of {a.recipients}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   )
 }

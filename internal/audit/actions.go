@@ -23,6 +23,7 @@ const (
 	// The staff page (docs/plan-admin-and-ai-feedback.md), in the staff member's own log.
 	AdminViewed       = "account.staff_page_viewed"
 	WaitlistAnnounced = "account.waitlist_launch_announced" // details: feature, recipients
+	AgentAdvisorySent = "account.agent_advisory_sent"       // a security notice about the agent, from the staff page; details: title, fixed_version, recipients
 )
 
 // Organization log: changes to an organization and the things in it.
@@ -87,19 +88,32 @@ const (
 	IncidentUpdateDeleted = "incident_update.deleted"
 	DomainAdded           = "domain.added"
 	DomainRemoved         = "domain.removed"
+	// Private locations (docs/plan-private-locations.md) and their agent keys (details: prefix, expires_at). An agent connecting from an address
+	// its location hasn't used before is recorded by HawkEye itself (actor: system; details: address, previous, hostname, version), so the
+	// owner can spot a key used somewhere it shouldn't be.
+	PrivateLocationCreated  = "private_location.created"
+	PrivateLocationRenamed  = "private_location.renamed" // details: from, to
+	PrivateLocationDeleted  = "private_location.deleted"
+	PrivateLocationNewAgent = "private_location.agent_new_address"
+	AgentKeyCreated         = "agent_key.created"
+	AgentKeyExpiryChanged   = "agent_key.expiry_changed"
+	AgentKeyRevoked         = "agent_key.revoked"
+	AgentKeyExpired         = "agent_key.expired" // recorded by HawkEye (ActorSystem) when it sends the "has expired" email
 )
 
 // AccountActions and OrganizationActions list every action of each log.
 var (
 	AccountActions = []string{SignedUp, SignedIn, SignInFailed, SignedOut, PasswordChanged, PasswordReset, EmailVerified, TwoFactorEnabled,
-		TwoFactorDisabled, RecoveryCodesRegenerated, DataExported, IdentityConnected, IdentityDisconnected, AdminViewed, WaitlistAnnounced}
+		TwoFactorDisabled, RecoveryCodesRegenerated, DataExported, IdentityConnected, IdentityDisconnected, AdminViewed, WaitlistAnnounced, AgentAdvisorySent}
 	OrganizationActions = []string{OrganizationRenamed, OwnershipTransferred, TwoFactorRequirement, AIDraftsSetting, AIAnalysisSetting, AlertGroupingSetting, OTLPExportSetting, OTLPExportRemoved, SubscriptionCanceled, MemberInvited,
 		InvitationResent, InvitationRevoked, MemberJoined, MemberRemoved, MemberLeft, APIKeyCreated, APIKeyRevoked, AppConnected, AppDisconnected,
 		AlertDestinationAdded, AlertDestinationChanged, AlertDestinationRemoved, MonitorCreated, MonitorChanged, MonitorDeleted, ImportApplied, MonitorPaused,
 		MonitorResumed, MonitorStatsReset, MonitorStatsRestored, BadgeEnabled, BadgeDisabled, PingAddressRotated, DNSChangeAccepted, ClientLinkCreated, ClientLinkChanged, ClientLinkReplaced,
 		ClientLinkRevoked, StatusPageCreated, StatusPageChanged, StatusPageDeleted, StatusPageDomainSet,
 		StatusPageDomainRemoved, StatusPageDomainVerified, StatusPageDomainFailing, StatusPageDomainDisabled, MaintenanceScheduled,
-		MaintenanceDeleted, MaintenanceEnded, DeployStarted, DeployFinished, DeployChecked, IncidentUpdatePosted, IncidentUpdateDeleted, DomainAdded, DomainRemoved}
+		MaintenanceDeleted, MaintenanceEnded, DeployStarted, DeployFinished, DeployChecked, IncidentUpdatePosted, IncidentUpdateDeleted, DomainAdded, DomainRemoved,
+		PrivateLocationCreated, PrivateLocationRenamed, PrivateLocationDeleted, PrivateLocationNewAgent, AgentKeyCreated, AgentKeyExpiryChanged,
+		AgentKeyRevoked, AgentKeyExpired}
 )
 
 // The categories each log can be filtered by.

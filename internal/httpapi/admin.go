@@ -10,6 +10,7 @@ import (
 
 	"hawkeye/internal/admin"
 	"hawkeye/internal/audit"
+	"hawkeye/internal/privatelocations"
 	"hawkeye/internal/waitlist"
 )
 
@@ -100,4 +101,42 @@ func (h *handlers) waitlistFeature(c *echo.Context) (string, error) {
 		return "", errUnknownPath
 	}
 	return f, nil
+}
+
+// adminAdvisoryPreview shows what a security notice about the agent would send, and to how many owners (docs/plan-private-locations.md): the
+// owners of every organization with an agent older than the fixed version, or one that hasn't reported a version yet.
+func (h *handlers) adminAdvisoryPreview(c *echo.Context) error {
+	var in privatelocations.AdvisoryDraft
+	if err := bind(c, &in); err != nil {
+		return err
+	}
+	p, err := privatelocations.PreviewAdvisory(c.Request().Context(), h.db, h.appBaseURL, in)
+	if err != nil {
+		return mapError(err)
+	}
+	return c.JSON(http.StatusOK, map[string]any{"organizations": p.Organizations, "recipients": p.Recipients, "subject": p.Message.Subject,
+		"text": p.Message.Text})
+}
+
+// adminSendAdvisory sends a security notice about the agent. As with launch announcements, the body repeats the number of owners the preview
+// showed, and a preview that went stale is refused. The emails go out in the background (privatelocations.AdvisoryJob).
+func (h *handlers) adminSendAdvisory(c *echo.Context) error {
+	var in struct {
+		privatelocations.AdvisoryDraft
+		Recipients int `json:"recipients"`
+	}
+	if err := bind(c, &in); err != nil {
+		return err
+	}
+	a, err := privatelocations.SendAdvisory(c.Request().Context(), h.db, in.AdvisoryDraft, currentUser(c).ID, in.Recipients)
+	switch {
+	case errors.Is(err, privatelocations.ErrAdvisorySending):
+		return &APIError{Status: http.StatusConflict, Code: "ADVISORY_SENDING", Message: "The last security notice is still being sent. Wait for it to finish."}
+	case errors.Is(err, privatelocations.ErrAdvisoryRecipientsChanged):
+		return &APIError{Status: http.StatusConflict, Code: "RECIPIENTS_CHANGED", Message: "The number of people changed. Check the preview again."}
+	case err != nil:
+		return mapError(err)
+	}
+	h.recordAccount(c, audit.AgentAdvisorySent, map[string]any{"title": a.Title, "fixed_version": a.FixedVersion, "recipients": a.Recipients})
+	return c.JSON(http.StatusAccepted, a)
 }

@@ -81,6 +81,9 @@ export function PlanDetails({ plan, previous, interval = 'month' }: { plan: Plan
         </li>
         <li>{plan.history_retention_days} days of history</li>
         <li>{regions(plan) > 1 ? `Checks from up to ${regions(plan)} locations` : 'Checks from 1 location'}</li>
+        {(plan.max_private_locations ?? 0) > 0 && (
+          <li>{plan.max_private_locations === 1 ? '1 private location' : `${plan.max_private_locations} private locations`} inside your network</li>
+        )}
         {(plan.max_ai_analyses ?? 0) > 0 && <li>{plan.max_ai_analyses!.toLocaleString('en-US')} AI root cause analyses a month</li>}
       </ul>
       {added.length > 0 && (

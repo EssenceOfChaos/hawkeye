@@ -38,12 +38,13 @@ const DEEPER = [
   { title: 'SSL expiry on every HTTPS monitor', text: 'Certificate warnings 30, 14, 7 and 1 days ahead come with each website monitor, without using up another monitor.' },
   { title: 'Set up from your domain', text: 'Enter a domain and HawkEye suggests monitors for the site, its health endpoint, its mail and its DNS records.' },
   { title: 'Set up from your code', text: 'The Claude Code and Codex plugins find your cron jobs and endpoints and create the monitors you approve.' },
+  { title: 'Private locations on Pro', text: `Monitor inside your own network with ${pro.max_private_locations} private location on Pro and ${agency.max_private_locations} on Agency. Checkly offers them on Team.` },
   { title: 'Re-checks that cost nothing', text: 'By default a failure is checked again 15 seconds later, before anyone is alerted. Checkly counts each retry as a run.' },
 ]
 
 const CHECKLY_WINS = [
   { title: 'Browser checks', text: 'Checkly runs Playwright scripts in a real browser today. HawkEye’s browser checks are coming soon.' },
-  { title: 'More locations', text: `${CHECKLY.locations.starter} locations on Starter, ${CHECKLY.locations.team} on Team, and private locations inside your own network on Team.` },
+  { title: 'More locations', text: `${CHECKLY.locations.starter} locations on Starter and ${CHECKLY.locations.team} on Team.` },
   { title: 'Faster checks', text: 'API checks as often as every 10 seconds on Team.' },
   { title: 'Monitoring as code', text: 'Checks defined in your repository with Checkly’s CLI and constructs.' },
   { title: 'SMS and phone alerts', text: 'Text messages on paid plans, and phone calls on Team.' },

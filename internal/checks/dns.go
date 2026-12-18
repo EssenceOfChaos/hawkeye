@@ -168,6 +168,12 @@ func normalizeDNSName(s string) string {
 // NormalizeDNSExpected validates a DNS monitor's expected value for its record type and returns its stored form, or a reason it is not acceptable. An empty
 // value is valid and means any answer will do.
 func NormalizeDNSExpected(recordType, value string) (normalized, reason string) {
+	return NormalizeDNSExpectedFor(recordType, value, false)
+}
+
+// NormalizeDNSExpectedFor is NormalizeDNSExpected, where allowPrivate accepts a private address as the answer: a monitor on a private location
+// looks up names inside the customer's network, whose answers are private by design.
+func NormalizeDNSExpectedFor(recordType, value string, allowPrivate bool) (normalized, reason string) {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return "", ""
@@ -184,8 +190,8 @@ func NormalizeDNSExpected(recordType, value string) (normalized, reason string) 
 			}
 			return "", "must be an IPv6 address such as 2001:db8::1"
 		}
-		if !safehttp.IsPublicIP(ip) {
-			return "", "must be a public address: private addresses are never accepted as an answer"
+		if !allowPrivate && !safehttp.IsPublicIP(ip) {
+			return "", "must be a public address: private addresses are accepted only for a monitor on private locations"
 		}
 		return ip.String(), ""
 	case RecordMX, RecordNS:

@@ -79,7 +79,9 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
   const locations = useApi<{ regions: RegionStatus[] }>(`/monitors/${monitorID}/regions`)
   // Multi-step API checks: the latest run, whatever the range shown below.
   const latest = useApi<{ results: CheckResult[] }>(`/monitors/${monitorID}/results?range=24h&limit=1`)
-  const several = (locations.data?.regions?.length ?? 0) > 1
+  // Private locations are listed even when there is one, so their names and whether their agents are online are on the page.
+  const ownLocations = locations.data?.regions?.some((r) => r.private) ?? false
+  const several = (locations.data?.regions?.length ?? 0) > 1 || ownLocations
 
   if (monitor.error?.status === 404) {
     return (
@@ -302,7 +304,11 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
           {several && locations.data && (
             <section aria-labelledby="loc-h" className="card">
               <h2 id="loc-h">Locations</h2>
-              <p className="hint">The monitor counts as offline only when most locations agree.</p>
+              <p className="hint">
+                {ownLocations ? 'It runs from your private locations. ' : ''}
+                {(locations.data.regions.length > 1) && 'The monitor counts as offline only when most locations agree.'}
+                {ownLocations && <> <Link to="/private-locations">Manage private locations</Link></>}
+              </p>
               <div className="table-wrap">
                 <table>
                   <caption className="sr-only">How each location currently sees this monitor</caption>
@@ -314,9 +320,11 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
                       <tr key={r.region}>
                         <td><LocationName name={r.name} country={r.country} /></td>
                         <td>
-                          {r.status === 'up' && <span className="d-badge d-badge-soft d-badge-success"><span aria-hidden="true">✔</span> Online</span>}
-                          {r.status === 'down' && <span className="d-badge d-badge-soft d-badge-error"><span aria-hidden="true">✖</span> Offline</span>}
-                          {r.status === 'unknown' && <span className="d-badge d-badge-soft d-badge-ghost">Waiting</span>}
+                          {r.offline && <span className="d-badge d-badge-soft d-badge-warning">Location offline</span>}
+                          {r.waiting && <span className="d-badge d-badge-soft d-badge-ghost">Waiting for its agent</span>}
+                          {!r.offline && !r.waiting && r.status === 'up' && <span className="d-badge d-badge-soft d-badge-success"><span aria-hidden="true">✔</span> Online</span>}
+                          {!r.offline && !r.waiting && r.status === 'down' && <span className="d-badge d-badge-soft d-badge-error"><span aria-hidden="true">✖</span> Offline</span>}
+                          {!r.offline && !r.waiting && r.status === 'unknown' && <span className="d-badge d-badge-soft d-badge-ghost">Waiting</span>}
                         </td>
                         <td>{r.last_checked_at ? formatDateTime(r.last_checked_at) : '—'}</td>
                         <td>{r.status === 'down' ? r.last_error ?? '' : ''}</td>

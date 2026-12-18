@@ -33,6 +33,7 @@ import (
 	"hawkeye/internal/monitors"
 	"hawkeye/internal/organizations"
 	"hawkeye/internal/plans"
+	"hawkeye/internal/privatelocations"
 	"hawkeye/internal/ratelimit"
 	"hawkeye/internal/statuspage"
 	"hawkeye/internal/validation"
@@ -63,6 +64,8 @@ type Deps struct {
 	Discovery *discovery.Service
 	// Imports reads and applies imports from other services (start_import, get_import_preview, apply_import); nil turns them off.
 	Imports *imports.Service
+	// PrivateLocations lists the organization's private locations (list_private_locations); nil lists none.
+	PrivateLocations *privatelocations.Service
 }
 
 // instructions describes the server to clients. It says what the data is and how much to trust it, nothing about how to behave otherwise.

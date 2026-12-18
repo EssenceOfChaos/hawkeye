@@ -167,9 +167,10 @@ that are not browsers send none. It is stateless (no MCP sessions; `GET` and `DE
 | `get_uptime` | read | – | `GET /monitors/:id/uptime` (or every monitor), presets only |
 | `list_incidents`, `get_incident` | read | – | `GET /incidents`, `GET /incidents/:id/updates`, `GET /incidents/:id/snapshot` (never the body), `GET /incidents/:id/analysis` (as `ai_analysis`), `GET /incidents/:id/related` (as `related_outages`) |
 | `list_status_pages`, `list_maintenance_windows` | read | – | `GET /status-pages`, `GET /maintenance-windows` |
+| `list_private_locations` | read | – | `GET /private-locations` (each location's state as `online`, `offline`, `waiting` or `over_plan`, and its monitors' IDs; never agent keys) |
 | `suggest_monitors` | read, open world | – | `POST /monitors/suggestions`; returns `create_monitor` arguments, creates nothing |
 | `pause_monitors`, `resume_monitors` | write | write key, paid plan | `POST /monitors/bulk` (by IDs or by tag name) |
-| `create_monitor` | write | write key (any plan) | `POST /monitors` (website with GET, heartbeat or DNS only; a heartbeat takes `check_interval_minutes` or `schedule` and `timezone`, and `max_run_minutes`; a website or TCP monitor takes `slow_usual`) |
+| `create_monitor` | write | write key (any plan) | `POST /monitors` (website with GET, heartbeat or DNS only; a heartbeat takes `check_interval_minutes` or `schedule` and `timezone`, and `max_run_minutes`; a website or TCP monitor takes `slow_usual`; a website, DNS or TCP monitor takes `private_location_ids`, and `get_monitor` returns them with `locations_offline`) |
 | `post_incident_update`, `delete_incident_update` | write, destructive | write key, paid plan, owner | `POST`/`DELETE /incidents/:id/updates` |
 | `schedule_maintenance` | write | write key, Pro or Agency, owner | `POST /maintenance-windows` (one-off) |
 | `delete_maintenance_window` | write, destructive | write key, paid plan, owner | `DELETE /maintenance-windows/:id` |
@@ -664,6 +665,32 @@ an episode that stayed down trigger it, `flapping_ended` and that outage's recov
 
 Monitors have `regions` (create and PATCH accept it; `[]` means the primary location only). An unknown or repeated code is a 400 `VALIDATION_ERROR`; more than the plan allows is 403 `PLAN_LIMIT_REACHED` with `limit_type: "regions"`. A monitor is down while a **majority** of its locations are down. Check results carry `region`.
 
+### Private locations
+
+Agents the organization runs in its own network (`internal/privatelocations`, `docs/plan-private-locations.md`). Listing is
+open to members and API keys; everything else is the owner's and session-only, because creating a location or a key shows an agent key, which
+is never readable again (only its `prefix`).
+
+| Method & path | Who | Notes |
+|---|---|---|
+| `GET /private-locations` | any member, API keys | `{locations: [{id, name, created_at, last_seen_at, agent_version, agent_hostname, agent_address, capabilities, offline_since, online, over_plan, monitors: [{id, name}]}], max_locations, max_per_monitor}`. `online`: the agent called in within 90 s; `last_seen_at` null: it never has. `over_plan`: beyond the plan's count after a downgrade, so nothing runs from it |
+| `POST /private-locations` | owner, verified email, session | `{name}` → 201 `{location, key}`; the key (`hka_…`) is shown this once. 403 `PLAN_LIMIT_REACHED` beyond the plan's locations (Free 0, Pro 1, Agency 5) |
+| `PATCH /private-locations/:id` | owner, session | `{name}` → `{id, name}` |
+| `DELETE /private-locations/:id` | owner, session | 204, revoking its keys. 409 `LOCATION_IN_USE` with `details.monitors` (names) while monitors run from it |
+| `GET /private-locations/:id/keys` | owner, session | `{keys: [{id, prefix, created_at, expires_at, last_used_at, expired}], max_keys}` (2 live keys, for replacing one without a gap) |
+| `POST /private-locations/:id/keys` | owner, verified email, session | `{expires_at?}` (null or left out: never expires, the default) → 201 `{key, token}`. 409 `TOO_MANY_KEYS` |
+| `PATCH /private-locations/:id/keys/:keyID` | owner, session | `{expires_at}` sets or (null) clears the expiry; an expired key can't be revived (400). The owner is emailed 7 days before and on expiry |
+| `DELETE /private-locations/:id/keys/:keyID` | owner, session | 204; the agent using it stops at once |
+
+Monitors have `private_location_ids` (create and PATCH; at most 5, the organization's own and within its plan) and `locations_offline` (every
+location it runs from is offline). A monitor runs from regions or from private locations, never both: sending one with the other non-empty is a
+400, and a PATCH that sends only one clears the other. A monitor that runs from private locations accepts private addresses, internal host names
+(`intranet`) and any TCP port for websites, multi-step checks, TCP and DNS; moving it back to regions checks its target again. Heartbeats
+take none. `GET /monitors/:id/regions` lists its locations with `private: true`, their names, `offline` while the agent has stopped calling in, and
+`waiting` while it never has.
+Changes are in the security log (`private_location.*`, `agent_key.*`, `private_location.agent_new_address` when an agent calls in from a
+new address, and `agent_key.expired`, recorded by HawkEye, when a key reaches its expiry date).
+
 ## Status pages
 
 Public pages at `/status/<slug>`. An organization may have as many as its plan includes (`plans.max_status_pages`: Free 1, Pro 3, Agency 50), so an agency can give each client its own; a monitor may appear on several pages. After a downgrade every existing page keeps working and can still be edited; only creating another is refused. Slugs are unique across the whole installation. Only the monitors the owner adds appear, under the name the owner chooses. **Monitor URLs, error messages and causes are never exposed.** Nothing is public until `published` is true; a draft and a page that does not exist both answer 404.
@@ -971,7 +998,7 @@ Webhook requests are `POST` with `Content-Type: application/json` and these head
 `dns_change: {record_type, before, after, status, detected_at, closed_at, accepted_by}` (PagerDuty gets a warning that the close resolves); `flapping`
 and `flapping_ended` carry `flapping: {started_at, ended_at, outages, status}` (`status` `open`, `settled`, `stayed_down` or `ended`) instead of
 `incident`, and an `outage` or `recovery` of an episode that stayed down carries it next to `incident`; `location_offline` and
-`location_online` (a private location's agent stopped calling in for 90 s, or is back; not launched yet, `docs/plan-private-locations.md`)
+`location_online` (a private location's agent stopped calling in for 90 s, or is back; `docs/plan-private-locations.md`)
 carry `location: {id, name, agent_host?, monitors, offline_at, online_at}` and no `monitor` (`online_at` is null until it is back; PagerDuty
 gets an error that `location_online` resolves; ntfy priority 4 and 2); `test` carries none of them. For a TCP port monitor `monitor.type` is `tcp`, `monitor.url` is the host name and `monitor.port` the port; email and chat alerts name it `host:port`, never as a URL. An `outage`
 of a website, API or multi-step monitor also carries `incident.snapshot: {response, failed_step, changes, locations, trace_id, trace_url}` (as in *Failure snapshots*,
@@ -1074,7 +1101,7 @@ left alone until then (see *Alert routing, alert delay and quiet hours*).
 
 ## Feature waitlists ("Get notified")
 
-Sign-ups for coming-soon features from the landing page's "Coming soon" section (`internal/waitlist`). Features: `status_page_subscribers` (email updates for status page visitors) `browser_checks` (a real browser going through a site like a customer; `docs/plan-browser-checks.md`) and `private_locations` (checks run by an agent inside the customer's own network; `docs/plan-private-locations.md`). Launched features leave the list (`status_page_domains`, `api_workflows`).
+Sign-ups for coming-soon features from the landing page's "Coming soon" section (`internal/waitlist`). Features: `status_page_subscribers` (email updates for status page visitors) `browser_checks` (a real browser going through a site like a customer; `docs/plan-browser-checks.md`) and `private_locations` (launched: the landing page no longer offers it, and the key stays until its waitlist has been told from the staff page). Launched features leave the list (`status_page_domains`, `api_workflows`).
 
 | Method & path | Auth | Notes |
 |---|---|---|

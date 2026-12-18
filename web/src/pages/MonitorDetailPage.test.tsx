@@ -22,9 +22,10 @@ const base = {
 const points = [{ t: '2026-12-15T10:00:00Z', avg_ms: 200, max_ms: 260, checks: 15, failed: 0 }, { t: '2026-12-15T10:15:00Z', avg_ms: 210, max_ms: 270, checks: 15, failed: 0 }]
 const hourly = { p50_by_hour: Array(24).fill(180), p90_by_hour: Array(24).fill(420) }
 
-function mount(monitor: object, results: object[] = []) {
+function mount(monitor: object, results: object[] = [], regions?: object[]) {
   vi.stubGlobal('fetch', vi.fn((url: string) => {
     if (url.includes('/auth/me')) return json(200, me)
+    if (regions && url.endsWith('/regions')) return json(200, { regions })
     if (url.includes('/results')) return json(200, { results, total: results.length })
     if (url.includes('/usage')) return json(200, { usage: { plan, monitors_used: 1, monitor_limit: 50, over_limit: false, next_plan: null } })
     if (url.endsWith('/monitors/m1')) return json(200, { monitor })
@@ -101,5 +102,19 @@ describe('MonitorDetailPage, check history', () => {
     mount({ ...base, trace_context: true }, [result])
     expect(await screen.findByText('0af7651916cd43dd8448eb211c80319c')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Open trace' })).toBeNull()
+  })
+})
+
+describe('MonitorDetailPage, private locations', () => {
+  it('names each private location and says whether its agent is running', async () => {
+    const pl = (name: string, o: object) => ({ region: `pl:${name}`, name, status: 'unknown', last_checked_at: null, last_error: null, private: true, ...o })
+    mount({ ...base, private_location_ids: ['a', 'b', 'c'] }, [],
+      [pl('Office', { status: 'up' }), pl('Lab', { waiting: true }), pl('Warehouse', { offline: true })])
+    const row = async (name: string) => (await screen.findByText(name)).closest('tr')!
+    expect(await row('Office')).toHaveTextContent('Online')
+    expect(await row('Lab')).toHaveTextContent('Waiting for its agent')
+    expect(await row('Lab')).not.toHaveTextContent('Location offline')
+    expect(await row('Warehouse')).toHaveTextContent('Location offline')
+    expect(screen.getByText(/It runs from your private locations/)).toBeInTheDocument()
   })
 })

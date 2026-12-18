@@ -90,7 +90,7 @@ func TestMCPListsEveryToolWithTheAnnotationsTheDirectoryRequires(t *testing.T) {
 		t.Fatal(err)
 	}
 	readOnly := []string{"get_account_overview", "list_monitors", "get_monitor", "get_uptime", "list_incidents", "get_incident", "list_status_pages",
-		"list_maintenance_windows", "suggest_monitors", "start_import", "get_import_preview"}
+		"list_maintenance_windows", "list_private_locations", "suggest_monitors", "start_import", "get_import_preview"}
 	destructive := []string{"post_incident_update", "delete_incident_update", "delete_maintenance_window", "create_workflow", "apply_import"}
 	additive := []string{"pause_monitors", "resume_monitors", "create_monitor", "schedule_maintenance", "test_workflow"}
 	var names []string
@@ -465,4 +465,45 @@ func TestMCPWritesShareTheKeysWriteBudgetWithTheAPI(t *testing.T) {
 	}
 	// Reads are not limited by the write budget.
 	mustOK(t, callTool(t, s, "list_monitors", nil), "list")
+}
+
+func TestMCPListsPrivateLocationsAndRunsMonitorsFromThem(t *testing.T) {
+	e := newEnv(t, 1000)
+	owner, org := e.register(t, "owner@example.com")
+	e.markVerified(t, "owner@example.com")
+	e.setOrgPlan(t, org, "pro")
+	r := owner.call("POST", "/api/v1/private-locations", map[string]string{"name": "Office"})
+	if r.Status != 201 {
+		t.Fatalf("create location: %d %v", r.Status, r.Body)
+	}
+	loc, key := r.Body["location"].(map[string]any)["id"].(string), r.Body["key"].(string)
+	_, token := newKey(t, owner, map[string]any{"name": "Claude", "scope": "write"})
+	s := e.mcpSession(t, token)
+
+	list := callTool(t, s, "list_private_locations", map[string]any{})
+	got := mustOK(t, list, "list")
+	locs := got["private_locations"].([]any)
+	if len(locs) != 1 || locs[0].(map[string]any)["status"] != "waiting" || got["max_locations"] != float64(1) || strings.Contains(list.Text, key) {
+		t.Fatalf("%v", got)
+	}
+
+	m := mustOK(t, callTool(t, s, "create_monitor", map[string]any{"type": "website", "name": "Intranet", "url": "http://intranet:8080/health",
+		"private_location_ids": []string{loc}}), "private monitor")
+	if ids := m["private_location_ids"].([]any); len(ids) != 1 || ids[0] != loc || m["target"] != "http://intranet:8080/health" {
+		t.Fatalf("%v", m)
+	}
+	for _, bad := range []map[string]any{
+		{"type": "website", "name": "x", "url": "http://intranet", "private_location_ids": []string{"nope"}},
+		{"type": "website", "name": "x", "url": "http://intranet", "private_location_ids": []string{"7f1d2a52-0d4b-4c38-9d43-6a3f4a8f1c11"}},
+		{"type": "website", "name": "x", "url": "http://169.254.169.254/", "private_location_ids": []string{loc}},
+		{"type": "heartbeat", "name": "x", "private_location_ids": []string{loc}},
+	} {
+		if r := callTool(t, s, "create_monitor", bad); !r.IsError {
+			t.Fatalf("%v should be refused: %+v", bad, r)
+		}
+	}
+	got = mustOK(t, callTool(t, s, "list_private_locations", map[string]any{}), "list again")
+	if ids := got["private_locations"].([]any)[0].(map[string]any)["monitor_ids"].([]any); len(ids) != 1 || ids[0] != m["id"] {
+		t.Fatalf("%v", got)
+	}
 }

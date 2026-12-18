@@ -137,6 +137,47 @@ func TestAnnounceRecordsTheSecurityEventAndClosesSignUps(t *testing.T) {
 	}
 }
 
+func TestStaffSendAnAgentSecurityNotice(t *testing.T) {
+	e := newEnvOpts(t, 1000, envOpts{admins: []string{"boss@example.com"}})
+	member, _ := e.register(t, "member@example.com")
+	e.markVerified(t, "member@example.com")
+	draft := map[string]any{"title": "Redirect bypass", "details": "Fixed in 1.0.3.", "fixed_version": "1.0.3"}
+	if r := member.call("POST", "/api/v1/admin/agent-advisories/preview", draft); r.Status != 404 {
+		t.Fatalf("a customer's preview: %d", r.Status)
+	}
+	if r := member.call("POST", "/api/v1/admin/agent-advisories", map[string]any{"title": "x", "details": "x", "fixed_version": "1.0.3", "recipients": 0}); r.Status != 404 {
+		t.Fatalf("a customer's send: %d", r.Status)
+	}
+	// The member's organization runs an agent that never connected, so its owner (the member) is the one recipient.
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO private_locations (organization_id, name)
+		SELECT organization_id, 'Office' FROM organization_members m JOIN users u ON u.id = m.user_id WHERE u.email = 'member@example.com'`); err != nil {
+		t.Fatal(err)
+	}
+	boss := staff(t, e, "boss@example.com")
+	if r := boss.call("POST", "/api/v1/admin/agent-advisories/preview", map[string]any{"title": "x", "details": "x", "fixed_version": "soon"}); r.Status != 400 {
+		t.Fatalf("a bad version: %d %v", r.Status, r.Body)
+	}
+	p := boss.call("POST", "/api/v1/admin/agent-advisories/preview", draft)
+	if p.Status != 200 || p.Body["recipients"] != float64(1) || p.Body["organizations"] != float64(1) || p.Body["subject"] == "" || p.Body["text"] == "" {
+		t.Fatalf("preview: %d %v", p.Status, p.Body)
+	}
+	draft["recipients"] = 1
+	if r := boss.call("POST", "/api/v1/admin/agent-advisories", draft); r.Status != 202 || r.Body["recipients"] != float64(1) {
+		t.Fatalf("send: %d %v", r.Status, r.Body)
+	}
+	if r := boss.call("POST", "/api/v1/admin/agent-advisories", draft); r.Status != 409 || errCode(r) != "ADVISORY_SENDING" {
+		t.Fatalf("twice: %d %v", r.Status, r.Body)
+	}
+	var n int
+	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'account.agent_advisory_sent'
+		AND details->>'fixed_version' = '1.0.3' AND (details->>'recipients')::int = 1`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("security log: %d %v", n, err)
+	}
+	if r := boss.call("GET", "/api/v1/admin/overview", nil); len(r.Body["agent_advisories"].([]any)) != 1 {
+		t.Fatalf("overview: %v", r.Body["agent_advisories"])
+	}
+}
+
 func TestStaffWritesLookLikeAnUnknownPathWithoutACSRFToken(t *testing.T) {
 	e := newEnvOpts(t, 1000, envOpts{admins: []string{"boss@example.com"}})
 	r := e.newClient(t).do("POST", "/api/v1/admin/waitlist/browser_checks/announcement", map[string]any{"recipients": 0}, false)
@@ -163,7 +204,8 @@ func TestStaffRoutesAnswerExactlyLikeAnUnknownPath(t *testing.T) {
 	}{{"signed out", e.newClient(t)}, {"a member", member}} {
 		for _, method := range []string{"GET", "POST"} {
 			ws, wb, wc, wv := raw(t, e, who.c, method, "/api/v1/no-such-path")
-			for _, path := range []string{"/api/v1/admin/overview", "/api/v1/admin", "/api/v1/admin/waitlist/browser_checks/announcement", "/api/v1/admin/x/y"} {
+			for _, path := range []string{"/api/v1/admin/overview", "/api/v1/admin", "/api/v1/admin/waitlist/browser_checks/announcement", "/api/v1/admin/agent-advisories",
+				"/api/v1/admin/agent-advisories/preview", "/api/v1/admin/x/y"} {
 				gs, gb, gc, gv := raw(t, e, who.c, method, path)
 				if gs != ws || gb != wb || (gc == "") != (wc == "") || gv != wv {
 					t.Errorf("%s %s %s: %d %q cookie=%q vary=%q, unknown path: %d %q cookie=%q vary=%q", who.name, method, path, gs, gb, gc, gv, ws, wb, wc, wv)

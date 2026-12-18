@@ -50,8 +50,9 @@ at a third-party API with credentials they hold, as they could with a single API
 5-minute rules for writes, the rate limits and the Terms' "authorized to monitor" clause are the controls. Redaction hides values of 4 characters or
 more only: a shorter secret could appear in a summary that quotes it.
 
-1. **Privacy policy and Terms**: reviewed and approved by counsel on 2026-11-08 (`docs/legal-placeholders.md`). Resolved; have counsel look again
-   when a feature collects a new kind of personal data.
+1. **Privacy policy and Terms**: reviewed and approved by counsel on 2026-11-08, and every later change (including private locations and the
+   agent's license) on 2026-12-17 (`docs/legal-placeholders.md`). Resolved; have counsel look again when a feature collects a new kind of personal
+   data, and when the first EU or UK customer signs up.
 2. **`deploy/egress-filter.sh` is proven on the real hosts by every release.** `scripts/egress-refresh.sh` reloads changed rules and runs `scripts/verify-egress.sh` on production and each regional worker, and a failure alerts through healthchecks.io ("HawkEye egress firewall CODE"). Without the firewall a bug in `safehttp` would be exploitable.
 3. **No independent penetration test.** A security log now records sign-ins and changes (`docs/security.md#security-log`); it is append-only in the
    application, but a database superuser can still change it, and it is not shipped anywhere off the database.
@@ -92,3 +93,8 @@ more only: a shorter secret could appear in a summary that quotes it.
     Google, GitHub or X account can sign in to the HawkEye account it is connected to (or whose verified address it holds) unless that account has two-factor
     on, the same exposure as a compromised mailbox through password reset. Mitigations: two-factor still applies, connecting emails the person and is
     logged, and accounts whose address was never verified are wiped of earlier credentials when connected.
+23. **Private location agents run checks inside customers' networks** (`docs/security.md#private-locations-agents-in-customers-networks`).
+    A compromised HawkEye server could send an agent checks of any target its rules permit, so the docs recommend `HAWKEYE_AGENT_ALLOW`; without
+    it, that is anything on the network except cloud metadata and loopback. A stolen agent key can claim that location's jobs, receiving the
+    decrypted credentials of the monitors that run there and reporting false results for them, until it is revoked or expires; keys have no
+    expiry unless the owner sets one.

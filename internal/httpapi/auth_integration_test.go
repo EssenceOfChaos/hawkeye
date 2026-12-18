@@ -51,6 +51,7 @@ import (
 	"hawkeye/internal/oauth"
 	"hawkeye/internal/organizations"
 	"hawkeye/internal/plans"
+	"hawkeye/internal/privatelocations"
 	"hawkeye/internal/ratelimit"
 	"hawkeye/internal/results"
 	"hawkeye/internal/safehttp"
@@ -172,6 +173,7 @@ func buildApp(t *testing.T, pool *pgxpool.Pool, mail *email.Memory, rateLimit in
 	opts.TwoFactor = tf
 	opts.Waitlist = waitlist.NewService(pool, mail, log, "http://app.test")
 	opts.Audit = auditLog
+	opts.PrivateLocations = privatelocations.NewService(pool, planSvc).WithAudit(auditLog)
 	// Test runs reach this test's local servers; every other private address is still refused.
 	opts.WorkflowChecker = checks.NewChecker(safehttp.Config{
 		AllowIP:   func(a netip.Addr) bool { return a == netip.MustParseAddr("127.0.0.1") || safehttp.IsPublicIP(a) },

@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"hawkeye/internal/audit"
 	"hawkeye/internal/auth"
 	"hawkeye/internal/plans"
 	"hawkeye/internal/results"
@@ -76,6 +77,18 @@ type Location struct {
 	Address      string     `json:"agent_address"`
 	Capabilities []string   `json:"capabilities"`
 	OfflineSince *time.Time `json:"offline_since"`
+	// Online: the agent called in within the last 90 seconds (results.LocationOfflineAfter). A location whose agent never called in is
+	// neither online nor offline (OfflineSince is null): it is waiting for its agent.
+	Online bool `json:"online"`
+	// OverPlan: beyond the number of locations the plan includes (the newest go first after a downgrade), so no checks run from it.
+	OverPlan bool         `json:"over_plan"`
+	Monitors []MonitorRef `json:"monitors"` // the monitors that run from it
+}
+
+// MonitorRef names a monitor that runs from a location.
+type MonitorRef struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
 }
 
 // Key is an agent key as the app shows it: never the key itself.
@@ -85,6 +98,7 @@ type Key struct {
 	CreatedAt  time.Time  `json:"created_at"`
 	ExpiresAt  *time.Time `json:"expires_at"`
 	LastUsedAt *time.Time `json:"last_used_at"`
+	Expired    bool       `json:"expired"`
 }
 
 // Agent is who an agent request comes from: one location of one organization.
@@ -112,6 +126,13 @@ type Service struct {
 	pool  *pgxpool.Pool
 	plans *plans.Service
 	now   func() time.Time
+	audit *audit.Recorder // records an agent connecting from a new address; nil records nothing
+}
+
+// WithAudit records in the security log when a location's agent connects from an address the location hasn't used before.
+func (s *Service) WithAudit(r *audit.Recorder) *Service {
+	s.audit = r
+	return s
 }
 
 func NewService(pool *pgxpool.Pool, planSvc *plans.Service) *Service {
@@ -175,15 +196,18 @@ func (s *Service) Create(ctx context.Context, orgID, userID uuid.UUID, name stri
 
 // List returns the organization's locations, oldest first.
 func (s *Service) List(ctx context.Context, orgID uuid.UUID) ([]Location, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, name, created_at, last_seen_at, COALESCE(agent_version, ''), COALESCE(agent_hostname, ''),
-			COALESCE(agent_addr, ''), capabilities, offline_since
-		FROM private_locations WHERE organization_id = $1 AND deleted_at IS NULL ORDER BY created_at, id`, orgID)
+	rows, err := s.pool.Query(ctx, `SELECT l.id, l.name, l.created_at, l.last_seen_at, COALESCE(l.agent_version, ''), COALESCE(l.agent_hostname, ''),
+			COALESCE(l.agent_addr, ''), l.capabilities, l.offline_since, COALESCE(`+results.LocationOnlineSQL+`, false), l.over_plan,
+			COALESCE((SELECT json_agg(json_build_object('id', m.id, 'name', m.name) ORDER BY lower(m.name), m.id) FROM monitors m
+				WHERE m.organization_id = l.organization_id AND m.deleted_at IS NULL AND l.id = ANY(m.private_location_ids)), '[]')
+		FROM private_locations l WHERE l.organization_id = $1 AND l.deleted_at IS NULL ORDER BY l.created_at, l.id`, orgID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Location, error) {
 		var l Location
-		err := r.Scan(&l.ID, &l.Name, &l.CreatedAt, &l.LastSeenAt, &l.AgentVersion, &l.Hostname, &l.Address, &l.Capabilities, &l.OfflineSince)
+		err := r.Scan(&l.ID, &l.Name, &l.CreatedAt, &l.LastSeenAt, &l.AgentVersion, &l.Hostname, &l.Address, &l.Capabilities, &l.OfflineSince,
+			&l.Online, &l.OverPlan, &l.Monitors)
 		return l, err
 	})
 }
@@ -193,14 +217,14 @@ func (s *Service) Keys(ctx context.Context, orgID, locationID uuid.UUID) ([]Key,
 	if err := s.exists(ctx, s.pool, orgID, locationID); err != nil {
 		return nil, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT id, prefix, created_at, expires_at, last_used_at FROM private_location_keys
-		WHERE location_id = $1 AND revoked_at IS NULL ORDER BY created_at DESC, id`, locationID)
+	rows, err := s.pool.Query(ctx, `SELECT id, prefix, created_at, expires_at, last_used_at, COALESCE(expires_at <= $2, false) FROM private_location_keys
+		WHERE location_id = $1 AND revoked_at IS NULL ORDER BY created_at DESC, id`, locationID, s.now())
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Key, error) {
 		var k Key
-		err := r.Scan(&k.ID, &k.Prefix, &k.CreatedAt, &k.ExpiresAt, &k.LastUsedAt)
+		err := r.Scan(&k.ID, &k.Prefix, &k.CreatedAt, &k.ExpiresAt, &k.LastUsedAt, &k.Expired)
 		return k, err
 	})
 }
@@ -236,6 +260,52 @@ func (s *Service) CreateKey(ctx context.Context, orgID, locationID, userID uuid.
 		return Key{}, "", err
 	}
 	return k, raw, nil
+}
+
+// Rename changes a location's name.
+func (s *Service) Rename(ctx context.Context, orgID, locationID uuid.UUID, name string) (string, error) {
+	name, err := cleanName(name)
+	if err != nil {
+		return "", err
+	}
+	tag, err := s.pool.Exec(ctx, `UPDATE private_locations SET name = $3 WHERE id = $2 AND organization_id = $1 AND deleted_at IS NULL`,
+		orgID, locationID, name)
+	if isUniqueViolation(err) {
+		return "", validation.New("name", "is already used by another of your private locations")
+	}
+	if err != nil {
+		return "", err
+	}
+	if tag.RowsAffected() == 0 {
+		return "", ErrNotFound
+	}
+	return name, nil
+}
+
+// SetKeyExpiry sets when a key stops working, or clears it (nil: the key never expires, the default). An expired key can't be revived: the
+// agent has stopped, and a new key is the clear way back. The expiry emails start over for the new date.
+func (s *Service) SetKeyExpiry(ctx context.Context, orgID, locationID, keyID uuid.UUID, expiresAt *time.Time) (Key, error) {
+	if expiresAt != nil && !expiresAt.After(s.now()) {
+		return Key{}, validation.New("expires_at", "must be in the future")
+	}
+	var k Key
+	var expired bool
+	err := s.pool.QueryRow(ctx, `SELECT COALESCE(k.expires_at <= $4, false) FROM private_location_keys k JOIN private_locations l ON l.id = k.location_id
+		WHERE k.id = $3 AND l.id = $2 AND l.organization_id = $1 AND l.deleted_at IS NULL AND k.revoked_at IS NULL`,
+		orgID, locationID, keyID, s.now()).Scan(&expired)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Key{}, ErrNotFound
+	}
+	if err != nil {
+		return Key{}, err
+	}
+	if expired {
+		return Key{}, validation.New("expires_at", "this key has already expired: create a new key instead")
+	}
+	err = s.pool.QueryRow(ctx, `UPDATE private_location_keys SET expires_at = $2, expiry_warned_at = NULL, expired_notified_at = NULL
+		WHERE id = $1 RETURNING id, prefix, created_at, expires_at, last_used_at`, keyID, expiresAt).
+		Scan(&k.ID, &k.Prefix, &k.CreatedAt, &k.ExpiresAt, &k.LastUsedAt)
+	return k, err
 }
 
 // RevokeKey stops a key from working at once.
@@ -357,10 +427,27 @@ func (s *Service) Seen(ctx context.Context, a Agent, r Report, at time.Time) err
 	if _, err := s.pool.Exec(ctx, `UPDATE private_location_keys SET last_used_at = $2 WHERE id = $1`, a.KeyID, at); err != nil {
 		return err
 	}
-	_, err := s.pool.Exec(ctx, `UPDATE private_locations SET last_seen_at = $2, agent_version = NULLIF($3, ''), agent_hostname = NULLIF($4, ''),
-		agent_addr = NULLIF($5, ''), capabilities = $6 WHERE id = $1`,
-		a.LocationID, at, bound(r.Version, 40), bound(r.Hostname, 255), bound(r.Address, 64), caps)
-	return err
+	var previous *string
+	addr, host, version := bound(r.Address, 64), bound(r.Hostname, 255), bound(r.Version, 40)
+	// The address before this update comes from a subquery in FROM, which runs before the update (a CTE read only in RETURNING runs after
+	// it and sees nothing); FOR UPDATE keeps two requests of the same agent from both logging one change.
+	err := s.pool.QueryRow(ctx, `UPDATE private_locations l SET last_seen_at = $2, agent_version = NULLIF($3, ''), agent_hostname = NULLIF($4, ''),
+		agent_addr = NULLIF($5, ''), capabilities = $6
+		FROM (SELECT agent_addr FROM private_locations WHERE id = $1 FOR UPDATE) old WHERE l.id = $1 RETURNING old.agent_addr`,
+		a.LocationID, at, version, host, addr, caps).Scan(&previous)
+	if err != nil {
+		return err
+	}
+	if addr != "" && (previous == nil || *previous != addr) {
+		details := map[string]any{"address": addr, "hostname": host, "version": version}
+		if previous != nil {
+			details["previous"] = *previous
+		}
+		s.audit.Record(ctx, audit.Event{Action: audit.PrivateLocationNewAgent, OrganizationID: a.OrganizationID,
+			Actor: audit.Actor{Type: audit.ActorSystem}, TargetType: "private_location", TargetID: a.LocationID.String(), TargetName: a.Name,
+			Details: details})
+	}
+	return nil
 }
 
 // bound keeps the first n bytes of s, cut at a character boundary, without control characters.

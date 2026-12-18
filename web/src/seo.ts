@@ -418,6 +418,7 @@ export const PAGES: readonly PageMeta[] = [
     description: 'Get alerted when a mail server, database, SSH or game server stops accepting connections. Pro and Agency plans.',
     index: true,
   },
+  { path: '/docs/private-locations', title: 'Private Locations: Behind Your Firewall | HawkEye Docs', description: 'Run HawkEye’s agent inside your network to monitor intranet sites, internal APIs, databases and private DNS, with no inbound ports. Pro and Agency.', index: true },
   { path: '/docs/jaeger-monitoring', title: 'Monitoring Jaeger & Trace Links | HawkEye Docs', description: 'Open the Jaeger trace of a failed uptime check in one click, and get alerted when the Jaeger UI, its query API, trace intake or index cleaner jobs stop working.', index: true },
   { path: '/docs/client-links', title: 'Client Links | HawkEye Docs', description: 'Give each client a private page with their monitors, uptime, incidents and monthly reports, with no login, and revoke it at any time.', index: true },
   { path: '/docs/status-page-domains', title: 'Status Pages on Your Own Domain | HawkEye Docs', description: 'Serve a HawkEye status page at an address on your client’s own domain, such as status.yourclient.com, with a certificate HawkEye looks after.', index: true },
@@ -569,6 +570,7 @@ export const PAGES: readonly PageMeta[] = [
   { path: '/notifications', title: 'Notifications | HawkEye', description: 'Your HawkEye alert channels.', index: false },
   { path: '/team', title: 'Team | HawkEye', description: 'The people on your HawkEye team.', index: false },
   { path: '/api-keys', title: 'API keys | HawkEye', description: 'Your HawkEye API keys.', index: false },
+  { path: '/private-locations', title: 'Private locations | HawkEye', description: 'Your HawkEye private locations.', index: false },
   // The staff page: titled like the not-found page, because to anyone but staff it is one (docs/plan-admin-and-ai-feedback.md).
   { path: '/admin', title: 'Page Not Found (404) | HawkEye', description: 'This page does not exist.', index: false, staffOnly: true },
   { path: '/security-log', title: 'Security log | HawkEye', description: 'Who changed what in your HawkEye organization.', index: false },

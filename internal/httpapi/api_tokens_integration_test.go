@@ -507,7 +507,7 @@ func TestEveryRouteIsClassifiedForAPIKeys(t *testing.T) {
 		"GET /api/v1/monitors/:monitorID/report.pdf",
 		"GET /api/v1/monitors/:monitorID/results", "GET /api/v1/monitors/:monitorID/uptime", "GET /api/v1/monitors/:monitorID/response-times",
 		"GET /api/v1/dashboard/summary", "GET /api/v1/dashboard/recent-incidents", "GET /api/v1/dashboard/response-times",
-		"GET /api/v1/regions", "GET /api/v1/monitors/:monitorID/regions", "GET /api/v1/tcp-ports",
+		"GET /api/v1/regions", "GET /api/v1/monitors/:monitorID/regions", "GET /api/v1/tcp-ports", "GET /api/v1/private-locations",
 		"GET /api/v1/client-links", "POST /api/v1/client-links", "GET /api/v1/client-links/:linkID", "PATCH /api/v1/client-links/:linkID",
 		"POST /api/v1/client-links/:linkID/replace", "DELETE /api/v1/client-links/:linkID",
 		"GET /api/v1/status-pages", "POST /api/v1/status-pages", "GET /api/v1/status-pages/:pageID", "PUT /api/v1/status-pages/:pageID",
@@ -530,7 +530,8 @@ func TestEveryRouteIsClassifiedForAPIKeys(t *testing.T) {
 	)
 
 	// Staff only (docs/plan-admin-and-ai-feedback.md): a key gets the 404 of an unknown path, like everyone who isn't staff.
-	staffRoutes := setOf("GET /api/v1/admin/overview", "GET /api/v1/admin/waitlist/:feature/announcement", "POST /api/v1/admin/waitlist/:feature/announcement")
+	staffRoutes := setOf("GET /api/v1/admin/overview", "GET /api/v1/admin/waitlist/:feature/announcement", "POST /api/v1/admin/waitlist/:feature/announcement",
+		"POST /api/v1/admin/agent-advisories/preview", "POST /api/v1/admin/agent-advisories")
 
 	e := newEnv(t, 100000)
 	owner, org := e.register(t, "owner@example.com")

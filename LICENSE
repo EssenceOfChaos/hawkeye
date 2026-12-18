@@ -1,7 +1,8 @@
 Copyright (c) 2026 HawkEye Observer, a limited liability company. All rights reserved.
 
-This repository is published for transparency. No license is granted to use, copy, modify, or distribute it, except that HawkEye
-customers may install and run the HawkEye agent (cmd/agent) as the HawkEye Terms (https://hawkeye.observer/terms) allow.
+This repository is published for transparency. Publishing it grants no license: no one may use, copy, modify, or distribute it, except
+that HawkEye customers may install and run the HawkEye agent (cmd/agent), as HawkEye provides it or built without modification from the
+source of a released version, as the HawkEye Terms (https://hawkeye.observer/terms, "Agent software") allow.
 
 Third-party components remain under their own licenses. Those built into the HawkEye agent are listed, with their license texts, in
 cmd/agent/THIRD_PARTY_NOTICES.txt, which is also shipped with every agent release and printed by `hawkeye-agent licenses`.

@@ -9,6 +9,8 @@ Read with the root `CLAUDE.md`.
 - Nothing slow runs inside a transaction: no HTTP calls, model calls or email. Claim in a transaction, commit, do the work, then record the
   result (`internal/notifications/dispatcher.go`).
 - Deletes and updates that can touch many rows run in bounded batches (`LIMIT`), like `internal/retention`.
+- To read a row's old value in the statement that updates it, use a subquery in `UPDATE … FROM (SELECT … FOR UPDATE) old` and return
+  `old.col`. A CTE read only in `RETURNING` runs after the update and sees nothing (`privatelocations.Seen` logged every address as new).
 
 ## Code the agent ships
 
