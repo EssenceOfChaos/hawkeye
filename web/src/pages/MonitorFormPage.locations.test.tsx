@@ -12,7 +12,7 @@ const json = (status: number, body: unknown) =>
 const regions = [{ code: 'ewr', name: 'New York', country: 'US' }, { code: 'fra', name: 'Frankfurt', country: 'DE' }]
 const location = (o: Record<string, unknown> = {}) => ({
   id: 'l1', name: 'Office', created_at: '2026-12-01T00:00:00Z', last_seen_at: '2026-12-01T00:00:00Z', agent_version: '1.0.0', agent_hostname: 'probe',
-  agent_address: '', capabilities: [], offline_since: null, online: true, over_plan: false, monitors: [], ...o,
+  agent_address: '', capabilities: [], offline_since: null, online: true, over_plan: false, update_needed_since: null, monitors: [], ...o,
 })
 
 function setup(locations: ReturnType<typeof location>[]) {

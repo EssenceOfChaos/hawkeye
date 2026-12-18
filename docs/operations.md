@@ -488,8 +488,13 @@ call `/api/v1/agent` (`docs/plan-private-locations.md`).
    was used) and the fixed version, preview, and send. It emails the owner of every organization with an agent older than that version,
    or one that hasn't reported a version yet, naming that organization's outdated agents, one email a second from the worker
    (`privatelocations.AdvisoryJob`). The staff page shows progress; one notice is sent at a time. Owners can't turn these emails off,
-   so use it only for security fixes. If the fix also needs the server to refuse old agents, raise `agentapi.MinAgentVersion` only after the
-   "update needed" follow-up in `docs/plan-private-locations.md` is built.
+   so use it only for security fixes. If the fix also needs the server to refuse old agents, raise `agentversion.Min` in a release after the
+   fixed agent is published (step 5).
+5. **Raising the oldest supported agent** (`internal/agentversion`, `Min`). Release the agent first, then change `Min` in a server release.
+   Agents below it are refused (426 `AGENT_TOO_OLD`), their locations go offline once with an alert that says to update, the page and
+   monitors show "update needed", and each owner gets one email after 10 minutes (`privatelocations.UpdateNoticeJob`, primary worker).
+   Expect `hawkeye_private_locations{state="offline"}` to rise by the number of outdated agents and fall as customers update; the staff
+   page's outdated-agent list (Agent security notices) shows who is behind.
 
 ### Feature waitlists
 

@@ -53,6 +53,15 @@ async function fillIn() {
 }
 
 describe('ContactPage', () => {
+  it('gives each topic card its own icon, hidden from screen readers', async () => {
+    mount()
+    await screen.findByLabelText(/Billing or subscription/)
+    const icons = [...document.querySelectorAll('.topic svg')]
+    expect(icons.map((i) => i.getAttribute('data-topic-icon'))).toEqual(['technical', 'billing', 'feature'])
+    for (const i of icons) expect(i).toHaveAttribute('aria-hidden', 'true')
+    expect(new Set(icons.map((i) => i.innerHTML)).size).toBe(3)
+  })
+
   it('offers the support topics from the API and sends the chosen one', async () => {
     const posts = mount()
     await fillIn()

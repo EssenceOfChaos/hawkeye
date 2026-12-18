@@ -3,6 +3,7 @@ package notifications_test
 import (
 	"encoding/json"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -119,6 +120,10 @@ func TestLocationAlertsReachTheMonitorsDestinations(t *testing.T) {
 		return p
 	}
 
+	// The agent went quiet because HawkEye refuses it as too old: the alerts say to update it.
+	if _, err := e.pool.Exec(ctx, `UPDATE private_locations SET agent_version = '0.9.3', update_needed_since = now() WHERE id = $1`, loc); err != nil {
+		t.Fatal(err)
+	}
 	if n := enqueue(notifications.EventLocationOffline); n != 3 {
 		t.Fatalf("offline queued for %d destinations, want ops, it and the webhook", n)
 	}
@@ -134,6 +139,9 @@ func TestLocationAlertsReachTheMonitorsDestinations(t *testing.T) {
 	if p.Event != "location_offline" || p.Monitor != nil || p.Location == nil || p.Location.ID != loc.String() || p.Location.Name != "Office" ||
 		p.Location.Host != "ops-box" || p.Location.Monitors != 1 || !p.Location.LastSeen.Equal(started) || p.Location.BackAt != nil {
 		t.Fatalf("%+v %+v", p, p.Location)
+	}
+	if !p.Location.UpdateNeeded || p.Location.Version != "0.9.3" || !strings.Contains(s.sent[0].Text, "runs version 0.9.3, older than HawkEye supports") {
+		t.Fatalf("update needed: %+v\n%s", p.Location, s.sent[0].Text)
 	}
 
 	back := started.Add(4 * time.Minute)

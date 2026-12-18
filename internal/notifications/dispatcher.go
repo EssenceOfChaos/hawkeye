@@ -317,7 +317,7 @@ func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]c
 			-- What the outage might share with others (incident_cause_keys), for grouped messages: the episode's latest outage's for flapping.
 			COALESCE((SELECT array_agg(k.key ORDER BY k.key) FROM incident_cause_keys k WHERE k.incident_id = COALESCE(i.id, fl.id)
 				AND p.event_type IN ('outage', 'recovery', 'flapping', 'flapping_ended')), '{}'),
-			COALESCE(pl.id::text, ''), COALESCE(pl.name, ''), COALESCE(pl.agent_hostname, ''),
+			COALESCE(pl.id::text, ''), COALESCE(pl.name, ''), COALESCE(pl.agent_hostname, ''), pl.update_needed_since IS NOT NULL, COALESCE(pl.agent_version, ''),
 			COALESCE((SELECT count(*) FROM monitors lm WHERE pl.id IS NOT NULL AND lm.organization_id = pl.organization_id AND lm.deleted_at IS NULL
 				AND pl.id = ANY(lm.private_location_ids)), 0)::int
 		FROM unnest($1::uuid[]) WITH ORDINALITY AS c(id, n)
@@ -360,7 +360,7 @@ func (d *Dispatcher) load(ctx context.Context, tx pgx.Tx, list []uuid.UUID) ([]c
 			&c.alert.DNSRecordType, &c.alert.DNSBefore, &c.alert.DNSAfter, &c.alert.DNSStatus, &c.alert.DNSAcceptedBy,
 			&c.alert.FlapEpisodeID, &c.alert.FlappingSince, &c.alert.FlapOutages, &c.alert.FlapStatus,
 			&facts, &step, &changes, &locations, &traceID, &traceURL, &anCategory, &anCause, &anNext, &anConfidence, &c.alert.CauseKeys,
-			&c.alert.LocationID, &c.alert.LocationName, &c.alert.LocationHost, &c.alert.LocationMonitors); err != nil {
+			&c.alert.LocationID, &c.alert.LocationName, &c.alert.LocationHost, &c.alert.LocationUpdateNeeded, &c.alert.LocationVersion, &c.alert.LocationMonitors); err != nil {
 			return nil, err
 		}
 		if facts != nil {

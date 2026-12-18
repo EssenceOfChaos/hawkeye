@@ -2060,6 +2060,8 @@ type RegionStatus struct {
 	Offline bool `json:"offline,omitempty"`
 	// Waiting: that private location's agent has never called in (set up, not started yet); never Offline as well.
 	Waiting bool `json:"waiting,omitempty"`
+	// UpdateNeeded: that private location's agent is older than HawkEye supports, so nothing is checked from there until it is updated.
+	UpdateNeeded bool `json:"update_needed,omitempty"`
 }
 
 // RegionStatuses lists the regions the monitor runs in now, in the order chosen, with each region's own status.

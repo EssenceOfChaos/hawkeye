@@ -320,11 +320,7 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
                       <tr key={r.region}>
                         <td><LocationName name={r.name} country={r.country} /></td>
                         <td>
-                          {r.offline && <span className="d-badge d-badge-soft d-badge-warning">Location offline</span>}
-                          {r.waiting && <span className="d-badge d-badge-soft d-badge-ghost">Waiting for its agent</span>}
-                          {!r.offline && !r.waiting && r.status === 'up' && <span className="d-badge d-badge-soft d-badge-success"><span aria-hidden="true">✔</span> Online</span>}
-                          {!r.offline && !r.waiting && r.status === 'down' && <span className="d-badge d-badge-soft d-badge-error"><span aria-hidden="true">✖</span> Offline</span>}
-                          {!r.offline && !r.waiting && r.status === 'unknown' && <span className="d-badge d-badge-soft d-badge-ghost">Waiting</span>}
+                          <LocationBadge r={r} />
                         </td>
                         <td>{r.last_checked_at ? formatDateTime(r.last_checked_at) : '—'}</td>
                         <td>{r.status === 'down' ? r.last_error ?? '' : ''}</td>
@@ -405,4 +401,14 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
       {dialog}
     </>
   )
+}
+
+/** How one location sees the monitor. A private location's own trouble comes first: an agent too old to serve, then one not calling in. */
+function LocationBadge({ r }: { r: RegionStatus }) {
+  if (r.update_needed) return <span className="d-badge d-badge-soft d-badge-warning">Agent needs an update</span>
+  if (r.offline) return <span className="d-badge d-badge-soft d-badge-warning">Location offline</span>
+  if (r.waiting) return <span className="d-badge d-badge-soft d-badge-ghost">Waiting for its agent</span>
+  if (r.status === 'up') return <span className="d-badge d-badge-soft d-badge-success"><span aria-hidden="true">✔</span> Online</span>
+  if (r.status === 'down') return <span className="d-badge d-badge-soft d-badge-error"><span aria-hidden="true">✖</span> Offline</span>
+  return <span className="d-badge d-badge-soft d-badge-ghost">Waiting</span>
 }

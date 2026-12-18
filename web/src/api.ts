@@ -975,6 +975,8 @@ export interface RegionStatus {
   offline?: boolean
   /** That private location's agent has never called in yet. */
   waiting?: boolean
+  /** That private location's agent is older than HawkEye supports, so nothing is checked from there until it is updated. */
+  update_needed?: boolean
 }
 
 /** An agent the organization runs inside its own network (the Private locations page). */
@@ -992,6 +994,10 @@ export interface PrivateLocation {
   online: boolean
   /** Beyond the plan's number of locations (after a downgrade), so nothing runs from it. */
   over_plan: boolean
+  /** Set while its agent is older than HawkEye supports: HawkEye refuses it, so nothing runs from it until it is updated. */
+  update_needed_since: string | null
+  /** With update_needed_since: the oldest agent version HawkEye supports. */
+  min_agent_version?: string
   monitors: { id: string; name: string }[]
 }
 

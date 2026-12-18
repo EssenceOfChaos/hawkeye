@@ -35,8 +35,8 @@ import (
 )
 
 const (
-	// MinAgentVersion is the oldest agent the server still serves.
-	MinAgentVersion = "1.0"
+	// MinAgentVersion is the oldest agent the server still serves (privatelocations.MinAgentVersion).
+	MinAgentVersion = privatelocations.MinAgentVersion
 	maxJobs         = 20
 	maxWait         = 25 * time.Second
 	maxResults      = 50
@@ -136,35 +136,8 @@ func (h *Handler) config(c *echo.Context) error {
 	return c.JSON(http.StatusOK, agentproto.Config{MinVersion: MinAgentVersion, MaxJobs: maxJobs, WaitSeconds: int(maxWait / time.Second), MaxResults: maxResults})
 }
 
-// tooOld reports whether an agent version is below MinAgentVersion (major.minor compared as numbers; a missing version is too old).
-func tooOld(v string) bool {
-	maj, min, ok := majorMinor(v)
-	wantMaj, wantMin, _ := majorMinor(MinAgentVersion)
-	return !ok || maj < wantMaj || maj == wantMaj && min < wantMin
-}
-
-func majorMinor(v string) (int, int, bool) {
-	parts := strings.SplitN(strings.TrimPrefix(v, "v"), ".", 3)
-	if len(parts) < 2 {
-		return 0, 0, false
-	}
-	n := func(s string) (int, bool) {
-		x := 0
-		if s == "" || len(s) > 6 {
-			return 0, false
-		}
-		for _, r := range s {
-			if r < '0' || r > '9' {
-				return 0, false
-			}
-			x = x*10 + int(r-'0')
-		}
-		return x, true
-	}
-	a, ok1 := n(parts[0])
-	b, ok2 := n(parts[1])
-	return a, b, ok1 && ok2
-}
+// tooOld reports whether an agent version is below MinAgentVersion (privatelocations.TooOld).
+func tooOld(v string) bool { return privatelocations.TooOld(v) }
 
 // claim leases up to the requested number of the location's due jobs, waiting up to the requested time (a long poll) when none is due.
 func (h *Handler) claim(c *echo.Context) error {

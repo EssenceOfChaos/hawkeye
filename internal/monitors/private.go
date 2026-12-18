@@ -215,22 +215,22 @@ func savePrivateLocations(ctx context.Context, tx pgx.Tx, id uuid.UUID, ids []uu
 
 // privateStatuses is RegionStatuses for a monitor on private locations: its live locations in the order chosen, by name.
 func (s *Service) privateStatuses(ctx context.Context, m Monitor, known map[string]RegionStatus) ([]RegionStatus, error) {
-	rows, err := s.pool.Query(ctx, `SELECT l.id, l.name, NOT (`+results.LocationOnlineSQL+`) FROM private_locations l
+	rows, err := s.pool.Query(ctx, `SELECT l.id, l.name, NOT (`+results.LocationOnlineSQL+`), l.update_needed_since IS NOT NULL FROM private_locations l
 		WHERE l.organization_id = $1 AND l.deleted_at IS NULL AND l.id = ANY($2)`, m.OrganizationID, m.PrivateLocationIDs)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	type loc struct {
-		name             string
-		offline, waiting bool
+		name                           string
+		offline, waiting, updateNeeded bool
 	}
 	locs := map[uuid.UUID]loc{}
 	for rows.Next() {
 		var id uuid.UUID
 		var l loc
 		var offline *bool // NULL: the agent never called in
-		if err := rows.Scan(&id, &l.name, &offline); err != nil {
+		if err := rows.Scan(&id, &l.name, &offline, &l.updateNeeded); err != nil {
 			return nil, err
 		}
 		l.waiting = offline == nil
@@ -251,7 +251,7 @@ func (s *Service) privateStatuses(ctx context.Context, m Monitor, known map[stri
 		if !seen {
 			r = RegionStatus{Region: code, Status: "unknown"}
 		}
-		r.Name, r.Private, r.Offline, r.Waiting = l.name, true, l.offline, l.waiting
+		r.Name, r.Private, r.Offline, r.Waiting, r.UpdateNeeded = l.name, true, l.offline, l.waiting, l.updateNeeded
 		out = append(out, r)
 	}
 	return out, nil

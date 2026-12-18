@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"hawkeye/internal/agentversion"
 )
 
 func locationAlert(event string) Alert {
@@ -82,5 +84,35 @@ func TestPagerDutyLocationOfflineResolvesWhenBack(t *testing.T) {
 	}
 	if off.Payload == nil || off.Payload.Source != "ops-box" || off.Payload.Severity != "error" || off.Payload.Class != EventLocationOffline {
 		t.Fatalf("%+v", off.Payload)
+	}
+}
+
+func TestAnOfflineLocationWhoseAgentIsTooOldSaysToUpdateIt(t *testing.T) {
+	a := locationAlert(EventLocationOffline)
+	a.LocationUpdateNeeded, a.LocationVersion = true, "0.9.3"
+	off := Render(a)
+	for _, want := range []string{"runs version 0.9.3, older than HawkEye supports", "version " + agentversion.Min + " or later",
+		"3 monitors that run from it aren't being checked", "It keeps its key"} {
+		if !strings.Contains(off.Text, want) {
+			t.Errorf("email lacks %q:\n%s", want, off.Text)
+		}
+	}
+	if strings.Contains(off.Text, "outbound port 443") {
+		t.Errorf("the email still says to check the network:\n%s", off.Text)
+	}
+	now := time.Date(2026, 12, 1, 9, 48, 0, 0, time.UTC)
+	m := chatContent(a, now)
+	if !strings.Contains(strings.Join(m.Lines, "\n"), "update it to "+agentversion.Min+" or later") {
+		t.Fatalf("chat: %+v", m)
+	}
+	body, _ := json.Marshal(buildWebhook(a, now))
+	if !strings.Contains(string(body), `"update_needed":true`) || !strings.Contains(string(body), `"agent_version":"0.9.3"`) {
+		t.Fatalf("webhook: %s", body)
+	}
+	// Back online, the location carries no update flag even if the alert was loaded while it still had one.
+	on := locationAlert(EventLocationOnline)
+	on.LocationUpdateNeeded, on.LocationVersion = true, "0.9.3"
+	if body, _ := json.Marshal(buildWebhook(on, now)); strings.Contains(string(body), "update_needed") {
+		t.Fatalf("online webhook: %s", body)
 	}
 }
