@@ -584,6 +584,7 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .tool-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1rem; margin: 1.5rem 0 0; }
 .tool-card { position: relative; margin: 0; transition: border-color .2s, transform .2s; }
 .tool-card h2 a { color: inherit; text-decoration: none; }
+.tool-card h2 .new-badge { margin-left: .25rem; vertical-align: middle; }
 .tool-card h2 a::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
 .tool-card:hover, .tool-card:focus-within { border-color: var(--gold-lo); transform: translateY(-2px); }
 .tool-card:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
@@ -632,17 +633,23 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .cron-sentence { font-size: 1.25rem; color: var(--gold-hi); margin: 0 0 .5rem; }
 .cron-fields td.mono { white-space: nowrap; }
 .tool-table.cron-fields th, .tool-table.cron-fields td:last-child { white-space: normal; }
-.audit-parts { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: .6rem; }
+/* minmax(0, …): a long line of code in a part scrolls inside its block instead of widening the page on a phone. */
+.audit-parts { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; }
 .audit-part { display: flex; gap: .8rem; align-items: flex-start; border: 1px solid var(--line); border-radius: .5rem; padding: .7rem .9rem;
   background: #08172b99; }
 .audit-part > div { flex: 1; min-width: 0; }
-.audit-part h3 { margin: 0; font-size: 1rem; }
+.audit-part h3, .audit-part h4 { margin: 0; font-size: 1rem; }
 .audit-part p { margin: .15rem 0 0; overflow-wrap: anywhere; }
 .audit-icon { width: 1.3rem; flex: none; text-align: center; font-weight: 700; line-height: 1.5; }
 .audit-good .audit-icon, .audit-good .audit-headline { color: var(--up); }
 .audit-warn .audit-icon, .audit-warn .audit-headline { color: var(--warn); }
 .audit-bad .audit-icon, .audit-bad .audit-headline { color: var(--down); }
 .audit-none .audit-icon, .audit-error .audit-icon { color: var(--muted); }
+.report-fix p { margin-top: .4rem; }
+.report-fix .doc-code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.tool-report > h3 { margin: 1.4rem 0 0; font-size: 1rem; }
+.tool-report > h3 button.linklike { font: inherit; }
+.report-today { margin-top: 1rem; }
 .audit-more { flex: none; align-self: center; font-size: .9rem; white-space: nowrap; }
 @media (max-width: 540px) {
   .audit-part { flex-wrap: wrap; row-gap: .3rem; }

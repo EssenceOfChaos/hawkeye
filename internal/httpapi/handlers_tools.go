@@ -221,3 +221,26 @@ func (h *handlers) headerCheck(c *echo.Context) error {
 	h.log.InfoContext(ctx, "header check", "outcome", report.Grade, "duration_ms", time.Since(start).Milliseconds())
 	return c.JSON(http.StatusOK, report)
 }
+
+// emailCheck is the email part of the free website security report: anyone may ask whether a domain's SPF and DMARC records stop others from
+// sending email in its name. The same protections as the DNS lookup apply, and the records come from the same public resolvers: nothing
+// connects to the domain asked about.
+func (h *handlers) emailCheck(c *echo.Context) error {
+	if h.emailcheck == nil {
+		return &APIError{Status: http.StatusServiceUnavailable, Code: "TOOL_UNAVAILABLE", Message: "The email check is not available right now."}
+	}
+	var in struct {
+		Host string `json:"host"`
+	}
+	if err := bind(c, &in); err != nil {
+		return err
+	}
+	ctx := c.Request().Context()
+	start := time.Now()
+	report, err := h.emailcheck.Inspect(ctx, in.Host)
+	if err != nil {
+		return h.toolFailed(c, "email check", in.Host, start, err)
+	}
+	h.log.InfoContext(ctx, "email check", "outcome", "ok", "duration_ms", time.Since(start).Milliseconds())
+	return c.JSON(http.StatusOK, report)
+}

@@ -184,7 +184,7 @@ func (s *Service) run(ctx context.Context, host string) (Report, error) {
 	r := Report{Host: host, CheckedAt: s.now().UTC(), Resolvers: []string{}}
 	answered, notFound := 0, 0
 	for _, a := range answers {
-		r.Sections = append(r.Sections, a.section)
+		r.Sections = append(r.Sections, capped(a.section))
 		if a.resolver == "" {
 			continue
 		}
@@ -206,6 +206,24 @@ func (s *Service) run(ctx context.Context, host string) (Report, error) {
 	slices.SortFunc(r.Resolvers, func(a, b string) int { return s.rank(a) - s.rank(b) })
 	r.DNSSEC = answers[0].ad // the A query's flag: the zone is signed and the chain validated
 	return r, nil
+}
+
+// TXT returns every TXT record of name in full, for callers that judge the records: Inspect cuts long answers to what a page can show, and a
+// record that was cut off would look missing or broken. exists is false when the name doesn't exist. The error is ErrUnavailable when no
+// resolver gave a definite answer, or the context's. It applies none of Inspect's limits: name must already be a checked host name, and the
+// caller limits how often it asks.
+func (s *Service) TXT(ctx context.Context, name string) (values []string, exists bool, err error) {
+	a := s.query(ctx, name, "TXT", dnsmessage.TypeTXT)
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
+	if a.resolver == "" {
+		return nil, false, ErrUnavailable
+	}
+	for _, r := range a.section.Records {
+		values = append(values, r.Value)
+	}
+	return values, !a.notFound, nil
 }
 
 func (s *Service) rank(name string) int {
@@ -374,14 +392,19 @@ func parse(raw []byte, name string, qtype dnsmessage.Type) (a answer, ok bool) {
 	if qtype != dnsmessage.TypeMX {
 		slices.SortStableFunc(a.section.Records, func(x, y Record) int { return strings.Compare(x.Value, y.Value) })
 	}
-	if n := len(a.section.Records); n > MaxRecords {
-		a.section.More = n - MaxRecords
-		a.section.Records = a.section.Records[:MaxRecords]
-	}
-	for i := range a.section.Records {
-		a.section.Records[i].Value = shorten(a.section.Records[i].Value)
-	}
 	return a, true
+}
+
+// capped is sec cut to what the public tool shows: MaxRecords records of MaxValue characters.
+func capped(sec Section) Section {
+	if n := len(sec.Records); n > MaxRecords {
+		sec.More = n - MaxRecords
+		sec.Records = sec.Records[:MaxRecords]
+	}
+	for i := range sec.Records {
+		sec.Records[i].Value = shorten(sec.Records[i].Value)
+	}
+	return sec
 }
 
 // caa reads a CAA record (RFC 8659): flags, tag length, tag, value.

@@ -18,6 +18,7 @@ import (
 	"hawkeye/internal/dnslookup"
 	"hawkeye/internal/domaincheck"
 	"hawkeye/internal/domains"
+	"hawkeye/internal/emailcheck"
 	"hawkeye/internal/headercheck"
 	"hawkeye/internal/safehttp"
 	"hawkeye/internal/sitecheck"
@@ -272,10 +273,12 @@ func TestSiteCheckStoresNothingAboutTheHostsAskedAbout(t *testing.T) {
 	}
 }
 
-// dnsZone is a fake public resolver for the DNS lookup: every query is answered with rcode, and an A query with addr.
+// dnsZone is a fake public resolver for the DNS lookup: every query is answered with rcode, an A query with addr, and a TXT query with txt's value for
+// the name asked about (without its trailing dot).
 type dnsZone struct {
 	rcode dnsmessage.RCode
 	addr  [4]byte
+	txt   map[string]string
 	fail  bool
 }
 
@@ -293,6 +296,8 @@ func (z dnsZone) Exchange(_ context.Context, query []byte) ([]byte, error) {
 	_ = b.StartAnswers()
 	if q := m.Questions[0]; q.Type == dnsmessage.TypeA && z.rcode == dnsmessage.RCodeSuccess {
 		_ = b.AResource(dnsmessage.ResourceHeader{Name: q.Name, Class: dnsmessage.ClassINET, TTL: 300}, dnsmessage.AResource{A: z.addr})
+	} else if v := z.txt[strings.TrimSuffix(q.Name.String(), ".")]; v != "" && q.Type == dnsmessage.TypeTXT {
+		_ = b.TXTResource(dnsmessage.ResourceHeader{Name: q.Name, Class: dnsmessage.ClassINET, TTL: 300}, dnsmessage.TXTResource{TXT: []string{v}})
 	}
 	return b.Finish()
 }
@@ -372,6 +377,85 @@ func TestDNSLookupHasItsOwnPerClientBudget(t *testing.T) {
 	}
 	if r := c.call("POST", "/api/v1/tools/dns-lookup", map[string]string{"host": "example.com"}); r.Status != 429 {
 		t.Errorf("the DNS lookup is limited per client too: %d", r.Status)
+	}
+}
+
+func emailService(z dnsZone) *emailcheck.Service { return emailcheck.New(dnsService(z)) }
+
+func TestEmailCheckReportsSPFAndDMARC(t *testing.T) {
+	e := newEnvOpts(t, 1000, envOpts{emailTool: emailService(dnsZone{txt: map[string]string{"example.com": "v=spf1 +all", "_dmarc.example.com": "v=DMARC1; p=none"}})})
+	r := e.newClient(t).call("POST", "/api/v1/tools/email-check", map[string]string{"host": "https://www.Example.com/page"})
+	if r.Status != 200 || r.Body["domain"] != "example.com" || r.Body["host"] != "www.example.com" || r.Body["checked_at"] == nil {
+		t.Fatalf("%d %v", r.Status, r.Body)
+	}
+	fs, _ := r.Body["findings"].([]any)
+	if len(fs) != 2 {
+		t.Fatalf("%v", r.Body)
+	}
+	dmarc, spf := fs[0].(map[string]any), fs[1].(map[string]any)
+	if dmarc["id"] != "dmarc" || dmarc["code"] != "no_reports" || dmarc["result"] != "warn" || dmarc["value"] != "v=DMARC1; p=none" {
+		t.Errorf("%v", dmarc)
+	}
+	if spf["id"] != "spf" || spf["code"] != "allow_all" || spf["result"] != "fail" || spf["value"] != "v=spf1 +all" {
+		t.Errorf("%v", spf)
+	}
+}
+
+func TestEmailCheckExplainsWhatItCouldNotDo(t *testing.T) {
+	missing := newEnvOpts(t, 1000, envOpts{emailTool: emailService(dnsZone{rcode: dnsmessage.RCodeNameError})})
+	if r := missing.newClient(t).call("POST", "/api/v1/tools/email-check", map[string]string{"host": "nope-example.com"}); r.Status != 422 || errCode(r) != "HOST_NOT_FOUND" {
+		t.Errorf("NXDOMAIN: %d %v", r.Status, r.Body)
+	}
+	down := newEnvOpts(t, 1000, envOpts{emailTool: emailService(dnsZone{fail: true})})
+	if r := down.newClient(t).call("POST", "/api/v1/tools/email-check", map[string]string{"host": "example.com"}); r.Status != 503 || errCode(r) != "RESOLVERS_UNAVAILABLE" {
+		t.Errorf("no resolver answered: %d %v", r.Status, r.Body)
+	}
+	e := newEnvOpts(t, 1000, envOpts{emailTool: emailService(dnsZone{})})
+	c := e.newClient(t)
+	for _, host := range []string{"", "127.0.0.1", "localhost", "name.github.io"} {
+		if r := c.call("POST", "/api/v1/tools/email-check", map[string]string{"host": host}); r.Status != 400 || errCode(r) != "INVALID_HOST" {
+			t.Errorf("%q: %d %v", host, r.Status, r.Body)
+		}
+	}
+}
+
+func TestEmailCheckNeedsCSRFIsPostOnlyAndOffWithoutAService(t *testing.T) {
+	e := newEnvOpts(t, 1000, envOpts{emailTool: emailService(dnsZone{})})
+	c := e.newClient(t)
+	c.do("GET", "/api/v1/auth/me", nil, false)
+	if r := c.do("POST", "/api/v1/tools/email-check", map[string]string{"host": "example.com"}, false); r.Status != 403 {
+		t.Errorf("without the CSRF header: %d %v", r.Status, r.Body)
+	}
+	if r := c.do("GET", "/api/v1/tools/email-check?host=example.com", nil, false); r.Status == 200 {
+		t.Errorf("a GET must never trigger a lookup: %d", r.Status)
+	}
+	off := newEnv(t, 1000)
+	if r := off.newClient(t).call("POST", "/api/v1/tools/email-check", map[string]string{"host": "example.com"}); r.Status != 503 || errCode(r) != "TOOL_UNAVAILABLE" {
+		t.Errorf("%d %v", r.Status, r.Body)
+	}
+}
+
+func TestEmailCheckHasItsOwnPerClientBudget(t *testing.T) {
+	zone := dnsZone{addr: [4]byte{93, 184, 216, 34}}
+	e := newEnvOpts(t, 2, envOpts{shared: true, dnsTool: dnsService(zone), emailTool: emailService(zone)})
+	c := e.newClient(t)
+	post := func(tool string) int {
+		return c.call("POST", "/api/v1/tools/"+tool, map[string]string{"host": "example.com"}).Status
+	}
+	for range 3 {
+		post("dns-lookup")
+	}
+	if got := post("dns-lookup"); got != 429 {
+		t.Fatalf("dns-lookup should be limited: %d", got)
+	}
+	if got := post("email-check"); got != 200 {
+		t.Errorf("using one tool must not use up the email check's budget: %d", got)
+	}
+	for range 3 {
+		post("email-check")
+	}
+	if got := post("email-check"); got != 429 {
+		t.Errorf("the email check is limited per client too: %d", got)
 	}
 }
 

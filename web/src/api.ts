@@ -1334,6 +1334,26 @@ export interface HeaderReport {
   headers: { name: string; value: string }[]
 }
 
+/** The verdict on one email record, from POST /tools/email-check. `unknown` means it couldn't be looked up, never that it is missing. */
+export interface EmailFinding {
+  id: 'dmarc' | 'spf'
+  result: 'pass' | 'warn' | 'fail' | 'unknown'
+  code: 'ok' | 'missing' | 'unavailable' | 'invalid' | 'monitor_only' | 'no_reports' | 'partial' | 'subdomains_open' | 'multiple' | 'allow_all' | 'neutral' | 'no_all'
+  /** The record, shortened. */
+  value?: string
+}
+
+/** Whether a domain can be faked in email (POST /tools/email-check), for the website security report. */
+export interface EmailReport {
+  /** The registered domain (example.co.uk) whose records were read. */
+  domain: string
+  /** What was asked about, when it was a name under the domain. */
+  host?: string
+  checked_at: string
+  /** Always two: dmarc, then spf. */
+  findings: EmailFinding[]
+}
+
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
 /**

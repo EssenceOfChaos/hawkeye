@@ -403,6 +403,15 @@ queries, and responses are capped (64 KiB, 50 records per type, 1,024 characters
 name and our server's address, nothing about the visitor; the privacy policy says so. Tests: `internal/dnslookup`, `internal/httpapi/tools_integration_test.go`,
 `DNSLOOKUP_LIVE=1`.
 
+### Email check (public, outbound to public resolvers)
+
+`POST /api/v1/tools/email-check` (`internal/emailcheck`) reads a domain's SPF and DMARC records for the website security report. It makes two TXT
+queries, for the registered domain and for `_dmarc.` under it, through the DNS lookup's client, so it connects only to those two fixed public
+resolvers and never to the domain asked about. Records are read in full (up to the 64 KiB response cap) to judge them, and one shortened to 400
+characters is returned. Nothing is stored; the domain is logged only at debug level. Limits as for the DNS lookup (`internal/toolguard`: 8 at once,
+5 fresh checks per domain per 10 minutes, a 30 s cache, an 8 s deadline; per IP 10/minute and 40/hour). Tests: `internal/emailcheck`,
+`internal/httpapi/tools_integration_test.go`.
+
 ### Domain expiry checker (public, outbound to registries)
 
 `POST /api/v1/tools/domain-check` (`internal/domaincheck`) reads a registration from the domain's registry with the clients the worker's expiry
@@ -438,6 +447,13 @@ cookie a site sets is never returned or kept. Values are cut at 400 characters, 
 `dns-lookup`, `header-check`) at once with the same input, and sums up each answer in a line (`web/src/tools/audit.ts`). It adds no server code,
 so each request goes through that tool's parsing, `safehttp` client, per-IP and per-host limits and cache, and an audit costs one request of each
 tool's budget. The checker pages accept `?host=` only to fill in their field; a link never starts a check by itself.
+
+### Website security report (public, in the browser)
+
+`/tools/security-report` calls `ssl-check`, `header-check`, `domain-check` and `email-check` at once with the same input and orders what they found
+(`web/src/tools/securityReport.ts`), so each request has that tool's protections and limits, and a report costs one of each. It only requests the
+home page and reads public records; it never probes for files, ports or weaknesses, which would need proof that the visitor owns the site. The
+site isn't stored, isn't sent to analytics and isn't attached to a waitlist sign-up made from the page.
 
 ### Set up from a domain (signed in, outbound)
 

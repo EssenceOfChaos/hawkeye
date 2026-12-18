@@ -42,3 +42,8 @@ it works in development and returns 404 in production. A staff-only or unlisted 
 - A link or button that opens a panel shows that it's open: use the `button.disclosure` chevron (`DetailsToggle` in
   `src/pages/IncidentsPage.tsx`), which turns over with `aria-expanded`. A long panel also gets a close button at its end. "What HawkEye saw"
   had neither, and people couldn't tell how to close it.
+
+## Phone width
+
+- A grid that can hold code or other long unbroken text needs `grid-template-columns: minmax(0, 1fr)`: the default column grows to the longest
+  line and the whole page scrolls sideways. Check at 390 px with every panel open, not only as the page first loads.
