@@ -158,6 +158,12 @@ The agent and server speak a versioned protocol (`/api/v1/agent`). Changes to it
 two minor versions of the agent. Below the minimum version, `/claim` returns a clear error that the agent logs. The Private locations page shows
 "update needed", and the owner receives one email. The agent never updates itself.
 
+Built (2026-12-17, migration `000084`): the minimum is `agentversion.Min`, shared by the agent API, the store and the alerts. A too-old
+agent's calls don't update `last_seen_at`, so its location goes offline once through the usual sweep instead of coming back on every retry;
+`Store.Seen` sets `update_needed_since` instead, and a supported agent clears it with `update_notified_at`. The location shows "Update
+needed" (with a page notice), the monitor page "Agent needs an update", the offline alert says to update the agent, and
+`UpdateNoticeJob` (primary worker) emails the owner once per episode after a 10-minute grace.
+
 ### Plans
 
 - A new plan limit `plans.max_private_locations` (migration, `internal/plans`, `PlanDetails.tsx`, `planCopy.ts`). How many per plan is an
@@ -280,8 +286,8 @@ when the scheduler queues their jobs. Rerun on a server sized like production be
   organization with an agent older than the fixed version, or one that hasn't reported a version yet, naming its outdated agents
   (`privatelocations.SendAdvisory`, `AdvisoryJob`). Runbook: `docs/operations.md`, "Private location agents".
 
-- **"Update needed"** (not built): the server refuses agents older than `agentapi.MinAgentVersion` (426 `AGENT_TOO_OLD`), but the Private
-  locations page doesn't say so and the owner isn't emailed (see "Versions"). Build both before raising the minimum above 1.0.
+- **"Update needed"** (built 2026-12-17, migration `000084`): see "Versions". Raising the minimum is now a one-line change to
+  `agentversion.Min` in a release, after an agent release that the agents left behind can update to.
 
 - **The agent binary carried database code** (done, 2026-12-17): the result store moved from `internal/checks` to `internal/results`, and
   `Spec`/`Execute` from `runcheck` to `internal/checkspec`. The agent now links only the check engine, `safehttp` and `uuid` (16 MB to 7 MB).

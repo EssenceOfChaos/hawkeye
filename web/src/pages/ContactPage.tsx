@@ -1,4 +1,7 @@
-import { useEffect, useState, type SubmitEvent } from 'react'
+import { useEffect, useState, type ComponentType, type SubmitEvent, type SVGProps } from 'react'
+import {
+  BriefcaseIcon, BugAntIcon, ChatBubbleLeftRightIcon, CreditCardIcon, LightBulbIcon, ShieldCheckIcon, WrenchScrewdriverIcon,
+} from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
 import { api, ApiError } from '../api'
 import { Alert } from '../components/Alert'
@@ -12,6 +15,17 @@ interface Category {
   label: string
   hint: string
   priority: string
+}
+
+/** An icon for each topic (codes from internal/contact); a topic added later gets the speech bubble until it has its own. */
+const TOPIC_ICONS: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = {
+  technical: WrenchScrewdriverIcon,
+  billing: CreditCardIcon,
+  account: ShieldCheckIcon,
+  sales: BriefcaseIcon,
+  bug: BugAntIcon,
+  feature: LightBulbIcon,
+  other: ChatBubbleLeftRightIcon,
 }
 
 const MAX_MESSAGE = 5000
@@ -99,13 +113,19 @@ export function ContactPage() {
                 <fieldset className="topics">
                   <legend>What is this about?</legend>
                   <div className="topic-grid">
-                    {categories.map((c) => (
-                      <label key={c.code} className={`topic${category === c.code ? ' selected' : ''}`}>
-                        <input type="radio" name="category" value={c.code} checked={category === c.code} onChange={() => setCategory(c.code)} />
-                        <span className="topic-label">{c.label}</span>
-                        <span className="hint">{c.hint}</span>
-                      </label>
-                    ))}
+                    {categories.map((c) => {
+                      const Icon = TOPIC_ICONS[c.code] ?? ChatBubbleLeftRightIcon
+                      return (
+                        <label key={c.code} className={`topic${category === c.code ? ' selected' : ''}`}>
+                          <input type="radio" name="category" value={c.code} checked={category === c.code} onChange={() => setCategory(c.code)} />
+                          <Icon className="topic-icon" aria-hidden="true" data-topic-icon={c.code} />
+                          <span className="topic-text">
+                            <span className="topic-label">{c.label}</span>
+                            <span className="hint">{c.hint}</span>
+                          </span>
+                        </label>
+                      )
+                    })}
                   </div>
                   {fields.category && <small className="error" role="alert">{fields.category}</small>}
                 </fieldset>

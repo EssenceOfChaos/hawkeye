@@ -73,6 +73,10 @@ type Alert struct {
 	LocationName     string
 	LocationHost     string
 	LocationMonitors int
+	// LocationUpdateNeeded: HawkEye refuses the location's agent as older than it supports (when the alert is sent), and LocationVersion is
+	// the version that agent reports. An offline alert then says to update the agent rather than to check that it runs.
+	LocationUpdateNeeded bool
+	LocationVersion      string
 
 	// Outage alerts of website and API monitors: what the confirming check saw (nil without a snapshot). Never the body excerpt.
 	Snapshot *AlertSnapshot

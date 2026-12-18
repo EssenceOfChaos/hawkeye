@@ -167,7 +167,7 @@ that are not browsers send none. It is stateless (no MCP sessions; `GET` and `DE
 | `get_uptime` | read | – | `GET /monitors/:id/uptime` (or every monitor), presets only |
 | `list_incidents`, `get_incident` | read | – | `GET /incidents`, `GET /incidents/:id/updates`, `GET /incidents/:id/snapshot` (never the body), `GET /incidents/:id/analysis` (as `ai_analysis`), `GET /incidents/:id/related` (as `related_outages`) |
 | `list_status_pages`, `list_maintenance_windows` | read | – | `GET /status-pages`, `GET /maintenance-windows` |
-| `list_private_locations` | read | – | `GET /private-locations` (each location's state as `online`, `offline`, `waiting` or `over_plan`, and its monitors' IDs; never agent keys) |
+| `list_private_locations` | read | – | `GET /private-locations` (each location's state as `online`, `offline`, `waiting`, `update_needed` or `over_plan`, and its monitors' IDs; never agent keys) |
 | `suggest_monitors` | read, open world | – | `POST /monitors/suggestions`; returns `create_monitor` arguments, creates nothing |
 | `pause_monitors`, `resume_monitors` | write | write key, paid plan | `POST /monitors/bulk` (by IDs or by tag name) |
 | `create_monitor` | write | write key (any plan) | `POST /monitors` (website with GET, heartbeat or DNS only; a heartbeat takes `check_interval_minutes` or `schedule` and `timezone`, and `max_run_minutes`; a website or TCP monitor takes `slow_usual`; a website, DNS or TCP monitor takes `private_location_ids`, and `get_monitor` returns them with `locations_offline`) |
@@ -673,7 +673,7 @@ is never readable again (only its `prefix`).
 
 | Method & path | Who | Notes |
 |---|---|---|
-| `GET /private-locations` | any member, API keys | `{locations: [{id, name, created_at, last_seen_at, agent_version, agent_hostname, agent_address, capabilities, offline_since, online, over_plan, monitors: [{id, name}]}], max_locations, max_per_monitor}`. `online`: the agent called in within 90 s; `last_seen_at` null: it never has. `over_plan`: beyond the plan's count after a downgrade, so nothing runs from it |
+| `GET /private-locations` | any member, API keys | `{locations: [{id, name, created_at, last_seen_at, agent_version, agent_hostname, agent_address, capabilities, offline_since, online, over_plan, update_needed_since, min_agent_version?, monitors: [{id, name}]}], max_locations, max_per_monitor}`. `online`: the agent called in within 90 s; `last_seen_at` null: it never has. `over_plan`: beyond the plan's count after a downgrade, so nothing runs from it. `update_needed_since`: set while its agent is older than HawkEye supports (refused with 426 `AGENT_TOO_OLD`, so its calls don't count as contact and the location goes offline); `min_agent_version` is then the version to install. The owner is emailed once per episode after 10 minutes |
 | `POST /private-locations` | owner, verified email, session | `{name}` → 201 `{location, key}`; the key (`hka_…`) is shown this once. 403 `PLAN_LIMIT_REACHED` beyond the plan's locations (Free 0, Pro 1, Agency 5) |
 | `PATCH /private-locations/:id` | owner, session | `{name}` → `{id, name}` |
 | `DELETE /private-locations/:id` | owner, session | 204, revoking its keys. 409 `LOCATION_IN_USE` with `details.monitors` (names) while monitors run from it |
@@ -686,8 +686,8 @@ Monitors have `private_location_ids` (create and PATCH; at most 5, the organizat
 location it runs from is offline). A monitor runs from regions or from private locations, never both: sending one with the other non-empty is a
 400, and a PATCH that sends only one clears the other. A monitor that runs from private locations accepts private addresses, internal host names
 (`intranet`) and any TCP port for websites, multi-step checks, TCP and DNS; moving it back to regions checks its target again. Heartbeats
-take none. `GET /monitors/:id/regions` lists its locations with `private: true`, their names, `offline` while the agent has stopped calling in, and
-`waiting` while it never has.
+take none. `GET /monitors/:id/regions` lists its locations with `private: true`, their names, `offline` while the agent has stopped calling in,
+`waiting` while it never has, and `update_needed` while its agent is too old for HawkEye.
 Changes are in the security log (`private_location.*`, `agent_key.*`, `private_location.agent_new_address` when an agent calls in from a
 new address, and `agent_key.expired`, recorded by HawkEye, when a key reaches its expiry date).
 
@@ -999,7 +999,7 @@ Webhook requests are `POST` with `Content-Type: application/json` and these head
 and `flapping_ended` carry `flapping: {started_at, ended_at, outages, status}` (`status` `open`, `settled`, `stayed_down` or `ended`) instead of
 `incident`, and an `outage` or `recovery` of an episode that stayed down carries it next to `incident`; `location_offline` and
 `location_online` (a private location's agent stopped calling in for 90 s, or is back; `docs/plan-private-locations.md`)
-carry `location: {id, name, agent_host?, monitors, offline_at, online_at}` and no `monitor` (`online_at` is null until it is back; PagerDuty
+carry `location: {id, name, agent_host?, monitors, offline_at, online_at, update_needed?, agent_version?}` and no `monitor` (`update_needed: true` and the agent's version on a `location_offline` whose agent HawkEye refuses as too old; its email and chat text then say to update the agent) (`online_at` is null until it is back; PagerDuty
 gets an error that `location_online` resolves; ntfy priority 4 and 2); `test` carries none of them. For a TCP port monitor `monitor.type` is `tcp`, `monitor.url` is the host name and `monitor.port` the port; email and chat alerts name it `host:port`, never as a URL. An `outage`
 of a website, API or multi-step monitor also carries `incident.snapshot: {response, failed_step, changes, locations, trace_id, trace_url}` (as in *Failure snapshots*,
 never the body; the trace fields are left out without trace context). A `recovery` also carries `incident.ai_analysis: {category, likely_cause, next_step, confidence}` when an AI analysis was written

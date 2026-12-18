@@ -81,8 +81,12 @@ type Location struct {
 	// neither online nor offline (OfflineSince is null): it is waiting for its agent.
 	Online bool `json:"online"`
 	// OverPlan: beyond the number of locations the plan includes (the newest go first after a downgrade), so no checks run from it.
-	OverPlan bool         `json:"over_plan"`
-	Monitors []MonitorRef `json:"monitors"` // the monitors that run from it
+	OverPlan bool `json:"over_plan"`
+	// UpdateNeededSince is set while the location's agent reports a version below MinAgentVersion: HawkEye refuses its claims, so no checks
+	// run from it until it is updated. MinAgentVersion is then the version to install.
+	UpdateNeededSince *time.Time   `json:"update_needed_since"`
+	MinAgentVersion   string       `json:"min_agent_version,omitempty"`
+	Monitors          []MonitorRef `json:"monitors"` // the monitors that run from it
 }
 
 // MonitorRef names a monitor that runs from a location.
@@ -198,7 +202,7 @@ func (s *Service) Create(ctx context.Context, orgID, userID uuid.UUID, name stri
 func (s *Service) List(ctx context.Context, orgID uuid.UUID) ([]Location, error) {
 	rows, err := s.pool.Query(ctx, `SELECT l.id, l.name, l.created_at, l.last_seen_at, COALESCE(l.agent_version, ''), COALESCE(l.agent_hostname, ''),
 			COALESCE(l.agent_addr, ''), l.capabilities, l.offline_since, COALESCE(`+results.LocationOnlineSQL+`, false), l.over_plan,
-			COALESCE((SELECT json_agg(json_build_object('id', m.id, 'name', m.name) ORDER BY lower(m.name), m.id) FROM monitors m
+			l.update_needed_since, COALESCE((SELECT json_agg(json_build_object('id', m.id, 'name', m.name) ORDER BY lower(m.name), m.id) FROM monitors m
 				WHERE m.organization_id = l.organization_id AND m.deleted_at IS NULL AND l.id = ANY(m.private_location_ids)), '[]')
 		FROM private_locations l WHERE l.organization_id = $1 AND l.deleted_at IS NULL ORDER BY l.created_at, l.id`, orgID)
 	if err != nil {
@@ -207,7 +211,10 @@ func (s *Service) List(ctx context.Context, orgID uuid.UUID) ([]Location, error)
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Location, error) {
 		var l Location
 		err := r.Scan(&l.ID, &l.Name, &l.CreatedAt, &l.LastSeenAt, &l.AgentVersion, &l.Hostname, &l.Address, &l.Capabilities, &l.OfflineSince,
-			&l.Online, &l.OverPlan, &l.Monitors)
+			&l.Online, &l.OverPlan, &l.UpdateNeededSince, &l.Monitors)
+		if l.UpdateNeededSince != nil {
+			l.MinAgentVersion = MinAgentVersion
+		}
 		return l, err
 	})
 }
@@ -429,12 +436,19 @@ func (s *Service) Seen(ctx context.Context, a Agent, r Report, at time.Time) err
 	}
 	var previous *string
 	addr, host, version := bound(r.Address, 64), bound(r.Hostname, 255), bound(r.Version, 40)
+	// An agent below MinAgentVersion is refused work, so its calls don't count as contact: its location goes offline once (instead of
+	// coming back every time the agent retries) and shows "update needed" from update_needed_since. A supported agent clears it, and the
+	// email record with it, so a later minimum can be told again. (An agent always reports its version; a caller without one is refused
+	// work by the claim alone.)
+	tooOld := version != "" && TooOld(version)
 	// The address before this update comes from a subquery in FROM, which runs before the update (a CTE read only in RETURNING runs after
 	// it and sees nothing); FOR UPDATE keeps two requests of the same agent from both logging one change.
-	err := s.pool.QueryRow(ctx, `UPDATE private_locations l SET last_seen_at = $2, agent_version = NULLIF($3, ''), agent_hostname = NULLIF($4, ''),
-		agent_addr = NULLIF($5, ''), capabilities = $6
+	err := s.pool.QueryRow(ctx, `UPDATE private_locations l SET last_seen_at = CASE WHEN $7 THEN l.last_seen_at ELSE $2 END,
+		agent_version = NULLIF($3, ''), agent_hostname = NULLIF($4, ''), agent_addr = NULLIF($5, ''), capabilities = $6,
+		update_needed_since = CASE WHEN $7 THEN COALESCE(l.update_needed_since, $2) END,
+		update_notified_at = CASE WHEN $7 THEN l.update_notified_at END
 		FROM (SELECT agent_addr FROM private_locations WHERE id = $1 FOR UPDATE) old WHERE l.id = $1 RETURNING old.agent_addr`,
-		a.LocationID, at, version, host, addr, caps).Scan(&previous)
+		a.LocationID, at, version, host, addr, caps, tooOld).Scan(&previous)
 	if err != nil {
 		return err
 	}

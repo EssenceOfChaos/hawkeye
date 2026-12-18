@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"time"
 
+	"hawkeye/internal/agentversion"
 	"hawkeye/internal/email"
 )
 
@@ -58,6 +59,17 @@ func renderLocation(a Alert) email.Message {
 				"if it knows.",
 		}
 		c.Facts = append(c.Facts, email.Fact{Label: "Last contact", Value: last})
+		if a.LocationUpdateNeeded {
+			c.Preheader = "The agent at " + name + " is too old, so HawkEye refuses it."
+			c.Paragraphs = []string{
+				"The agent at " + name + " runs version " + agentVersion(a) + ", older than HawkEye supports, so HawkEye refuses it and " +
+					notCheckedFromIt(a.LocationMonitors) + ". Nothing is recorded for them from this location until the agent is updated, and " +
+					"the time doesn't count against their uptime.",
+				"Update the agent to version " + agentversion.Min + " or later: pull its image again and restart it, or replace " +
+					"the binary with the latest release. It keeps its key.",
+			}
+			c.Facts = append(c.Facts, email.Fact{Label: "Agent version", Value: agentVersion(a)})
+		}
 	} else {
 		subject = "HawkEye: private location " + name + " is back online"
 		c.Tone = email.ToneSuccess
@@ -84,6 +96,12 @@ func locationChat(a Alert) chatMessage {
 	}
 	if a.Event == EventLocationOffline {
 		m.Title, m.Tone = "🔌 Private location "+name+" is offline", toneBad
+		if a.LocationUpdateNeeded {
+			m.Lines = append(m.Lines, "Its agent runs version "+agentVersion(a)+", older than HawkEye supports: update it to "+
+				agentversion.Min+" or later",
+				locationMonitors(a.LocationMonitors)+" can't be checked from it until the agent is updated")
+			return m
+		}
 		m.Lines = append(m.Lines, "No contact since "+a.StartedAt.UTC().Format("2006-01-02 15:04 UTC"),
 			locationMonitors(a.LocationMonitors)+" can't be checked from it until the agent is back")
 		return m
@@ -103,10 +121,25 @@ type PayloadLocation struct {
 	Monitors int        `json:"monitors"`   // how many monitors run from the location
 	LastSeen time.Time  `json:"offline_at"` // the agent's last contact before it went silent
 	BackAt   *time.Time `json:"online_at"`  // its first contact afterward (location_online)
+	// UpdateNeeded: the agent is older than HawkEye supports, so HawkEye refuses it (location_offline); Version is what it reports.
+	UpdateNeeded bool   `json:"update_needed,omitempty"`
+	Version      string `json:"agent_version,omitempty"`
+}
+
+// agentVersion is the version the location's agent reports, or "unknown".
+func agentVersion(a Alert) string {
+	if v := clean(a.LocationVersion); v != "" {
+		return v
+	}
+	return "unknown"
 }
 
 func locationPayload(a Alert) *PayloadLocation {
-	p := &PayloadLocation{ID: a.LocationID, Name: a.LocationName, Host: a.LocationHost, Monitors: a.LocationMonitors, LastSeen: a.StartedAt.UTC()}
+	p := &PayloadLocation{ID: a.LocationID, Name: a.LocationName, Host: a.LocationHost, Monitors: a.LocationMonitors, LastSeen: a.StartedAt.UTC(),
+		UpdateNeeded: a.LocationUpdateNeeded && a.Event == EventLocationOffline}
+	if p.UpdateNeeded {
+		p.Version = a.LocationVersion
+	}
 	if a.ResolvedAt != nil {
 		r := a.ResolvedAt.UTC()
 		p.BackAt = &r

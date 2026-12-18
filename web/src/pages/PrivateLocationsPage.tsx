@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { api, ApiError, type AgentKey, type PrivateLocation } from '../api'
+import { KeyIcon, PencilSquareIcon, TrashIcon } from '@heroicons/react/24/outline'
+import { ActionsMenu } from '../components/ActionsMenu'
 import { Alert } from '../components/Alert'
 import { useAuth } from '../auth'
 import { CopyField } from '../components/BadgeCard'
@@ -8,7 +10,7 @@ import { CodeBlock } from '../components/CodeBlock'
 import { Field } from '../components/Field'
 import { useConfirm } from '../components/useConfirm'
 import { timeAgo } from '../format'
-import { AGENT_DOWNLOADS, dockerRun } from '../privateLocations'
+import { AGENT_DOWNLOADS, AGENT_IMAGE, dockerRun } from '../privateLocations'
 
 const day = (iso: string) => new Date(iso).toLocaleDateString([], { dateStyle: 'medium' })
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -27,6 +29,16 @@ function endOfDay(date: string): string {
 
 function Status({ l }: { l: PrivateLocation }) {
   if (l.over_plan) return <span className="error">Beyond your plan<div className="hint">Nothing runs from it. <Link to="/billing">See plans</Link></div></span>
+  if (l.update_needed_since) {
+    return (
+      <span className="error">Update needed
+        <div className="hint">
+          Its agent{l.agent_version && ` (${l.agent_version})`} is too old, so nothing runs from it. Install {l.min_agent_version} or later.{' '}
+          <Link to="/docs/private-locations#update">How to update</Link>
+        </div>
+      </span>
+    )
+  }
   if (l.online) return <span className="ok">Online</span>
   if (!l.last_seen_at) return <span className="hint">Waiting for its agent</span>
   return <span className="error">Offline<div className="hint">Last heard from {timeAgo(l.last_seen_at)}</div></span>
@@ -112,6 +124,7 @@ export function PrivateLocationsPage() {
 
   const upgrade = error instanceof ApiError && error.code === 'PLAN_LIMIT_REACHED'
   const live = locations?.filter((l) => !l.over_plan).length ?? 0
+  const outdated = locations?.filter((l) => l.update_needed_since && !l.over_plan) ?? []
 
   return (
     <>
@@ -125,6 +138,14 @@ export function PrivateLocationsPage() {
       {error && (
         <Alert>
           {typeof error === 'string' ? error : error.message} {upgrade && <Link to="/billing">See plans</Link>}
+        </Alert>
+      )}
+      {outdated.length > 0 && (
+        <Alert tone="warning">
+          {outdated.length === 1 ? `The agent at ${outdated[0].name} needs an update. HawkEye no longer supports its version, so no checks run from that location.`
+            : `${outdated.length} agents need an update. HawkEye no longer supports their version, so no checks run from those locations.`}{' '}
+          Pull <code>{AGENT_IMAGE}</code> again and restart it, or <a href={AGENT_DOWNLOADS} target="_blank" rel="noreferrer">download the latest
+          release</a>. <Link to="/docs/private-locations#update">How to update</Link>
         </Alert>
       )}
       {locations === null && !error && <p role="status"><span className="d-loading d-loading-spinner d-loading-sm" aria-hidden="true" /> Loading…</p>}
@@ -228,9 +249,11 @@ function LocationRow({ l, isOwner, open, onToggle, onRename, onDelete }: {
         </td>
         {isOwner && (
           <td className="actions">
-            <button type="button" aria-expanded={open} onClick={onToggle} aria-label={`Keys for ${l.name}`}>Keys</button>
-            <button type="button" onClick={() => setEditing(l.name)} aria-label={`Rename ${l.name}`}>Rename</button>
-            <button type="button" className="danger" onClick={onDelete} aria-label={`Delete ${l.name}`}>Delete</button>
+            <ActionsMenu label={`Actions for ${l.name}`} items={[
+              { label: open ? 'Hide keys' : 'Keys', icon: KeyIcon, onSelect: onToggle },
+              { label: 'Rename', icon: PencilSquareIcon, onSelect: () => setEditing(l.name) },
+              { label: 'Delete', icon: TrashIcon, onSelect: onDelete, danger: true, separated: true },
+            ]} />
           </td>
         )}
       </tr>

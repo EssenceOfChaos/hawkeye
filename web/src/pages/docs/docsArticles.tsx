@@ -1492,6 +1492,23 @@ sha256sum --check --ignore-missing SHA256SUMS`}</CodeBlock>
         calling in from a new address, are recorded in the security log.
       </p>
 
+      <h2 id="update">Update the agent</h2>
+      <p>
+        The agent never updates itself, so you decide when it changes. If an agent falls behind the oldest version HawkEye supports, HawkEye
+        stops giving it work: the location shows <strong>Update needed</strong>, its monitors show <strong>Agent needs an update</strong>, the
+        offline alert says to update it, and the organization’s owner gets one email. To update with Docker, pull the image and start the
+        container again with the same key:
+      </p>
+      <CodeBlock>{`docker pull ghcr.io/essenceofchaos/hawkeye-agent:latest
+docker rm -f hawkeye-agent
+docker run -d --name hawkeye-agent --restart unless-stopped \\
+  -e HAWKEYE_AGENT_KEY=hka_your_key \\
+  ghcr.io/essenceofchaos/hawkeye-agent:latest`}</CodeBlock>
+      <p>
+        Without Docker, download the latest release, check it as above, replace <code>hawkeye-agent</code> and restart it. The agent keeps its
+        key, and checks start again as soon as it calls in.
+      </p>
+
       <h2 id="troubleshooting">Troubleshooting</h2>
       <ul>
         <li>
@@ -1511,8 +1528,8 @@ sha256sum --check --ignore-missing SHA256SUMS`}</CodeBlock>
           rest. Upgrade, or delete a location you no longer need.
         </li>
         <li>
-          <strong>The agent is too old:</strong> HawkEye refuses agents older than the oldest version it supports, and the agent’s log says which
-          version to install. The agent never updates itself: pull the new image or download the new release.
+          <strong>Update needed:</strong> HawkEye refuses agents older than the oldest version it supports, and the agent’s log says which
+          version to install. <a href="#update">Update the agent</a>.
         </li>
       </ul>
       <p>Only monitor systems you run or are authorized to monitor.</p>

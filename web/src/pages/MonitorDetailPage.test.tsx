@@ -117,4 +117,15 @@ describe('MonitorDetailPage, private locations', () => {
     expect(await row('Warehouse')).toHaveTextContent('Location offline')
     expect(screen.getByText(/It runs from your private locations/)).toBeInTheDocument()
   })
+
+  it('says when a location’s agent needs an update, even before it counts as offline', async () => {
+    const pl = (name: string, o: object) => ({ region: `pl:${name}`, name, status: 'up', last_checked_at: null, last_error: null, private: true, ...o })
+    mount({ ...base, private_location_ids: ['a', 'b'] }, [],
+      [pl('Office', { update_needed: true }), pl('Lab', { offline: true, update_needed: true })])
+    const row = async (name: string) => (await screen.findByText(name)).closest('tr')!
+    for (const name of ['Office', 'Lab']) {
+      expect(await row(name)).toHaveTextContent('Agent needs an update')
+      expect(await row(name)).not.toHaveTextContent(/Online|Location offline/)
+    }
+  })
 })

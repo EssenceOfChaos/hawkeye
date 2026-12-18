@@ -19,6 +19,8 @@ Read with the root `CLAUDE.md`.
   (`cmd/agent`'s `TestTheAgentLinksNoServerCode` fails otherwise).
 - A new module in the agent also needs its license text in `cmd/agent/THIRD_PARTY_NOTICES.txt`, which ships with every release
   (`TestTheNoticesCoverEveryModule`).
+- A caller the server refuses (an agent too old for HawkEye) must not count as contact: `privatelocations.Seen` once updated
+  `last_seen_at` before the claim was refused, so a refused agent looked online and its location would have flapped on every retry.
 
 ## Tests
 

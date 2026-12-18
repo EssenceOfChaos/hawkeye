@@ -220,6 +220,9 @@ func run() error {
 		agentKeyJob := privatelocations.NewKeyExpiryJob(pool, mailer, log, cfg.AppBaseURL, 15*time.Minute).WithReporter(reporter).
 			WithAudit(audit.New(pool, log))
 		spawn(func() { agentKeyJob.Run(ctx) })
+		// And once when a private location's agent is older than HawkEye supports (HawkEye refuses it, so its checks have stopped).
+		agentUpdateJob := privatelocations.NewUpdateNoticeJob(pool, mailer, log, cfg.AppBaseURL, 5*time.Minute).WithReporter(reporter)
+		spawn(func() { agentUpdateJob.Run(ctx) })
 		// Used and expired OAuth codes and refresh tokens, and connections revoked long ago.
 		oauthPurge := oauth.NewService(pool, nil, nil, mailer, log, cfg.AppBaseURL)
 		spawn(func() {
