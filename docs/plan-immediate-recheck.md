@@ -8,6 +8,11 @@ failure confirms the outage and alerts right away. A success clears the failure,
 5-minute Free monitor alerts in about 15 seconds instead of up to 5 minutes) and **fewer false alarms** (two unrelated blips in consecutive
 intervals no longer add up to an outage).
 
+**Later: the recovery re-check** (2026-12-18). A first success of a down location on a down monitor is re-checked the same way, so the
+recovery streak (`RECOVERY_THRESHOLD`, 2) completes in seconds. Before, an hourly monitor that failed at 3:08 and was back at 4:08 kept its
+incident open until 5:08. The same rules apply (the `recheck` setting, read-only requests, counts, not within twice the delay of the next
+check), and `hawkeye_rechecks_total` gained an `after` label (`failure` or `recovery`).
+
 ## How it works today
 
 - The scheduler enqueues one `check_jobs` row per monitor and location each interval (`internal/scheduler`). `UNIQUE (monitor_id, region)`

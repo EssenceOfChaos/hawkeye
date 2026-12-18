@@ -133,6 +133,40 @@ describe('IncidentsPage', () => {
     expect(await screen.findByText(/On Pro and Agency, HawkEye can write a first draft/)).toBeInTheDocument()
   })
 
+  it('shows that a details toggle is open and closes it again, from the toggle or from Hide details', async () => {
+    renderPage([incident({ update_count: 0 })])
+    const toggle = await screen.findByRole('button', { name: 'Add update' })
+    expect(toggle.querySelector('svg.disclosure-chevron')).not.toBeNull() // the chevron turns over (CSS) while open
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(await screen.findByLabelText('Update')).toBeInTheDocument()
+    await userEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByLabelText('Update')).not.toBeInTheDocument()
+
+    await userEvent.click(toggle)
+    await userEvent.click(await screen.findByRole('button', { name: 'Hide details' }))
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByLabelText('Update')).not.toBeInTheDocument()
+  })
+
+  it('says a Resolved update does not close an ongoing incident, which closes when checks confirm it is back', async () => {
+    renderPage([incident({ update_count: 0 })])
+    await userEvent.click(await screen.findByRole('button', { name: 'Add update' }))
+    const status = await screen.findByLabelText('Status')
+    expect(screen.queryByText(/This only posts an update/)).not.toBeInTheDocument()
+    await userEvent.selectOptions(status, 'resolved')
+    expect(status).toHaveAccessibleDescription(/This only posts an update. The incident closes by itself once HawkEye’s checks confirm it’s back./)
+  })
+
+  it('has no such note on an incident that is already resolved', async () => {
+    renderPage([incident({ status: 'resolved', resolved_at: '2026-10-12T15:00:00Z', update_count: 0 })])
+    await userEvent.click(await screen.findByRole('button', { name: 'Add update' }))
+    expect(await screen.findByLabelText('Status')).toHaveValue('resolved')
+    expect(screen.queryByText(/This only posts an update/)).not.toBeInTheDocument()
+  })
+
   it('warns when no published status page shows the incident', async () => {
     renderPage([incident({})])
     await userEvent.click(await screen.findByRole('button', { name: 'Add update' }))

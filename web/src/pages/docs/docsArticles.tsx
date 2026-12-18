@@ -763,6 +763,10 @@ export function Alerts() {
         on Free therefore alerts in seconds, not minutes, and two unrelated blips in a row no longer add up to an outage. With several locations, each
         failing location re-checks itself, and most locations must still agree.
       </p>
+      <p>
+        It works the other way too. When a monitor that is down passes a check, HawkEye checks again 15 seconds later, and a second pass closes the
+        incident. An hourly monitor’s incident therefore closes a few seconds after the site is back, not an hour later.
+      </p>
       <ul>
         <li>
           It is on by default, and only for requests that are safe to repeat: GET, HEAD and OPTIONS, DNS lookups, and multi-step checks whose steps
@@ -770,7 +774,8 @@ export function Alerts() {
           for such a monitor if repeating the request is safe (a search, for example).
         </li>
         <li>Turn it off, or on, with <strong>Re-check right away before alerting</strong> in the <strong>Alerts</strong> section of the monitor’s edit page.</li>
-        <li>A monitor that is already down isn’t re-checked, and 30-second checks aren’t either: the next check comes just as soon.</li>
+        <li>A monitor that is already down isn’t re-checked when it fails again, and 30-second checks aren’t re-checked at all: the next check comes just as soon.</li>
+        <li>Posting an update marked <strong>Resolved</strong> tells your status page visitors, but only the checks close the incident.</li>
         <li>Re-checks appear in the check history, labeled <strong>Re-check</strong>, but don’t count in uptime or response times.</li>
       </ul>
 

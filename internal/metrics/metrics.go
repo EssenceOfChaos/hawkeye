@@ -15,7 +15,7 @@ type Metrics struct {
 	ChecksTotal   *prometheus.CounterVec // result=success|failure|inconclusive, category (inconclusive: dropped because the canary says our own network is down)
 	CanaryUp      prometheus.Gauge       // 1 while this worker can reach independent public sites, 0 while it cannot
 	CheckDuration prometheus.Histogram
-	Rechecks      *prometheus.CounterVec // result=failed|passed: immediate re-checks after a failure ("passed" is a false alarm avoided)
+	Rechecks      *prometheus.CounterVec // after=failure|recovery, result=failed|passed: immediate re-checks of a first failure or a first success
 
 	Scheduled    prometheus.Counter // jobs enqueued
 	Skipped      prometheus.Counter // monitor was due but its previous job had not finished
@@ -97,7 +97,7 @@ func newOn(r *prometheus.Registry) *Metrics {
 		CheckDuration: prometheus.NewHistogram(prometheus.HistogramOpts{Name: "hawkeye_check_duration_seconds",
 			Help: "Wall time of completed checks.", Buckets: []float64{.1, .25, .5, 1, 2.5, 5, 10, 30}}),
 		Rechecks: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_rechecks_total",
-			Help: "Immediate re-checks after a failure, by result (failed: confirmed the failure; passed: a false alarm avoided)."}, []string{"result"}),
+			Help: "Immediate re-checks, by what they followed (a first failure of a healthy monitor, or a first success of a down one) and result. After a failure, failed confirms the outage and passed is a false alarm avoided; after a recovery, passed confirms it and failed means still down."}, []string{"after", "result"}),
 		Scheduled:       prometheus.NewCounter(prometheus.CounterOpts{Name: "hawkeye_scheduler_jobs_scheduled_total", Help: "Check jobs enqueued."}),
 		Skipped:         prometheus.NewCounter(prometheus.CounterOpts{Name: "hawkeye_scheduler_skipped_total", Help: "Due monitors skipped because a previous job was still outstanding."}),
 		Missed:          prometheus.NewCounter(prometheus.CounterOpts{Name: "hawkeye_scheduler_missed_checks_total", Help: "Checks scheduled at least one interval late."}),

@@ -23,7 +23,7 @@ Starts with Phase 4; extended in Phase 8.
 | `hawkeye_scheduler_jobs_scheduled_total` | check jobs enqueued; its rate is the checks per second the installation asks for |
 | `hawkeye_checks_total{result,category}` | rate of checks; failures by category (`dns`, `connect`, `tls`, `timeout`, `redirect`, `blocked`, `http_status`, `assertion`, `workflow_config`, `other`; heartbeats record `missed_ping`, `job_failed` and `run_too_long` without a check) |
 | `hawkeye_check_duration_seconds` | histogram of check wall time |
-| `hawkeye_rechecks_total{result}` | immediate re-checks after a first failure: `failed` confirmed it, `passed` was a false alarm avoided. `passed` far above `failed` for one site usually means it is flapping |
+| `hawkeye_rechecks_total{after,result}` | immediate re-checks. `after="failure"` (a healthy monitor's first failure): `failed` confirmed it, `passed` was a false alarm avoided; `passed` far above `failed` for one site usually means it is flapping. `after="recovery"` (a down monitor's first success): `passed` confirmed the recovery, `failed` means it is still down |
 | `hawkeye_jobs_reclaimed_total` | jobs picked up after a worker died or a retry; a steady trickle after deploys is normal, a sustained rate is not |
 | `hawkeye_jobs_dropped_total` | jobs given up after `JOB_MAX_ATTEMPTS` — investigate worker errors |
 | `hawkeye_worker_errors_total{stage}` | internal errors (`claim`, `load`, `record`, `complete`, `sample`, `schedule`; `otlp`: a recorded check could not be queued for OTLP export, which is logged and skipped; `tcp`: a worker built without TCP checks claimed a TCP monitor's job, which goes back to the queue unrecorded) |
@@ -259,7 +259,7 @@ addresses, or a burst of TCP monitors aimed at one network, is handled here.
 2. To stop one organization's TCP checks at once: `UPDATE monitors SET enabled = false WHERE organization_id = '<org>' AND kind = 'tcp';`
    (the customer can resume them; if the account is abusive, suspend the account as for any other abuse).
 3. A site owner who complains: each check only opens a TCP connection and closes it, and sends nothing: about once per 10 seconds per address
-   from each worker, plus a re-check after a failure (which always dials again). Tell them which of their addresses and ports are checked, and that the customer must be authorized to monitor them
+   from each worker, plus a re-check after a failure or a recovery (which always dials again). Tell them which of their addresses and ports are checked, and that the customer must be authorized to monitor them
    (Terms, acceptable use).
 4. HawkEye's own servers are refused through `CHECK_DENY_OWN`, which every release works out (production's address and every linked
    regional worker's), plus any extra addresses in `CHECK_DENY_ADDRESSES`. A worker started with both empty logs the warning
@@ -829,8 +829,9 @@ To see why a flapping monitor's outage sent no alert: `SELECT started_at, alerts
 ORDER BY started_at DESC LIMIT 5;` and `SELECT * FROM flap_episodes WHERE monitor_id = '…' ORDER BY started_at DESC LIMIT 3;`.
 
 `RECHECK_DELAY` (default 15 s; 5 s to 5 min, or 0 to turn re-checks off for the installation) is how long after a healthy monitor's first failure the
-same location checks it again (`docs/plan-immediate-recheck.md`). Shorter alerts sooner but is more likely to land in the same blip. A re-check reuses
-the failed job's queue row, so it adds no queue depth; at most one runs per failure streak, and none while a monitor is down.
+same location checks it again (`docs/plan-immediate-recheck.md`), and likewise after a down monitor's first success, to confirm the recovery.
+Shorter alerts sooner but is more likely to land in the same blip. A re-check reuses the job's queue row, so it adds no queue depth; at most one runs
+per failure streak or recovery streak.
 
 `CHECK_DENY_OWN` lists HawkEye's own public addresses: the production host and every linked regional host. `scripts/deploy.sh` writes it on every
 release (`scripts/regions.py apply-deny`), and `scripts/regional-sync.sh` gives every worker the same list. `CHECK_DENY_ADDRESSES` (comma-separated

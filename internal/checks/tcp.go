@@ -81,7 +81,7 @@ func (c *Checker) TCPEnabled() bool { return c.tcp != nil }
 type freshKey struct{}
 
 // WithFresh returns a context whose TCP checks always open their own connection instead of reusing a shared result, for the re-check that
-// confirms a failure. The result still replaces the shared one.
+// confirms a failure or a recovery. The result still replaces the shared one.
 func WithFresh(ctx context.Context) context.Context {
 	return context.WithValue(ctx, freshKey{}, true)
 }

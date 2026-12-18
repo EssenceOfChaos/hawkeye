@@ -142,6 +142,8 @@ monitors.next_check_at ──► scheduler.Tick ──► check_jobs ──► w
   out of uptime, response times, rollups and slow-response streaks. Per monitor, `monitors.recheck` is `auto` (only when every request is GET, HEAD
   or OPTIONS, including a workflow's steps; DNS lookups qualify), `always` or `off`; heartbeats never re-check. No re-check while the monitor or the
   location is down, from a re-check, during maintenance, or when the next scheduled check is within twice the delay (30-second checks).
+  The other way too: a first success of a down location on a down monitor is re-checked (when `RECOVERY_THRESHOLD` is above 1), so the
+  recovery streak completes in seconds instead of an interval later and an hourly monitor's incident doesn't stay open an extra hour.
 - **Timing breakdown (migration `000052`, `docs/plan-timing-breakdown.md`):** `safehttp` resolves host names and dials checked addresses
   itself, so `httptrace` never sees DNS or connect: `safehttp.WithPhases` puts a `Phases` accumulator on the request context, `dialContext` adds
   the DNS lookup and connect time (including failed attempts on other addresses), and `checks.run` adds the TLS handshake and the server's wait

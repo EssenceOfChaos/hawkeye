@@ -153,7 +153,7 @@ func (w *Worker) ProcessOne(ctx context.Context) (worked bool, err error) {
 
 	checkCtx := ctx
 	if job.Recheck {
-		checkCtx = checks.WithFresh(ctx) // a re-check confirms a failure, so it opens its own TCP connection instead of reusing a shared result
+		checkCtx = checks.WithFresh(ctx) // a re-check confirms a change of health, so it opens its own TCP connection instead of reusing a shared result
 	}
 	res, err := runcheck.Run(checkCtx, w.pool, w.checker, w.box, job.MonitorID, 0)
 	switch {
@@ -217,10 +217,14 @@ func (w *Worker) Finish(ctx context.Context, job *queue.Job, res checks.Result) 
 	w.m.ChecksTotal.WithLabelValues(result, category).Inc()
 	w.m.CheckDuration.Observe(res.FinishedAt.Sub(res.CheckedAt).Seconds())
 	if job.Recheck {
-		w.m.Rechecks.WithLabelValues(map[bool]string{true: "passed", false: "failed"}[res.Success]).Inc()
+		// Failure re-checks run only while the monitor is healthy and recovery re-checks only while it is down, so the state the result found
+		// says which this was.
+		after := map[bool]string{true: "recovery", false: "failure"}[out.Before.Status == checks.StatusDown]
+		w.m.Rechecks.WithLabelValues(after, map[bool]string{true: "passed", false: "failed"}[res.Success]).Inc()
 	}
 	if out.Recheck {
-		// A first failure: check again soon from here, rather than waiting a whole interval to confirm it. The job is reused, not removed.
+		// A first failure, or a first success of a down monitor: check again soon from here, rather than waiting a whole interval to confirm it.
+		// The job is reused, not removed.
 		if err := queue.Recheck(ctx, w.pool, job.ID, w.store.RecheckDelay()); err != nil {
 			w.m.WorkerErrors.WithLabelValues("complete").Inc()
 			return err // the lease expiry runs it again as an ordinary check

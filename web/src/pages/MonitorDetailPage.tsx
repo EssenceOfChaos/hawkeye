@@ -363,7 +363,7 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
                           {r.success
                             ? <span className="badge up"><span aria-hidden="true">✔</span> {hb ? 'Ping' : 'Success'}</span>
                             : <span className="badge down"><span aria-hidden="true">✖</span> {hb ? (r.error_category === 'missed_ping' ? 'Missed' : r.error_category === 'run_too_long' ? 'Too long' : 'Failed') : 'Failed'}</span>}
-                          {r.recheck && <div className="hint" title="Checked again right after a failure. Not counted in uptime.">Re-check</div>}
+                          {r.recheck && <div className="hint" title="Checked again right after a failure or a recovery. Not counted in uptime.">Re-check</div>}
                         </td>
                         {!hb && (
                           <>

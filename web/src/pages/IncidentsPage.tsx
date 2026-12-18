@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import { ChevronDownIcon, ChevronUpIcon } from '@heroicons/react/24/outline'
 import { api, ApiError, type Incident } from '../api'
 import { useLatestRequest } from '../hooks'
 import { formatDuration } from '../format'
@@ -22,6 +23,18 @@ function StartedAt({ iso }: { iso: string }) {
     <time dateTime={iso}>
       <span className="nowrap">{d.toLocaleDateString()},</span> <span className="nowrap">{d.toLocaleTimeString()}</span>
     </time>
+  )
+}
+
+/**
+ * A link that opens and closes an incident's details row. Its chevron turns over when the row is open, so it is clear that clicking it again
+ * closes the row.
+ */
+function DetailsToggle({ id, shown, onToggle, nowrap, children }: { id: string; shown: boolean; onToggle: () => void; nowrap?: boolean; children: React.ReactNode }) {
+  return (
+    <button type="button" className={`linklike disclosure${nowrap ? ' nowrap' : ''}`} aria-expanded={shown} aria-controls={`updates-${id}`} onClick={onToggle}>
+      {children}<ChevronDownIcon className="disclosure-chevron" aria-hidden="true" />
+    </button>
   )
 }
 
@@ -125,6 +138,7 @@ export function IncidentsPage() {
               {items.map((i) => {
                 const n = i.update_count ?? 0
                 const shown = open === i.id
+                const toggle = () => setOpen(shown ? null : i.id)
                 return (
                   <Fragment key={i.id}>
                     <tr>
@@ -142,27 +156,20 @@ export function IncidentsPage() {
                         {i.has_snapshot && (
                           <>
                             {' '}
-                            <button type="button" className="linklike nowrap" aria-expanded={shown} aria-controls={`updates-${i.id}`}
-                              onClick={() => setOpen(shown ? null : i.id)}>
-                              What HawkEye saw
-                            </button>
+                            <DetailsToggle id={i.id} shown={shown} onToggle={toggle} nowrap>What HawkEye saw</DetailsToggle>
                           </>
                         )}
                         {(i.related_count ?? 0) > 0 && (
                           <>
                             {' '}
-                            <button type="button" className="linklike nowrap" aria-expanded={shown} aria-controls={`updates-${i.id}`}
-                              onClick={() => setOpen(shown ? null : i.id)}>
-                              {i.related_count} related
-                            </button>
+                            <DetailsToggle id={i.id} shown={shown} onToggle={toggle} nowrap>{i.related_count} related</DetailsToggle>
                           </>
                         )}
                       </td>
                       <td>
-                        <button type="button" className="linklike" aria-expanded={shown} aria-controls={`updates-${i.id}`}
-                          onClick={() => setOpen(shown ? null : i.id)}>
+                        <DetailsToggle id={i.id} shown={shown} onToggle={toggle}>
                           {n > 0 ? `${n} update${n === 1 ? '' : 's'}` : isOwner ? 'Add update' : 'None'}
-                        </button>
+                        </DetailsToggle>
                       </td>
                     </tr>
                     {shown && (
@@ -175,6 +182,9 @@ export function IncidentsPage() {
                           {i.has_snapshot && <FailureSnapshot incidentID={i.id} monitorID={i.monitor_id} />}
                           <IncidentUpdates incident={i} isOwner={isOwner} canDraft={Boolean(drafts?.available && drafts.included && drafts.enabled)}
                             onCountChange={(count) => setItems((all) => all?.map((x) => (x.id === i.id ? { ...x, update_count: count } : x)) ?? all)} />
+                          <button type="button" className="linklike disclosure details-hide" aria-controls={`updates-${i.id}`} onClick={() => setOpen(null)}>
+                            Hide details<ChevronUpIcon className="disclosure-chevron" aria-hidden="true" />
+                          </button>
                         </td>
                       </tr>
                     )}

@@ -108,7 +108,7 @@ func TestARealOutageIsConfirmedByAnImmediateRecheck(t *testing.T) {
 	if summary == "" || strings.Contains(summary, "re-check") {
 		t.Fatalf("incident summary %q: the cause alone, without how the outage was confirmed", summary)
 	}
-	if got := testutil.ToFloat64(e.m.Rechecks.WithLabelValues("failed")); got != 1 {
+	if got := testutil.ToFloat64(e.m.Rechecks.WithLabelValues("failure", "failed")); got != 1 {
 		t.Fatalf("failed re-checks = %v", got)
 	}
 
@@ -140,8 +140,92 @@ func TestABlipIsClearedByAnImmediateRecheck(t *testing.T) {
 	if n != 0 {
 		t.Fatal("a blip cleared by the re-check must not open an incident")
 	}
-	if got := testutil.ToFloat64(e.m.Rechecks.WithLabelValues("passed")); got != 1 {
+	if got := testutil.ToFloat64(e.m.Rechecks.WithLabelValues("failure", "passed")); got != 1 {
 		t.Fatalf("passed re-checks = %v", got)
+	}
+}
+
+// A monitor checked hourly that comes back: its first good check is re-checked right away, so the incident closes in seconds instead of at the
+// next check an hour later, and it ends at the first good check.
+func TestARecoveryIsConfirmedByAnImmediateRecheck(t *testing.T) {
+	e := newEnv(t)
+	srv, hits := failing(2)
+	defer srv.Close()
+	id := e.monitor(t, srv.URL)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE monitors SET check_interval_seconds = 3600 WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	w := e.recheckWorker(regions.Default(), "primary")
+
+	e.tick(t, e.sched, id)
+	e.drain(t, id, w)
+	if s := e.state(t, id); s.Status != checks.StatusDown {
+		t.Fatalf("state %+v: the outage must be confirmed first", s)
+	}
+
+	e.tick(t, e.sched, id)
+	e.drain(t, id, w)
+	if s := e.state(t, id); s.Status != checks.StatusUp || s.Successes != 2 {
+		t.Fatalf("state %+v: the re-check must confirm the recovery without waiting an interval", s)
+	}
+	if got := e.resultFlags(t, id); got != "fail,fail+re,ok,ok+re" || hits.Load() != 4 {
+		t.Fatalf("results %s, %d requests", got, hits.Load())
+	}
+	var status string
+	var resolvedAt, firstGood time.Time
+	if err := e.pool.QueryRow(t.Context(), `SELECT status, resolved_at FROM incidents WHERE monitor_id = $1`, id).Scan(&status, &resolvedAt); err != nil {
+		t.Fatal(err)
+	}
+	e.pool.QueryRow(t.Context(), `SELECT min(checked_at) FROM check_results WHERE monitor_id = $1 AND success`, id).Scan(&firstGood)
+	if status != "resolved" || !resolvedAt.Equal(firstGood) {
+		t.Fatalf("incident %s, resolved at %v: want resolved at the first good check %v", status, resolvedAt, firstGood)
+	}
+	if got := testutil.ToFloat64(e.m.Rechecks.WithLabelValues("recovery", "passed")); got != 1 {
+		t.Fatalf("passed recovery re-checks = %v", got)
+	}
+
+	// Once up, successes are not re-checked.
+	e.tick(t, e.sched, id)
+	e.drain(t, id, w)
+	if got := e.resultFlags(t, id); got != "fail,fail+re,ok,ok+re,ok" {
+		t.Fatalf("results %s", got)
+	}
+}
+
+// A recovery the re-check doesn't confirm leaves the incident open, and the monitor goes back to its normal rate.
+func TestARecoveryTheRecheckDoesNotConfirmKeepsTheIncidentOpen(t *testing.T) {
+	e := newEnv(t)
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if hits.Add(1) == 3 { // fail, fail (re-check), ok, fail (re-check)
+			w.WriteHeader(200)
+			return
+		}
+		w.WriteHeader(503)
+	}))
+	defer srv.Close()
+	id := e.monitor(t, srv.URL)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE monitors SET check_interval_seconds = 3600 WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	w := e.recheckWorker(regions.Default(), "primary")
+	e.tick(t, e.sched, id)
+	e.drain(t, id, w)
+	e.tick(t, e.sched, id)
+	e.drain(t, id, w)
+	if got := e.resultFlags(t, id); got != "fail,fail+re,ok,fail+re" {
+		t.Fatalf("results %s", got)
+	}
+	if s := e.state(t, id); s.Status != checks.StatusDown {
+		t.Fatalf("state %+v", s)
+	}
+	var open int
+	e.pool.QueryRow(t.Context(), `SELECT count(*) FROM incidents WHERE monitor_id = $1 AND status = 'open'`, id).Scan(&open)
+	if open != 1 {
+		t.Fatalf("%d open incidents, want 1", open)
+	}
+	if got := testutil.ToFloat64(e.m.Rechecks.WithLabelValues("recovery", "failed")); got != 1 {
+		t.Fatalf("failed recovery re-checks = %v", got)
 	}
 }
 

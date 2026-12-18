@@ -313,7 +313,9 @@ dial-time validation) is in the checker (`internal/safehttp`). Editing the URL, 
 
 When a healthy monitor fails a check, the same location checks it again `RECHECK_DELAY` later (15 s by default) instead of waiting for the next
 scheduled check. A second failure confirms the outage at once; a success
-clears the failure. `recheck` chooses when this happens:
+clears the failure. The same goes the other way: when a down monitor's check first succeeds again, the same location checks it again
+`RECHECK_DELAY` later, so the recovery is confirmed (and the incident closed) in seconds rather than at the next check, which for an hourly
+monitor is an hour away. `recheck` chooses when this happens:
 
 - `auto` (the default, for existing monitors too): only when every request is read-only, meaning `GET`, `HEAD` or `OPTIONS` for the monitor and
   for every step of a multi-step check. DNS monitors always qualify. A monitor that sends `POST`, `PUT`, `PATCH` or `DELETE` is not re-checked,
@@ -322,9 +324,10 @@ clears the failure. `recheck` chooses when this happens:
 - `always`: whatever the methods, for a request that is safe to repeat (a search, a GraphQL query).
 - `off`: never.
 
-Heartbeat monitors are never re-checked; `recheck` other than `auto` is a 400 on them. There is at most one re-check per failure streak: none while the
-monitor (or, with several locations, that location) is down, none during maintenance, and none when the next scheduled check is due within twice the
-delay (30-second checks). Each location re-checks its own failure, and most locations must still agree. Re-checks are listed in the check history with
+Heartbeat monitors are never re-checked; `recheck` other than `auto` is a 400 on them. There is at most one re-check per streak: a failure is
+re-checked only while the monitor and that location are up, a success only while both are down (and only when `RECOVERY_THRESHOLD` is above 1).
+None during maintenance, and none when the next scheduled check is due within twice the delay (30-second checks). Each location re-checks its own
+failure or recovery, and most locations must still agree. Re-checks are listed in the check history with
 `"recheck": true` but are left out of uptime, response times and slow-response streaks.
 
 ### Trace context
@@ -427,8 +430,10 @@ Only a SHA-256 hash of each link's token is stored. The link is the only thing t
 ## Incidents
 
 An incident opens when a monitor's outage is confirmed (consecutive failures, `FAILURE_THRESHOLD`) and resolves when it has recovered
-(`RECOVERY_THRESHOLD` consecutive successes). `started_at` is the time of the first failed check of the confirming streak and
-`resolved_at` the time of the first successful check of the recovery streak. At most one incident is open per monitor (enforced by a
+(`RECOVERY_THRESHOLD` consecutive successes; the second usually comes from the immediate re-check, see *Re-check before alerting*). Only checks
+close an incident: posting an update with `status: "resolved"` announces it on status pages but leaves the incident open until the checks
+confirm the recovery. `started_at` is the time of the first failed check of the confirming streak and `resolved_at` the time of the first
+successful check of the recovery streak. At most one incident is open per monitor (enforced by a
 database index). Deleting a monitor closes its open incident silently.
 
 | Method & path | Notes |
