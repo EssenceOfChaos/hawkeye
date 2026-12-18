@@ -41,6 +41,12 @@ describe('DashboardPage', () => {
     expect(screen.getByText(/1 ongoing incident\./)).toBeInTheDocument()
     expect(screen.getByText('Online')).toBeInTheDocument()
     expect(screen.getByText('Offline')).toBeInTheDocument()
+    // Each count has its icon, hidden from screen readers so the tile reads "Online 2".
+    const icons = [...document.querySelectorAll('.stats .stat-icon')]
+    expect(icons).toHaveLength(4)
+    for (const i of icons) expect(i).toHaveAttribute('aria-hidden', 'true')
+    expect(new Set(icons.map((i) => i.innerHTML)).size).toBe(4)
+    expect(icons[0].closest('.d-stat-value')).toHaveTextContent(/^2$/)
     expect(await screen.findByText('Client Site')).toBeInTheDocument()
     expect(screen.getAllByText(/Check-based uptime/)).toHaveLength(1) // exactly one hero figure
   })

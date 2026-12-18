@@ -443,6 +443,10 @@ a.button.primary, button.primary, .button.primary { background: linear-gradient(
 .d-stat { padding: .6rem 1rem; box-sizing: border-box; } /* daisyUI gives it width: 100%; without border-box its padding made every stat 2rem wider than its card, which then scrolled */
 .d-stat-title, .d-stat-desc { color: inherit; opacity: .75; }
 .d-stat-value { font-size: 1.6rem; font-weight: 700; }
+/* The dashboard's monitor counts: an icon before each number (online, offline, waiting, paused). */
+.stat-icon { width: 1.5rem; height: 1.5rem; margin-right: .45rem; vertical-align: -.2rem; stroke-width: 2; color: var(--muted); }
+.stat-icon.up { color: var(--up); }
+.stat-icon.down { color: var(--down); }
 .d-alert { margin: .75rem 0; }
 .topbar + .d-alert { max-width: 62rem; margin: 1rem auto 0; width: calc(100% - 2rem); box-sizing: border-box; }
 .d-alert a { color: inherit; font-weight: 600; }

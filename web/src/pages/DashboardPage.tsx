@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { EllipsisHorizontalIcon, PauseIcon, SignalIcon, SignalSlashIcon } from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
 import type { DashboardSummary, Incident, RangeInfo, SeriesPoint, Usage } from '../api'
 import { Alert } from '../components/Alert'
@@ -67,10 +68,10 @@ export function DashboardPage() {
 
             <h2 className="sr-only">Right now</h2>
             <div className="stats">
-              <StatTile label="Online" value={<><span aria-hidden="true">✔</span> {s.monitors.up}</>} hint="monitors responding" />
-              <StatTile label="Offline" value={<><span aria-hidden="true">✖</span> {s.monitors.down}</>} hint="confirmed outages" />
-              <StatTile label="Waiting" value={<><span aria-hidden="true">○</span> {s.monitors.pending}</>} hint="no confirmed state yet" />
-              <StatTile label="Paused" value={<><span aria-hidden="true">⏸</span> {s.monitors.paused}</>} hint="not being checked" />
+              <StatTile label="Online" value={<><SignalIcon className="stat-icon up" aria-hidden="true" />{s.monitors.up}</>} hint="monitors responding" />
+              <StatTile label="Offline" value={<><SignalSlashIcon className="stat-icon down" aria-hidden="true" />{s.monitors.down}</>} hint="confirmed outages" />
+              <StatTile label="Waiting" value={<><EllipsisHorizontalIcon className="stat-icon" aria-hidden="true" />{s.monitors.pending}</>} hint="no confirmed state yet" />
+              <StatTile label="Paused" value={<><PauseIcon className="stat-icon" aria-hidden="true" />{s.monitors.paused}</>} hint="not being checked" />
               <AvgResponseTile uptime={s.uptime} />
             </div>
           </div>
