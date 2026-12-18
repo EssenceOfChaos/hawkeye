@@ -80,7 +80,8 @@ export function PlanDetails({ plan, previous, interval = 'month' }: { plan: Plan
           {plan.minimum_check_interval_seconds > 60 && ', cron jobs every minute'}
         </li>
         <li>{plan.history_retention_days} days of history</li>
-        <li>{regions(plan) > 1 ? `Checks from up to ${regions(plan)} locations` : 'Checks from 1 location'}</li>
+        {/* "HawkEye regions", so this line isn't read as the private locations on the next one. */}
+        <li>{regions(plan) > 1 ? `Checks from up to ${regions(plan)} HawkEye regions worldwide` : 'Checks from 1 HawkEye region'}</li>
         {(plan.max_private_locations ?? 0) > 0 && (
           <li>{plan.max_private_locations === 1 ? '1 private location' : `${plan.max_private_locations} private locations`} inside your network</li>
         )}

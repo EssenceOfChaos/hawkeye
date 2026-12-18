@@ -82,16 +82,16 @@ describe('pricing cards stay in sync', () => {
   it('show the limits on every card and only what each plan adds over the one before it, on all three pages', async () => {
     for (const [ui, signedIn] of [[<LandingPage key="landing" />, false], [<MonitoringLandingPage key="monitoring" />, false], [<BillingPage key="billing" />, true]] as const) {
       const cards = await cardsOn(ui, signedIn)
-      expect(cards.Free.slice(2)).toEqual(['5 monitors', 'Checks every 5 minutes, cron jobs every minute', '7 days of history', 'Checks from 1 location', '25 AI root cause analyses a month'])
+      expect(cards.Free.slice(2)).toEqual(['5 monitors', 'Checks every 5 minutes, cron jobs every minute', '7 days of history', 'Checks from 1 HawkEye region', '25 AI root cause analyses a month'])
       expect(cards.Pro.slice(2)).toEqual([
-        '50 monitors', 'Checks every 1 minute', '90 days of history', 'Checks from up to 3 locations', '250 AI root cause analyses a month',
+        '50 monitors', 'Checks every 1 minute', '90 days of history', 'Checks from up to 3 HawkEye regions worldwide', '250 AI root cause analyses a month',
         'Maintenance windows and quiet deploys from CI', 'TCP port monitors', 'API and Claude can make changes, not just read',
         'Checks sent as spans to your OpenTelemetry tracing',
         'Private pages for 3 clients, no login needed', 'Monthly PDF uptime reports',
         'AI-drafted incident updates',
       ])
       expect(cards.Agency.slice(2)).toEqual([
-        '200 monitors', 'Checks every 1 minute', '365 days of history', 'Checks from up to 5 locations', '1,000 AI root cause analyses a month',
+        '200 monitors', 'Checks every 1 minute', '365 days of history', 'Checks from up to 5 HawkEye regions worldwide', '1,000 AI root cause analyses a month',
         '5 team members, with two-factor sign-in you can require', 'Status pages on your clients’ own domains', 'Reports with your name and logo',
       ])
       // Features every plan has are said once, under the cards, not repeated on each.
