@@ -3,6 +3,8 @@ package dnslookup
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -279,6 +281,56 @@ func TestLongAndManyRecordsAreCapped(t *testing.T) {
 	}
 	if v := section(t, r, "TXT").Records[0].Value; len([]rune(v)) != MaxValue+1 || !strings.HasSuffix(v, "…") {
 		t.Errorf("TXT is %d characters", len([]rune(v)))
+	}
+}
+
+// The public tool cuts long answers; TXT must not, because a record that was cut off would look missing or broken.
+func TestTXTReturnsEveryRecordInFull(t *testing.T) {
+	spf := "v=spf1 " + strings.Repeat("ip4:192.0.2.1 ", 110) + "-all"
+	z := &zone{build: map[dnsmessage.Type]func(*dnsmessage.Builder) error{
+		dnsmessage.TypeTXT: func(b *dnsmessage.Builder) error {
+			for i := range 59 {
+				if err := b.TXTResource(hdr("example.com.", 60), dnsmessage.TXTResource{TXT: []string{fmt.Sprintf("a-verification=%d", i)}}); err != nil {
+					return err
+				}
+			}
+			var parts []string
+			for rest := spf; rest != ""; {
+				n := min(255, len(rest))
+				parts, rest = append(parts, rest[:n]), rest[n:]
+			}
+			return b.TXTResource(hdr("example.com.", 60), dnsmessage.TXTResource{TXT: parts})
+		},
+	}}
+	values, exists, err := New([]Resolver{{Name: "x", X: z}}).TXT(context.Background(), "example.com")
+	if err != nil || !exists || len(values) != 60 {
+		t.Fatalf("%d values, exists %v, %v", len(values), exists, err)
+	}
+	if !slices.Contains(values, spf) {
+		t.Error("the long record was changed or cut off")
+	}
+	if len(z.asked) != 1 || z.asked[0].Type != dnsmessage.TypeTXT {
+		t.Errorf("asked %v", z.asked)
+	}
+}
+
+func TestTXTTellsAMissingNameFromAFailedLookup(t *testing.T) {
+	missing := New([]Resolver{{Name: "x", X: &zone{rcode: dnsmessage.RCodeNameError}}})
+	if values, exists, err := missing.TXT(context.Background(), "_dmarc.example.com"); err != nil || exists || len(values) != 0 {
+		t.Errorf("NXDOMAIN: %v %v %v", values, exists, err)
+	}
+	empty := New([]Resolver{{Name: "x", X: &zone{}}})
+	if values, exists, err := empty.TXT(context.Background(), "example.com"); err != nil || !exists || len(values) != 0 {
+		t.Errorf("no TXT records: %v %v %v", values, exists, err)
+	}
+	down := &zone{fail: errors.New("connection refused")}
+	if _, _, err := New([]Resolver{{Name: "x", X: down}, {Name: "y", X: down}}).TXT(context.Background(), "example.com"); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("no resolver answered: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, _, err := empty.TXT(ctx, "example.com"); !errors.Is(err, context.Canceled) {
+		t.Errorf("canceled: %v", err)
 	}
 }
 
