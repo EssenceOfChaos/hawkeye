@@ -1106,7 +1106,7 @@ left alone until then (see *Alert routing, alert delay and quiet hours*).
 
 ## Feature waitlists ("Get notified")
 
-Sign-ups for coming-soon features from the landing page's "Coming soon" section (`internal/waitlist`). Features: `status_page_subscribers` (email updates for status page visitors) `browser_checks` (a real browser going through a site like a customer; `docs/plan-browser-checks.md`) Launched features leave the list (`status_page_domains`, `api_workflows`, `private_locations`): a sign-up for one is a 400 like any unknown feature.
+Sign-ups for coming-soon features from the landing page's "Coming soon" section and the website security report (`internal/waitlist`). Features: `status_page_subscribers` (email updates for status page visitors), `browser_checks` (a real browser going through a site like a customer; `docs/plan-browser-checks.md`) and `security_monitoring` (offered only on the security report; `docs/plan-security-report.md`). Launched features leave the list (`status_page_domains`, `api_workflows`, `private_locations`): a sign-up for one is a 400 like any unknown feature.
 
 | Method & path | Auth | Notes |
 |---|---|---|

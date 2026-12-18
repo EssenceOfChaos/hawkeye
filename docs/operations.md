@@ -514,7 +514,7 @@ will get the email and the email itself, and **Send to N people** confirms it. T
 address is deleted and counted as failed. Unconfirmed sign-ups are deleted without an email. The feature then refuses new sign-ups
 (`FEATURE_LAUNCHED`) and can't be announced twice. Each feature's link in the email is `waitlist.Links`.
 
-**Adding or removing a feature** takes a migration (the table's `CHECK`), `waitlist.Features`, and the cards in `web/src/components/ComingSoon.tsx`. Remove a feature's card when it launches.
+**Adding or removing a feature** takes a migration (the table's `CHECK`), `waitlist.Features` and `waitlist.Links`, and `web/src/comingSoon.ts` (the landing page's cards, or only the `WaitlistFeature` type for one offered elsewhere). Remove a feature's card when it launches.
 
 ### Staff page
 

@@ -467,7 +467,7 @@ export function AcceptInvitePage() {
 }
 
 /**
- * Opened from the link in a waitlist confirmation email ("Get notified" on the landing page). Like unsubscribing, it asks before it acts: mail
+ * Opened from the link in a waitlist confirmation email ("Get notified" on the landing page and the website security report). Like unsubscribing, it asks before it acts: mail
  * scanners open every link in a message, and that alone must never sign anyone up.
  */
 export function WaitlistConfirmPage() {
@@ -497,7 +497,7 @@ export function WaitlistConfirmPage() {
         </>
       )}
       {state === 'ok' && <p role="status">You’re on the list for {feature}. We’ll email you when it’s ready. <Link to="/">Back to HawkEye</Link></p>}
-      {state === 'failed' && <Alert>This link is invalid or has expired. Sign up again on the <Link to="/#soon-h">home page</Link>.</Alert>}
+      {state === 'failed' && <Alert>This link is invalid or has expired. Sign up again on the page where you asked to be notified.</Alert>}
     </section>
   )
 }

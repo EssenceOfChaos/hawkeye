@@ -11,7 +11,7 @@ import (
 	"hawkeye/internal/waitlist"
 )
 
-// Waitlists for coming-soon features (internal/waitlist). Public: visitors sign up from the landing page. A signed-in person with a verified
+// Waitlists for coming-soon features (internal/waitlist). Public: visitors sign up from the landing page or the website security report. A signed-in person with a verified
 // address is added at once; anyone else confirms from an email, which has its own per-address budget so the form can't be used to mail-bomb
 // someone. The answer never says whether an address was already on a list.
 
@@ -88,7 +88,7 @@ func (h *handlers) confirmWaitlist(c *echo.Context) error {
 	}
 	name, err := h.waitlist.Confirm(c.Request().Context(), in.Token)
 	if errors.Is(err, waitlist.ErrInvalidToken) {
-		return &APIError{Status: http.StatusBadRequest, Code: "INVALID_TOKEN", Message: "This link is invalid or has expired. Sign up again on the home page."}
+		return &APIError{Status: http.StatusBadRequest, Code: "INVALID_TOKEN", Message: "This link is invalid or has expired. Sign up again on the page where you asked to be notified."}
 	}
 	if err != nil {
 		return err

@@ -6,6 +6,7 @@ import { AuthProvider } from '../AuthProvider'
 import { WaitlistConfirmPage, WaitlistLeavePage } from '../pages/AuthPages'
 import { COMING_SOON } from '../comingSoon'
 import { ComingSoon } from './ComingSoon'
+import { NotifyMe } from './NotifyMe'
 
 afterEach(() => vi.unstubAllGlobals())
 beforeEach(() => {
@@ -42,7 +43,55 @@ function mountSection() {
   )
 }
 
+describe('NotifyMe outside the landing page', () => {
+  it('signs up for security monitoring, and reports once that someone started', async () => {
+    const posts = stub()
+    const onStart = vi.fn()
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <NotifyMe feature="security_monitoring" title="security monitoring" onStart={onStart} />
+        </AuthProvider>
+      </MemoryRouter>,
+    )
+    expect(onStart).not.toHaveBeenCalled()
+    await userEvent.click(await screen.findByRole('button', { name: 'Get notified about security monitoring' }))
+    await userEvent.type(screen.getByLabelText('Your email address'), 'visitor@example.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Notify me' }))
+    expect(await screen.findByText(/Check your inbox/)).toBeInTheDocument()
+    expect(posts.map((p) => p.body)).toEqual([{ feature: 'security_monitoring', email: 'visitor@example.com', company: '' }])
+    expect(onStart).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports the start for someone signed in, who joins in one click, and not again when they retry', async () => {
+    let fail = true
+    stub({ user: 'verified', reply: () => (fail ? json(500, { error: { code: 'INTERNAL_ERROR', message: 'x' } }) : json(200, { status: 'added' })) })
+    const onStart = vi.fn()
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <NotifyMe feature="security_monitoring" title="security monitoring" onStart={onStart} />
+        </AuthProvider>
+      </MemoryRouter>,
+    )
+    const button = () => screen.findByRole('button', { name: 'Get notified about security monitoring' })
+    await screen.findByRole('button')
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
+    await userEvent.click(await button())
+    fail = false
+    await userEvent.click(await button())
+    expect(await screen.findByText(/You’re on the list/)).toBeInTheDocument()
+    expect(onStart).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('Coming soon', () => {
+  it('doesn’t offer security monitoring: only the security report may feed that count', () => {
+    stub()
+    mountSection()
+    expect(screen.queryByText(/security monitoring/i)).not.toBeInTheDocument()
+  })
+
   it('shows every coming-soon feature with its own "Get notified" button', async () => {
     stub()
     mountSection()
@@ -116,7 +165,7 @@ describe('waitlist links', () => {
     stub({ reply: () => json(400, { error: { code: 'INVALID_TOKEN', message: 'x' } }) })
     mountPage('/waitlist/confirm?token=OLD')
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('invalid or has expired')
+    expect(await screen.findByRole('alert')).toHaveTextContent('This link is invalid or has expired. Sign up again on the page where you asked to be notified.')
   })
 
   it('removes an address only when the button is pressed', async () => {

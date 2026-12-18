@@ -26,11 +26,13 @@ import (
 	"hawkeye/internal/validation"
 )
 
-// Features are the coming-soon features people can sign up for, by key, with the name emails use. Keep in step with the migration's CHECK and the
-// landing page (web/src/components/ComingSoon.tsx).
+// Features are the coming-soon features people can sign up for, by key, with the name emails use. Keep in step with the migration's CHECK and
+// web/src/comingSoon.ts. security_monitoring is offered only on the website security report, so its count measures that page
+// (docs/plan-security-report.md); the others are on the landing page.
 var Features = map[string]string{
 	"status_page_subscribers": "email subscribers for status pages",
 	"browser_checks":          "browser checks (a real browser clicking through your site)",
+	"security_monitoring":     "security monitoring for your live sites",
 }
 
 // Links are where each feature is found once it launches, as an in-app path: the announcement email links there. Keep in step with Features
@@ -38,6 +40,7 @@ var Features = map[string]string{
 var Links = map[string]string{
 	"status_page_subscribers": "/status-pages",
 	"browser_checks":          "/monitors/new",
+	"security_monitoring":     "/dashboard", // until it launches: point it at the feature before announcing
 }
 
 // Announcement is a feature's launch, announced to its waitlist from the staff page (docs/plan-admin-and-ai-feedback.md): each confirmed sign-up
