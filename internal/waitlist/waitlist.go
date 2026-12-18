@@ -31,7 +31,6 @@ import (
 var Features = map[string]string{
 	"status_page_subscribers": "email subscribers for status pages",
 	"browser_checks":          "browser checks (a real browser clicking through your site)",
-	"private_locations":       "private locations (checks from inside your own network)",
 }
 
 // Links are where each feature is found once it launches, as an in-app path: the announcement email links there. Keep in step with Features
@@ -39,7 +38,6 @@ var Features = map[string]string{
 var Links = map[string]string{
 	"status_page_subscribers": "/status-pages",
 	"browser_checks":          "/monitors/new",
-	"private_locations":       "/private-locations", // the page the feature adds (docs/plan-private-locations.md)
 }
 
 // Announcement is a feature's launch, announced to its waitlist from the staff page (docs/plan-admin-and-ai-feedback.md): each confirmed sign-up
