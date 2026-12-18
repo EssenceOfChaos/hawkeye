@@ -105,6 +105,8 @@ export function IncidentUpdates({ incident, isOwner, canDraft = false, onCountCh
   }
 
   const left = MAX_UPDATE_LENGTH - message.length
+  // An update announces; it doesn't change the incident, which only check results close (a "Resolved" update on an open one used to look broken).
+  const closesItself = incident.status === 'open' && status === 'resolved'
   const fieldID = `update-${incident.id}`
   return (
     <div className="incident-updates">
@@ -123,9 +125,15 @@ export function IncidentUpdates({ incident, isOwner, canDraft = false, onCountCh
         <form className="update-form" onSubmit={(e) => void post(e)}>
           <div className="field">
             <label htmlFor={`${fieldID}-status`}>Status</label>
-            <select id={`${fieldID}-status`} value={status} onChange={(e) => setStatus(e.target.value as IncidentUpdateStatus)}>
+            <select id={`${fieldID}-status`} value={status} onChange={(e) => setStatus(e.target.value as IncidentUpdateStatus)}
+              aria-describedby={closesItself ? `${fieldID}-closes` : undefined}>
               {(Object.keys(UPDATE_STATUS) as IncidentUpdateStatus[]).map((s) => <option key={s} value={s}>{UPDATE_STATUS[s].label}</option>)}
             </select>
+            {closesItself && (
+              <small id={`${fieldID}-closes`} className="hint">
+                This only posts an update. The incident closes by itself once HawkEye’s checks confirm it’s back.
+              </small>
+            )}
           </div>
           <div className="field">
             <label htmlFor={`${fieldID}-message`}>Update</label>

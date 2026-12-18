@@ -80,7 +80,7 @@ var Methods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS
 
 // IsWriteMethod reports whether a method changes state on the target. Such monitors repeat a state-changing request on every check, so they
 // need a verified email address (enforced by the API layer) and a slower minimum interval.
-// They are also never re-checked after a failure unless the customer asks for it (checks.RecheckAlways).
+// They are also never re-checked (after a failure or a recovery) unless the customer asks for it (checks.RecheckAlways).
 func IsWriteMethod(method string) bool { return checks.WriteMethod(method) }
 
 // MinWriteIntervalSeconds is the fastest a monitor using a write method may run, whatever the plan allows.
@@ -154,7 +154,8 @@ type Monitor struct {
 	// CaptureFailureBody: keep the first 4 KB of a failed response's body with the incident, encrypted, shown in the app only (website, API and
 	// multi-step monitors; off by default). docs/plan-failure-snapshots.md.
 	CaptureFailureBody bool `json:"capture_failure_body"`
-	// Recheck: after a first failure, check again from the same location shortly after instead of waiting a whole interval to confirm it.
+	// Recheck: after a first failure, or a down monitor's first success, check again from the same location shortly after instead of waiting a
+	// whole interval to confirm it.
 	// "auto" (the default) does so only when every request is read-only (GET, HEAD, OPTIONS; DNS lookups), "always" whatever the methods,
 	// "off" never. Not used by heartbeat monitors.
 	Recheck string `json:"recheck"`

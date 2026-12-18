@@ -28,7 +28,7 @@ type Outcome struct {
 	Transition    checks.Transition
 	Speed         checks.SpeedTransition // a confirmed slowdown or return to normal speed (monitors with a slow-response threshold)
 	// Recheck asks the caller to check the monitor again from the same location after the store's re-check delay: the result was a first
-	// failure of a healthy monitor (wantRecheck).
+	// failure of a healthy monitor, or a first success of a down one (wantRecheck).
 	Recheck bool
 }
 
@@ -155,8 +155,8 @@ func (s *Store) WithRegions(r regions.Set) *Store {
 	return s
 }
 
-// WithRecheck turns on immediate re-checks: a first failure of a healthy monitor asks for another check from the same location after delay
-// (Outcome.Recheck), instead of waiting a whole interval to confirm it. 0 turns them off.
+// WithRecheck turns on immediate re-checks: a first failure of a healthy monitor, or a first success of a down one, asks for another check from
+// the same location after delay (Outcome.Recheck), instead of waiting a whole interval to confirm it. 0 turns them off.
 func (s *Store) WithRecheck(delay time.Duration) *Store {
 	s.recheck = delay
 	return s
@@ -280,9 +280,9 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 			}
 		}
 		rf.failed, rf.fromRecheck, rf.counts = !r.Success, r.Recheck, counts
-		rf.locationFailures, rf.monitorDown = out.After.Failures, out.Before.Status == checks.StatusDown
+		rf.locationFailures, rf.locationSuccesses, rf.monitorDown = out.After.Failures, out.After.Successes, out.Before.Status == checks.StatusDown
 		rf.untilNextCheck = time.Duration(untilNext * float64(time.Second))
-		out.Recheck = wantRecheck(rf, s.thresholds.Failure, s.recheck)
+		out.Recheck = wantRecheck(rf, s.thresholds, s.recheck)
 
 		// A re-check is an extra sample, not one more interval: it doesn't move the slow-response streaks.
 		var streaks *checks.SlowState // the monitor's own new streaks (one location); nil leaves them as they are

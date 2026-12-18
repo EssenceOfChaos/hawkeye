@@ -48,3 +48,8 @@ Read with the root `CLAUDE.md`.
 - Prove an optimization gives the same answers with an equivalence test before switching readers to it (as the rollups did).
 - Production is one small server shared by the API, the worker, Postgres and the builds (its size is in `infra/production.auto.tfvars`); check
   load-test assumptions against it.
+
+## Monitor health
+
+- A rule that speeds up confirming an outage needs its mirror for the recovery. The immediate re-check once covered only failures, so an hourly
+  monitor's incident stayed open an hour after the site was back (`results.wantRecheck` now handles both).

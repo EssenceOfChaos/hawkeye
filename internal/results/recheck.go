@@ -11,30 +11,41 @@ const writeMethodsSQL = `('POST', 'PUT', 'PATCH', 'DELETE')`
 
 // recheckFacts is what deciding on a re-check needs to know about a result and its monitor.
 type recheckFacts struct {
-	setting          string        // checks.RecheckAuto, checks.RecheckAlways or checks.RecheckOff
-	readOnly         bool          // every request the check sends is read-only (always true for DNS lookups)
-	failed           bool          // the result is a failure
-	fromRecheck      bool          // the result is itself a re-check
-	counts           bool          // the result changes the monitor's health (not in maintenance, from a current location)
-	locationFailures int           // the reporting location's failure streak, including this result
-	locationDown     bool          // the reporting location is down
-	monitorDown      bool          // the monitor is down (before this result)
-	untilNextCheck   time.Duration // until the monitor's next scheduled check
+	setting           string        // checks.RecheckAuto, checks.RecheckAlways or checks.RecheckOff
+	readOnly          bool          // every request the check sends is read-only (always true for DNS lookups)
+	failed            bool          // the result is a failure
+	fromRecheck       bool          // the result is itself a re-check
+	counts            bool          // the result changes the monitor's health (not in maintenance, from a current location)
+	locationFailures  int           // the reporting location's failure streak, including this result
+	locationSuccesses int           // the reporting location's success streak, including this result
+	locationDown      bool          // the reporting location is down (after this result)
+	monitorDown       bool          // the monitor is down (before this result)
+	untilNextCheck    time.Duration // until the monitor's next scheduled check
 }
 
-// wantRecheck decides whether a result should be re-checked: a first failure of a healthy location on a healthy monitor, when the next
-// scheduled check isn't about as soon as a re-check would be. That is at most one re-check per failure streak, and none while a monitor is
-// down or recovering, so a site that is really down is checked at its normal rate.
-func wantRecheck(f recheckFacts, failureThreshold int, delay time.Duration) bool {
+// wantRecheck decides whether a result should be re-checked from the same location shortly after, instead of waiting a whole interval for the
+// next check to confirm it. Two results are:
+//
+//   - a first failure of a healthy location on a healthy monitor, to confirm an outage (or clear a blip) quickly;
+//   - a first success of a down location on a down monitor, to confirm the recovery quickly, so an hourly monitor's incident doesn't stay open
+//     an extra hour after the site is back.
+//
+// Either way, only when the next scheduled check isn't about as soon as a re-check would be. That is at most one re-check per streak: a site that
+// stays down, or stays up, is checked at its normal rate.
+func wantRecheck(f recheckFacts, th checks.Thresholds, delay time.Duration) bool {
+	th = th.Normalized()
 	switch {
-	case delay <= 0, failureThreshold < 2:
-		return false // re-checks are off for this installation, or one failure already confirms an outage
+	case delay <= 0, f.fromRecheck, !f.counts:
+		return false // re-checks are off for this installation, the result already is one, or it changes nothing
 	case f.setting == checks.RecheckOff, f.setting != checks.RecheckAlways && !f.readOnly:
 		return false
-	case !f.failed, f.fromRecheck, !f.counts:
+	case f.untilNextCheck <= 2*delay:
 		return false
-	case f.locationFailures != 1, f.locationDown, f.monitorDown:
-		return false
+	case f.failed:
+		// th.Failure < 2: one failure already confirms an outage.
+		return th.Failure >= 2 && f.locationFailures == 1 && !f.locationDown && !f.monitorDown
+	default:
+		// th.Recovery < 2: one success already confirms the recovery.
+		return th.Recovery >= 2 && f.locationSuccesses == 1 && f.locationDown && f.monitorDown
 	}
-	return f.untilNextCheck > 2*delay
 }

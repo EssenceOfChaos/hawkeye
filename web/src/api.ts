@@ -1021,7 +1021,7 @@ export interface CheckResult {
   error_category: string | null
   error_summary: string | null
   region: string
-  /** An immediate re-check after a failure: it decides the monitor's health, but isn't counted in uptime. */
+  /** An immediate re-check after a failure or a recovery: it decides the monitor's health, but isn't counted in uptime. */
   recheck?: boolean
   /** Where the check's time went; null for other monitor types and older results. */
   timings?: Timings | null

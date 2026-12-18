@@ -36,3 +36,9 @@ it works in development and returns 404 in production. A staff-only or unlisted 
 - Tailwind's reset isn't loaded (`src/daisy.css`), so a daisyUI component that relies on it needs the missing bits in `index.css` (the OTP input
   needs `font: inherit`), and broad page rules (`main.auth input`, `main.auth label`) must exclude it or be outranked. Check it in a browser on
   each page it appears: `src/components/CodeInput.tsx` looked right on the account page and broken on the sign-in page.
+
+## Toggles
+
+- A link or button that opens a panel shows that it's open: use the `button.disclosure` chevron (`DetailsToggle` in
+  `src/pages/IncidentsPage.tsx`), which turns over with `aria-expanded`. A long panel also gets a close button at its end. "What HawkEye saw"
+  had neither, and people couldn't tell how to close it.

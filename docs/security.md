@@ -513,7 +513,7 @@ HawkEye into a port scanner aimed at third parties, so these controls apply:
   check applies too (`TestTCPMixedPublicPrivateAnswersBlocked`, `TestTCPPortOffListBlocked`).
 - **HawkEye's own servers are refused** (`CHECK_DENY_OWN`, set by every release, plus any extra `CHECK_DENY_ADDRESSES`; `TestTCPDeniedOwnAddressBlocked`).
 - **One connection per destination.** Within 10 seconds, every check of the same `IP:port` on a worker shares one connection's result, so many
-  monitors on one address (Cloudflare, shared hosting) never multiply into a flood. A re-check after a failure always dials again.
+  monitors on one address (Cloudflare, shared hosting) never multiply into a flood. A re-check (after a failure or a recovery) always dials again.
 - **Only the worker opens TCP connections.** The API process (deploy checks) never does: `runcheck` returns `ErrWorkerOnly`, and deploy
   checks list TCP monitors as "checked on schedule only".
 - **The worker firewall enforces the list too**: `deploy/egress-filter.sh` allows TCP to the public internet only on 80, 443 and the allowlist

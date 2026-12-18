@@ -247,7 +247,7 @@ func (a *Agent) runJob(ctx context.Context, j agentproto.Job) {
 	ctx, cancel := context.WithDeadline(ctx, j.Lease)
 	defer cancel()
 	if j.Recheck {
-		ctx = checks.WithFresh(ctx) // a re-check confirms a failure, so it opens its own connection
+		ctx = checks.WithFresh(ctx) // a re-check confirms a change of health, so it opens its own connection
 	}
 	defer func() {
 		if p := recover(); p != nil {
