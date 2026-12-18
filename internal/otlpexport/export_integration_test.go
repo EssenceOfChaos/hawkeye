@@ -176,7 +176,9 @@ func TestSaveValidatesSealsAndKeepsValues(t *testing.T) {
 		}
 	}
 
-	st, err := e.svc.Save(ctx, e.org, Input{Endpoint: "https://otlp.example.com/otlp", Headers: []HeaderInput{{Name: "x-honeycomb-team", Value: val(" k1 ")}}})
+	// The secret is long: the stored ciphertext is random, and a two-letter one turned up in it about one run in a hundred.
+	const secret = "hny_7Qp2Lx9Wd4Zr8Tk3"
+	st, err := e.svc.Save(ctx, e.org, Input{Endpoint: "https://otlp.example.com/otlp", Headers: []HeaderInput{{Name: "x-honeycomb-team", Value: val(" " + secret + " ")}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +189,7 @@ func TestSaveValidatesSealsAndKeepsValues(t *testing.T) {
 	if err := e.pool.QueryRow(ctx, `SELECT headers::text FROM otlp_exports WHERE organization_id = $1`, e.org).Scan(&raw); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(raw, "k1") {
+	if strings.Contains(raw, secret) {
 		t.Errorf("header value stored in the clear: %s", raw)
 	}
 
@@ -201,7 +203,7 @@ func TestSaveValidatesSealsAndKeepsValues(t *testing.T) {
 		t.Fatalf("kept: %+v, %v", st, err)
 	}
 	tgt, err := e.svc.load(ctx, e.pool, e.org)
-	if err != nil || len(tgt.Headers) != 1 || tgt.Headers[0].Value != "k1" {
+	if err != nil || len(tgt.Headers) != 1 || tgt.Headers[0].Value != secret {
 		t.Fatalf("opened %+v, %v", tgt, err)
 	}
 

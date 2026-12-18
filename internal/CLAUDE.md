@@ -32,6 +32,8 @@ Read with the root `CLAUDE.md`.
 - Don't set a time to an exact offset from `now()` when the code rounds to schedule boundaries: it flakes when the run lands near one
   (a heartbeat test failed at 22:59:36 because a ping 30 s before the hour counts for that hour). Pin it to a fixed minute instead. The
   rate limiter's windows start on the minute too: a test that fills one must start early in a minute (`TestAPIKeyRateLimits`).
+- A test that a secret isn't stored in plain text uses a long secret (20+ characters): random ciphertext contains a short one by chance
+  (`otlpexport` checked for "k1" and failed about one run in a hundred).
 - Test time-zone code with times in UTC as well as in the zone: callers pass UTC (the server's clock, the database), and robfig/cron's `Next`
   returns its answer in the caller's zone, so a wall-clock check on it needs `.In(zone)` first (the repeated-hour check in `cronschedule` didn't).
 - A migration that fills in data for existing rows gets a test that migrates down to the version before it (by number, not one step: later
