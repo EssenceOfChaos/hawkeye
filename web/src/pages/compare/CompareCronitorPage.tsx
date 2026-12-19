@@ -2,9 +2,10 @@ import { Link } from 'react-router'
 import { brand } from '../../brand'
 import { Reveal } from '../../components/Reveal'
 import { SiteFooter } from '../../components/SiteFooter'
+import { SiteHeader } from '../../components/SiteHeader'
 import { CRONITOR, CRONITOR_FAQ, cronitorBreakEven, cronitorBusiness } from '../../seo'
 import { checkedDate, count, dollars, every, plan, useCta, useHeroMotion } from './compare'
-import { CompareFaq, CompareFinal, CompareHeader, CompareTable } from './CompareParts'
+import { CompareFaq, CompareFinal, CompareTable } from './CompareParts'
 
 // HawkEye vs Cronitor (/compare/cronitor). Cronitor is built around cron jobs; both read cron schedules and time each run (HawkEye since
 // docs/plan-heartbeat-schedules.md). Cronitor checks from more locations and sends SMS, which HawkEye doesn't. This page compares what each charges (one flat price against per monitor and per user), what's included
@@ -72,7 +73,7 @@ export function CompareCronitorPage() {
 
   return (
     <div className="landing mon about compare bleed" data-theme="light" ref={rootRef}>
-      <CompareHeader />
+      <SiteHeader />
 
       <main>
         <section className="mon-earth hero-bleed about-hero" aria-labelledby="compare-h1" ref={heroRef}>

@@ -13,8 +13,8 @@
 set -euo pipefail
 REGION_ENV="${HAWKEYE_REGION_ENV:-/etc/hawkeye-region.env}"
 FIRSTBOOT="${HAWKEYE_FIRSTBOOT:-/var/lib/hawkeye-firstboot-done}"
-# One value from the first boot's file, read rather than sourced.
-region_value() { sed -n "s/^$1=\\([0-9.]*\\)\$/\\1/p" "$REGION_ENV" | tail -1; }
+# One value from the first boot's file, read rather than sourced. Empty when there is no file yet, so the caller can say what is missing.
+region_value() { [ -r "$REGION_ENV" ] || return 0; sed -n "s/^$1=\\([0-9.]*\\)\$/\\1/p" "$REGION_ENV" | tail -1; }
 # Everything lives in one function that is parsed before it runs: the checkout below replaces this very file, and bash must not read a half-changed script.
 main() {
   local version="${SSH_ORIGINAL_COMMAND:-}" previous_commit rc

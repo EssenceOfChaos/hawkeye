@@ -633,7 +633,12 @@ exit 0
 
     def test_link_apply_refuses_without_the_first_boots_addresses(self):
         log = self.with_sudo()
-        self.assertEqual(self.verb(f"link-apply {KEY_HUB}").returncode, 2)
+        for settings in (None, "REGION=eu-central\nTUNNEL_IP=10.66.0.2\n"):  # no file yet, then a file without the hub's address
+            if settings:
+                (self.tmp / "region.env").write_text(settings)
+            r = self.verb(f"link-apply {KEY_HUB}")
+            self.assertEqual(r.returncode, 2, r.stderr)
+            self.assertIn("has no HUB_IP or TUNNEL_IP", r.stderr)
         self.assertFalse(log.exists())
 
     def test_it_leaves_no_copy_of_the_settings_behind(self):

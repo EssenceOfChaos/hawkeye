@@ -8,6 +8,7 @@ import { PlanComparison } from '../components/PlanComparison'
 import { IntervalToggle } from '../components/PlanDetails'
 import { ProductShots } from '../components/ProductShots'
 import { Reveal } from '../components/Reveal'
+import { SampleIncident } from '../components/SampleIncident'
 import { usePlans } from '../hooks'
 import { PlanCard } from './LandingPage'
 
@@ -64,13 +65,7 @@ export function MonitoringLandingPage() {
             </div>
             <p className="hint">No credit card required · Set up in seconds</p>
           </div>
-          <img
-            className="mon-hero-laptop"
-            src={brand.dashboardLaptop}
-            alt="Illustration of a HawkEye dashboard listing monitored websites as online, with an uptime ring and a response-time chart."
-            width={566}
-            height={463}
-          />
+          <div className="mon-hero-art"><SampleIncident /></div>
         </div>
       </section>
 

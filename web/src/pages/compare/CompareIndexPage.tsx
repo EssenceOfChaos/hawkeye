@@ -2,9 +2,10 @@ import { Link } from 'react-router'
 import { brand } from '../../brand'
 import { Reveal } from '../../components/Reveal'
 import { SiteFooter } from '../../components/SiteFooter'
+import { SiteHeader } from '../../components/SiteHeader'
 import { COMPARE_PAGES } from '../../seo'
 import { checkedDate, useCta, useHeroMotion } from './compare'
-import { CompareFinal, CompareHeader } from './CompareParts'
+import { CompareFinal } from './CompareParts'
 import { COMPETITORS, HAWKEYE, ROWS } from './overview'
 
 // All the comparisons (/compare): one table of HawkEye against every competitor with a comparison page, a column each in COMPARE_PAGES order,
@@ -23,7 +24,7 @@ export function CompareIndexPage() {
 
   return (
     <div className="landing mon about compare bleed" data-theme="light" ref={rootRef}>
-      <CompareHeader />
+      <SiteHeader />
 
       <main>
         <section className="mon-earth hero-bleed about-hero" aria-labelledby="compare-h1" ref={heroRef}>

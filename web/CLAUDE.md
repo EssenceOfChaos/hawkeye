@@ -12,9 +12,11 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
 - Every new public marketing page (product pages, comparison pages, hubs) gets the motion set from `src/motion.ts`: the rotating scrambled
   hero line (`rotateScramble`, with an sr-only sentence beside it), parallax hero art (`parallax`), and `Reveal` (`src/components/Reveal.tsx`)
   on sections, tables and cards. Comparison pages get it through `useHeroMotion(PHRASES)` in `src/pages/compare/compare.ts`.
+- The home page's hero (`src/components/LandingHero.tsx`) is the exception: the owner chose to drop the rotating line there. It keeps the parallax, on
+  the sample incident.
 - Never leave the phrases empty, and check in a browser with motion on that it animates.
 - Reduced motion: `useHeroMotion` and `Reveal` skip it themselves. If you call `rotateScramble` or `parallax` directly, guard with
-  `prefersReducedMotion()` and run them inside `inScope`, as `src/pages/LandingPage.tsx` does. `Reveal` animates only children marked
+  `prefersReducedMotion()` and run them inside `inScope`, as `src/pages/CronMonitoringPage.tsx` does. `Reveal` animates only children marked
   `data-reveal`.
 
 ## Tests that keep copy in sync
@@ -24,6 +26,16 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
   and robots tags.
 - `src/pages/LandingPage.test.tsx` and `src/pages/MonitoringLandingPage.test.tsx`: the landing pages' cards, icons and FAQ.
 - `src/pages/docs/DocsPages.test.tsx`: the docs index and articles.
+
+## The public header
+
+- Home, docs, compare, contact and about share `src/components/SiteHeader.tsx`. A new link goes there once; check that the row still fits just above
+  860 px, where the links move behind the Menu button.
+
+## Width of public pages
+
+- Sections share `--page` (the widest they get) and `--gutter` (the space kept from the edge of the screen), set at the top of `src/index.css`. Use them
+  instead of a new `max-width`, keep paragraphs to about 48rem, and look at 1440 and 1920 px as well as a phone.
 
 ## A new public page
 
@@ -47,3 +59,4 @@ it works in development and returns 404 in production. A staff-only or unlisted 
 
 - A grid that can hold code or other long unbroken text needs `grid-template-columns: minmax(0, 1fr)`: the default column grows to the longest
   line and the whole page scrolls sideways. Check at 390 px with every panel open, not only as the page first loads.
+- In `repeat(auto-fit, minmax(20rem, 1fr))` write the minimum as `min(20rem, 100%)`, or the column is wider than a 320 px screen.

@@ -24,7 +24,7 @@ Third-party names and quoted external text stay as they are.
 
 A feature isn't done until these match it. Sweep them in the same pull request and say which changed and which didn't apply:
 pricing cards (`web/src/components/PlanDetails.tsx`, `web/src/planCopy.ts`, limits in `internal/plans/plans.go` plus a migration), the
-landing page (value strip, feature cards, FAQ), public docs (`web/src/pages/docs/`, `web/src/seo.ts`, a route in `web/src/App.tsx` and the
+landing page (hero, feature cards, FAQ), public docs (`web/src/pages/docs/`, `web/src/seo.ts`, a route in `web/src/App.tsx` and the
 `@app` regex in `deploy/Caddyfile`), `web/public/llms.txt`, `README.md`, the internal `docs/`, legal pages (`web/src/pages/LegalPages.tsx`)
 when new data is collected, emails and alert wording (`internal/email/content.go`, `internal/notifications/render.go`), and the copy sync tests.
 Pricing cards and the FAQ list only what customers shop for; useful extras (the security log) go in the docs, not there. Never advertise

@@ -65,9 +65,11 @@ describe('MonitoringLandingPage', () => {
     expect(screen.queryByText(/Checks from several locations/)).not.toBeInTheDocument()
   })
 
-  it('treats the background art as decorative and describes the illustration honestly', () => {
+  it('treats the background art as decorative and labels the sample incident as a sample', () => {
     const { container } = renderPage(anonymous)
-    expect(screen.getByRole('img', { name: /Illustration of a HawkEye dashboard/ })).toBeInTheDocument()
+    const sample = within(container.querySelector<HTMLElement>('.mon-hero')!).getByRole('figure')
+    expect(sample).toHaveTextContent('Checkout API is offline')
+    expect(sample.querySelector('figcaption')).toHaveTextContent('Sample incident. The cause is optional AI analysis, which may be wrong.')
     for (const img of container.querySelectorAll('.mon-hero-bg, .mon-earth-bg')) expect(img).toHaveAttribute('alt', '')
   })
 })

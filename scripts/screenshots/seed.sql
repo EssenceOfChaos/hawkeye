@@ -1,7 +1,7 @@
 -- Sample data for the landing page screenshots (docs/branding.md, "Screenshots"). Run against a THROWAWAY local database after registering owner@example.com:
 --   psql ... -v org=<organization id> -f scripts/screenshots/seed.sql
 -- It makes a Pro-plan account with five monitors, 24 hours of one-minute checks with believable response times, one 14-minute outage that was confirmed and
--- recovered a few hours ago, and a few older incidents. Names and addresses are obviously fictional (example.com). The worker must NOT be running while you capture.
+-- recovered a few hours ago, a few older incidents, and two domain registrations. Names and addresses are obviously fictional (example.com). The worker must NOT be running while you capture.
 \set ON_ERROR_STOP on
 SELECT setseed(0.42); -- the same "random" jitter every time
 DELETE FROM monitors WHERE organization_id = :'org'; -- re-runnable: starts from this account's monitors being empty
@@ -50,3 +50,9 @@ FROM monitors m JOIN (VALUES
   ('Customer portal', interval '11 days 2 hours', interval '5 minutes', 'connect',     'Could not connect to the server')
 ) AS i(name, started, lasted, cause, summary) ON i.name = m.name
 WHERE m.organization_id = :'org';
+
+-- Domains, so the dashboard's domain panel shows too (it is hidden while no domain is tracked): the one the websites share, and one added by hand.
+DELETE FROM domains WHERE organization_id = :'org';
+INSERT INTO domains (organization_id, name, manual, status, expires_at, source, checked_at, next_check_at)
+VALUES (:'org', 'example.com', false, 'known', now() + interval '214 days', 'rdap', now() - interval '3 hours', now() + interval '21 hours'),
+       (:'org', 'example.org', true, 'known', now() + interval '131 days', 'rdap', now() - interval '5 hours', now() + interval '19 hours');

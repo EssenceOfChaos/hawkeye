@@ -1,6 +1,5 @@
 // Brand artwork: final production assets. They were made once (ChatGPT renders, cut out and resized outside this repository) and the originals are not kept; docs/branding.md lists what each file is and the specs to match if one is replaced.
 import appIcon from './assets/brand/app-icon.png'
-import dashboardLaptop from './assets/brand/dashboard-laptop.webp'
 import iconAnalytics from './assets/brand/icon-analytics.png'
 import iconDashboard from './assets/brand/icon-dashboard.png'
 import iconDevelopers from './assets/brand/icon-developers.png'
@@ -54,7 +53,6 @@ export const brand = {
   emblem,
   /** Square app icon with its own navy background; safe on any theme. */
   appIcon,
-  dashboardLaptop,
   /**
    * Scout, the mascot: a navy and gold hawk, full body, on transparent 640x640 squares with his feet on the bottom edge. Render him with
    * the Scout component. wave: greeting (onboarding, empty states); check: thumbs-up with a green check (things are fine); stand: neutral,

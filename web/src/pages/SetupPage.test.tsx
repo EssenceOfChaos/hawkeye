@@ -14,13 +14,13 @@ const s = (kind: MonitorSuggestion['kind'], url: string, o: Partial<MonitorSugge
   monitor: kind === 'mail' ? { type: 'dns', name: 'example.com mail (MX)', url, dns_record_type: 'MX' } : { type: 'http', name: url, url }, ...o,
 })
 
-function setup(opts: { suggestions: MonitorSuggestion[] | { status: number; body: unknown }; used?: number; limit?: number; onCreate?: (body: any) => Promise<Response> }) {
+function setup(opts: { suggestions: MonitorSuggestion[] | { status: number; body: unknown }; used?: number; limit?: number; onCreate?: (body: any) => Promise<Response>; at?: string; usageAfter?: Promise<void> }) {
   document.cookie = 'csrf_token=t; path=/'
   const created: any[] = []
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init?: RequestInit) => {
-      if (url.endsWith('/usage')) return json(200, { usage: { monitors_used: (opts.used ?? 0) + created.length, monitor_limit: opts.limit ?? 50, plan: {}, over_limit: false, next_plan: null } })
+      if (url.endsWith('/usage')) return (opts.usageAfter ?? Promise.resolve()).then(() => json(200, { usage: { monitors_used: (opts.used ?? 0) + created.length, monitor_limit: opts.limit ?? 50, plan: {}, over_limit: false, next_plan: null } }))
       // The server offers the first-monitor card once the organization has monitors and had none before.
       if (url.endsWith('/milestones/next')) {
         const first = (opts.used ?? 0) === 0 && created.length > 0
@@ -40,7 +40,7 @@ function setup(opts: { suggestions: MonitorSuggestion[] | { status: number; body
     }),
   )
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[opts.at ?? '/monitors/setup']}>
       <SetupPage />
     </MemoryRouter>,
   )
@@ -130,5 +130,29 @@ describe('SetupPage', () => {
     setup({ suggestions: { status: 400, body: { error: { code: 'INVALID_HOST', message: 'That does not look like a valid domain name.' } } } })
     await suggest('not a domain')
     expect(await screen.findByText('That does not look like a valid domain name.')).toBeInTheDocument()
+  })
+
+  it('looks a domain up by itself when it arrives with one, from the home page', async () => {
+    setup({ suggestions: [s('website', 'https://example.com/')], at: '/monitors/setup?domain=example.com' })
+    expect(await screen.findByText('Suggested for example.com')).toBeInTheDocument()
+    expect(screen.getByLabelText(/Domain/)).toHaveValue('example.com')
+    expect(screen.getByRole('button', { name: 'Add 1 monitor' })).toBeEnabled()
+    expect(vi.mocked(fetch).mock.calls.filter(([u]) => String(u).endsWith('/monitors/suggestions'))).toHaveLength(1)
+  })
+
+  it('waits for the plan’s limit first, so it never preselects more than fits', async () => {
+    let loaded = () => {}
+    const usageAfter = new Promise<void>((r) => { loaded = r })
+    setup({ suggestions: [s('website', 'https://example.com/'), s('mail', 'example.com')], used: 4, limit: 5, at: '/monitors/setup?domain=example.com', usageAfter })
+    expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith('/monitors/suggestions'))).toBe(false)
+    loaded()
+    await screen.findByText('Suggested for example.com')
+    expect((screen.getAllByRole('checkbox') as HTMLInputElement[]).map((b) => b.checked)).toEqual([true, false])
+  })
+
+  it('looks nothing up until asked when it opens without a domain', async () => {
+    setup({ suggestions: [] })
+    await screen.findByRole('button', { name: 'Suggest monitors' })
+    expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith('/monitors/suggestions'))).toBe(false)
   })
 })

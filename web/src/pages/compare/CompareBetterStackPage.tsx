@@ -2,9 +2,10 @@ import { Link } from 'react-router'
 import { brand } from '../../brand'
 import { Reveal } from '../../components/Reveal'
 import { SiteFooter } from '../../components/SiteFooter'
+import { SiteHeader } from '../../components/SiteHeader'
 import { BETTERSTACK, BETTERSTACK_FAQ, betterStackFifty } from '../../seo'
 import { checkedDate, count, dollars, every, plan, useCta, useHeroMotion } from './compare'
-import { CompareFaq, CompareFinal, CompareHeader, CompareTable } from './CompareParts'
+import { CompareFaq, CompareFinal, CompareTable } from './CompareParts'
 
 // HawkEye vs Better Stack (/compare/betterstack). Better Stack is an incident platform: on-call schedules, unlimited phone and SMS alerts, and
 // logs, metrics and traces beside its uptime checks, none of which HawkEye has. This page compares one included price against Better Stack's
@@ -72,7 +73,7 @@ export function CompareBetterStackPage() {
 
   return (
     <div className="landing mon about compare bleed" data-theme="light" ref={rootRef}>
-      <CompareHeader />
+      <SiteHeader />
 
       <main>
         <section className="mon-earth hero-bleed about-hero" aria-labelledby="compare-h1" ref={heroRef}>

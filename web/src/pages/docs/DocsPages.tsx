@@ -1,41 +1,37 @@
 import type { ReactNode } from 'react'
 import { Link, NavLink } from 'react-router'
-import { useAuth } from '../../auth'
-import { brand, STATUS_URL } from '../../brand'
+import { STATUS_URL } from '../../brand'
 import { CookieSettingsButton } from '../../components/CookieBanner'
+import { SiteHeader } from '../../components/SiteHeader'
 import { DOCS } from './docs'
 
 function DocsShell({ children }: { children: ReactNode }) {
-  const { status } = useAuth()
   return (
-    <div className="legal docs">
-      <header className="legal-header">
-        <Link to="/" aria-label="HawkEye home"><img src={brand.logoWhite} alt="HawkEye" width={160} height={32} /></Link>
-        <Link to="/docs">Docs</Link>
-        <span className="spacer" />
-        {status === 'authenticated' ? <Link to="/dashboard">Dashboard</Link> : <Link to="/register">Sign up free</Link>}
-      </header>
-      <div className="docs-layout">
-        <nav aria-label="Documentation" className="docs-nav">
-          <ul className="d-menu">
-            {DOCS.map((d) => (
-              <li key={d.path}>
-                <NavLink to={d.path} className={({ isActive }) => (isActive ? 'd-menu-active' : undefined)}>
-                  <d.icon />
-                  {d.title}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <main>{children}</main>
+    <>
+      <SiteHeader />
+      <div className="legal docs">
+        <div className="docs-layout">
+          <nav aria-label="Documentation" className="docs-nav">
+            <ul className="d-menu">
+              {DOCS.map((d) => (
+                <li key={d.path}>
+                  <NavLink to={d.path} className={({ isActive }) => (isActive ? 'd-menu-active' : undefined)}>
+                    <d.icon />
+                    {d.title}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <main>{children}</main>
+        </div>
+        <p className="hint">
+          <Link to="/">Home</Link> · <Link to="/tools">Free tools</Link> · <Link to="/contact">Contact us</Link> · <a href={STATUS_URL}>HawkEye status</a> ·{' '}
+          <Link to="/privacy">Privacy policy</Link> ·{' '}
+          <Link to="/terms">Terms of service</Link> · <CookieSettingsButton />
+        </p>
       </div>
-      <p className="hint">
-        <Link to="/">Home</Link> · <Link to="/tools">Free tools</Link> · <Link to="/contact">Contact us</Link> · <a href={STATUS_URL}>HawkEye status</a> ·{' '}
-        <Link to="/privacy">Privacy policy</Link> ·{' '}
-        <Link to="/terms">Terms of service</Link> · <CookieSettingsButton />
-      </p>
-    </div>
+    </>
   )
 }
 

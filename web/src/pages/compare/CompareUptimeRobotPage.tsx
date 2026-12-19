@@ -2,9 +2,10 @@ import { Link } from 'react-router'
 import { brand } from '../../brand'
 import { Reveal } from '../../components/Reveal'
 import { SiteFooter } from '../../components/SiteFooter'
+import { SiteHeader } from '../../components/SiteHeader'
 import { UPTIMEROBOT, UPTIMEROBOT_FAQ } from '../../seo'
 import { checkedDate, count, dollars, every, plan, useCta, useHeroMotion } from './compare'
-import { CompareFaq, CompareFinal, CompareHeader, CompareTable } from './CompareParts'
+import { CompareFaq, CompareFinal, CompareTable } from './CompareParts'
 
 // HawkEye vs UptimeRobot (/compare/uptimerobot). UptimeRobot gives far more free monitors, so this page compares what each monitor does and what
 // 50 monitors cost, and says plainly where UptimeRobot is the better choice. Every UptimeRobot figure is linked and dated (UPTIMEROBOT in seo.ts).
@@ -76,7 +77,7 @@ export function CompareUptimeRobotPage() {
 
   return (
     <div className="landing mon about compare bleed" data-theme="light" ref={rootRef}>
-      <CompareHeader />
+      <SiteHeader />
 
       <main>
         <section className="mon-earth hero-bleed about-hero" aria-labelledby="compare-h1" ref={heroRef}>

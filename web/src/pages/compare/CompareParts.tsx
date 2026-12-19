@@ -3,19 +3,7 @@ import { brand } from '../../brand'
 import { Reveal } from '../../components/Reveal'
 import { useCta } from './compare'
 
-// The pieces every comparison page (/compare/...) shows the same way: the header, the FAQ, the closing call to action and the side-by-side table.
-
-export function CompareHeader() {
-  const { signedIn, ctaTo } = useCta()
-  return (
-    <header className="landing-header">
-      <Link to="/" aria-label="HawkEye home"><img className="landing-logo" src={brand.logoWhite} alt="HawkEye" width={220} height={43} /></Link>
-      <span className="spacer" />
-      {!signedIn && <Link to="/login">Sign in</Link>}
-      <Link className="button primary" to={ctaTo}>{signedIn ? 'Open dashboard' : 'Sign up free'}</Link>
-    </header>
-  )
-}
+// The pieces every comparison page (/compare/...) shows the same way: the FAQ, the closing call to action and the side-by-side table.
 
 export function CompareFaq({ id, title, faq }: { id: string; title: string; faq: readonly { q: string; a: string }[] }) {
   return (

@@ -2,9 +2,10 @@ import { Link } from 'react-router'
 import { brand } from '../../brand'
 import { Reveal } from '../../components/Reveal'
 import { SiteFooter } from '../../components/SiteFooter'
+import { SiteHeader } from '../../components/SiteHeader'
 import { CHECKLY, CHECKLY_FAQ } from '../../seo'
 import { checkedDate, count, dollars, every, plan, useCta, useHeroMotion } from './compare'
-import { CompareFaq, CompareFinal, CompareHeader, CompareTable } from './CompareParts'
+import { CompareFaq, CompareFinal, CompareTable } from './CompareParts'
 
 // HawkEye vs Checkly (/compare/checkly). A comparison only earns trust if it is fair, so this page says where Checkly is the better choice, links
 // every Checkly figure to Checkly's own pages and dates them (CHECKLY in seo.ts). HawkEye's figures come from plans.json, which internal/plans keeps
@@ -75,7 +76,7 @@ export function CompareChecklyPage() {
 
   return (
     <div className="landing mon about compare bleed" data-theme="light" ref={rootRef}>
-      <CompareHeader />
+      <SiteHeader />
 
       <main>
         <section className="mon-earth hero-bleed about-hero" aria-labelledby="compare-h1" ref={heroRef}>

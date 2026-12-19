@@ -62,6 +62,23 @@ describe('AnimatedScout', () => {
     expect(frame(container)).toBe('0')
   })
 
+  it('waits until he is on screen: no frames loaded and no hello before then', async () => {
+    motion(false)
+    let see: (entries: { isIntersecting: boolean }[]) => void = () => {}
+    const disconnect = vi.fn()
+    vi.stubGlobal('IntersectionObserver', class { constructor(cb: typeof see) { see = cb } observe() {} disconnect = disconnect })
+    const { container } = render(<AnimatedScout />)
+    await act(async () => {})
+    advance(10_000)
+    act(() => see([{ isIntersecting: false }]))
+    expect(loaded).toEqual([])
+    await act(async () => see([{ isIntersecting: true }]))
+    expect(loaded).toEqual([brand.scoutMotion.frames])
+    expect(disconnect).toHaveBeenCalled()
+    advance(HELLO_DELAY_MS)
+    expect(frame(container)).toBe('2') // waving
+  })
+
   it('gives a thumbs-up every fourth idle moment instead of blinking', async () => {
     motion(false)
     const { container } = render(<AnimatedScout />)

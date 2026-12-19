@@ -3,13 +3,15 @@
 import { chromium } from 'playwright-core'
 const out = process.argv[2]
 const base = process.env.BASE ?? 'http://localhost:5199'
-const browser = await chromium.launch({ channel: 'chrome' })
+const password = process.env.PASSWORD ?? 'correct-horse-battery-sample'
+// BROWSER: the path of another Chromium to use, such as Playwright's own headless one.
+const browser = await chromium.launch(process.env.BROWSER ? { executablePath: process.env.BROWSER } : { channel: 'chrome' })
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2, colorScheme: 'dark' })
 const page = await ctx.newPage()
 await page.goto(`${base}/login`, { waitUntil: 'networkidle' })
 await page.getByLabel('Email').fill('owner@example.com')
-await page.getByLabel('Password').fill('correct-horse-battery-sample')
-await page.getByRole('button', { name: 'Log in' }).click()
+await page.getByLabel('Password').fill(password)
+await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 await page.waitForURL('**/dashboard')
 await page.waitForSelector('text=Average response time', { timeout: 15000 })
 await page.waitForTimeout(1500)

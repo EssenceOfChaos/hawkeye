@@ -55,7 +55,8 @@ function mount(ui: React.ReactElement, path = '/') {
       <AuthProvider>
         <Where />
         <Routes>
-          <Route path="*" element={ui} />
+          {/* Only at its own address, as in the app: left mounted, the sign-in page would clear the #fragment of the page it sends people to. */}
+          <Route path={path.split(/[?#]/)[0]} element={ui} />
         </Routes>
       </AuthProvider>
     </MemoryRouter>,
