@@ -27,7 +27,13 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
 - `src/seo.test.ts` and `src/prerender.test.ts`: every public route has its SEO entry, and the prerendered HTML has the right title, canonical
   and robots tags.
 - `src/pages/LandingPage.test.tsx` and `src/pages/MonitoringLandingPage.test.tsx`: the landing pages' cards, icons and FAQ.
-- `src/pages/docs/DocsPages.test.tsx`: the docs index and articles.
+- `src/pages/docs/DocsPages.test.tsx`: the docs index and articles. `searchDocs.test.ts` beside it: what common searches find.
+
+## Docs articles
+
+- The docs search (`src/pages/docs/searchDocs.ts`) reads the articles by calling them: keep an article a plain function without hooks, and give every
+  `h2` and `h3` an `id`, which is where a result leads. A new article needs a `group`, the menu heading it is listed under. Use the words people
+  search for at least once (SSL, 2FA), and write `{' '}` where a line ends next to a tag: JSX drops that space.
 
 ## The public header
 
