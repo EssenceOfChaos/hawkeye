@@ -69,7 +69,7 @@ export function GettingStarted() {
       <h2 id="share">4. Share the status (optional)</h2>
       <ul>
         <li><strong>Status pages</strong> show visitors which of your services are up, without revealing their addresses or error details. During an incident, post updates from the <strong>Incidents</strong> page to tell them what is happening. On Pro and Agency, the owner can turn on AI-drafted updates there: a <strong>Draft with AI</strong> button writes a first draft for you to edit before posting.</li>
-        <li><strong>Uptime badges</strong> put a live uptime figure on a website or in a README. Turn one on from a monitor’s page.</li>
+        <li><strong>Uptime badges</strong> put a live uptime figure on a website or in a README. Turn one on from a monitor’s page and copy the code: HTML for a website (in WordPress, Squarespace, Wix, Webflow or Shopify, use a “Custom HTML” or “Embed” block) or Markdown for a README. It shows the last 30 days (7 on Free) and whether the site is up now, never the monitor’s name or address. Turning it off removes it everywhere.</li>
         <li><strong>Monthly PDF reports</strong> (Pro and Agency) summarize each site’s uptime for clients or managers.</li>
       </ul>
       <h2 id="monitor-menu">Copying a monitor and starting fresh</h2>
@@ -92,7 +92,21 @@ export function GettingStarted() {
       <h2 id="certificates">Certificates and domains</h2>
       <p>
         HTTPS monitors also watch their site’s certificate and warn you 30, 14, 7 and 1 days before it expires. The <strong>Domains</strong> page warns
-        you before a domain registration lapses.
+        you before a domain registration lapses. HawkEye looks the date up with the domain’s registry once a day; some registries don’t share it or
+        hide it for privacy, and those domains show <strong>Expiry unavailable</strong>. A certificate is checked for the monitored address only, so
+        other host names need their own monitor.
+      </p>
+      <h2 id="locations">Checking from several locations</h2>
+      <p>
+        On paid plans, pick the locations for each monitor. HawkEye checks from all of them and opens an incident only when most see a failure, so a
+        problem at one location is not a false alarm. The monitor’s page shows how each location sees your site. Free monitors are checked from the
+        primary location. To check services inside your own network, see <Link to="/docs/private-locations">Private locations</Link>.
+      </p>
+      <h2 id="two-factor">Two-factor sign-in</h2>
+      <p>
+        On every plan, turn it on under <strong>Account</strong> and HawkEye asks for a code from an authenticator app (such as 1Password, Google
+        Authenticator or Authy) after your password. Keep the recovery codes in case you lose your phone. On a team, the owner can require it for
+        everyone; members who don’t use it yet are emailed and have 7 days to set it up.
       </p>
       <h2 id="timings">Where the time goes</h2>
       <p>

@@ -6,6 +6,8 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
 
 - Card paragraph text (landing steps, feature cards, audience blurbs) is one or two short sentences, about 10 to 20 words. Details belong in
   the FAQ, the docs or the feature's own page. Draft the short version first and cut any sentence that only adds detail.
+- The home page has six feature cards and ten FAQ questions, and stays there (`src/pages/LandingPage.test.tsx` checks). A new feature is a line in one of
+  the six groups (four lines at most); a new question replaces one. Anything cut must still be answered in the docs.
 
 ## Motion on public pages
 

@@ -824,6 +824,10 @@ h1, h2 { letter-spacing: -.02em; line-height: 1.2; }
 .faq .d-collapse-content p { margin: 0; font-size: .92rem; font-weight: 300; }
 @media (prefers-reduced-motion: reduce) { .reveal-armed [data-reveal] { opacity: 1; } }
 .section .features { grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); }
+.section .features.feature-groups { grid-template-columns: repeat(auto-fit, minmax(max(min(18rem, 100%), 33.33% - 1rem), 1fr)); } /* three across at most: there are six */
+.feature-points { display: grid; gap: .45rem; margin: .75rem 0 0; padding-left: 1.1rem; }
+.feature-points li::marker { color: var(--gold); }
+.section .faq-more { max-width: none; margin: 1.5rem 0 0; text-align: center; }
 .section .features.audiences { grid-template-columns: repeat(auto-fit, minmax(max(24rem, 50% - 1rem), 1fr)); } /* two across at most: there are four */
 @media (max-width: 30rem) { .section .features.audiences { grid-template-columns: 1fr; } }
 /* The icon and the audience's name share the top row of the card; the description runs underneath. */

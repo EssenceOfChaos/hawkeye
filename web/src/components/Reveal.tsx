@@ -4,7 +4,7 @@ import { inScope, prefersReducedMotion, revealOnScroll } from '../motion'
 /**
  * A container whose `[data-reveal]` children fade in as it scrolls into view. Without animation support the children are simply visible.
  *
- * Items can arrive after it mounts: the "Checks from several locations" card and its FAQ answer appear only once the plans load from the API.
+ * Items can arrive after it mounts, such as a card that appears only once the plans load from the API.
  * Hidden items that nothing animates stay invisible, so when the number of `[data-reveal]` children changes the fade-in is set up again
  * for all of them (found 2026-11-19: the card was on the page at opacity 0).
  */
