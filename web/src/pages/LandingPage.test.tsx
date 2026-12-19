@@ -26,16 +26,14 @@ function renderLanding(fetchImpl: (url: string) => Promise<Response>) {
 }
 
 describe('LandingPage', () => {
-  it('offers private locations, card and FAQ, only when a plan includes them', async () => {
+  it('mentions private locations only when a plan includes them', async () => {
     const { unmount } = renderLanding((url) => (url.includes('/plans') ? json(200, { plans }) : json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })))
     await screen.findByText('50 monitors')
-    expect(screen.queryByRole('heading', { name: 'Private locations' })).not.toBeInTheDocument()
-    expect(screen.queryByText('Can HawkEye monitor services behind my firewall?')).not.toBeInTheDocument()
+    expect(screen.queryByText(/behind your firewall/)).not.toBeInTheDocument()
     unmount()
     const withPrivate = [plans[0], { ...plans[1], max_private_locations: 1 }]
     renderLanding((url) => (url.includes('/plans') ? json(200, { plans: withPrivate }) : json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })))
-    expect(await screen.findByRole('heading', { name: 'Private locations' })).toBeInTheDocument()
-    expect(screen.getByText('Can HawkEye monitor services behind my firewall?')).toBeInTheDocument()
+    expect(await screen.findByText('Services behind your firewall, on Pro and Agency')).toBeInTheDocument()
     expect(screen.getByText('1 private location inside your network')).toBeInTheDocument() // on the Pro card
     expect(screen.queryByRole('button', { name: 'Get notified about Private locations' })).not.toBeInTheDocument()
   })
@@ -129,13 +127,30 @@ describe('LandingPage', () => {
     icons.forEach((img) => expect(img).toHaveAttribute('alt', ''))
   })
 
-  it('gives every feature card its own icon, including the locations cards', async () => {
+  it('groups the features in six cards, each with its own icon, and still names every one', async () => {
     const { container } = renderLanding(() => json(200, { plans: [{ code: 'pro', max_regions: 3, max_private_locations: 1 }] }))
-    await screen.findByRole('heading', { name: 'Checks from several locations' })
-    await screen.findByRole('heading', { name: 'Private locations' })
-    const icons = Array.from(container.querySelectorAll('.feature img')).map((img) => img.getAttribute('src'))
-    expect(icons.length).toBeGreaterThanOrEqual(13)
-    expect(new Set(icons).size).toBe(icons.length)
+    await screen.findByText(/behind your firewall/)
+    const groups = container.querySelector<HTMLElement>('.feature-groups')!
+    expect(within(groups).getAllByRole('heading', { level: 3 })).toHaveLength(6)
+    const icons = [...groups.querySelectorAll('img')].map((img) => img.getAttribute('src'))
+    expect(new Set(icons).size).toBe(6)
+    for (const list of groups.querySelectorAll('.feature-points')) expect(list.children.length).toBeLessThanOrEqual(4)
+    for (const what of [/OpenAPI/, /multi-step/i, /response times/i, /cron jobs/i, /TCP ports/, /firewall/, /SSL certificate/, /domain/i, /DNS record/, /PagerDuty/, /maintenance windows/i,
+      /several locations/i, /status pages/i, /PDF reports/, /uptime badges/i, /likely cause/i, /Claude Code/, /Codex/]) expect(groups).toHaveTextContent(what)
+  })
+
+  it('mentions several locations only when a plan offers them', async () => {
+    const { container } = renderLanding((url) => (url.includes('/plans') ? json(200, { plans }) : json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })))
+    await screen.findByText('50 monitors')
+    expect(container.querySelector('.feature-groups')).not.toHaveTextContent(/several locations/i)
+  })
+
+  it('answers ten questions, and points to the docs and a person for the rest', () => {
+    const { container } = renderLanding(() => json(200, { plans: [{ code: 'pro', max_regions: 3, max_private_locations: 1 }] }))
+    expect(container.querySelectorAll('.faq details')).toHaveLength(10)
+    const section = screen.getByRole('heading', { name: 'Frequently asked questions' }).closest('section')!
+    expect(within(section).getByRole('link', { name: 'docs' })).toHaveAttribute('href', '/docs')
+    expect(within(section).getByRole('link', { name: 'ask us' })).toHaveAttribute('href', '/contact')
   })
 
   it('gives every audience card its own icon', () => {
@@ -194,15 +209,14 @@ describe('LandingPage', () => {
       url.includes('/plans') ? json(200, { plans }) : json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } }),
     )
     await screen.findByText('50 monitors')
-    expect(screen.getByRole('heading', { name: 'Website and API monitoring' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'DNS monitoring' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'SSL certificate alerts' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Websites and APIs' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Certificates, domains and DNS' })).toBeInTheDocument()
     // Said once under the cards, so visitors can see they are not paid extras.
     const included = screen.getByRole('heading', { name: 'Every plan includes' }).parentElement!
     expect(within(included).getByText('Website, API, cron job and DNS monitoring')).toBeInTheDocument()
     expect(within(included).getByText('SSL certificate and domain expiry warnings')).toBeInTheDocument()
-    expect(screen.getByText('Where can HawkEye send alerts?')).toBeInTheDocument()
-    expect(screen.getByText('Does HawkEye warn me before my SSL certificate expires?')).toBeInTheDocument()
+    expect(screen.getByText(/SMS is not available yet/)).toBeInTheDocument()
+    expect(screen.getByText('Does HawkEye warn me before my SSL certificate or domain expires?')).toBeInTheDocument()
     expect(screen.getByText(/Can I monitor an API\?/)).toBeInTheDocument()
   })
 
@@ -211,10 +225,8 @@ describe('LandingPage', () => {
       url.includes('/plans') ? json(200, { plans }) : json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } }),
     )
     await screen.findByText('50 monitors')
-    expect(screen.getByRole('heading', { name: 'Domain expiry alerts' })).toBeInTheDocument()
     const row = screen.getByRole('rowheader', { name: 'Domains watched for expiry' }).closest('tr')!
     expect([...row.querySelectorAll('td')].map((td) => td.textContent)).toEqual(plans.map((p) => String(p.max_domains)))
-    expect(screen.getByText('Does HawkEye warn me before my domain name expires?')).toBeInTheDocument()
     expect(screen.getByText(/Not every registry shares this date/)).toBeInTheDocument()
     expect(screen.getByText('SSL certificate and domain expiry warnings')).toBeInTheDocument()
   })
@@ -254,8 +266,6 @@ describe('LandingPage', () => {
     expect(within(section).getByRole('heading', { name: 'Hear about problems before they become outages' })).toBeInTheDocument()
     const warnings = [...section.querySelectorAll('li strong')].map((e) => e.textContent)
     expect(warnings).toEqual(['Expiring certificates and domains.', 'Slowdowns.', 'DNS changes.'])
-    expect(screen.getByText('Can HawkEye warn me when my site gets slow?')).toBeInTheDocument()
-    expect(screen.getByText(/Turn on "slower than usual" and HawkEye learns how fast each site usually responds/)).toBeInTheDocument()
     expect(within(section).getByText(/When a site stays slower than usual, or than your limit/)).toBeInTheDocument()
   })
 
@@ -270,15 +280,10 @@ describe('LandingPage', () => {
 
   it('keeps AI analysis and Claude in the feature list, saying what their panels do not', () => {
     const { container } = renderLanding(() => json(200, { plans: [] }))
-    const titles = [...container.querySelectorAll('.features .feature h3')].map((e) => e.textContent)
-    const ai = titles.findIndex((t) => t?.startsWith('Root cause analysis'))
-    expect(ai).toBeGreaterThanOrEqual(0)
-    expect(titles[ai + 1]).toBe('Works with Claude')
-    const rca = screen.getByRole('heading', { name: /^Root cause analysis, powered\sby\sAI$/ }).closest('li')!
-    expect(within(rca).getByText(/never your addresses, credentials or page content/)).toBeInTheDocument()
-    const claude = screen.getByRole('heading', { name: 'Works with Claude' }).closest('li')!
-    expect(within(claude).getByText(/connector directory/)).toBeInTheDocument()
-    expect(within(claude).getByText(/Claude Code plugin find what to monitor/)).toBeInTheDocument()
+    const card = screen.getByRole('heading', { name: 'AI analysis and assistants' }).closest('li')!
+    expect(container.querySelector('.feature-groups')).toContainElement(card)
+    expect(within(card).getByText(/never your addresses, credentials or page content/)).toBeInTheDocument()
+    expect(within(card).getByText(/Claude Code plugin find what to monitor/)).toBeInTheDocument()
   })
 
   it('gives each plan a one-line description that names no unbuilt feature', async () => {
