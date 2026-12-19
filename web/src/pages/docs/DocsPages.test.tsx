@@ -24,6 +24,14 @@ describe('docs', () => {
     expect(PAGES.find((p) => p.path === path)?.index).toBe(true)
   })
 
+  // JSX drops the space where a line ends next to a tag, which runs two words together.
+  it.each(DOCS.map((d) => d.path))('%s keeps a space between bold words, links or code and the text around them', (path) => {
+    page(<DocPage path={path} />)
+    const glued = [...screen.getByRole('main').querySelectorAll('strong, code, em, a')].filter((el) =>
+      (el.nextSibling instanceof Text && /^\p{L}/u.test(el.nextSibling.data)) || (el.previousSibling instanceof Text && /[\p{L},.:;]$/u.test(el.previousSibling.data)))
+    expect(glued.map((el) => `${el.previousSibling?.textContent?.slice(-20) ?? ''}[${el.textContent}]${el.nextSibling?.textContent?.slice(0, 20) ?? ''}`)).toEqual([])
+  })
+
   it('marks only the current article in the menu, and gives every link a decorative icon', () => {
     render(<MemoryRouter initialEntries={['/docs/alerts']}><AuthProvider><DocPage path="/docs/alerts" /></AuthProvider></MemoryRouter>)
     const nav = screen.getByRole('navigation', { name: 'Documentation' })

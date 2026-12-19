@@ -222,6 +222,9 @@ monitors.next_check_at ──► scheduler.Tick ──► check_jobs ──► w
   (Stripe does not guarantee order and says not to use `created` for ordering). `apply` locks the organization's subscription row, maps the status (`docs/billing.md`),
   resolves the plan from the configured price IDs and never lets a second subscription overwrite the first. Entitlements still come from `plans.EffectivePlan`: no code path
   grants a plan except a successfully applied provider state.
+- **Docs search** (`web/src/pages/docs/searchDocs.ts`, `DocsSearch.tsx`): runs in the browser over the articles the docs page has already loaded. It
+  walks each article's elements into sections (one per heading with an id) the first time someone searches, so there is no index to build and none to
+  go stale. What people type is not sent anywhere or counted.
 - **Brand assets:** `web/src/assets/brand/` holds the finished artwork (logo, icons, background art)
   (see `docs/branding.md`).
 - **DNS change alerts (migration `000054`, `docs/plan-dns-change-alerts.md`):** `checks.CheckDNS` returns the normalized answers on

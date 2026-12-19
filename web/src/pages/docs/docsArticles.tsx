@@ -89,9 +89,9 @@ export function GettingStarted() {
         to add a check for it, then change the value or comparison if you need to. The test shows whether each check passes. Nothing is saved until you
         save the monitor, and the response is never stored.
       </p>
-      <h2 id="certificates">Certificates and domains</h2>
+      <h2 id="certificates">SSL certificates and domains</h2>
       <p>
-        HTTPS monitors also watch their site’s certificate and warn you 30, 14, 7 and 1 days before it expires. The <strong>Domains</strong> page warns
+        HTTPS monitors also watch their site’s SSL certificate and warn you 30, 14, 7 and 1 days before it expires. The <strong>Domains</strong> page warns
         you before a domain registration lapses. HawkEye looks the date up with the domain’s registry once a day; some registries don’t share it or
         hide it for privacy, and those domains show <strong>Expiry unavailable</strong>. A certificate is checked for the monitored address only, so
         other host names need their own monitor.
@@ -104,7 +104,7 @@ export function GettingStarted() {
       </p>
       <h2 id="two-factor">Two-factor sign-in</h2>
       <p>
-        On every plan, turn it on under <strong>Account</strong> and HawkEye asks for a code from an authenticator app (such as 1Password, Google
+        On every plan, turn on two-factor sign-in (2FA) under <strong>Account</strong> and HawkEye asks for a code from an authenticator app (such as 1Password, Google
         Authenticator or Authy) after your password. Keep the recovery codes in case you lose your phone. On a team, the owner can require it for
         everyone; members who don’t use it yet are emailed and have 7 days to set it up.
       </p>
@@ -613,7 +613,7 @@ export function StatusPageDomains() {
       <ul>
         <li><strong>Use a subdomain.</strong> A domain on its own, such as <code>yourclient.com</code>, can’t have a CNAME record, so it can’t be used.</li>
         <li>
-          <strong>Names in your DNS provider.</strong> Many providers add the domain to a record’s name by themselves: if yours does, enter
+          <strong>Names in your DNS provider.</strong> Many providers add the domain to a record’s name by themselves: if yours does, enter{' '}
           <code>status</code> and <code>_hawkeye.status</code> rather than the full names.
         </li>
         <li>
@@ -625,8 +625,8 @@ export function StatusPageDomains() {
 
       <h2 id="redirect">Send visitors to the domain</h2>
       <p>
-        Once a domain is live, search engines are pointed to it, and the page still works at its HawkEye address. To send everyone to the domain, turn on
-        <strong> Send visitors of /status/… to</strong> your domain in the page’s settings and save the page.
+        Once a domain is live, search engines are pointed to it, and the page still works at its HawkEye address. To send everyone to the domain, turn on{' '}
+        <strong>Send visitors of /status/… to</strong> your domain in the page’s settings and save the page.
       </p>
 
       <h2 id="problems">If something changes</h2>
@@ -636,8 +636,8 @@ export function StatusPageDomains() {
           owner is emailed with what is wrong.
         </li>
         <li>
-          <strong>Stopped</strong>: the records stayed wrong for 7 days, so the page is no longer served on the domain. Put the records back and choose
-          <strong> Check now</strong>.
+          <strong>Stopped</strong>: the records stayed wrong for 7 days, so the page is no longer served on the domain. Put the records back and choose{' '}
+          <strong>Check now</strong>.
         </li>
         <li>
           <strong>Removing a domain</strong> stops it at once, and you can delete its DNS records. If you move to a plan without custom domains, the domain
@@ -735,7 +735,7 @@ export function Alerts() {
         and the incident also link to the failed check’s trace.
       </p>
       <p>
-        <strong>The response itself</strong> is kept only if you turn on <strong>Keep the start of failed responses</strong> in the
+        <strong>The response itself</strong> is kept only if you turn on <strong>Keep the start of failed responses</strong> in the{' '}
         <strong>Advanced</strong> section of the monitor’s edit page. HawkEye then keeps the first 4 KB of a failed response, encrypted, with the passwords, tokens and header values the
         monitor sends hidden. It is shown only in the app, behind <strong>Show response</strong>: never in alerts, never to API keys or connected
         assistants. It is deleted 30 days after the incident ends.
@@ -819,7 +819,7 @@ export function Alerts() {
           outage alert, and a recovery alert when it is back.
         </li>
         <li>
-          It is on by default for every monitor. Turn it off with <strong>Hold back alerts while it’s flapping</strong> in the <strong>Alerts</strong>
+          It is on by default for every monitor. Turn it off with <strong>Hold back alerts while it’s flapping</strong> in the <strong>Alerts</strong>{' '}
           section of the monitor’s edit page; if the monitor is down at that moment, its outage is alerted straight away.
         </li>
       </ul>
@@ -1281,8 +1281,8 @@ export function ClientLinksDocs() {
       <ol>
         <li>Tag the client’s monitors on the <strong>Monitors</strong> page, for example with their name (<strong>Manage tags</strong>, or select monitors and add a tag).</li>
         <li>
-          Choose <strong>Share with a client</strong> next to the tag, or <strong>New client link</strong> under <strong>Client links</strong> on the
-          <strong> Status pages</strong> page.
+          Choose <strong>Share with a client</strong> next to the tag, or <strong>New client link</strong> under <strong>Client links</strong> on the{' '}
+          <strong>Status pages</strong> page.
         </li>
         <li>Enter the client’s name, which becomes the page’s title, and choose what the page offers (below).</li>
         <li>
