@@ -612,10 +612,11 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .ssl-chain { margin: .5rem 0 0; padding-left: 1.2rem; }
 .tool-cta { margin-top: 2rem; border-color: var(--gold-lo); }
 .tool-list { list-style: none; padding: 0; }
-/* Docs (/docs): a contents list beside the article on wide screens, above it on narrow ones. */
+/* Docs (/docs): a contents list beside the article on wide screens, above it on narrow ones. The list is sticky, which makes it a stacking
+   context of its own: without its own z-index, code blocks (positioned, and later on the page) cover the search results that hang from it. */
 .docs { max-width: 64rem; width: 100%; box-sizing: border-box; padding-top: 2rem; }
 .docs-layout { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 2rem; align-items: start; }
-.docs-nav { position: sticky; top: 1rem; display: flex; flex-direction: column; gap: .75rem; max-height: calc(100vh - 2rem); }
+.docs-nav { position: sticky; z-index: 20; top: 1rem; display: flex; flex-direction: column; gap: .75rem; max-height: calc(100vh - 2rem); }
 .docs-nav .docs-browse { display: none; }
 .docs-menu { min-height: 0; overflow-y: auto; box-sizing: border-box; padding: .25rem .5rem .5rem; background: var(--panel); border: 1px solid var(--line); border-radius: .75rem; } /* it scrolls by itself on a short screen, so the search box stays */
 .docs-menu-title { margin: .7rem .65rem .2rem; font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
