@@ -4,6 +4,7 @@ import { brand, STATUS_URL } from '../brand'
 import { Reveal } from '../components/Reveal'
 import { Scout } from '../components/Scout'
 import { SiteFooter } from '../components/SiteFooter'
+import { SiteHeader } from '../components/SiteHeader'
 import goLogo from '../assets/brand/tech/go.svg'
 import postgresLogo from '../assets/brand/tech/postgresql.svg'
 import reactLogo from '../assets/brand/tech/react.svg'
@@ -76,12 +77,7 @@ export function AboutPage() {
 
   return (
     <div className="landing mon about bleed" data-theme="light">
-      <header className="landing-header">
-        <Link to="/" aria-label="HawkEye home"><img className="landing-logo" src={brand.logoWhite} alt="HawkEye" width={220} height={43} /></Link>
-        <span className="spacer" />
-        {!signedIn && <Link to="/login">Sign in</Link>}
-        <Link className="button primary" to={ctaTo}>{signedIn ? 'Open dashboard' : 'Sign up free'}</Link>
-      </header>
+      <SiteHeader />
 
       <main>
         <section className="mon-earth hero-bleed about-hero" aria-labelledby="about-h1">

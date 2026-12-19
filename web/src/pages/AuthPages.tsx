@@ -175,7 +175,7 @@ export function RegisterPage() {
     void run(async () => {
       await register(email, password)
       rememberSignIn('password')
-      navigate('/dashboard')
+      navigate(afterLoginPath(location.state)) // the home page's domain field sends people on to the setup page
     })
   }
   return (

@@ -17,26 +17,24 @@ with ChatGPT and then cut out, cropped and resized outside the repository. **The
 - **Audience icons** (`audience-freelancer`, `-agency`, `-business`: one person, a group, a storefront): free-standing gold-edged navy glyphs, 256x256, transparent
   background, trimmed to their outline and centered with a 6% margin so the three read at a similar size (about 70 KB each; the originals were about 1 MB). Near-transparent
   pixels (alpha 12 or less) were removed: they show as colored specks against pure black and as nothing on the page.
-- **`dashboard-laptop.webp`:** the hero laptop on the landing page, 1100px wide lossy WebP with alpha (145 KB). It is an illustration (alt text says so): its sidebar
-  labels (Reports, Settings) and "Online" wording are not the app's exact ones.
 - **Scout, the mascot** (`scout-wave`, `-check`, `-stand`, `-alert` `.webp`): a navy and gold hawk with a harness, a heartbeat shield badge and a cloud/code
   device on his back. The originals are 1254x1254 transparent PNGs (about 1.7 MB each), kept outside the repository by the product owner. Each was trimmed to its
   outline, centered on a square with his feet on the bottom edge, resized to 640x640 and saved as lossy WebP with alpha (70 to 95 KB). Render him with
   `components/Scout.tsx`, which adds a soft gold glow behind him (his navy feathers otherwise sink into the navy page) and hides him from screen readers
-  unless given alt text. Poses: **wave** (greeting: the Monitors empty state), **check** (thumbs-up with a green check: not used since the hero animates),
+  unless given alt text. Poses: **wave** (greeting: the Monitors empty state), **check** (thumbs-up with a green check: not used),
   **stand** (neutral, gesturing with one wing: beside the 404 radar), **alert** (holding a red warning beacon: not used yet). Where he goes: personality
   moments (empty states, first-run screens, errors, marketing) and the emails below. Where he doesn't: dense working screens, customers' public status pages
   (their brand, not ours), and chat and webhook alerts. Keep the red **alert** pose off the 404 page and anything that could be read as a claim about system
   health. He is too detailed to read below about 64 px, so favicons and small icons stay with the logo badge.
-- **Scout in motion** (`scout-rest.webp`, `scout-frames.webp`): the landing hero's Scout, in front of the laptop, rendered with
-  `components/AnimatedScout.tsx`. He waves hello once the page has loaded and gives a thumbs-up with a green check, then blinks every few seconds (every
+- **Scout in motion** (`scout-rest.webp`, `scout-frames.webp`): beside the home page's closing invitation, after the FAQ (until
+  2026-12-18 he stood in the hero). Rendered with `components/AnimatedScout.tsx`. He waves hello once he is scrolled into view and gives a thumbs-up with a green check, then blinks every few seconds (every
   fourth time, a thumbs-up instead), and flaps his wings with a small hop when pointed at or tapped. The frames come from eleven 1254x1254 originals of
   one pose (rest, blink, three wave steps, thumbs-up, and five steps of raising his wings, from just lifting off his body to raised high), also kept by
   the product owner. A flap plays the five wing steps up, down and up again, one step at a time, so the wings never jump. Most originals had him drawn
   up to 64 px left of the rest frame, and some of the wing steps a few percent larger, so each was shifted (and, for the wing steps, scaled) until his
   face, badge and feet lined up with the rest frame, then placed on a 1290x1290 square wide enough for spread wings, resized to 400x400 and joined left
-  to right into one strip: lossy WebP with alpha, 324 KB. `scout-rest.webp` is the first frame alone (29 KB): it shows first, the strip loads only after
-  the page has, and people who prefer reduced motion keep the still and never download the strip. New frames must line up the same way, or he jitters
+  to right into one strip: lossy WebP with alpha, 324 KB. `scout-rest.webp` is the first frame alone (29 KB): it shows first, the strip loads only once
+  he is on screen, and people who prefer reduced motion keep the still and never download the strip. New frames must line up the same way, or he jitters
   as they change.
 - **Scout in emails** (`web/public/email/scout-welcome.png`, `-monitor-down.png`, `-test-alert.png`, served at `/email/` like the logo): set with
   `email.Content.Picture`, which shows him at 112 px beside the heading, HTML only and with empty alt text (the text says everything). **Welcome** (waving)
@@ -53,17 +51,20 @@ with ChatGPT and then cut out, cropped and resized outside the repository. **The
   the trademarks belong to their owners), each filled with its project's official color. They are decorative (empty alt text): the card heading names the
   technology. List only technology HawkEye really runs on (`docs/architecture.md`).
 
-The old blue icons, `alert-bell.png`, `cloud-security.png`, `website-magnifier.png` and `dashboard-laptop.png` were removed.
+The old blue icons, `alert-bell.png`, `cloud-security.png`, `website-magnifier.png` and `dashboard-laptop.png` were removed. So was the drawn laptop that replaced it: the heroes of the home page and
+`/monitoring` show a sample incident instead (`components/SampleIncident.tsx`), which is text, so it stays sharp at any size.
 
 **Screenshots** (the landing page's "See it in action" section: `web/src/assets/brand/screens/{dashboard,incidents,alert-email}.webp`) are real captures of the app with
 **sample data**, so they stay honest. To regenerate after the UI or the emails change (all local, nothing near production):
 1. Start a throwaway Postgres, run the migrations, start the API (`go run ./cmd/api`) and the web dev server (`npm run dev`), **without the worker**.
 2. Register `owner@example.com` / `correct-horse-battery-sample` in the app, then seed it: `psql ... -v org=<that organization's id> -f scripts/screenshots/seed.sql`
-   (five fictional monitors on example.com, 24 hours of one-minute checks, one 14-minute outage that was confirmed and recovered, a few older incidents; it can be re-run).
-3. `node scripts/screenshots/capture.mjs <dir>` (needs `playwright-core` and Google Chrome) logs in through the real login page and captures the dashboard and the incidents list at 2x.
+   (five fictional monitors on example.com, 24 hours of one-minute checks, one 14-minute outage that was confirmed and recovered, a few older incidents, two domains; it can be re-run).
+3. `node scripts/screenshots/capture.mjs <dir>` (needs `playwright-core` and Google Chrome; `BASE`, `PASSWORD` and `BROWSER` change the address, the password and the
+   browser) signs in through the real login page and captures the dashboard and the incidents list at 2x.
 4. The alert email comes from the real renderer: `ALERT_PREVIEW_DIR=<dir> ALERT_PREVIEW_BASE=https://hawkeye.observer go test ./internal/notifications -run TestWriteAlertPreview`,
    then screenshot `alert-outage.html` at 640 px wide, 2x (serve `web/public/email/hawkeye-logo.png` for its logo so the image never depends on what is deployed).
-5. `python3 scripts/screenshots/process.py <dir>` crops and compresses them into the `screens/` folder (about 190 KB in total).
+5. `python3 scripts/screenshots/process.py <dir>` crops and compresses them into the `screens/` folder (about 220 KB in total).
+   Add names to make only some, such as `dashboard`. The alt texts quote numbers from the pictures (99.8% uptime, 26 days): update them if those change.
 Every image's alt text says "sample data"; keep that if you change them.
 
 The in-app wordmark is HTML text with a
@@ -81,7 +82,6 @@ for the name "HawkEye" before launch. **Both are still open items.**
 |---|---|---|
 | `app-icon.png`, favicons | *(replaced by the logo sheet, see above)* | app bar mark, auth pages, favicon, apple-touch icon (has its own navy background, so it is legible in light and dark themes) |
 | `logo.png` | *(replaced by the logo sheet, see above)* | landing page header only (the wordmark is dark navy and is invisible on dark backgrounds) |
-| `dashboard-laptop.png` | `06_dashboard_laptop.png` | landing hero. It is **illustrative artwork, not a screenshot**; alt text says so |
 | `icon-websites/email/history/settings/shield/analytics.png` | `15, 14, 11, 16, 13, 12` | landing feature cards; website, email and bell icons also head the Monitors, Alerts and Incidents pages |
 | `website-magnifier.png`, `alert-bell.png`, `cloud-security.png` | `08, 09, 07` | landing page sections |
 
@@ -96,11 +96,10 @@ Not used: `10_speedometer_icon.png` (its artwork is cropped flat at the bottom),
 
 Four crops contained fragments of neighboring artwork (a blue circle beside the laptop, a laptop corner under the cloud server,
 bell pieces beside the magnifier, a speck on the bell). were removed once, when the pack was first prepared (the script that did it is no longer kept).
-The laptop image is cut off at its right edge in the original; the landing page fades that edge with a CSS mask.
 
 ## Theme and resolution
 
 - Marketing page: always light (`.landing` forces `color-scheme: light`) because several assets are dark navy on transparency.
 - App: follows the OS theme; the brand mark is the app icon plus HTML text so it adapts.
-- Source images are small (icons ≈ 200 px, laptop 566 px). They are displayed at or below 1x–2x of their pixel size; if the design is
+- Source images are small (icons ≈ 200 px). They are displayed at or below 1x–2x of their pixel size; if the design is
   extended to larger or print uses, request SVG or higher-resolution originals.

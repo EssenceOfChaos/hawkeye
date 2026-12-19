@@ -52,7 +52,8 @@ export function parallax(el: HTMLElement, trigger: HTMLElement) {
   animate(el, {
     translateY: [0, 48],
     ease: 'linear',
-    autoplay: onScroll({ target: trigger, enter: 'top top', leave: 'bottom top', sync: true }),
+    // Each pair is 'container target': from the trigger's top reaching the top of the screen until its bottom does.
+    autoplay: onScroll({ target: trigger, enter: 'top top', leave: 'top bottom', sync: true }),
   })
 }
 

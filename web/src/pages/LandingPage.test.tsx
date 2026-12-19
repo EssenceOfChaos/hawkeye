@@ -76,7 +76,7 @@ describe('LandingPage', () => {
     expect(screen.getAllByRole('link', { name: 'Create free account' }).length).toBeGreaterThan(0)
     // Features that are not built (CSV exports, priority support, SMS) must not be advertised, and neither may team seats on plans that are for one person.
     expect(screen.queryByText(/priority support|team members|csv export/i)).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: /Always in sight/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Know your site is down before your customers do' })).toBeInTheDocument()
   })
 
   it('offers real upgrade links once billing is enabled', async () => {
@@ -100,9 +100,26 @@ describe('LandingPage', () => {
     expect(await screen.findByText(/Pricing is temporarily unavailable/)).toBeInTheDocument()
   })
 
-  it('describes the illustration without claiming it is a real screenshot', () => {
+  it('shows the dashboard once, in “See it in action”', () => {
     renderLanding(() => json(200, { plans: [] }))
-    expect(screen.getByRole('img', { name: /Illustration of a HawkEye dashboard/ })).toBeInTheDocument()
+    const shots = screen.getAllByRole('img', { name: /HawkEye dashboard/ })
+    expect(shots).toHaveLength(1)
+    expect(shots[0].closest('section')).toBe(screen.getByRole('heading', { name: 'See it in action.' }).closest('section'))
+  })
+
+  it('shows a sample incident in the hero: confirmed by a second failure, its cause labeled as AI analysis that may be wrong', () => {
+    renderLanding(() => json(200, { plans: [] }))
+    const sample = screen.getByText(/^Sample incident\./).closest('figure')!
+    expect(within(sample).getAllByRole('listitem').map((li) => li.querySelector('.incident-time')?.textContent)).toEqual(['2:14:00', '2:20:00', '2:20:15'])
+    expect(within(sample).getByText('Fails again, so the outage is confirmed')).toBeInTheDocument()
+    expect(sample.querySelector('figcaption')).toHaveTextContent('Sample incident. The cause is optional AI analysis, which may be wrong.')
+  })
+
+  it('promises the likely cause only where it says the analysis is optional', () => {
+    renderLanding(() => json(200, { plans: [] }))
+    const intro = screen.getByText(/^HawkEye runs deep health checks/)
+    for (const what of [/uptime/, /APIs/, /cron jobs/, /DNS/, /SSL certificate/, /domain registration/]) expect(intro).toHaveTextContent(what)
+    expect(intro).not.toHaveTextContent(/cause/)
   })
 
   it('decorative feature icons are hidden from assistive technology', () => {
@@ -179,8 +196,6 @@ describe('LandingPage', () => {
     await screen.findByText('50 monitors')
     expect(screen.getByRole('heading', { name: 'Website and API monitoring' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'DNS monitoring' })).toBeInTheDocument()
-    expect(screen.getByText('Cron job and DNS monitoring', { selector: '.value-strip li' })).toBeInTheDocument()
-    expect(screen.getByText('Multi-step API checks', { selector: '.value-strip li' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'SSL certificate alerts' })).toBeInTheDocument()
     // Said once under the cards, so visitors can see they are not paid extras.
     const included = screen.getByRole('heading', { name: 'Every plan includes' }).parentElement!
@@ -204,6 +219,22 @@ describe('LandingPage', () => {
     expect(screen.getByText('SSL certificate and domain expiry warnings')).toBeInTheDocument()
   })
 
+  it('shows what is coming after the plans, so nobody reads it as part of them', () => {
+    renderLanding(() => json(200, { plans: [] }))
+    const order = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    expect(order.indexOf('Coming soon')).toBe(order.indexOf('Simple plans. Clear visibility.') + 1)
+  })
+
+  it('ends with Scout and a way to start', () => {
+    renderLanding((url) => (url.includes('/plans') ? json(200, { plans: [] }) : json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })))
+    const last = screen.getAllByRole('heading', { level: 2 }).at(-1)!
+    expect(last).toHaveTextContent('Scout will take it from here.')
+    const section = last.closest('section')!
+    expect(section.querySelector('.scout')).toHaveAttribute('aria-hidden', 'true')
+    expect(within(section).getByRole('link', { name: 'Create free account' })).toHaveAttribute('href', '/register')
+    expect(within(section).getByRole('link', { name: 'Check my site first' })).toHaveAttribute('href', '#home-domain')
+  })
+
   it('leaves the dashboard and incident tracking out of the feature list', () => {
     renderLanding(() => json(200, { plans: [] }))
     expect(screen.queryByRole('heading', { name: 'One dashboard, clear reports' })).not.toBeInTheDocument()
@@ -223,7 +254,6 @@ describe('LandingPage', () => {
     expect(within(section).getByRole('heading', { name: 'Hear about problems before they become outages' })).toBeInTheDocument()
     const warnings = [...section.querySelectorAll('li strong')].map((e) => e.textContent)
     expect(warnings).toEqual(['Expiring certificates and domains.', 'Slowdowns.', 'DNS changes.'])
-    expect(screen.getByText('Outages confirmed before alerts')).toBeInTheDocument()
     expect(screen.getByText('Can HawkEye warn me when my site gets slow?')).toBeInTheDocument()
     expect(screen.getByText(/Turn on "slower than usual" and HawkEye learns how fast each site usually responds/)).toBeInTheDocument()
     expect(within(section).getByText(/When a site stays slower than usual, or than your limit/)).toBeInTheDocument()
@@ -240,7 +270,6 @@ describe('LandingPage', () => {
 
   it('keeps AI analysis and Claude in the feature list, saying what their panels do not', () => {
     const { container } = renderLanding(() => json(200, { plans: [] }))
-    expect(screen.getByText('Works with Claude and AI agents', { selector: '.value-strip li' })).toBeInTheDocument()
     const titles = [...container.querySelectorAll('.features .feature h3')].map((e) => e.textContent)
     const ai = titles.findIndex((t) => t?.startsWith('Root cause analysis'))
     expect(ai).toBeGreaterThanOrEqual(0)
@@ -299,7 +328,7 @@ describe('LandingPage', () => {
     const demo = screen.getByRole('heading', { name: 'See it in action.' })
     const agents = screen.getByRole('heading', { name: 'Just ask.' })
     expect(demo.compareDocumentPosition(agents) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(screen.getByText(/shown with sample data/)).toBeInTheDocument()
+    expect(within(demo.closest('section')!).getByText(/shown with sample data/)).toBeInTheDocument()
     const shots = [...container.querySelectorAll('.shot img')]
     expect(shots).toHaveLength(3)
     shots.forEach((img) => {

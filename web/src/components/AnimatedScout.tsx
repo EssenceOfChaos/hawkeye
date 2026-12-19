@@ -5,7 +5,7 @@ import { ALL_GOOD, BLINK_ONCE, BLINK_TWICE, FLAP, HELLO, HELLO_DELAY_MS, REST, T
 
 /**
  * Scout, animated: he waves hello, gives a thumbs-up, blinks now and then, and flaps his wings when pointed at or tapped. The still rest frame shows first;
- * the frames load only after the page has, and never for people who prefer reduced motion, who keep the still. Decoration only: hidden
+ * the frames load only once he is on screen and the page has loaded, so the hello is seen, and never for people who prefer reduced motion, who keep the still. Decoration only: hidden
  * from assistive technology.
  */
 export function AnimatedScout({ size = 160, className = '' }: { size?: number; className?: string }) {
@@ -14,6 +14,7 @@ export function AnimatedScout({ size = 160, className = '' }: { size?: number; c
   const [flapping, setFlapping] = useState(false)
   const timers = useRef<number[]>([])
   const busy = useRef(false)
+  const root = useRef<HTMLSpanElement>(null)
 
   const later = useCallback((fn: () => void, ms: number) => {
     const id = window.setTimeout(() => { timers.current = timers.current.filter((t) => t !== id); fn() }, ms)
@@ -34,7 +35,7 @@ export function AnimatedScout({ size = 160, className = '' }: { size?: number; c
     return true
   }, [later])
 
-  // Load the frames once the page has loaded, so they never compete with what the visitor sees first.
+  // Load the frames once he is on screen and the page has loaded: they never compete with what the visitor sees first, and he waves when he is seen.
   useEffect(() => {
     if (prefersReducedMotion()) return
     let cancelled = false
@@ -43,9 +44,21 @@ export function AnimatedScout({ size = 160, className = '' }: { size?: number; c
       img.src = brand.scoutMotion.frames
       img.decode().then(() => { if (!cancelled) setReady(true) }, () => {}) // if it fails, he stays still
     }
-    if (document.readyState === 'complete') load()
-    else window.addEventListener('load', load, { once: true })
-    return () => { cancelled = true; window.removeEventListener('load', load) }
+    const onScreen = () => {
+      if (document.readyState === 'complete') load()
+      else window.addEventListener('load', load, { once: true })
+    }
+    let watch: IntersectionObserver | undefined
+    if (typeof IntersectionObserver === 'undefined' || !root.current) onScreen()
+    else {
+      watch = new IntersectionObserver((entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return
+        watch?.disconnect()
+        onScreen()
+      }, { threshold: 0.4 })
+      watch.observe(root.current)
+    }
+    return () => { cancelled = true; watch?.disconnect(); window.removeEventListener('load', load) }
   }, [])
 
   // Once loaded: wave hello and give a thumbs-up, then blink every few seconds, with a thumbs-up every few blinks (skipped while the tab is
@@ -75,7 +88,7 @@ export function AnimatedScout({ size = 160, className = '' }: { size?: number; c
   }
 
   return (
-    <span className={`scout scout-animated ${flapping ? 'is-flapping' : ''} ${className}`.replace(/\s+/g, ' ').trim()}
+    <span ref={root} className={`scout scout-animated ${flapping ? 'is-flapping' : ''} ${className}`.replace(/\s+/g, ' ').trim()}
       style={{ '--scout-size': `${size}px` } as CSSProperties} aria-hidden="true"
       onPointerEnter={(e) => { if (e.pointerType === 'mouse') flap() }} onClick={flap}>
       <span className="scout-figure">

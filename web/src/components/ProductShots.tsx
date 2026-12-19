@@ -47,7 +47,7 @@ export function ProductShots() {
                 src={brand.screens.incidents}
                 alt="The HawkEye incidents list with sample data: four resolved incidents, each with the website, start time, duration and cause, such as a request that timed out."
                 width={1400}
-                height={481}
+                height={499}
                 loading="lazy"
                 decoding="async"
               />
@@ -61,9 +61,9 @@ export function ProductShots() {
             <div className="shot-frame">
               <img
                 src={brand.screens.alertEmail}
-                alt="A HawkEye alert email with sample data: “Checkout may be offline”, with the website address, when the failures were detected, the latest result and a View incidents button."
+                alt="A HawkEye alert email with sample data: “Checkout may be offline”, with the website address, when the failures were detected, the latest result, a View incidents button and Scout, the HawkEye mascot, holding up a warning."
                 width={960}
-                height={975}
+                height={1095}
                 loading="lazy"
                 decoding="async"
               />

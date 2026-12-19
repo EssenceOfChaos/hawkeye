@@ -1,4 +1,4 @@
-import { useEffect, useState, type SubmitEvent } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type SubmitEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, ApiError, type Usage } from '../api'
 import { Alert } from '../components/Alert'
@@ -47,6 +47,7 @@ export function SetupPage() {
   const [params] = useSearchParams()
   const [domain, setDomain] = useState(params.get('domain') ?? '')
   const [usage, setUsage] = useState<Usage | null>(null)
+  const [usageAsked, setUsageAsked] = useState(false)
   // Bumped after monitors are added here, so the milestone card asks again (the organization's first monitor may be among them).
   const [addRuns, setAddRuns] = useState(0)
   const [suggestions, setSuggestions] = useState<MonitorSuggestion[] | null>(null)
@@ -58,13 +59,13 @@ export function SetupPage() {
   const [outcomes, setOutcomes] = useState<Outcome[] | null>(null)
 
   useEffect(() => {
-    api<{ usage: Usage }>('GET', '/usage').then((r) => setUsage(r.usage), () => setUsage(null))
+    api<{ usage: Usage }>('GET', '/usage').then((r) => setUsage(r.usage), () => setUsage(null)).finally(() => setUsageAsked(true))
   }, [])
 
   const room = usage ? Math.max(0, usage.monitor_limit - usage.monitors_used) : Infinity
 
-  async function look(e: SubmitEvent) {
-    e.preventDefault()
+  async function look(e?: SubmitEvent) {
+    e?.preventDefault()
     setBusy('looking')
     setError(null)
     setFieldError(undefined)
@@ -86,6 +87,18 @@ export function SetupPage() {
       setBusy(null)
     }
   }
+
+  // Opened with a domain (from the home page, after signing up): look it up without another click. It waits for the plan's limit, which decides how many
+  // suggestions are preselected, and runs once.
+  const arrived = useRef(params.get('domain') !== null && params.get('domain') !== '')
+  const lookOnArrival = useEffectEvent(() => {
+    if (!arrived.current) return
+    arrived.current = false
+    void look()
+  })
+  useEffect(() => {
+    if (usageAsked) lookOnArrival()
+  }, [usageAsked])
 
   async function add() {
     if (!suggestions) return

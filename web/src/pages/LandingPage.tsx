@@ -1,21 +1,20 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { type BillingInterval, type Plan } from '../api'
 import { usePlans } from '../hooks'
 import { useAuth } from '../auth'
 import { brand } from '../brand'
+import { AnimatedScout } from '../components/AnimatedScout'
 import { PlanComparison } from '../components/PlanComparison'
 import { IntervalToggle, PlanDetails } from '../components/PlanDetails'
 import { ComingSoon } from '../components/ComingSoon'
+import { LandingHero } from '../components/LandingHero'
 import { MonitoringFlow } from '../components/MonitoringFlow'
 import { ProductShots } from '../components/ProductShots'
 import { Reveal } from '../components/Reveal'
 import { SiteFooter } from '../components/SiteFooter'
-import { AnimatedScout } from '../components/AnimatedScout'
+import { SiteHeader } from '../components/SiteHeader'
 import { AgentShowcase, RootCauseShowcase } from '../components/LandingShowcases'
-import { inScope, parallax, prefersReducedMotion, rotateScramble } from '../motion'
-
-const PHRASES = ['watches your websites.', 'alerts you to incidents.', 'tracks your uptime.', 'measures response times.']
 
 const FEATURES = [
   {
@@ -193,82 +192,10 @@ export function LandingPage() {
 
   const signedIn = status === 'authenticated'
 
-  const rootRef = useRef<HTMLDivElement>(null)
-  const heroRef = useRef<HTMLElement>(null)
-  const artRef = useRef<HTMLDivElement>(null)
-  const scrambleRef = useRef<HTMLSpanElement>(null)
-
-  useEffect(() => {
-    if (prefersReducedMotion() || !rootRef.current) return
-    return inScope(rootRef.current, (add) => {
-      if (scrambleRef.current) add(rotateScramble(scrambleRef.current, PHRASES))
-      if (artRef.current && heroRef.current) parallax(artRef.current, heroRef.current)
-    })
-  }, [])
-
   return (
-    <div className="landing" data-theme="light" ref={rootRef}>
-      <header className="landing-header">
-        <img className="landing-logo" src={brand.logoWhite} alt="HawkEye" width={220} height={43} />
-        <span className="spacer" />
-        {signedIn ? (
-          <Link className="button primary" to="/dashboard">Open dashboard</Link>
-        ) : (
-          <>
-            <Link to="/login">Sign in</Link>
-            <Link className="button primary" to="/register">Sign up free</Link>
-          </>
-        )}
-      </header>
-
-      <section className="d-hero" ref={heroRef}>
-        <div className="d-hero-content hero">
-        <div className="hero-title">
-          <p className="eyebrow">Website monitoring, without the guesswork</p>
-          <h1>Your websites. Always in sight.</h1>
-        </div>
-        <div className="hero-text">
-          <p className="scramble-line">
-            <span className="sr-only">HawkEye watches your websites, alerts you to incidents, tracks your uptime and measures response times.</span>
-            <span aria-hidden="true">
-              HawkEye <span className="scramble" ref={scrambleRef}>{PHRASES[0]}</span>
-            </span>
-          </p>
-          <p>
-            Know when your websites go offline, spot changes in response times, and keep every monitor in view from one simple
-            dashboard.
-          </p>
-          <div className="row">
-            <Link className="button primary large" to={signedIn ? '/dashboard' : '/register'}>
-              {signedIn ? 'Open dashboard' : 'Create free account'}
-            </Link>
-            {/* "Seconds" is the domain setup: one-click sign-in, enter a domain, the suggestions arrive in ~4 s (timed 2026-11-28), add them. */}
-            <span className="hint">No credit card required · Set up in seconds</span>
-          </div>
-          <ul className="value-strip">
-            <li className="d-badge d-badge-soft d-badge-success">Uptime tracking</li>
-            <li className="d-badge d-badge-soft d-badge-error">Outage alerts</li>
-            <li className="d-badge d-badge-soft d-badge-neutral">Outages confirmed before alerts</li>
-            <li className="d-badge d-badge-soft d-badge-warning">SSL expiry warnings</li>
-            <li className="d-badge d-badge-soft d-badge-info">Performance history</li>
-            <li className="d-badge d-badge-soft d-badge-accent">Public status page</li>
-            <li className="d-badge d-badge-soft d-badge-primary">Cron job and DNS monitoring</li>
-            <li className="d-badge d-badge-soft d-badge-secondary">Multi-step API checks</li>
-            <li className="d-badge d-badge-soft d-badge-info">Works with Claude and AI agents</li>
-          </ul>
-        </div>
-        <div className="hero-art-wrap" ref={artRef}>
-          <img
-            className="hero-art"
-            src={brand.dashboardLaptop}
-            alt="Illustration of a HawkEye dashboard listing monitored websites as online, with an uptime ring and a response-time chart."
-            width={566}
-            height={463}
-          />
-          <AnimatedScout size={200} className="hero-scout" />
-        </div>
-        </div>
-      </section>
+    <div className="landing" data-theme="light">
+      <SiteHeader onHome />
+      <LandingHero />
 
       <section aria-labelledby="how-h" className="section how-it-works">
         <p className="eyebrow">How it works</p>
@@ -356,8 +283,6 @@ export function LandingPage() {
         </Reveal>
       </section>
 
-      <ComingSoon />
-
       <section aria-labelledby="pricing-h" className="section">
         <h2 id="pricing-h">Simple plans. Clear visibility.</h2>
         <p className="hint">
@@ -382,6 +307,8 @@ export function LandingPage() {
         {plans && plans.length > 0 && <PlanComparison plans={plans} />}
       </section>
 
+      <ComingSoon />
+
       <section className="section split trust">
         <img src={brand.icons.shield} alt="" width={170} height={170} />
         <div>
@@ -405,6 +332,20 @@ export function LandingPage() {
             </details>
           ))}
         </Reveal>
+      </section>
+
+      <section aria-labelledby="start-h" className="section split home-final">
+        <AnimatedScout size={260} className="home-scout" />
+        <div>
+          <p className="eyebrow">Meet Scout</p>
+          <h2 id="start-h">Scout will take it from here.</h2>
+          <p>Add your site and our hawk keeps watch day and night, so you hear about a problem before your customers do.</p>
+          <div className="home-final-actions">
+            {signedIn ? <Link className="button primary" to="/dashboard">Open dashboard</Link> : <Link className="button primary" to="/register">Create free account</Link>}
+            <a href="#home-domain">Check my site first</a>
+          </div>
+          {!signedIn && <p className="hint">No credit card required.</p>}
+        </div>
       </section>
 
       <SiteFooter onHome />

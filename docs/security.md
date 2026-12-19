@@ -446,7 +446,10 @@ cookie a site sets is never returned or kept. Values are cut at 400 characters, 
 `/tools/website-audit` runs in the browser: it calls the five free tool endpoints above (`site-check`, `ssl-check`, `domain-check`,
 `dns-lookup`, `header-check`) at once with the same input, and sums up each answer in a line (`web/src/tools/audit.ts`). It adds no server code,
 so each request goes through that tool's parsing, `safehttp` client, per-IP and per-host limits and cache, and an audit costs one request of each
-tool's budget. The checker pages accept `?host=` only to fill in their field; a link never starts a check by itself.
+tool's budget. The checker pages accept `?host=` only to fill in their field; a link never starts a check by itself. The home page's "Check my site"
+runs the same audit, only when the visitor presses it, with the same limits; the site isn't stored or sent to analytics. The signed-in
+`/monitors/setup?domain=…` does look its domain up when opened: it needs a session, has the limits of `POST /api/v1/monitors/suggestions`, and adds
+nothing without a click.
 
 ### Website security report (public, in the browser)
 

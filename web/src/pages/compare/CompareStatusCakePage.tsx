@@ -2,9 +2,10 @@ import { Link } from 'react-router'
 import { brand } from '../../brand'
 import { Reveal } from '../../components/Reveal'
 import { SiteFooter } from '../../components/SiteFooter'
+import { SiteHeader } from '../../components/SiteHeader'
 import { STATUSCAKE, STATUSCAKE_FAQ } from '../../seo'
 import { checkedDate, count, dollars, every, plan, useCta, useHeroMotion } from './compare'
-import { CompareFaq, CompareFinal, CompareHeader, CompareTable } from './CompareParts'
+import { CompareFaq, CompareFinal, CompareTable } from './CompareParts'
 
 // HawkEye vs StatusCake (/compare/statuscake). StatusCake gives more monitors on its paid plans and has page speed and server monitoring, which
 // HawkEye doesn't; this page compares what's included for the price (status pages, AI analysis), how deep API checks go, and the free plans, and
@@ -68,7 +69,7 @@ export function CompareStatusCakePage() {
 
   return (
     <div className="landing mon about compare bleed" data-theme="light" ref={rootRef}>
-      <CompareHeader />
+      <SiteHeader />
 
       <main>
         <section className="mon-earth hero-bleed about-hero" aria-labelledby="compare-h1" ref={heroRef}>

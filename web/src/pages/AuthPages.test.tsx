@@ -131,3 +131,39 @@ describe('the logo on the account pages', () => {
     }
   })
 })
+
+describe('after signing up', () => {
+  async function signUp(state: unknown) {
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === 'POST' && url.includes('/auth/register')) return json(201, { user: { id: 'u', email: 'a@b.co', email_verified_at: null }, organizations: [] })
+      if (url.includes('/auth/me')) return json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })
+      return json(200, { providers: [] })
+    }))
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/register', state }]}>
+        <AuthProvider>
+          <Routes>
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="*" element={<Where />} />
+          </Routes>
+        </AuthProvider>
+      </MemoryRouter>,
+    )
+    await userEvent.type(screen.getByLabelText('Email'), 'a@b.co')
+    await userEvent.type(screen.getByLabelText(/Password/), 'a-long-enough-password')
+    await userEvent.click(screen.getByRole('button', { name: 'Create free account' }))
+    return (await screen.findByTestId('where')).textContent
+  }
+
+  it('opens the setup page with the domain from the home page', async () => {
+    expect(await signUp({ from: '/monitors/setup?domain=example.com' })).toBe('/monitors/setup?domain=example.com')
+  })
+
+  it('opens the dashboard when there is nowhere else to go', async () => {
+    expect(await signUp(null)).toBe('/dashboard')
+  })
+
+  it('never follows an address on another site', async () => {
+    expect(await signUp({ from: '//evil.example' })).toBe('/dashboard')
+  })
+})

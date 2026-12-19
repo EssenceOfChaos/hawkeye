@@ -27,5 +27,5 @@ export const ALL_GOOD: Steps = [[THUMBS_UP, 1800]]
 /** Every this many idle moments, he gives a thumbs-up instead of blinking. */
 export const THUMBS_UP_EVERY = 4
 
-/** Wait before the hello wave: long enough for the hero's rise-in to finish (index.css, .hero-scout). */
+/** Wait before the hello wave, once he is on screen: a moment for the visitor to look at him. */
 export const HELLO_DELAY_MS = 1100
