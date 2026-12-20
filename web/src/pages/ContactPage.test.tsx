@@ -69,6 +69,7 @@ describe('ContactPage', () => {
     expect(await screen.findByText('HK-ABC123')).toBeInTheDocument()
     expect(posts[0]).toMatchObject({ category: 'billing', name: 'Ada', email: 'ada@example.org', subject: 'Charged twice', company: '' })
     expect(screen.getByText(/confirmation to/)).toHaveTextContent('ada@example.org')
+    expect(screen.getByText(/Estimated response time/)).toHaveTextContent('Estimated response time: less than 24 hours')
   })
 
   it('shows field errors from the server next to the fields', async () => {

@@ -196,7 +196,7 @@ describe('OpenAI Ads pixel', () => {
   })
 
   it('allows only campaign tags, its click id and harmless app parameters in the address', () => {
-    for (const ok of ['https://hawkeye.observer/', 'https://hawkeye.observer/?oppref=x&utm_campaign=y', 'https://hawkeye.observer/billing?checkout=success', 'https://hawkeye.observer/billing?interval=year']) {
+    for (const ok of ['https://hawkeye.observer/', 'https://hawkeye.observer/?oppref=x&utm_campaign=y', 'https://hawkeye.observer/billing?checkout=success', 'https://hawkeye.observer/billing?interval=year', 'https://hawkeye.observer/billing?plan=pro&interval=year']) {
       at(ok)
       expect(addressIsShareable()).toBe(true)
     }

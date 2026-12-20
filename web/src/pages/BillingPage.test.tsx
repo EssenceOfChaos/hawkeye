@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +10,7 @@ import { redirectTo } from '../navigation'
 vi.mock('../analytics', async (orig) => ({ ...(await orig<typeof import('../analytics')>()), trackPurchase: vi.fn(), trackSubscription: vi.fn(), trackCheckoutStarted: vi.fn() }))
 import { trackCheckoutStarted, trackPurchase, trackSubscription } from '../analytics'
 import { answerConfirm } from '../testConfirm'
+import { planChoicePath, rememberPlanChoice } from '../planChoice'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -72,6 +73,50 @@ describe('BillingPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Choose Agency' }))
     expect(trackCheckoutStarted).toHaveBeenCalledWith(5900, 'agency', 'month', 'chk_1')
     expect(vi.mocked(trackCheckoutStarted).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(redirectTo).mock.invocationCallOrder[0])
+  })
+
+  describe('arriving with a plan chosen on a pricing card', () => {
+    const chosen = async () => within((await screen.findByRole('heading', { name: 'You chose Pro' })).closest('section')!)
+
+    it('offers payment for it right away', async () => {
+      const posts = setup({ path: '/billing?plan=pro' })
+      const card = await chosen()
+      expect(card.getByText(/\$19 a month/)).toBeInTheDocument()
+      await userEvent.click(card.getByRole('button', { name: 'Continue to payment' }))
+      expect(posts[0].body).toEqual({ plan: 'pro' })
+      expect(redirectTo).toHaveBeenCalledWith('https://checkout.stripe.test/c/1')
+    })
+
+    it('waits for a verified email address, and remembers the plan until then', async () => {
+      setup({ path: '/billing?plan=pro&interval=year', verified: false, subscription: sub({ annual_billing_enabled: true }) })
+      const card = await chosen()
+      expect(card.getByText(/me@example.com/)).toBeInTheDocument()
+      expect(card.queryByRole('button')).not.toBeInTheDocument()
+      expect(planChoicePath()).toBe('/billing?plan=pro&interval=year')
+    })
+
+    it('forgets the plan once the address is verified', async () => {
+      rememberPlanChoice('pro', 'month')
+      setup({ path: '/billing?plan=pro' })
+      await chosen()
+      expect(planChoicePath()).toBeNull()
+    })
+
+    it('says nothing for a paying customer, the free plan or a plan that does not exist', async () => {
+      for (const o of [{ path: '/billing?plan=pro', subscription: sub({ plan: pro, paid_access: true }) }, { path: '/billing?plan=free' }, { path: '/billing?plan=gold' }]) {
+        setup(o)
+        await screen.findByRole('heading', { name: 'Plans' })
+        expect(screen.queryByRole('heading', { name: /You chose/ })).not.toBeInTheDocument()
+        cleanup()
+      }
+    })
+
+    it('leaves it to the owner', async () => {
+      setup({ path: '/billing?plan=pro', role: 'member' })
+      const card = await chosen()
+      expect(card.getByText(/Only the organization owner can change the plan/)).toBeInTheDocument()
+      expect(card.queryByRole('button')).not.toBeInTheDocument()
+    })
   })
 
   it('shows how much of the month’s AI analyses is used, with the plan’s usage', async () => {

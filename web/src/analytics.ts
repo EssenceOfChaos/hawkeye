@@ -31,9 +31,10 @@ export type Choice = 'on' | 'off'
 const CAMPAIGN_PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'msclkid', 'fbclid']
 
 // Query parameters the OpenAI pixel may see besides the campaign ones: its own ad click ID, and app parameters that never carry anything personal
-// (/billing?checkout=success after paying, /billing?interval=year from a pricing card).
+// (/billing?checkout=success after paying, /billing?plan=pro&interval=year from a pricing card).
+// plan is a plan's code, allowed while it is a short plain label, as is ref.
 // ref is the tag directories such as Product Hunt add to their links (?ref=producthunt), allowed while it is a short plain label.
-const PIXEL_PARAMS = ['oppref', 'checkout', 'interval', 'ref']
+const PIXEL_PARAMS = ['oppref', 'checkout', 'interval', 'plan', 'ref']
 
 /** Whether the OpenAI pixel may run on the current address: no fragment, and no query parameter outside the allow-lists. */
 export function addressIsShareable(): boolean {
@@ -42,8 +43,7 @@ export function addressIsShareable(): boolean {
   for (const name of q.keys()) {
     if (!CAMPAIGN_PARAMS.includes(name) && !PIXEL_PARAMS.includes(name)) return false
   }
-  if (q.has('ref') && !label(q.get('ref'))) return false
-  return true
+  return ['ref', 'plan'].every((name) => !q.has(name) || label(q.get(name)))
 }
 
 /**

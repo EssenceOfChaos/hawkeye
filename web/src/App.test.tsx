@@ -1,6 +1,7 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { useEffect } from 'react'
+import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AppRoutes } from './App'
 import { AuthProvider } from './AuthProvider'
@@ -63,6 +64,37 @@ describe('routing', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(await screen.findByRole('heading', { name: /Add a (website|monitor)/i })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: /dashboard/i })).not.toBeInTheDocument()
+  })
+
+  it('verifies the email address after signing in when the emailed link was opened signed out, without showing its token in the address', async () => {
+    const user = { id: 'u', email: 'a@example.com', email_verified_at: null }
+    let signedIn = false
+    const verified: unknown[] = []
+    const addresses: string[] = []
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes('/auth/login')) signedIn = true
+      if (url.includes('/auth/verify-email')) {
+        verified.push(JSON.parse(init!.body as string))
+        return Promise.resolve(new Response(null, { status: 204 }))
+      }
+      if (url.includes('/auth/me') && !signedIn) return jsonResponse(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })
+      return jsonResponse(200, { user, organizations: [], providers: [] })
+    }))
+    document.cookie = 'csrf_token=t; path=/'
+    function Address() {
+      const l = useLocation()
+      useEffect(() => void addresses.push(l.pathname + l.search))
+      return null
+    }
+    render(<MemoryRouter initialEntries={['/verify-email?token=VERIFY456']}><AuthProvider><AppRoutes /><Address /></AuthProvider></MemoryRouter>)
+    await userEvent.type(await screen.findByLabelText('Email'), 'a@example.com')
+    expect(addresses.at(-1)).toBe('/login')
+    expect(verified).toEqual([]) // opening the link alone, as a mail scanner does, verifies nothing
+    await userEvent.type(screen.getByLabelText('Password'), 'a-long-password')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByText(/Your email address is verified/)).toBeInTheDocument()
+    expect(verified).toEqual([{ token: 'VERIFY456' }])
+    await waitFor(() => expect(addresses.at(-1)).toBe('/verify-email'))
   })
 
   it('shows the monitors page to signed-in users', async () => {

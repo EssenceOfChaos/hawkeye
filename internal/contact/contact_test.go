@@ -131,6 +131,9 @@ func TestAcknowledgmentGoesToTheSender(t *testing.T) {
 	if got.To != "ada@example.org" || !strings.Contains(got.Subject, "HK-ABC123") || got.ReplyTo != "" {
 		t.Fatalf("%+v", got)
 	}
+	if !strings.Contains(got.Text, "less than 24 hours") {
+		t.Fatalf("no response time in:\n%s", got.Text)
+	}
 }
 
 func TestAcknowledgmentEchoesNothingTheVisitorWrote(t *testing.T) {
