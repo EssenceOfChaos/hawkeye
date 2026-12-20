@@ -57,15 +57,7 @@ func TestChangePasswordRequiresCurrentPasswordAndSignsOutOtherDevices(t *testing
 	if r := fresh.call("POST", "/api/v1/auth/login", map[string]string{"email": "dev@example.com", "password": "a-brand-new-password"}); r.Status != 200 {
 		t.Fatalf("new password: %d", r.Status)
 	}
-	var notified bool
-	for _, m := range e.mail.Messages() {
-		if m.To == "dev@example.com" && strings.Contains(m.Subject, "password was changed") {
-			notified = true
-		}
-	}
-	if !notified {
-		t.Fatal("the account owner must be emailed about a password change")
-	}
+	wantNoticeInGold(t, e, "dev@example.com", "password was changed")
 	if r := e.newClient(t).call("POST", "/api/v1/auth/change-password", map[string]string{"current_password": "x", "new_password": "y"}); r.Status != 401 {
 		t.Fatalf("anonymous: %d", r.Status)
 	}
@@ -209,6 +201,7 @@ func TestDeleteAccountRemovesEverythingOfTheUserAndNothingElse(t *testing.T) {
 	if r.Status != 204 {
 		t.Fatalf("delete: %d %v", r.Status, r.Body)
 	}
+	wantNoticeInGold(t, e, "alice@example.com", "account was deleted")
 	if st := alice.call("GET", "/api/v1/auth/me", nil).Status; st != 401 {
 		t.Fatalf("session must be gone: %d", st)
 	}

@@ -447,7 +447,7 @@ func (s *Service) SetRequired(ctx context.Context, ownerID, orgID uuid.UUID, on 
 }
 
 func (s *Service) notify(ctx context.Context, to, preheader, heading, body, note string) {
-	c := email.Content{Preheader: preheader + ".", Heading: heading, Paragraphs: []string{body}, Tone: email.ToneAlert,
+	c := email.Content{Preheader: preheader + ".", Heading: heading, Paragraphs: []string{body},
 		ButtonLabel: "Review your account", ButtonURL: s.appBaseURL + "/account#two-factor", Note: note, AppBaseURL: s.appBaseURL}
 	if err := s.mail.Send(ctx, c.Message("", to, "HawkEye: "+strings.ToLower(heading[:1])+heading[1:])); err != nil {
 		s.log.ErrorContext(ctx, "send two-factor email failed", "error", err)

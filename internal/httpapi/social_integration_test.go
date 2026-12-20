@@ -233,9 +233,7 @@ func TestSocialSignInLinksAVerifiedAccountAndKeepsThePassword(t *testing.T) {
 	if fragment(loc).Get("signed-in") != "github" || c.me(t) != "dev@example.com" {
 		t.Fatalf("link: %s", loc)
 	}
-	if !e.mailedTo(t, "dev@example.com", "GitHub was connected") {
-		t.Fatal("no connected email")
-	}
+	wantNoticeInGold(t, e, "dev@example.com", "GitHub was connected")
 	if r := e.newClient(t).call("POST", "/api/v1/auth/login", map[string]string{"email": "dev@example.com", "password": pw}); r.Status != 200 {
 		t.Fatalf("password after linking: %d %v", r.Status, r.Body)
 	}
@@ -423,9 +421,7 @@ func TestSignInMethodsWithoutAPassword(t *testing.T) {
 	if r := c.call("DELETE", "/api/v1/account/sign-in-methods/github", nil); r.Status != 204 {
 		t.Fatalf("disconnect: %d %v", r.Status, r.Body)
 	}
-	if !e.mailedTo(t, "nopw@example.com", "GitHub was disconnected") {
-		t.Fatal("no disconnected email")
-	}
+	wantNoticeInGold(t, e, "nopw@example.com", "GitHub was disconnected")
 }
 
 func TestConnectingAProviderAlreadyUsedElsewhere(t *testing.T) {

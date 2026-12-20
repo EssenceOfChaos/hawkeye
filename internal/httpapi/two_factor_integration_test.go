@@ -62,6 +62,24 @@ func countMail(e *env, to, subject string) int {
 	return n
 }
 
+// wantNoticeInGold checks an email that confirms a change to the account: gold like the rest of the brand, never the red kept for problems.
+func wantNoticeInGold(t *testing.T, e *env, to, subject string) {
+	t.Helper()
+	found := false
+	for _, m := range e.mail.Messages() {
+		if m.To != to || !strings.Contains(m.Subject, subject) {
+			continue
+		}
+		found = true
+		if strings.Contains(m.HTML, "#ff8a80") || !strings.Contains(m.HTML, "border-top:3px solid #e8b95e") {
+			t.Errorf("%q should use the gold accent, not red", m.Subject)
+		}
+	}
+	if !found {
+		t.Errorf("no email to %s about %q", to, subject)
+	}
+}
+
 func TestTwoFactorSetupAndSignIn(t *testing.T) {
 	e, clk := newTwoFactorEnv(t)
 	owner, _ := e.register(t, "me@example.com")
@@ -92,6 +110,7 @@ func TestTwoFactorSetupAndSignIn(t *testing.T) {
 	if countMail(e, "me@example.com", "two-factor sign-in was turned on") != 1 {
 		t.Fatal("no email that it was turned on")
 	}
+	wantNoticeInGold(t, e, "me@example.com", "two-factor sign-in was turned on")
 	var sealed string
 	e.pool.QueryRow(t.Context(), `SELECT totp_secret FROM users WHERE email = 'me@example.com'`).Scan(&sealed)
 	if strings.Contains(sealed, secret) || !strings.HasPrefix(sealed, "enc:") {

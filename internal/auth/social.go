@@ -471,7 +471,7 @@ func (s *Service) sendIdentityEmail(ctx context.Context, to, provider string, co
 	c := email.Content{
 		Preheader: fmt.Sprintf("%s was %s your HawkEye account.", name, verb), Heading: fmt.Sprintf("%s %s", name, past),
 		Paragraphs:  []string{fmt.Sprintf("A %s account was just %s your HawkEye account.", name, verb)},
-		ButtonLabel: "Review sign-in methods", ButtonURL: s.cfg.AppBaseURL + "/account#sign-in-methods", Tone: email.ToneAlert,
+		ButtonLabel: "Review sign-in methods", ButtonURL: s.cfg.AppBaseURL + "/account#sign-in-methods",
 		Note: "If this was you, no action is needed. If it was not, reset your password and review your sign-in methods.", AppBaseURL: s.cfg.AppBaseURL,
 	}
 	subject := fmt.Sprintf("%s was %s your HawkEye account", name, verb)
