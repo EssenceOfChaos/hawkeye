@@ -7,12 +7,13 @@ import (
 	"strings"
 )
 
-// Tone picks the accent color of a branded email.
+// Tone picks the accent color of a branded email. Red is only for something that is wrong and needs attention (an outage, an expired certificate or
+// key, an agent that stopped). An email confirming a change to someone's account, such as a new sign-in method or password, keeps the default gold.
 type Tone string
 
 const (
-	ToneDefault Tone = ""        // brand blue
-	ToneAlert   Tone = "alert"   // red: an outage
+	ToneDefault Tone = ""        // brand gold
+	ToneAlert   Tone = "alert"   // red: something is wrong
 	ToneSuccess Tone = "success" // green: a recovery
 )
 

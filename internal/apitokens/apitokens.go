@@ -339,7 +339,7 @@ func (s *Service) sendCreated(ctx context.Context, to, orgName string, k Key) {
 			"within the key's access.", orgName)},
 		Facts: []email.Fact{{Label: "Key", Value: k.Name + " (" + k.Prefix + "…)"}, {Label: "Access", Value: scopeLabel(k.Scope)},
 			{Label: "Expires", Value: describeExpiry(k.ExpiresAt)}},
-		ButtonLabel: "Review your API keys", ButtonURL: s.keysURL(), Tone: email.ToneAlert,
+		ButtonLabel: "Review your API keys", ButtonURL: s.keysURL(),
 		Note: "If this was you, no action is needed. If it was not, revoke the key and change your password.", AppBaseURL: s.appBaseURL,
 	}
 	if err := s.mail.Send(ctx, c.Message("", to, "A new HawkEye API key was created")); err != nil {

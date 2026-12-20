@@ -178,6 +178,7 @@ func TestOAuthConnectUseRefreshAndDisconnect(t *testing.T) {
 	if countMail(e, "owner@example.com", "An app was connected") != 1 {
 		t.Fatal("no email about the connection")
 	}
+	wantNoticeInGold(t, e, "owner@example.com", "An app was connected")
 	status, tok := exchange(t, e, f, code)
 	if status != 200 || tok["token_type"] != "Bearer" || tok["expires_in"] != float64(3600) || tok["scope"] != "write" ||
 		!strings.HasPrefix(tok["access_token"].(string), "hk_") || !strings.HasPrefix(tok["refresh_token"].(string), "hkr_") {

@@ -607,7 +607,7 @@ func (s *Service) ChangePassword(ctx context.Context, user User, currentSessionT
 	c := email.Content{
 		Preheader: "Your HawkEye password was just changed.", Heading: "Your password was changed",
 		Paragraphs:  []string{"The password for your HawkEye account was just changed, and all other devices were signed out."},
-		ButtonLabel: "Reset your password", ButtonURL: s.cfg.AppBaseURL + "/forgot-password", Tone: email.ToneAlert,
+		ButtonLabel: "Reset your password", ButtonURL: s.cfg.AppBaseURL + "/forgot-password",
 		Note: "If this was you, no action is needed. If it was not, reset your password immediately.", AppBaseURL: s.cfg.AppBaseURL,
 	}
 	if err := s.mail.Send(ctx, c.Message("", user.Email, "Your HawkEye password was changed")); err != nil {

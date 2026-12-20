@@ -186,7 +186,16 @@ func TestWritePreviewFiles(t *testing.T) {
 	test := Content{Preheader: "Only a test", Heading: "Your alerts are working", Picture: PictureTestAlert, AppBaseURL: base,
 		Paragraphs: []string{"This is a test alert from HawkEye. If you can read this, real alerts will reach this address."},
 		Facts:      []Fact{{"Sent to", "ops@example.com"}}, ButtonLabel: "Manage alert recipients", ButtonURL: base + "/notifications"}
-	for name, c := range map[string]Content{"verify": verify, "outage": outage, "recovered": recovered, "contact": contact, "test": test} {
+	twoFactor := Content{Preheader: "Two-factor sign-in is on.", Heading: "Two-factor sign-in was turned on", AppBaseURL: base,
+		Paragraphs: []string{"Two-factor sign-in was just turned on for your HawkEye account. From now on, signing in asks for a code from your " +
+			"authenticator app after your password."},
+		ButtonLabel: "Review your account", ButtonURL: base + "/account#two-factor",
+		Note: "Keep your recovery codes somewhere safe: they are the way back in if you lose your phone."}
+	google := Content{Preheader: "Google was connected to your HawkEye account.", Heading: "Google connected", AppBaseURL: base,
+		Paragraphs:  []string{"A Google account was just connected to your HawkEye account."},
+		ButtonLabel: "Review sign-in methods", ButtonURL: base + "/account#sign-in-methods",
+		Note: "If this was you, no action is needed. If it was not, reset your password and review your sign-in methods."}
+	for name, c := range map[string]Content{"verify": verify, "outage": outage, "recovered": recovered, "contact": contact, "test": test, "two-factor": twoFactor, "google": google} {
 		if err := os.WriteFile(filepath.Join(dir, name+".html"), []byte(c.RenderHTML()), 0o644); err != nil {
 			t.Fatal(err)
 		}

@@ -121,6 +121,7 @@ func TestAPIKeyLifecycle(t *testing.T) {
 	if !notice {
 		t.Fatal("no key-created email")
 	}
+	wantNoticeInGold(t, e, "owner@example.com", "API key was created")
 
 	// A script uses it with no cookie and no CSRF token.
 	k := e.keyClient(t, token)

@@ -633,7 +633,7 @@ func (s *Service) sendConnected(ctx context.Context, to, clientName string, a Ap
 		Preheader: clientName + " was connected to your HawkEye account.", Heading: "An app was connected",
 		Paragraphs:  []string{fmt.Sprintf("%s can now use HawkEye as you in %s, within the access below, until you disconnect it.", clientName, org)},
 		Facts:       []email.Fact{{Label: "App", Value: clientName}, {Label: "Organization", Value: org}, {Label: "Access", Value: access}},
-		ButtonLabel: "Review connected apps", ButtonURL: s.issuer + "/api-keys#connected-apps", Tone: email.ToneAlert, AppBaseURL: s.issuer,
+		ButtonLabel: "Review connected apps", ButtonURL: s.issuer + "/api-keys#connected-apps", AppBaseURL: s.issuer,
 		Note: "If this wasn't you, disconnect it and change your password.",
 	}
 	if err := s.mail.Send(ctx, c.Message("", to, "An app was connected to your HawkEye account")); err != nil {
