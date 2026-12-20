@@ -573,7 +573,7 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .app-footer a, .app-footer .link-button { color: inherit; }
 .danger-zone { border-color: var(--down); }
 .danger-zone h2 { color: var(--down); }
-.legal { max-width: 46rem; margin: 0 auto; padding: 1rem; }
+.legal { flex: 1 0 auto; width: 100%; box-sizing: border-box; max-width: 46rem; margin: 0 auto; padding: 1rem; overflow-wrap: break-word; } /* flex: fills a short page, so the footer after it sits at the bottom; wrap: our email address is wider than a small phone */
 .legal-header { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; }
 .placeholder-banner { padding: .75rem 1rem; border: 2px solid var(--down); border-radius: .5rem; background: color-mix(in srgb, var(--down) 10%, transparent); font-weight: 600; }
 

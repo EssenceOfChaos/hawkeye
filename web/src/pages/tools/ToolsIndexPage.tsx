@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { trackEvent } from '../../analytics'
 import { useAuth } from '../../auth'
 import { brand } from '../../brand'
-import { CookieSettingsButton } from '../../components/CookieBanner'
+import { PageFooter } from '../../components/PageFooter'
 
 /** When the "New" badge on the tools marked isNew goes away by itself. */
 const NEW_UNTIL = Date.parse('2027-03-18T00:00:00Z')
@@ -27,37 +27,37 @@ export function ToolsIndexPage() {
   const signedIn = status === 'authenticated'
   const [showNew] = useState(() => Date.now() < NEW_UNTIL)
   return (
-    <div className="legal tool">
-      <header className="legal-header">
-        <Link to="/" aria-label="HawkEye home"><img src={brand.logoWhite} alt="HawkEye" width={160} height={32} /></Link>
-        <span className="spacer" />
-        {signedIn ? <Link to="/dashboard">Dashboard</Link> : <Link to="/login">Sign in</Link>}
-      </header>
-      <main>
-        <h1>Free website monitoring tools</h1>
-        <p className="tool-intro">Free tools from HawkEye for auditing a website, checking whether a site is up, checking certificates and security headers, looking up DNS records, seeing when a domain expires, reading cron expressions, planning uptime and understanding what downtime costs. No sign-up needed.</p>
-        <ul className="tool-list">
-          {TOOLS.map(({ to, Icon, title, text, isNew }) => (
-            <li key={to} className="card tool-card">
-              <span className="tool-card-icon"><Icon aria-hidden="true" /></span>
-              <h2><Link to={to}>{title}</Link>{isNew && showNew && <>{' '}<span className="d-badge new-badge">New</span></>}</h2>
-              <p>{text}</p>
-            </li>
-          ))}
-        </ul>
-        <section className="card tool-cta" aria-labelledby="tool-cta-h">
-          <h2 id="tool-cta-h">Keep watching, not just checking</h2>
-          <p>These tools check once. HawkEye checks your websites, APIs, cron jobs and DNS records on a schedule and alerts you when an outage is confirmed, then tells you when it is back.</p>
-          <p>
-            <Link className="button primary" to={signedIn ? '/dashboard' : '/register'} onClick={() => trackEvent('tool_cta_click', { tool: 'tools_index' })}>
-              {signedIn ? 'Open dashboard' : 'Create free account'}
-            </Link>
-          </p>
-        </section>
-        <p className="hint">
-          <Link to="/">Home</Link> · <Link to="/contact">Contact us</Link> · <Link to="/privacy">Privacy policy</Link> · <Link to="/terms">Terms of service</Link> · <CookieSettingsButton />
-        </p>
-      </main>
-    </div>
+    <>
+      <div className="legal tool">
+        <header className="legal-header">
+          <Link to="/" aria-label="HawkEye home"><img src={brand.logoWhite} alt="HawkEye" width={160} height={32} /></Link>
+          <span className="spacer" />
+          {signedIn ? <Link to="/dashboard">Dashboard</Link> : <Link to="/login">Sign in</Link>}
+        </header>
+        <main>
+          <h1>Free website monitoring tools</h1>
+          <p className="tool-intro">Free tools from HawkEye for auditing a website, checking whether a site is up, checking certificates and security headers, looking up DNS records, seeing when a domain expires, reading cron expressions, planning uptime and understanding what downtime costs. No sign-up needed.</p>
+          <ul className="tool-list">
+            {TOOLS.map(({ to, Icon, title, text, isNew }) => (
+              <li key={to} className="card tool-card">
+                <span className="tool-card-icon"><Icon aria-hidden="true" /></span>
+                <h2><Link to={to}>{title}</Link>{isNew && showNew && <>{' '}<span className="d-badge new-badge">New</span></>}</h2>
+                <p>{text}</p>
+              </li>
+            ))}
+          </ul>
+          <section className="card tool-cta" aria-labelledby="tool-cta-h">
+            <h2 id="tool-cta-h">Keep watching, not just checking</h2>
+            <p>These tools check once. HawkEye checks your websites, APIs, cron jobs and DNS records on a schedule and alerts you when an outage is confirmed, then tells you when it is back.</p>
+            <p>
+              <Link className="button primary" to={signedIn ? '/dashboard' : '/register'} onClick={() => trackEvent('tool_cta_click', { tool: 'tools_index' })}>
+                {signedIn ? 'Open dashboard' : 'Create free account'}
+              </Link>
+            </p>
+          </section>
+        </main>
+      </div>
+      <PageFooter home />
+    </>
   )
 }
