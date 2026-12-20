@@ -1,25 +1,27 @@
 import { Link } from 'react-router'
 import { brand } from '../brand'
-import { CookieSettingsButton } from '../components/CookieBanner'
+import { PageFooter } from '../components/PageFooter'
 
 function Shell({ title, children, draft = true }: { title: string; children: React.ReactNode; draft?: boolean }) {
   return (
-    <div className="legal">
-      <header className="legal-header">
-        <Link to="/" aria-label="HawkEye home"><img src={brand.logoWhite} alt="HawkEye" width={160} height={32} /></Link>
-      </header>
-      <main>
-        {draft && (
-          <p role="note" className="placeholder-banner">
-          <strong>PLACEHOLDER — DRAFT FOR LEGAL REVIEW.</strong> This text describes how the service is built today so a lawyer can review it. It is not legal advice and
-          is not yet a binding policy. Items in [square brackets] must be completed before launch.
-        </p>
-        )}
-        <h1>{title}</h1>
-        {children}
-        <p className="hint"><Link to="/tools">Free tools</Link> · <Link to="/contact">Contact us</Link> · <Link to="/privacy">Privacy policy</Link> · <Link to="/terms">Terms of service</Link> · <CookieSettingsButton /> · <Link to="/">Home</Link></p>
-      </main>
-    </div>
+    <>
+      <div className="legal">
+        <header className="legal-header">
+          <Link to="/" aria-label="HawkEye home"><img src={brand.logoWhite} alt="HawkEye" width={160} height={32} /></Link>
+        </header>
+        <main>
+          {draft && (
+            <p role="note" className="placeholder-banner">
+            <strong>PLACEHOLDER — DRAFT FOR LEGAL REVIEW.</strong> This text describes how the service is built today so a lawyer can review it. It is not legal advice and
+            is not yet a binding policy. Items in [square brackets] must be completed before launch.
+          </p>
+          )}
+          <h1>{title}</h1>
+          {children}
+        </main>
+      </div>
+      <PageFooter home />
+    </>
   )
 }
 
@@ -170,22 +172,24 @@ export function PrivacyPage() {
 
       <h3>E. Cookies and similar technologies</h3>
       <p>HawkEye always uses the cookies it needs to work. Google Analytics cookies, which measure how the site is used, are set by default, and you can turn them off at any time (see below). We do not use advertising cookies for ad targeting or remarketing; the only advertising-related cookies are the Google and OpenAI conversion-measurement cookies in the table below, and we host our fonts ourselves so your browser does not contact a font provider.</p>
-      <table>
-        <thead><tr><th>Cookie</th><th>Purpose</th><th>Category</th><th>Lifetime</th></tr></thead>
-        <tbody>
-          <tr><td><code>hawkeye_session</code></td><td>Keeps you signed in. HTTP-only, SameSite=Lax, and Secure.</td><td>Strictly necessary</td><td>Up to 14 days, or until you sign out</td></tr>
-          <tr><td><code>hawkeye_social_state</code></td><td>Only while you sign in with Google, GitHub or X: ties the sign-in to your browser, so it can’t be finished from anywhere else. HTTP-only, SameSite=Lax.</td><td>Strictly necessary</td><td>10 minutes, or until you return from the provider</td></tr>
-          <tr><td><code>hawkeye_last_sign_in</code> (local storage)</td><td>Remembers which way you last signed in on this browser (Google, GitHub, X, or email and password, never your email address), to mark it “Last used” on the sign-in page.</td><td>Functional</td><td>Until you clear your browser’s site data</td></tr>
-          <tr><td><code>hawkeye_plan_choice</code> (local storage)</td><td>Remembers the paid plan you picked before signing up, so verifying your email address leads back to it. Never sent to us.</td><td>Functional</td><td>Until your email address is verified, or 7 days</td></tr>
-          <tr><td><code>csrf_token</code></td><td>Protects your account against cross-site request forgery.</td><td>Strictly necessary</td><td>Up to 24 hours</td></tr>
-          <tr><td><code>hawkeye_analytics</code></td><td>Remembers your analytics choice (on or off) if you use “Cookie settings.”</td><td>Strictly necessary</td><td>1 year</td></tr>
-          <tr><td><code>_ga</code>, <code>_ga_ZNT8EMTFGY</code></td><td>Set by Google Analytics, unless you turn analytics off, to tell visitors and sessions apart and measure site usage.</td><td>Analytics (opt-out)</td><td>Up to 2 years</td></tr>
-          <tr><td><code>_gcl_au</code>, <code>_gcl_aw</code></td><td>Set by the Google tag for Google Ads conversion measurement, unless you turn analytics off, to connect a visit that began with one of our ads to a later purchase. <code>_gcl_aw</code> is set only when you arrive from a Google ad.</td><td>Advertising measurement (opt-out)</td><td>Up to 90 days</td></tr>
-          <tr><td><code>__oppref</code></td><td>Set by the OpenAI Ads pixel, unless you turn analytics off, when you arrive from an ad in ChatGPT, to connect that visit to a later sign-up or purchase. Our servers read it when you sign up or go to checkout, to report those events to OpenAI.</td><td>Advertising measurement (opt-out)</td><td>30 days from your last visit from an OpenAI ad</td></tr>
-          <tr><td><code>hawkeye_first_touch</code> (local storage)</td><td>Remembers how you first arrived (campaign tags, the kind of ad, the linking site and your first page) until you create an account, unless you turn analytics off. Kept by HawkEye only; see “How you found us” in Section C.</td><td>Analytics (opt-out)</td><td>Up to 90 days, or until you create an account</td></tr>
-          <tr><td><code>__obref</code></td><td>Set by the OpenAI Ads pixel, unless you turn analytics off: a random reference for your browser on our site, used for the same measurement (our servers include it in the same reports).</td><td>Advertising measurement (opt-out)</td><td>1 year</td></tr>
-        </tbody>
-      </table>
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th>Cookie</th><th>Purpose</th><th>Category</th><th>Lifetime</th></tr></thead>
+          <tbody>
+            <tr><td><code>hawkeye_session</code></td><td>Keeps you signed in. HTTP-only, SameSite=Lax, and Secure.</td><td>Strictly necessary</td><td>Up to 14 days, or until you sign out</td></tr>
+            <tr><td><code>hawkeye_social_state</code></td><td>Only while you sign in with Google, GitHub or X: ties the sign-in to your browser, so it can’t be finished from anywhere else. HTTP-only, SameSite=Lax.</td><td>Strictly necessary</td><td>10 minutes, or until you return from the provider</td></tr>
+            <tr><td><code>hawkeye_last_sign_in</code> (local storage)</td><td>Remembers which way you last signed in on this browser (Google, GitHub, X, or email and password, never your email address), to mark it “Last used” on the sign-in page.</td><td>Functional</td><td>Until you clear your browser’s site data</td></tr>
+            <tr><td><code>hawkeye_plan_choice</code> (local storage)</td><td>Remembers the paid plan you picked before signing up, so verifying your email address leads back to it. Never sent to us.</td><td>Functional</td><td>Until your email address is verified, or 7 days</td></tr>
+            <tr><td><code>csrf_token</code></td><td>Protects your account against cross-site request forgery.</td><td>Strictly necessary</td><td>Up to 24 hours</td></tr>
+            <tr><td><code>hawkeye_analytics</code></td><td>Remembers your analytics choice (on or off) if you use “Cookie settings.”</td><td>Strictly necessary</td><td>1 year</td></tr>
+            <tr><td><code>_ga</code>, <code>_ga_ZNT8EMTFGY</code></td><td>Set by Google Analytics, unless you turn analytics off, to tell visitors and sessions apart and measure site usage.</td><td>Analytics (opt-out)</td><td>Up to 2 years</td></tr>
+            <tr><td><code>_gcl_au</code>, <code>_gcl_aw</code></td><td>Set by the Google tag for Google Ads conversion measurement, unless you turn analytics off, to connect a visit that began with one of our ads to a later purchase. <code>_gcl_aw</code> is set only when you arrive from a Google ad.</td><td>Advertising measurement (opt-out)</td><td>Up to 90 days</td></tr>
+            <tr><td><code>__oppref</code></td><td>Set by the OpenAI Ads pixel, unless you turn analytics off, when you arrive from an ad in ChatGPT, to connect that visit to a later sign-up or purchase. Our servers read it when you sign up or go to checkout, to report those events to OpenAI.</td><td>Advertising measurement (opt-out)</td><td>30 days from your last visit from an OpenAI ad</td></tr>
+            <tr><td><code>hawkeye_first_touch</code> (local storage)</td><td>Remembers how you first arrived (campaign tags, the kind of ad, the linking site and your first page) until you create an account, unless you turn analytics off. Kept by HawkEye only; see “How you found us” in Section C.</td><td>Analytics (opt-out)</td><td>Up to 90 days, or until you create an account</td></tr>
+            <tr><td><code>__obref</code></td><td>Set by the OpenAI Ads pixel, unless you turn analytics off: a random reference for your browser on our site, used for the same measurement (our servers include it in the same reports).</td><td>Advertising measurement (opt-out)</td><td>1 year</td></tr>
+          </tbody>
+        </table>
+      </div>
       <p>
         The sign-in, security, and cookie-choice cookies are strictly necessary to provide the Service you ask for. The Google Analytics, Google Ads, and OpenAI Ads measurement cookies, and the record of how you found us, are not, so you are free to refuse them: use the “Cookie settings” link at the bottom
         of our pages and choose “Turn off analytics,” which stops Google Analytics, Google Ads, and OpenAI Ads measurement, deletes their cookies, and deletes the record of how you found us. If your browser sends a Global Privacy Control signal, we treat that as turning analytics off. You can also block or delete cookies in your browser settings, or install Google’s <a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener noreferrer">Analytics opt-out browser add-on</a>; the Service works the same without them. Google’s handling of the data is described in its

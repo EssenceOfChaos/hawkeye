@@ -215,7 +215,7 @@ describe('legal pages', () => {
     expect(text).not.toMatch(/PLACEHOLDER/)
     for (const days of ['7 days', '90 days', '365 days']) expect(text).toContain(days)
     expect(screen.getAllByRole('link', { name: 'customer_support@hawkeye.observer' })[0]).toHaveAttribute('href', 'mailto:customer_support@hawkeye.observer')
-    expect(screen.getAllByRole('link', { name: 'Terms of service' }).length).toBeGreaterThan(0)
+    expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', '/terms')
   })
 
   it('the privacy policy names every service provider and cookie the app really uses', () => {

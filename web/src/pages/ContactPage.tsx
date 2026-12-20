@@ -7,8 +7,7 @@ import { api, ApiError } from '../api'
 import { Alert } from '../components/Alert'
 import { useAuth } from '../auth'
 import { Field } from '../components/Field'
-import { STATUS_URL } from '../brand'
-import { CookieSettingsButton } from '../components/CookieBanner'
+import { PageFooter } from '../components/PageFooter'
 import { SiteHeader } from '../components/SiteHeader'
 
 interface Category {
@@ -161,9 +160,9 @@ export function ContactPage() {
               )}
             </>
           )}
-          <p className="hint"><a href={STATUS_URL}>HawkEye status</a> · <Link to="/tools">Free tools</Link> · <Link to="/privacy">Privacy policy</Link> · <Link to="/terms">Terms of service</Link> · <CookieSettingsButton /> · <Link to="/">Home</Link></p>
         </main>
       </div>
+      <PageFooter home />
     </>
   )
 }

@@ -1,7 +1,6 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { STATUS_URL } from '../brand'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
-import { CookieSettingsButton } from './CookieBanner'
+import { PageFooter } from './PageFooter'
 import { api, type BillingSubscription } from '../api'
 import { hasPendingPurchase, reportPurchaseIfPaid } from '../purchaseConversion'
 import { Alert } from './Alert'
@@ -134,12 +133,7 @@ export function Layout() {
           </Suspense>
         )}
       </main>
-      <footer className="app-footer">
-        {/* Each dot is held to the link before it (a no-break space), so a line that wraps on a phone never starts with one. */}
-        <Link to="/docs">Docs</Link>{'\u00a0· '}<Link to="/tools">Free tools</Link>{'\u00a0· '}<Link to="/contact">Contact</Link>{'\u00a0· '}
-        <a href={STATUS_URL}>Status</a>{'\u00a0· '}<Link to="/privacy">Privacy</Link>{'\u00a0· '}<Link to="/terms">Terms</Link>{'\u00a0· '}
-        <CookieSettingsButton />
-      </footer>
+      <PageFooter />
     </>
   )
 }

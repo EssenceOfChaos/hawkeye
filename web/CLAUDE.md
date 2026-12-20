@@ -40,6 +40,11 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
 - Home, docs, compare, contact and about share `src/components/SiteHeader.tsx`. A new link goes there once; check that the row still fits just above
   860 px, where the links move behind the Menu button.
 
+## Footers
+
+- Smaller public pages (contact, tools, docs, legal) and the signed-in app end with `src/components/PageFooter.tsx`, placed after the page's content
+  container, not inside it, so it is centered and sits at the bottom. Marketing pages use `SiteFooter`.
+
 ## Width of public pages
 
 - Sections share `--page` (the widest they get) and `--gutter` (the space kept from the edge of the screen), set at the top of `src/index.css`. Use them

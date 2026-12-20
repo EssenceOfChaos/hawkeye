@@ -1,8 +1,7 @@
 import { ChevronDownIcon } from '@heroicons/react/24/outline'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
-import { STATUS_URL } from '../../brand'
-import { CookieSettingsButton } from '../../components/CookieBanner'
+import { PageFooter } from '../../components/PageFooter'
 import { SiteHeader } from '../../components/SiteHeader'
 import { DOC_GROUPS, DOCS } from './docs'
 import { DocsSearch } from './DocsSearch'
@@ -47,12 +46,8 @@ function DocsShell({ home = false, children }: { home?: boolean; children: React
           <DocsNav search={!home} />
           <main>{children}</main>
         </div>
-        <p className="hint">
-          <Link to="/">Home</Link> · <Link to="/tools">Free tools</Link> · <Link to="/contact">Contact us</Link> · <a href={STATUS_URL}>HawkEye status</a> ·{' '}
-          <Link to="/privacy">Privacy policy</Link> ·{' '}
-          <Link to="/terms">Terms of service</Link> · <CookieSettingsButton />
-        </p>
       </div>
+      <PageFooter home />
     </>
   )
 }
