@@ -81,8 +81,15 @@ describe('LandingPage', () => {
     renderLanding((url) =>
       url.includes('/plans') ? json(200, { plans, billing_enabled: true }) : json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } }),
     )
-    expect(await screen.findByRole('link', { name: 'Sign up, then choose Pro' })).toHaveAttribute('href', '/register')
+    expect(await screen.findByRole('link', { name: 'Start with Pro' })).toHaveAttribute('href', '/register')
     expect(screen.queryByRole('button', { name: /open soon/i })).not.toBeInTheDocument()
+  })
+
+  it('sets up in three steps, with importing an API as another way to do the first', () => {
+    renderLanding(() => json(200, { plans: [] }))
+    const steps = within(screen.getByRole('heading', { name: 'Up and running in a few clicks.' }).closest('section')!).getAllByRole('listitem')
+    expect(steps.map((s) => within(s).getByRole('heading').textContent)).toEqual(['01 Enter your domain', '02 Get notified when something changes', '03 Investigate and move forward'])
+    expect(steps[0]).toHaveTextContent(/OpenAPI, Swagger or Postman/)
   })
 
   it('never words the free plan like a trial that runs out', async () => {

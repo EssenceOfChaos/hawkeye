@@ -99,6 +99,9 @@ Use a different card per independent scenario (Stripe notes card-level state can
 
 ## Flow
 
+A pricing card's button ("Start with Pro") carries the plan through sign-up to `/billing?plan=pro[&interval=year]`, which offers payment for it first. Checkout
+needs a verified email address, so until then the browser remembers the plan (`web/src/planChoice.ts`) and the verification page leads back to it.
+
 ```
 Browser ──POST /billing/checkout-session {plan, interval?}──▶ API  (owner + verified email; price from config; creates + stores the Stripe customer first; nothing granted)
 Browser ◀── redirect URL ── API ;  Browser ──▶ Stripe Checkout ──▶ back to /billing?checkout=success   (still nothing granted)

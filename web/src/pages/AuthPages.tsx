@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type SubmitEvent } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { api, ApiError } from '../api'
 import { afterLoginPath } from '../navigation'
+import { planChoicePath } from '../planChoice'
 import { Alert } from '../components/Alert'
 import { useAuth } from '../auth'
 import { BrandMark } from '../components/Brand'
@@ -157,7 +158,7 @@ export function LoginPage() {
         </div>
       </form>
       <p><Link to="/forgot-password">Forgot your password?</Link></p>
-      <p>No account? <Link to="/register">Sign up free</Link></p>
+      <p>No account? <Link to="/register" state={location.state}>Sign up free</Link></p>
     </section>
   )
 }
@@ -169,6 +170,8 @@ export function RegisterPage() {
   const { error, busy, run } = useSubmit()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  // The plan from a pricing card's "Start with Pro"; signing up then leads to the billing page (`from`), where it is paid for.
+  const plan = (location.state as { plan?: string } | null)?.plan
 
   function onSubmit(e: SubmitEvent) {
     e.preventDefault()
@@ -182,7 +185,11 @@ export function RegisterPage() {
     <section className="card narrow">
       <BrandMark linkHome />
       <h1>Start with a clearer view</h1>
-      <p>Create your free HawkEye account and bring your website monitoring into one place. Monitor up to 5 websites free; no credit card needed.</p>
+      {plan ? (
+        <p>Create your HawkEye account, then pay for {plan} at checkout. You aren’t charged before&nbsp;that.</p>
+      ) : (
+        <p>Create your free HawkEye account and bring your website monitoring into one place. Monitor up to 5 websites free; no credit card needed.</p>
+      )}
       <p className="hint">By creating an account you agree to the <Link to="/terms">Terms</Link> and the <Link to="/privacy">Privacy policy</Link>.</p>
       <SocialChoice next={afterLoginPath(location.state)} />
       <form onSubmit={onSubmit}>
@@ -190,7 +197,7 @@ export function RegisterPage() {
         <Field label="Password" type="password" autoComplete="new-password" required minLength={10} maxLength={128}
           hint="At least 10 characters." value={password} onChange={(e) => setPassword(e.target.value)} error={error?.fields.password} />
         <FormError error={error} />
-        <button type="submit" disabled={busy}>Create free account</button>
+        <button type="submit" disabled={busy}>{plan ? 'Create account' : 'Create free account'}</button>
       </form>
       <p>Already registered? <Link to="/login" state={location.state}>Sign in</Link></p>
     </section>
@@ -262,6 +269,7 @@ export function VerifyEmailPage() {
   const token = useTokenFromUrl()
   const { refresh } = useAuth()
   const [state, setState] = useState<'working' | 'ok' | 'failed'>('working')
+  const [payment] = useState(planChoicePath) // a plan picked before signing up, still to be paid for
 
   useEffect(() => {
     let canceled = false
@@ -281,7 +289,7 @@ export function VerifyEmailPage() {
       <BrandMark linkHome />
       <h1>Email verification</h1>
       {state === 'working' && <p role="status">Verifying…</p>}
-      {state === 'ok' && <p role="status">Your email address is verified. <Link to="/monitors">Continue</Link></p>}
+      {state === 'ok' && <p role="status">Your email address is verified. {payment ? <Link to={payment}>Continue to payment</Link> : <Link to="/monitors">Continue</Link>}</p>}
       {state === 'failed' && <Alert>This link is invalid or has expired. Sign in and request a new one.</Alert>}
     </section>
   )

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { type BillingInterval, type Plan } from '../api'
 import { usePlans } from '../hooks'
+import { billingPath } from '../planChoice'
 import { useAuth } from '../auth'
 import { brand } from '../brand'
 import { AnimatedScout } from '../components/AnimatedScout'
@@ -95,8 +96,7 @@ const AUDIENCES = [
 // "Set up from your domain" (internal/discovery, SetupPage: the useful suggestions are preselected, one button adds them) and the OpenAPI/Postman
 // import (OpenApiImportPage). Keep this in step with what those pages do.
 const STEPS = [
-  { title: 'Enter your domain', text: 'HawkEye suggests monitors for your website, APIs, certificate, domain and mail records. Add them in one click.' },
-  { title: 'Or import your API', text: 'Upload an OpenAPI, Swagger or Postman file and get a check for every endpoint.' },
+  { title: 'Enter your domain', text: 'HawkEye suggests monitors for your website, APIs, certificate, domain and mail records. Add them in one click, or upload an OpenAPI, Swagger or Postman file to check every endpoint.' },
   { title: 'Get notified when something changes', text: 'Confirmed failures open an incident and alert you by email, chat, PagerDuty or webhook.' },
   { title: 'Investigate and move forward', text: 'Review the incident. HawkEye resolves it when checks recover.' },
 ]
@@ -118,6 +118,7 @@ const FAQ = [
 export function PlanCard({ plan, previous, featured, billingEnabled, signedIn, interval = 'month' }: {
   plan: Plan; previous?: Plan; featured: boolean; billingEnabled: boolean; signedIn: boolean; interval?: BillingInterval
 }) {
+  const chosen = billingPath(plan.code, interval)
   const card = (
     <div className={`plan${featured ? ' featured' : ''}`}>
       <h3>{plan.name}</h3>
@@ -125,7 +126,10 @@ export function PlanCard({ plan, previous, featured, billingEnabled, signedIn, i
       {plan.monthly_price_cents === 0 ? (
         <Link className="button primary" to="/register">Create free account</Link>
       ) : billingEnabled ? (
-        <Link className="button primary" to={signedIn ? (interval === 'year' ? '/billing?interval=year' : '/billing') : '/register'}>{signedIn ? `Choose ${plan.name}` : `Sign up, then choose ${plan.name}`}</Link>
+        // Signed out, the choice goes along through sign-up, which shows it and then opens the billing page with this plan ready to pay for.
+        <Link className="button primary" to={signedIn ? chosen : '/register'} state={signedIn ? undefined : { from: chosen, plan: plan.name }}>
+          {signedIn ? `Choose ${plan.name}` : `Start with ${plan.name}`}
+        </Link>
       ) : (
         <button disabled>Paid plans open soon</button>
       )}

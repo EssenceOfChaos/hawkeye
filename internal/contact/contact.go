@@ -169,7 +169,7 @@ func (s *Service) Acknowledge(ctx context.Context, in Submission, ref string) {
 	c := email.Content{
 		Preheader: "We received your message and will reply by email.", Heading: "We received your message",
 		Paragraphs: []string{
-			"Thanks for contacting HawkEye. We have your message and will reply to this email address.",
+			"Thanks for contacting HawkEye. We have your message and will reply to this email address. Estimated response time: less than 24 hours.",
 			"Your reference is " + ref + ". Please quote it if you write to us again about this.",
 		},
 		Facts: []email.Fact{{Label: "Topic", Value: cat.Label}, {Label: "Reference", Value: ref}},

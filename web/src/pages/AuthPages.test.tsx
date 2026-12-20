@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../AuthProvider'
 import { ConfirmAlertAddressPage, LoginPage, RegisterPage, ResetPasswordPage, UnsubscribePage, VerifyEmailPage } from './AuthPages'
+import { forgetPlanChoice, rememberPlanChoice } from '../planChoice'
 
 afterEach(() => vi.unstubAllGlobals())
 beforeEach(() => {
@@ -60,6 +61,13 @@ describe('one-time tokens in links', () => {
     expect(await screen.findByText(/Your email address is verified/)).toBeInTheDocument()
     expect(screen.getByTestId('where')).not.toHaveTextContent('VERIFY456')
     expect(posts.some((p) => p.url.endsWith('/auth/verify-email') && p.body.token === 'VERIFY456')).toBe(true)
+  })
+
+  it('goes back to the plan chosen before signing up, once the email address is verified', async () => {
+    rememberPlanChoice('pro', 'year')
+    mount('/verify-email?token=VERIFY456')
+    expect(await screen.findByRole('link', { name: 'Continue to payment' })).toHaveAttribute('href', '/billing?plan=pro&interval=year')
+    forgetPlanChoice()
   })
 
   it('removes the token and confirms the alert address', async () => {
@@ -133,7 +141,7 @@ describe('the logo on the account pages', () => {
 })
 
 describe('after signing up', () => {
-  async function signUp(state: unknown) {
+  async function signUp(state: unknown, button = 'Create free account') {
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
       if (init?.method === 'POST' && url.includes('/auth/register')) return json(201, { user: { id: 'u', email: 'a@b.co', email_verified_at: null }, organizations: [] })
       if (url.includes('/auth/me')) return json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })
@@ -151,7 +159,7 @@ describe('after signing up', () => {
     )
     await userEvent.type(screen.getByLabelText('Email'), 'a@b.co')
     await userEvent.type(screen.getByLabelText(/Password/), 'a-long-enough-password')
-    await userEvent.click(screen.getByRole('button', { name: 'Create free account' }))
+    await userEvent.click(screen.getByRole('button', { name: button }))
     return (await screen.findByTestId('where')).textContent
   }
 
@@ -161,6 +169,29 @@ describe('after signing up', () => {
 
   it('opens the dashboard when there is nowhere else to go', async () => {
     expect(await signUp(null)).toBe('/dashboard')
+  })
+
+  it('goes on to pay for the plan chosen on a pricing card, and says so before creating the account', async () => {
+    const landed = signUp({ from: '/billing?plan=pro&interval=year', plan: 'Pro' }, 'Create account')
+    expect(screen.getByText(/then pay for Pro at checkout/)).toBeInTheDocument()
+    expect(screen.queryByText(/no credit card needed/)).not.toBeInTheDocument()
+    expect(await landed).toBe('/billing?plan=pro&interval=year')
+  })
+
+  it('keeps the chosen plan when going from sign-in to sign-up', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => (url.includes('/auth/me') ? json(401, {}) : json(200, { providers: [] }))))
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/login', state: { from: '/billing?plan=pro', plan: 'Pro' } }]}>
+        <AuthProvider>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+          </Routes>
+        </AuthProvider>
+      </MemoryRouter>,
+    )
+    await userEvent.click(screen.getByRole('link', { name: 'Sign up free' }))
+    expect(screen.getByText(/then pay for Pro at checkout/)).toBeInTheDocument()
   })
 
   it('never follows an address on another site', async () => {

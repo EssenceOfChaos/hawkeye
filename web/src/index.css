@@ -321,6 +321,7 @@ a.button.primary, button.primary, .button.primary { background: linear-gradient(
 .plan-aura { display: flex; flex: 1; --d-aura-radius: .75rem; --d-aura-padding: .1875rem; }
 .plan-aura > .plan, .plan-aura > .plan.featured { flex: 1; border: 0; background: linear-gradient(180deg, #102a4b, #0b1f38); } /* opaque, so the aura ring does not bleed through the card */
 .plan h3 { margin: 0; }
+.plan > .button { text-align: center; } /* a link as wide as the card: a <button> centers its label by itself */
 .shots { display: grid; grid-template-columns: 1.55fr 1fr; gap: 1.5rem; align-items: start; margin-top: 1.5rem; }
 .shots-side { display: grid; gap: 1.5rem; }
 .shot { margin: 0; perspective: 1100px; }

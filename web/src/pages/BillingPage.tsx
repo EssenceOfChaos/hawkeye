@@ -12,7 +12,8 @@ import { PageIcon } from '../components/Brand'
 import { redirectTo } from '../navigation'
 import { checkoutCents, markCheckoutReturn, reportPurchaseIfPaid } from '../purchaseConversion'
 import { trackCheckoutStarted } from '../analytics'
-import { shortInterval } from '../format'
+import { formatMoney, shortInterval } from '../format'
+import { forgetPlanChoice, rememberPlanChoice } from '../planChoice'
 import { useConfirm } from '../components/useConfirm'
 
 const POLL_MS = 3000
@@ -99,6 +100,13 @@ export function BillingPage() {
     }
   }
 
+  function buy(p: Plan) {
+    void go(p.code, '/billing/checkout-session', shown === 'year' ? { plan: p.code, interval: 'year' } : { plan: p.code },
+      (r) => {
+        if (r.conversion_event_id) trackCheckoutStarted(checkoutCents(p, shown), p.code, shown, r.conversion_event_id)
+      })
+  }
+
   async function cancel() {
     if (!(await confirm({
       title: 'Cancel your subscription?',
@@ -133,6 +141,14 @@ export function BillingPage() {
         : !isOwner
           ? 'Only the organization owner can change the plan.'
           : ''
+  // Arriving from a pricing card (/billing?plan=pro), often straight after signing up: that plan comes first, ready to pay for.
+  const chosen = sub && !sub.paid_access && sub.billing_enabled ? plans.find((p) => p.code === params.get('plan') && p.monthly_price_cents > 0) : undefined
+  const chosenCode = chosen?.code
+  useEffect(() => {
+    if (!chosenCode) return
+    if (verified) forgetPlanChoice()
+    else rememberPlanChoice(chosenCode, shown)
+  }, [chosenCode, shown, verified])
 
   return (
     <>
@@ -155,6 +171,23 @@ export function BillingPage() {
       )}
       {error && <Alert>{error}</Alert>}
       {!sub && !error && <p role="status"><span className="d-loading d-loading-spinner d-loading-sm" aria-hidden="true" /> Loading…</p>}
+
+      {chosen && (
+        <section className="card" aria-labelledby="chosen-h">
+          <h2 id="chosen-h">You chose {chosen.name}</h2>
+          <p>
+            <strong>{shown === 'year' && chosen.annual_price_cents != null ? `${formatMoney(chosen.annual_price_cents)} a year` : `${formatMoney(chosen.monthly_price_cents)} a month`}</strong>.{' '}
+            Your plan starts as soon as your payment is confirmed.
+          </p>
+          {canBuy ? (
+            <button className="primary" disabled={busy !== null} onClick={() => buy(chosen)}>{busy === chosen.code ? 'Redirecting…' : 'Continue to payment'}</button>
+          ) : !verified ? (
+            <p>First, open the link we sent to <strong>{user?.email}</strong> to verify your email address. It brings you back to {chosen.name}.</p>
+          ) : (
+            <p className="hint">{whyNot}</p>
+          )}
+        </section>
+      )}
 
       {sub && status && usage && (
         <section className="card" aria-labelledby="cur-h">
@@ -215,10 +248,7 @@ export function BillingPage() {
                   <PlanDetails plan={p} previous={plans[i - 1]} interval={shown} />
                   {!current && p.monthly_price_cents > 0 && !sub.paid_access && (
                     <button className="primary" disabled={!canBuy || busy !== null}
-                      onClick={() => void go(p.code, '/billing/checkout-session', shown === 'year' ? { plan: p.code, interval: 'year' } : { plan: p.code },
-                        (r) => {
-                          if (r.conversion_event_id) trackCheckoutStarted(checkoutCents(p, shown), p.code, shown, r.conversion_event_id)
-                        })}>
+                      onClick={() => buy(p)}>
                       {busy === p.code ? 'Redirecting…' : `Choose ${p.name}`}
                     </button>
                   )}

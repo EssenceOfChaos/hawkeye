@@ -88,8 +88,9 @@ function RequireAuth() {
   const location = useLocation()
   usePreloadSignedIn()
   if (status === 'loading') return <PageLoading />
-  // Remember where they were going (an emailed "add your first website" link, say) so signing in brings them back to it.
-  if (status === 'anonymous') return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  // Remember where they were going (an emailed "add your first website" link, say) so signing in brings them back to it. The query goes along: it has the
+  // token of a "verify your email address" link or the plan to pay for. Router state keeps it out of the sign-in page's address.
+  if (status === 'anonymous') return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
   return <Layout />
 }
 

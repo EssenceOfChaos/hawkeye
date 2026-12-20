@@ -98,6 +98,7 @@ export function ContactPage() {
               <p>
                 Your reference is <strong className="mono">{reference}</strong>. We’ve sent a confirmation to <strong>{email}</strong> and will reply to that address.
               </p>
+              <p>Estimated response time: <strong>less than 24 hours</strong></p>
               <p className="hint">Can’t find the confirmation? Check your spam folder, and quote the reference if you write to us again.</p>
               <p><Link to={user ? '/dashboard' : '/'}>{user ? 'Back to the dashboard' : 'Back to the home page'}</Link></p>
             </section>
