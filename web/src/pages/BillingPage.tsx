@@ -130,7 +130,8 @@ export function BillingPage() {
   const status = sub ? statusText(sub) : null
   const annual = Boolean(sub?.billing_enabled && sub.annual_billing_enabled)
   // A paying organization sees its plans priced the way it pays; otherwise the chosen period (monthly unless yearly is offered and picked).
-  const shown: BillingInterval = sub?.paid_access ? (sub.billing_interval ?? 'month') : annual ? period : 'month'
+  const picked: BillingInterval = annual ? period : 'month'
+  const shown: BillingInterval = sub?.paid_access ? (sub.billing_interval ?? 'month') : picked
   const canBuy = Boolean(sub?.billing_enabled && isOwner && verified && !sub?.paid_access)
   const whyNot = !sub
     ? ''
@@ -147,8 +148,8 @@ export function BillingPage() {
   useEffect(() => {
     if (!chosenCode) return
     if (verified) forgetPlanChoice()
-    else rememberPlanChoice(chosenCode, shown)
-  }, [chosenCode, shown, verified])
+    else rememberPlanChoice(chosenCode, picked)
+  }, [chosenCode, picked, verified])
 
   return (
     <>
