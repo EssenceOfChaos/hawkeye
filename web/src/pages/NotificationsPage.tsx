@@ -385,7 +385,7 @@ export function NotificationsPage() {
       {coverage && <CoverageWarning coverage={coverage} />}
       {secret && (
         <Alert tone="warning" role="status">
-          Signing secret: <code>{secret}</code>. Copy it now — it is not shown again. HawkEye signs every request with it (HMAC-SHA256 in the <code>X-HawkEye-Signature</code> header), so your server can check a request is genuine.
+          Signing secret: <code>{secret}</code>. Copy it now — it is not shown again. HawkEye signs every request with it (HMAC-SHA256 in the <code>X-HawkEye-Signature</code> header), so your server can check a request is genuine. <Link to="/docs/webhooks#verify">How to check it</Link>
         </Alert>
       )}
       {items === null && !error && <p role="status"><span className="d-loading d-loading-spinner d-loading-sm" aria-hidden="true" /> Loading…</p>}

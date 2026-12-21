@@ -989,6 +989,8 @@ resolve carries only the key and `dedup_key`. Alert routing by tag, delays and q
 
 ### Webhook and chat alerts
 
+The public guide for customers is `/docs/webhooks` (`web/src/pages/docs/docsArticles.tsx`): keep it in step with what is written here.
+
 Every enabled, verified destination receives outage, recovery, certificate-expiry and domain-expiry alerts through the same durable queue as email (retries with backoff, at-least-once). A 2xx is success; 408, 429, 5xx and network errors are retried; any other 4xx (for example 404/410 for a revoked URL) fails the delivery permanently. Requests go through the SSRF-safe client, so private addresses are refused.
 
 Webhook requests are `POST` with `Content-Type: application/json` and these headers: `X-HawkEye-Event` (`outage`, `recovery`, `ssl_expiry`, `domain_expiry`, `slow`, `slow_recovery`, `dns_change`, `dns_change_closed`, `flapping`, `flapping_ended`, `location_offline`, `location_online`, `test`), `X-HawkEye-Delivery` (stable across retries; use it to drop duplicates), `X-HawkEye-Timestamp` (Unix seconds) and `X-HawkEye-Signature` = `sha256=` + hex HMAC-SHA256 of `"<timestamp>.<raw body>"` keyed with the signing secret. Reject requests whose signature does not match or whose timestamp is old. Body:

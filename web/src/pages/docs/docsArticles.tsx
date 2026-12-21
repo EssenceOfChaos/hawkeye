@@ -678,7 +678,7 @@ export function Alerts() {
           and its recovery resolves that incident by itself. Slowdowns work the same way. Certificate and domain warnings open an incident that stays
           open until you resolve it in PagerDuty. When you add the key, HawkEye opens a test incident and resolves it at once.
         </li>
-        <li><strong>Webhooks</strong>: a signed JSON request to your own endpoint, for anything else.</li>
+        <li><strong>Webhooks</strong>: a signed JSON request to your own endpoint, for anything else. See <Link to="/docs/webhooks">Webhooks</Link>.</li>
       </ul>
       <p>Use <strong>Send test</strong> on the Alerts page to check that a destination works. A test alert says plainly that nothing is wrong.</p>
 
@@ -1552,6 +1552,220 @@ docker run -d --name hawkeye-agent --restart unless-stopped \\
         </li>
       </ul>
       <p>Only monitor systems you run or are authorized to monitor.</p>
+    </>
+  )
+}
+
+// Checked against internal/notifications (buildWebhook, buildRequest, Sign) and the dispatcher's retries. The example request was made by that code,
+// and both signature examples were run against it.
+const WEBHOOK_EXAMPLE = `POST /hooks/hawkeye HTTP/1.1
+Content-Type: application/json
+User-Agent: HawkEye-Alerts/1
+X-HawkEye-Event: outage
+X-HawkEye-Delivery: 7d3c2b1a-0000-4000-8000-00000000abcd
+X-HawkEye-Timestamp: 1797861795
+X-HawkEye-Signature: sha256=be099e3dfc4a9d75aab53c5319b9d36cbfb6d7a90c06193b22346224a47cbfaf
+
+{
+  "event": "outage",
+  "sent_at": "2026-12-21T14:03:15Z",
+  "monitor": {
+    "id": "0b6f9a52-6c1e-4f43-9d0e-2a7d51c3e8f1",
+    "name": "Shop checkout",
+    "type": "http",
+    "url": "https://shop.example.com/checkout"
+  },
+  "incident": {
+    "started_at": "2026-12-21T14:02:47Z",
+    "resolved_at": null,
+    "cause": "Received HTTP 503",
+    "snapshot": {
+      "response": {
+        "status_code": 503,
+        "content_type": "text/html",
+        "size_bytes": 162,
+        "server_addr": "203.0.113.10",
+        "timings": { "dns_ms": 4, "connect_ms": 21, "tls_ms": 38, "wait_ms": 1204, "redirects": 0 }
+      },
+      "changes": [{ "field": "status", "before": "200", "after": "503" }],
+      "locations": [
+        { "region": "eu-central", "name": "Frankfurt", "status": "down", "error": "Received HTTP 503", "checked_at": "2026-12-21T14:02:47Z" }
+      ]
+    }
+  },
+  "url": "https://hawkeye.observer/incidents"
+}`
+
+const VERIFY_NODE = `import crypto from 'node:crypto'
+
+// rawBody: the request body exactly as it arrived (a Buffer or string), before any JSON parsing.
+export function verifyHawkEye(rawBody, headers, secret) {
+  const timestamp = headers['x-hawkeye-timestamp'] ?? ''
+  const signature = headers['x-hawkeye-signature'] ?? ''
+  if (!/^\\d+$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false // more than 5 minutes off: refuse
+  const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(\`\${timestamp}.\`).update(rawBody).digest('hex')
+  return signature.length === expected.length && crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))
+}`
+
+const VERIFY_PYTHON = `import hashlib
+import hmac
+import time
+
+
+def verify_hawkeye(raw_body: bytes, headers, secret: str) -> bool:
+    """raw_body: the request body exactly as it arrived, before any JSON parsing."""
+    timestamp = headers.get("X-HawkEye-Timestamp", "")
+    signature = headers.get("X-HawkEye-Signature", "")
+    if not timestamp.isdigit() or abs(time.time() - int(timestamp)) > 300:
+        return False  # more than 5 minutes off: refuse
+    expected = "sha256=" + hmac.new(secret.encode(), timestamp.encode() + b"." + raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(signature, expected)`
+
+export function WebhooksDocs() {
+  return (
+    <>
+      <p>
+        A webhook sends each HawkEye alert to your own address as a signed JSON request. Use it to connect HawkEye to anything it doesn’t send to
+        directly: your own code, a ticketing system, or an automation tool such as n8n or Zapier that can receive a webhook.
+      </p>
+
+      <h2 id="add">Add a webhook</h2>
+      <ol>
+        <li>Open <strong>Alerts</strong> in HawkEye and choose <strong>Webhook</strong> as the channel.</li>
+        <li>Enter your endpoint’s address and choose <strong>Add destination</strong>.</li>
+        <li>
+          HawkEye sends a signed <code>test</code> request first and saves the webhook only if your endpoint answers with a 2xx status. Then it shows the
+          webhook’s <strong>signing secret</strong>, which starts with <code>whsec_</code>. Copy it now: it is shown only once.
+        </li>
+      </ol>
+      <p>
+        The address must use HTTPS on the standard port (443) and a host name, not an IP address, and it must be reachable from the internet. Only the
+        organization’s owner can add destinations, after verifying their email address. Like any destination, a webhook can get alerts for all monitors or
+        only for monitors with chosen tags, and <strong>Send test</strong> on the Alerts page sends another test request.
+      </p>
+
+      <h2 id="request">What HawkEye sends</h2>
+      <p>Every alert is a <code>POST</code> with a JSON body and these headers:</p>
+      <ul>
+        <li><code>X-HawkEye-Event</code>: what happened, such as <code>outage</code> or <code>recovery</code>. It is also the body’s <code>event</code>.</li>
+        <li><code>X-HawkEye-Delivery</code>: an ID for this alert that stays the same when HawkEye sends it again. Test requests have none.</li>
+        <li><code>X-HawkEye-Timestamp</code>: when this request was sent, in Unix seconds.</li>
+        <li><code>X-HawkEye-Signature</code>: <code>sha256=</code> followed by the request’s signature. See <a href="#verify">Check the signature</a>.</li>
+      </ul>
+      <p>An outage of a website monitor looks like this:</p>
+      <Code>{WEBHOOK_EXAMPLE}</Code>
+      <p>Every body has these fields:</p>
+      <ul>
+        <li><code>event</code>: the event, as in the table below.</li>
+        <li><code>sent_at</code>: when this request was sent.</li>
+        <li><code>url</code>: where to look in HawkEye, such as the incidents page or the monitor.</li>
+        <li>
+          <code>monitor</code>: the monitor’s <code>id</code>, <code>name</code>, <code>type</code> and <code>url</code>. The type is <code>http</code> (websites,
+          APIs and multi-step API checks), <code>heartbeat</code> (cron jobs), <code>dns</code> or <code>tcp</code>. A heartbeat has no URL, a DNS or TCP
+          monitor gives its host name, and a TCP monitor adds its <code>port</code>. Domain and private location alerts have no monitor.
+        </li>
+      </ul>
+      <p>
+        The rest depends on the event. Ignore fields you don’t use, and answer events you don’t handle with a 2xx status too, so HawkEye doesn’t send them
+        again.
+      </p>
+
+      <h2 id="events">Events</h2>
+      <table className="doc-table doc-table-stack">
+        <thead><tr><th>Event</th><th>Sent when</th></tr></thead>
+        <tbody>
+          <tr><td className="nowrap"><code>outage</code></td><td>An outage is confirmed. Details in <code>incident</code>.</td></tr>
+          <tr><td className="nowrap"><code>recovery</code></td><td>The monitor is back. Details in <code>incident</code>.</td></tr>
+          <tr><td className="nowrap"><code>ssl_expiry</code></td><td>A certificate expires in 30, 14, 7 or 1 days, or has expired. Details in <code>certificate</code>.</td></tr>
+          <tr><td className="nowrap"><code>domain_expiry</code></td><td>A domain registration expires in 30, 14, 7 or 1 days, or has expired. Details in <code>domain</code>.</td></tr>
+          <tr><td className="nowrap"><code>slow</code><br /><code>slow_recovery</code></td><td>Responses stay slower than the monitor’s limit, and when they are fast again. Details in <code>slowdown</code>.</td></tr>
+          <tr><td className="nowrap"><code>dns_change</code><br /><code>dns_change_closed</code></td><td>A DNS record changes, and when the change is accepted or reverted. Details in <code>dns_change</code>.</td></tr>
+          <tr><td className="nowrap"><code>flapping</code><br /><code>flapping_ended</code></td><td>A monitor keeps going down and coming back, and when it settles. Details in <code>flapping</code>.</td></tr>
+          <tr><td className="nowrap"><code>location_offline</code><br /><code>location_online</code></td><td>A private location’s agent stops calling in, and when it is back. Details in <code>location</code>.</td></tr>
+          <tr><td className="nowrap"><code>test</code></td><td>You add the webhook or choose Send test. No other fields.</td></tr>
+        </tbody>
+      </table>
+      <ul>
+        <li>
+          <strong><code>incident</code></strong>: <code>started_at</code>, <code>resolved_at</code> (null until it is over) and <code>cause</code>. An outage of a
+          website, API or multi-step check adds a <code>snapshot</code> of what the confirming check saw and what changed since the last good check (never the
+          response body). A recovery adds <code>ai_analysis</code> when AI incident analysis is on and wrote one; it may be wrong.
+        </li>
+        <li><strong><code>certificate</code></strong>: <code>expires_at</code> and <code>warning_days</code> (30, 14, 7, 1, or 0 once expired).</li>
+        <li><strong><code>domain</code></strong>: <code>name</code>, <code>expires_at</code> and <code>warning_days</code>.</li>
+        <li>
+          <strong><code>slowdown</code></strong>: <code>started_at</code>, <code>resolved_at</code>, <code>threshold_ms</code>, <code>peak_ms</code> (the slowest
+          response), <code>kind</code> (<code>threshold</code> or <code>usual</code>) and, when known, <code>cause</code>.
+        </li>
+        <li>
+          <strong><code>dns_change</code></strong>: <code>record_type</code>, the answers <code>before</code> and <code>after</code>, <code>status</code>
+          (<code>open</code>, <code>accepted</code> or <code>reverted</code>), <code>detected_at</code> and <code>closed_at</code>.
+        </li>
+        <li>
+          <strong><code>flapping</code></strong>: <code>started_at</code>, <code>ended_at</code>, the number of <code>outages</code> and its <code>status</code>.
+          An outage or recovery of a monitor that was flapping carries it too.
+        </li>
+        <li><strong><code>location</code></strong>: the location’s <code>id</code> and <code>name</code>, <code>offline_at</code> and <code>online_at</code>.</li>
+      </ul>
+
+      <h2 id="verify">Check the signature</h2>
+      <p>
+        Anyone who finds your endpoint’s address can send it requests, so check that each one came from HawkEye before acting on it. The signature is an
+        HMAC-SHA256 of the timestamp, a full stop and the raw body, keyed with your signing secret and written in hex:
+      </p>
+      <ol>
+        <li>Read the <code>X-HawkEye-Timestamp</code> header and refuse the request if it is more than 5 minutes from your clock, so an old request can’t be replayed.</li>
+        <li>Compute <code>sha256=</code> plus the hex HMAC-SHA256 of <code>{'<timestamp>.<raw body>'}</code> with your signing secret.</li>
+        <li>Compare it with <code>X-HawkEye-Signature</code> using a constant-time comparison, and refuse the request if they differ.</li>
+      </ol>
+      <p>
+        Use the body exactly as it arrived, before parsing it as JSON: parsing and writing it again changes the bytes, and the signature no longer matches.
+        HawkEye signs every attempt again when it sends it, so retried requests pass the 5-minute check too.
+      </p>
+      <h3 id="verify-node">Node.js</h3>
+      <Code>{VERIFY_NODE}</Code>
+      <h3 id="verify-python">Python</h3>
+      <p>
+        <code>headers</code> is your framework’s request headers, which look names up without regard to case (for example <code>request.headers</code> in
+        Flask or Django).
+      </p>
+      <Code>{VERIFY_PYTHON}</Code>
+
+      <h2 id="retries">Answering, retries and duplicates</h2>
+      <ul>
+        <li>
+          Answer with any 2xx status within 10 seconds. Do slow work, such as opening a ticket, after you have answered, or HawkEye counts the request as
+          failed and sends it again.
+        </li>
+        <li>
+          A timeout, a network error, <code>408</code>, <code>429</code> or a <code>5xx</code> status is retried after 1 minute, 5 minutes, 15 minutes, 1 hour and
+          3 hours, six attempts in all. A <code>Retry-After</code> header in seconds on a <code>429</code> or <code>503</code> is followed when it asks for
+          longer, up to 3 hours.
+        </li>
+        <li>Any other <code>4xx</code> status, such as <code>404</code> or <code>410</code>, stops the retries at once.</li>
+        <li>
+          An alert can arrive more than once, for example when your endpoint did the work but answered too late. Use <code>X-HawkEye-Delivery</code> to
+          skip one you have already handled.
+        </li>
+        <li>
+          A retried alert can arrive after a later one, such as an outage after its recovery. Go by the times in the body, such
+          as <code>started_at</code> and <code>resolved_at</code>, not by the order requests arrive in.
+        </li>
+      </ul>
+
+      <h2 id="good-to-know">Good to know</h2>
+      <ul>
+        <li>
+          Each alert is its own request. Chat channels and email combine alerts that arrive together into one message, but webhooks never do, so your code
+          sees every monitor separately.
+        </li>
+        <li>Alert delays, quiet hours and routing by tags work for webhooks as for every destination. Set them on the monitor and on the Alerts page.</li>
+        <li>
+          To get a new signing secret, remove the webhook on the Alerts page and add it again. The old secret stops working when you remove it, and no alerts
+          go to that address in between.
+        </li>
+        <li>Requests never contain passwords, API keys, the monitor’s request headers or the content of a failed response.</li>
+      </ul>
     </>
   )
 }

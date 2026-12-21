@@ -1,6 +1,6 @@
-import { ArrowDownTrayIcon, ArrowPathIcon, ArrowsRightLeftIcon, BellAlertIcon, UserGroupIcon, ChatBubbleLeftRightIcon, ClockIcon, CodeBracketIcon, CommandLineIcon, GlobeAltIcon, HomeModernIcon, ServerStackIcon, LinkIcon, RocketLaunchIcon, ShareIcon } from '@heroicons/react/24/outline'
+import { ArrowDownTrayIcon, ArrowPathIcon, ArrowsRightLeftIcon, BellAlertIcon, BoltIcon, UserGroupIcon, ChatBubbleLeftRightIcon, ClockIcon, CodeBracketIcon, CommandLineIcon, GlobeAltIcon, HomeModernIcon, ServerStackIcon, LinkIcon, RocketLaunchIcon, ShareIcon } from '@heroicons/react/24/outline'
 import type { ComponentType, ReactNode, SVGProps } from 'react'
-import { Alerts, ApiDocs, ApiWorkflows, ClaudeDocs, ClientLinksDocs, CodexDocs, DeploysDocs, DnsMonitoring, GettingStarted, HeartbeatMonitoring, JaegerMonitoring, MoveFromUptimeRobot, PrivateLocations, StatusPageDomains, TcpMonitoring } from './docsArticles'
+import { Alerts, ApiDocs, ApiWorkflows, ClaudeDocs, ClientLinksDocs, CodexDocs, DeploysDocs, DnsMonitoring, GettingStarted, HeartbeatMonitoring, JaegerMonitoring, MoveFromUptimeRobot, PrivateLocations, StatusPageDomains, TcpMonitoring, WebhooksDocs } from './docsArticles'
 
 /** The menu's headings, in order. */
 export const DOC_GROUPS = ['Start here', 'Monitors', 'Alerts and sharing', 'API, AI and tracing'] as const
@@ -27,6 +27,7 @@ export const DOCS: readonly Doc[] = [
   { path: '/docs/tcp-monitoring', group: 'Monitors', title: 'TCP port monitoring', summary: 'Get alerted when a mail server, database, SSH or game server stops accepting connections.', icon: ServerStackIcon, body: TcpMonitoring },
   { path: '/docs/private-locations', group: 'Monitors', title: 'Private locations', summary: 'Run a small agent inside your network to monitor intranet sites, internal APIs, databases and private DNS.', icon: HomeModernIcon, body: PrivateLocations },
   { path: '/docs/alerts', group: 'Alerts and sharing', title: 'Alerts', summary: 'Alert channels, routing alerts by client, grouped and flapping alerts, alert delays, quiet hours and maintenance windows.', icon: BellAlertIcon, body: Alerts },
+  { path: '/docs/webhooks', group: 'Alerts and sharing', title: 'Webhooks', summary: 'Send alerts to your own code or an automation tool as signed JSON: what each request holds, and how to check it came from HawkEye.', icon: BoltIcon, body: WebhooksDocs },
   { path: '/docs/deploys', group: 'Alerts and sharing', title: 'Deploys and CI', summary: 'Quiet alerts while your pipeline deploys, then check your sites and fail the pipeline if one is down.', icon: ArrowPathIcon, body: DeploysDocs },
   { path: '/docs/status-page-domains', group: 'Alerts and sharing', title: 'Status pages on your own domain', summary: 'Serve a status page at an address such as status.yourclient.com: the DNS records to add, and what happens if they change.', icon: LinkIcon, body: StatusPageDomains },
   { path: '/docs/client-links', group: 'Alerts and sharing', title: 'Client links', summary: 'Give each client a private page with their monitors, uptime, incidents and monthly reports, with no login.', icon: UserGroupIcon, body: ClientLinksDocs },
