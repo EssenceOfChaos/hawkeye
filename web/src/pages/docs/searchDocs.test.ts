@@ -36,6 +36,8 @@ describe('searchDocs', () => {
     ['dns monitoring', '/docs/dns-monitoring'],
     ['codex', '/docs/codex'],
     ['oban', '/docs/cron-job-monitoring#elixir'],
+    ['webhook signature php', '/docs/webhooks#verify'],
+    ['verify webhook ruby', '/docs/webhooks#verify'],
   ])('puts the right section first for “%s”', (q, to) => expect(top(q)).toBe(to))
 
   it('finds a word from its first letters, but not from its middle', () => {

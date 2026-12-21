@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { CodeBlock } from '../../components/CodeBlock'
+import { CodeTab, CodeTabs } from '../../components/CodeTabs'
 
 const PING = 'https://hawkeye.observer/ping/<your-token>'
 
@@ -1621,6 +1622,54 @@ def verify_hawkeye(raw_body: bytes, headers, secret: str) -> bool:
     expected = "sha256=" + hmac.new(secret.encode(), timestamp.encode() + b"." + raw_body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(signature, expected)`
 
+const VERIFY_GO = `import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"net/http"
+	"strconv"
+	"time"
+)
+
+// VerifyHawkEye reports whether a request came from HawkEye.
+// rawBody is the request body exactly as it arrived, before any JSON parsing.
+func VerifyHawkEye(rawBody []byte, header http.Header, secret string) bool {
+	timestamp := header.Get("X-HawkEye-Timestamp")
+	ts, err := strconv.ParseUint(timestamp, 10, 63)
+	if age := time.Now().Unix() - int64(ts); err != nil || age > 300 || age < -300 {
+		return false // more than 5 minutes off: refuse
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(timestamp + "."))
+	mac.Write(rawBody)
+	expected := "sha256=" + hex.EncodeToString(mac.Sum(nil))
+	return hmac.Equal([]byte(header.Get("X-HawkEye-Signature")), []byte(expected))
+}`
+
+const VERIFY_PHP = `<?php
+// $rawBody: the request body exactly as it arrived, before any JSON parsing: file_get_contents('php://input').
+// $timestamp, $signature: $_SERVER['HTTP_X_HAWKEYE_TIMESTAMP'] ?? '' and $_SERVER['HTTP_X_HAWKEYE_SIGNATURE'] ?? ''.
+function verify_hawkeye(string $rawBody, string $timestamp, string $signature, string $secret): bool
+{
+    if (!ctype_digit($timestamp) || abs(time() - (int) $timestamp) > 300) {
+        return false; // more than 5 minutes off: refuse
+    }
+    $expected = 'sha256=' . hash_hmac('sha256', $timestamp . '.' . $rawBody, $secret);
+    return hash_equals($expected, $signature);
+}`
+
+const VERIFY_RUBY = `require "openssl"
+
+# raw_body: the request body exactly as it arrived, before any JSON parsing (request.raw_post in Rails).
+# timestamp, signature: the X-HawkEye-Timestamp and X-HawkEye-Signature headers.
+def verify_hawkeye(raw_body, timestamp, signature, secret)
+  timestamp = timestamp.to_s
+  return false unless timestamp.match?(/\\A\\d+\\z/) && (Time.now.to_i - timestamp.to_i).abs <= 300 # more than 5 minutes off: refuse
+
+  expected = "sha256=" + OpenSSL::HMAC.hexdigest("SHA256", secret, "#{timestamp}.#{raw_body}")
+  OpenSSL.secure_compare(expected, signature.to_s)
+end`
+
 export function WebhooksDocs() {
   return (
     <>
@@ -1650,10 +1699,14 @@ export function WebhooksDocs() {
         <li><code>X-HawkEye-Event</code>: what happened, such as <code>outage</code> or <code>recovery</code>. It is also the body’s <code>event</code>.</li>
         <li><code>X-HawkEye-Delivery</code>: an ID for this alert that stays the same when HawkEye sends it again. Test requests have none.</li>
         <li><code>X-HawkEye-Timestamp</code>: when this request was sent, in Unix seconds.</li>
-        <li><code>X-HawkEye-Signature</code>: <code>sha256=</code> followed by the request’s signature. See <a href="#verify">Check the signature</a>.</li>
+        <li><code>X-HawkEye-Signature</code>: <code>sha256=</code> followed by the request’s signature. See <a href="#verify">Verify the signature</a>.</li>
       </ul>
       <p>An outage of a website monitor looks like this:</p>
       <Code>{WEBHOOK_EXAMPLE}</Code>
+      <p>
+        The body arrives on one line; it is spread out here to read. The signature is for the one-line body, which is why your code must check the
+        body exactly as it arrived.
+      </p>
       <p>Every body has these fields:</p>
       <ul>
         <li><code>event</code>: the event, as in the table below.</li>
@@ -1708,9 +1761,9 @@ export function WebhooksDocs() {
         <li><strong><code>location</code></strong>: the location’s <code>id</code> and <code>name</code>, <code>offline_at</code> and <code>online_at</code>.</li>
       </ul>
 
-      <h2 id="verify">Check the signature</h2>
+      <h2 id="verify">Verify the signature</h2>
       <p>
-        Anyone who finds your endpoint’s address can send it requests, so check that each one came from HawkEye before acting on it. The signature is an
+        Anyone who finds your endpoint’s address can send it requests, so check that each webhook request came from HawkEye before acting on it. The signature is an
         HMAC-SHA256 of the timestamp, a full stop and the raw body, keyed with your signing secret and written in hex:
       </p>
       <ol>
@@ -1722,14 +1775,20 @@ export function WebhooksDocs() {
         Use the body exactly as it arrived, before parsing it as JSON: parsing and writing it again changes the bytes, and the signature no longer matches.
         HawkEye signs every attempt again when it sends it, so retried requests pass the 5-minute check too.
       </p>
-      <h3 id="verify-node">Node.js</h3>
-      <Code>{VERIFY_NODE}</Code>
-      <h3 id="verify-python">Python</h3>
-      <p>
-        <code>headers</code> is your framework’s request headers, which look names up without regard to case (for example <code>request.headers</code> in
-        Flask or Django).
-      </p>
-      <Code>{VERIFY_PYTHON}</Code>
+      <p>The same check in Node.js, Python, Go, PHP and Ruby:</p>
+      <CodeTabs label="Signature check in your language">
+        <CodeTab label="Node.js"><Code>{VERIFY_NODE}</Code></CodeTab>
+        <CodeTab label="Python">
+          <p>
+            <code>headers</code> is your framework’s request headers, which look names up without regard to case (for example <code>request.headers</code> in
+            Flask or Django).
+          </p>
+          <Code>{VERIFY_PYTHON}</Code>
+        </CodeTab>
+        <CodeTab label="Go"><Code>{VERIFY_GO}</Code></CodeTab>
+        <CodeTab label="PHP"><Code>{VERIFY_PHP}</Code></CodeTab>
+        <CodeTab label="Ruby"><Code>{VERIFY_RUBY}</Code></CodeTab>
+      </CodeTabs>
 
       <h2 id="retries">Answering, retries and duplicates</h2>
       <ul>
