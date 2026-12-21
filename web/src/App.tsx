@@ -159,6 +159,7 @@ export function AppRoutes() {
       <Route path="/docs/client-links" element={<DocPage path="/docs/client-links" />} />
       <Route path="/docs/alerts" element={<DocPage path="/docs/alerts" />} />
       <Route path="/docs/api" element={<DocPage path="/docs/api" />} />
+      <Route path="/docs/webhooks" element={<DocPage path="/docs/webhooks" />} />
       <Route path="/docs/claude" element={<DocPage path="/docs/claude" />} />
       <Route path="/docs/codex" element={<DocPage path="/docs/codex" />} />
       <Route path="/docs/deploys" element={<DocPage path="/docs/deploys" />} />
