@@ -1,6 +1,6 @@
-import { ArrowDownTrayIcon, ArrowPathIcon, ArrowsRightLeftIcon, BellAlertIcon, BoltIcon, UserGroupIcon, ChatBubbleLeftRightIcon, ClockIcon, CodeBracketIcon, CommandLineIcon, GlobeAltIcon, HomeModernIcon, ServerStackIcon, LinkIcon, RocketLaunchIcon, ShareIcon } from '@heroicons/react/24/outline'
+import { ArrowDownTrayIcon, ArrowPathIcon, ArrowsRightLeftIcon, BellAlertIcon, BoltIcon, UserGroupIcon, ChatBubbleLeftRightIcon, ClockIcon, CodeBracketIcon, CommandLineIcon, GlobeAltIcon, HomeModernIcon, ServerStackIcon, LinkIcon, PuzzlePieceIcon, RocketLaunchIcon, ShareIcon } from '@heroicons/react/24/outline'
 import type { ComponentType, ReactNode, SVGProps } from 'react'
-import { Alerts, ApiDocs, ApiWorkflows, ClaudeDocs, ClientLinksDocs, CodexDocs, DeploysDocs, DnsMonitoring, GettingStarted, HeartbeatMonitoring, JaegerMonitoring, MoveFromUptimeRobot, PrivateLocations, StatusPageDomains, TcpMonitoring, WebhooksDocs } from './docsArticles'
+import { Alerts, ApiDocs, ApiWorkflows, ClaudeDocs, ClientLinksDocs, CodexDocs, DeploysDocs, DnsMonitoring, GettingStarted, HeartbeatMonitoring, JaegerMonitoring, MoveFromUptimeRobot, N8nDocs, PrivateLocations, StatusPageDomains, TcpMonitoring, WebhooksDocs } from './docsArticles'
 
 /** The menu's headings, in order. */
 export const DOC_GROUPS = ['Start here', 'Monitors', 'Alerts and sharing', 'API, AI and tracing'] as const
@@ -34,5 +34,6 @@ export const DOCS: readonly Doc[] = [
   { path: '/docs/api', group: 'API, AI and tracing', title: 'API and API keys', summary: 'Use HawkEye from your own scripts and tools: create a key, send requests, and keep keys safe.', icon: CodeBracketIcon, body: ApiDocs },
   { path: '/docs/claude', group: 'API, AI and tracing', title: 'Use HawkEye with Claude', summary: 'Connect Claude from its connector directory, or Claude Code with an API key, to check what is down, look at uptime, pause monitors and set up monitoring from your code by asking.', icon: ChatBubbleLeftRightIcon, body: ClaudeDocs },
   { path: '/docs/codex', group: 'API, AI and tracing', title: 'Use HawkEye with Codex', summary: 'Install the Codex plugin to check your monitoring and set up monitors and cron job heartbeats from your code by asking.', icon: CommandLineIcon, body: CodexDocs },
+  { path: '/docs/n8n', group: 'API, AI and tracing', title: 'Use HawkEye with n8n', summary: 'Run an n8n workflow on every alert, check it came from HawkEye, and call HawkEye’s API from a workflow.', icon: PuzzlePieceIcon, body: N8nDocs },
   { path: '/docs/jaeger-monitoring', group: 'API, AI and tracing', title: 'Jaeger and tracing', summary: 'Open the trace of a failed check in Jaeger in one click, and get alerted when Jaeger itself stops working.', icon: ShareIcon, body: JaegerMonitoring },
 ]

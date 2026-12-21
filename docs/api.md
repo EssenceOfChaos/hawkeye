@@ -989,7 +989,8 @@ resolve carries only the key and `dedup_key`. Alert routing by tag, delays and q
 
 ### Webhook and chat alerts
 
-The public guide for customers is `/docs/webhooks` (`web/src/pages/docs/docsArticles.tsx`): keep it in step with what is written here.
+The public guide for customers is `/docs/webhooks` (`web/src/pages/docs/docsArticles.tsx`): keep it in step with what is written here. `/docs/n8n`
+shows the same check in an n8n Code node, tested against n8n 3.6.
 
 Every enabled, verified destination receives outage, recovery, certificate-expiry and domain-expiry alerts through the same durable queue as email (retries with backoff, at-least-once). A 2xx is success; 408, 429, 5xx and network errors are retried; any other 4xx (for example 404/410 for a revoked URL) fails the delivery permanently. Requests go through the SSRF-safe client, so private addresses are refused.
 
