@@ -58,6 +58,8 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
 It needs a route in `src/App.tsx`, an entry in `src/seo.ts`, and its path in the `@app` regex in `deploy/Caddyfile`. Without the Caddy path
 it works in development and returns 404 in production. A staff-only or unlisted page still gets its `seo.ts` entry, with `index: false`: that makes it `noindex` (`src/usePageMeta.ts`), and
 `src/seo.test.ts` fails for a route without an entry.
+An indexed page that loads something from the API needs an `Allow` line for it in `public/robots.txt`: Google renders the page without what is blocked, and
+the contact form's error message got it reported as a soft 404.
 
 ## daisyUI components
 
