@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -92,14 +92,14 @@ describe('BillingPage', () => {
       const card = await chosen()
       expect(card.getByText(/me@example.com/)).toBeInTheDocument()
       expect(card.queryByRole('button')).not.toBeInTheDocument()
-      expect(planChoicePath()).toBe('/billing?plan=pro&interval=year')
+      await waitFor(() => expect(planChoicePath()).toBe('/billing?plan=pro&interval=year')) // saved just after the card shows
     })
 
     it('forgets the plan once the address is verified', async () => {
       rememberPlanChoice('pro', 'month')
       setup({ path: '/billing?plan=pro' })
       await chosen()
-      expect(planChoicePath()).toBeNull()
+      await waitFor(() => expect(planChoicePath()).toBeNull())
     })
 
     it('says nothing for a paying customer, the free plan or a plan that does not exist', async () => {
