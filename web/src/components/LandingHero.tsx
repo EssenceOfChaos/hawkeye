@@ -10,6 +10,7 @@ import { useToolUse } from '../tools/useToolTracking'
 import { Alert } from './Alert'
 import { Appear } from './Appear'
 import { AuditPart } from './AuditPart'
+import { ReorderList } from './ReorderList'
 import { SampleIncident } from './SampleIncident'
 
 const TOOL = 'home' // in analytics, beside the free tools
@@ -88,7 +89,7 @@ export function LandingHero() {
 const ORDER = { bad: 0, warn: 1, error: 2, none: 3, good: 4 }
 const rank = (o?: Outcome) => (o?.state === 'done' ? ORDER[o.verdict.tone] : ORDER.error)
 
-/** The visitor's own site: each line fills in as it answers, then the ones that need attention move to the top. */
+/** The visitor's own site: each line fills in as it answers, then the ones that need attention glide to the top. */
 function Results({ audit, signedIn }: { audit: ReturnType<typeof useSiteAudit>; signedIn: boolean }) {
   const { busy, outcomes, results, good } = audit
   if (audit.failure) return <Alert>{audit.failure}</Alert>
@@ -108,9 +109,9 @@ function Results({ audit, signedIn }: { audit: ReturnType<typeof useSiteAudit>; 
       {/* Only the heading is read out as it changes, not every line. */}
       <h2 id="home-result-h">{heading}</h2>
       <p role="status" className="sr-only">{heading}</p>
-      <ul className="audit-parts">
+      <ReorderList className="audit-parts" order={parts.map((p) => p.key)}>
         {parts.map((p) => <AuditPart key={p.key} name={p.name} outcome={outcomes[p.key] ?? { state: 'loading' }} brief />)}
-      </ul>
+      </ReorderList>
       {!busy && (
         <Appear className="home-offer">
           <p><strong>Want to know when this changes?</strong> Get an alert if your site goes down, its DNS records change, or its certificate or domain is about to expire.</p>

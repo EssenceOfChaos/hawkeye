@@ -20,6 +20,9 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
 - Reduced motion: `useHeroMotion` and `Reveal` skip it themselves. If you call `rotateScramble` or `parallax` directly, guard with
   `prefersReducedMotion()` and run them inside `inScope`, as `src/pages/CronMonitoringPage.tsx` does. `Reveal` animates only children marked
   `data-reveal`.
+- A list that re-sorts itself while people look at it uses `src/components/ReorderList.tsx`, so they see what moved. Look at frames from the middle of the
+  move, not just the ends: see-through lines and padding outside the measured size both looked wrong only on the way.
+- Load a script the page can do without through `loadOptional` (`src/chunkReload.ts`): a plain `import()` that fails after a deploy reloads the page.
 
 ## Tests that keep copy in sync
 

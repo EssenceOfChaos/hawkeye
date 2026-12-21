@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { Suspense } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ErrorBoundary } from './components/ErrorBoundary'
-import { lazyWithReload, reloadForNewBuild } from './chunkReload'
+import { lazyWithReload, loadOptional, onPreloadError, reloadForNewBuild } from './chunkReload'
 
 const reload = vi.fn()
 beforeEach(() => {
@@ -55,6 +55,32 @@ describe('reloading for a new build', () => {
     render(<Suspense fallback={<p>Loading…</p>}><Fine /></Suspense>)
     expect(await screen.findByText('dashboard')).toBeInTheDocument()
     expect(reload).not.toHaveBeenCalled()
+  })
+})
+
+describe('a script that fails to load', () => {
+  // As Vite does: the event first, then the error, unless a listener prevented it.
+  const missing = async () => {
+    const event = new Event('vite:preloadError', { cancelable: true })
+    onPreloadError(event)
+    if (!event.defaultPrevented) throw new TypeError('Failed to fetch dynamically imported module')
+    return undefined
+  }
+
+  it('reloads for the new build when the page needs it', async () => {
+    await missing()
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('never reloads when the page can do without it, and reloads for the next one it needs', async () => {
+    expect(await loadOptional(missing)).toBeUndefined()
+    expect(reload).not.toHaveBeenCalled()
+    await missing()
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('hands over an optional script that loads', async () => {
+    expect(await loadOptional(() => Promise.resolve({ ok: 1 }))).toEqual({ ok: 1 })
   })
 })
 
