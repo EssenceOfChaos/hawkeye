@@ -4,6 +4,7 @@
   --page: 84rem; --gutter: clamp(1rem, 3vw, 3rem); /* the public pages' width, and the space they keep from the edge of the screen (included in the width) */
   --navy: #091c33; --navy-deep: #071426; --panel: #0f2744; --panel-2: #0b1f38; --panel-hi: #14305a;
   --gold: #e8b95e; --gold-hi: #f4d18d; --gold-lo: #d6a34e; --ink-on-gold: #132139;
+  --gold-pale: #ffe4b5;                /* moccasin: small headings among links, where --gold-hi already marks the current page */
   --text: #eaf1fa; --muted: #a9b9cd;
   --line: #ffffff26;                   /* not --border: daisyUI owns that name for its border width, and redefining it breaks d- components */
   --accent: var(--gold);
@@ -623,7 +624,7 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .docs-nav { position: sticky; z-index: 20; top: 1rem; display: flex; flex-direction: column; gap: .75rem; max-height: calc(100vh - 2rem); }
 .docs-nav .docs-browse { display: none; }
 .docs-menu { min-height: 0; overflow-y: auto; box-sizing: border-box; padding: .25rem .5rem .5rem; background: var(--panel); border: 1px solid var(--line); border-radius: .75rem; } /* it scrolls by itself on a short screen, so the search box stays */
-.docs-menu-title { margin: .7rem .65rem .2rem; font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.docs-menu-title { margin: .7rem .65rem .2rem; font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--gold-pale); }
 /* The search box (pages/docs/DocsSearch.tsx). Its results lie over the page, wider than the menu's column. */
 .docs-search { position: relative; z-index: 20; }
 .docs-search-box { position: relative; }
