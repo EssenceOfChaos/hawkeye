@@ -681,7 +681,7 @@ export function Alerts() {
         </li>
         <li><strong>Webhooks</strong>: a signed JSON request to your own endpoint, for anything else. See <Link to="/docs/webhooks">Webhooks</Link>.</li>
       </ul>
-      <p>Use <strong>Send test</strong> on the Alerts page to check that a destination works. A test alert says plainly that nothing is wrong.</p>
+      <p>Use <strong>Send test alert</strong> on the Alerts page to check that a destination works. A test alert says plainly that nothing is wrong.</p>
 
       <h3 id="ntfy">ntfy alerts</h3>
       <p>
@@ -1675,7 +1675,8 @@ export function WebhooksDocs() {
     <>
       <p>
         A webhook sends each HawkEye alert to your own address as a signed JSON request. Use it to connect HawkEye to anything it doesn’t send to
-        directly: your own code, a ticketing system, or an automation tool such as n8n or Zapier that can receive a webhook.
+        directly: your own code, a ticketing system, or an automation tool such as n8n or Zapier that can receive a webhook. For n8n,{' '}
+        <Link to="/docs/n8n">Use HawkEye with n8n</Link> goes through it step by step.
       </p>
 
       <h2 id="add">Add a webhook</h2>
@@ -1690,7 +1691,7 @@ export function WebhooksDocs() {
       <p>
         The address must use HTTPS on the standard port (443) and a host name, not an IP address, and it must be reachable from the internet. Only the
         organization’s owner can add destinations, after verifying their email address. Like any destination, a webhook can get alerts for all monitors or
-        only for monitors with chosen tags, and <strong>Send test</strong> on the Alerts page sends another test request.
+        only for monitors with chosen tags, and <strong>Send test alert</strong> on the Alerts page sends another test request.
       </p>
 
       <h2 id="request">What HawkEye sends</h2>
@@ -1735,7 +1736,7 @@ export function WebhooksDocs() {
           <tr><td className="nowrap"><code>dns_change</code><br /><code>dns_change_closed</code></td><td>A DNS record changes, and when the change is accepted or reverted. Details in <code>dns_change</code>.</td></tr>
           <tr><td className="nowrap"><code>flapping</code><br /><code>flapping_ended</code></td><td>A monitor keeps going down and coming back, and when it settles. Details in <code>flapping</code>.</td></tr>
           <tr><td className="nowrap"><code>location_offline</code><br /><code>location_online</code></td><td>A private location’s agent stops calling in, and when it is back. Details in <code>location</code>.</td></tr>
-          <tr><td className="nowrap"><code>test</code></td><td>You add the webhook or choose Send test. No other fields.</td></tr>
+          <tr><td className="nowrap"><code>test</code></td><td>You add the webhook or choose Send test alert. No other fields.</td></tr>
         </tbody>
       </table>
       <ul>
@@ -1824,6 +1825,141 @@ export function WebhooksDocs() {
           go to that address in between.
         </li>
         <li>Requests never contain passwords, API keys, the monitor’s request headers or the content of a failed response.</li>
+      </ul>
+    </>
+  )
+}
+
+const N8N_VERIFY = `// Checks that this request came from HawkEye. Paste your webhook's signing secret below.
+const crypto = require('crypto')
+const secret = 'whsec_paste_your_signing_secret_here'
+
+const { headers, body } = $input.first().json
+const timestamp = headers['x-hawkeye-timestamp'] ?? ''
+const signature = headers['x-hawkeye-signature'] ?? ''
+if (!/^\\d+$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) {
+  throw new Error('Not from HawkEye: the timestamp is missing or more than 5 minutes off')
+}
+const rawBody = await this.helpers.getBinaryDataBuffer(0, 'data')
+const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(\`\${timestamp}.\`).update(rawBody).digest('hex')
+if (signature.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) {
+  throw new Error('Not from HawkEye: the signature does not match')
+}
+return [{ json: body }]`
+
+export function N8nDocs() {
+  return (
+    <>
+      <p>
+        n8n is a workflow automation tool you can use in the cloud or run yourself. Connect it to HawkEye to run a workflow on every alert (open a
+        ticket, post where HawkEye doesn’t, restart a service) or to read and change your monitoring from a workflow. You don’t need a special node:
+        n8n’s built-in <strong>Webhook</strong> and <strong>HTTP Request</strong> nodes do it. This guide was tested with n8n 3.6.
+      </p>
+
+      <h2 id="alerts">Run a workflow on every alert</h2>
+      <ol>
+        <li>
+          In n8n, create a workflow and add a <strong>Webhook</strong> node. Set <strong>HTTP Method</strong> to <code>POST</code> and leave{' '}
+          <strong>Respond</strong> on <strong>Immediately</strong>. Under <strong>Options</strong>, add <strong>Raw Body</strong> and turn it on: the
+          signature check below needs the body exactly as it arrived.
+        </li>
+        <li>
+          <strong>Publish</strong> the workflow, then copy the <strong>Production URL</strong> from the Webhook node. Not the Test URL: that one listens
+          only for 2 minutes after you choose <strong>Listen for test event</strong>, so later alerts would be refused.
+        </li>
+        <li>
+          In HawkEye, open <strong>Alerts</strong>, choose <strong>Webhook</strong> as the channel, paste the Production URL and choose{' '}
+          <strong>Add destination</strong>. HawkEye sends a test request, n8n answers it, and HawkEye shows the webhook’s{' '}
+          <strong>signing secret</strong> (it starts with <code>whsec_</code>). Copy it now: it is shown only once.
+        </li>
+      </ol>
+      <p>
+        Answering <strong>Immediately</strong> matters twice over. HawkEye waits 10 seconds for an answer and sends the alert again if none comes, and the
+        test request has to succeed before you have the secret to check it with.
+      </p>
+      <p>
+        HawkEye sends webhooks only to HTTPS addresses on the standard port (443) with a host name. n8n Cloud addresses already are. A self-hosted n8n
+        must be reachable from the internet over HTTPS on port 443, not on n8n’s own port 5678: put it behind a reverse proxy, and set{' '}
+        <code>WEBHOOK_URL</code> to its public address so the Webhook node shows the right URL.
+      </p>
+
+      <h2 id="verify">Check that the alert came from HawkEye</h2>
+      <p>
+        Your workflow’s address is long and random, but anyone who learns it can send it requests. Check each request’s signature before acting on it:
+      </p>
+      <ol>
+        <li>Add a <strong>Code</strong> node after the Webhook node, with <strong>Mode</strong> set to <strong>Run Once for All Items</strong> and the language JavaScript.</li>
+        <li>Paste the code below, put your signing secret in place of <code>whsec_paste_your_signing_secret_here</code>, and publish the workflow again.</li>
+      </ol>
+      <Code>{N8N_VERIFY}</Code>
+      <p>
+        A request that isn’t from HawkEye, or is more than 5 minutes old, stops the workflow with an error you can see under{' '}
+        <strong>Executions</strong>. A genuine one passes on the alert itself, so the nodes after it can use <code>{'{{ $json.event }}'}</code>,{' '}
+        <code>{'{{ $json.monitor.name }}'}</code> and the other fields in <Link to="/docs/webhooks#request">the webhook guide</Link>. The very first
+        request, the test HawkEye sends when you add the webhook, fails this check: it was signed with the secret you hadn’t pasted yet.
+      </p>
+      <ul>
+        <li>
+          <strong>Self-hosted n8n</strong> blocks the Code node from loading <code>crypto</code> unless you allow it, and the node fails with{' '}
+          <code>Module 'crypto' is disallowed</code>. Set <code>NODE_FUNCTION_ALLOW_BUILTIN=crypto</code> where n8n runs (on the task runners, if you
+          run them separately) and restart it. n8n Cloud allows <code>crypto</code> already.
+        </li>
+        <li>Anyone who can open the workflow can read the secret in the Code node. If someone shouldn’t have it, remove the webhook in HawkEye and add it again for a new secret.</li>
+      </ul>
+
+      <h2 id="use">Use the alert</h2>
+      <ul>
+        <li>
+          Branch on what happened with a <strong>Switch</strong> node on <code>{'{{ $json.event }}'}</code>: <code>outage</code> and{' '}
+          <code>recovery</code> for incidents, <code>ssl_expiry</code> and <code>domain_expiry</code> for renewals, and{' '}
+          <Link to="/docs/webhooks#events">the other events</Link>. Send <code>test</code> nowhere, or somewhere harmless.
+        </li>
+        <li>
+          Choose <strong>Send test alert</strong> on the destination in HawkEye whenever you want a request to try the workflow with. It reaches the
+          published workflow, so its run appears under <strong>Executions</strong>.
+        </li>
+      </ul>
+      <p>
+        HawkEye can send the same alert twice when n8n didn’t answer in time. If a repeat would matter (a second ticket, a second page), add a{' '}
+        <strong>Remove Duplicates</strong> node after the Code node. Set <strong>Operation</strong> to{' '}
+        <strong>Remove Items Processed in Previous Executions</strong>, <strong>Keep Items Where</strong> to <strong>Value Is New</strong>, and{' '}
+        <strong>Value to Dedupe On</strong> to:
+      </p>
+      <Code>{"{{ $('Webhook').first().json.headers['x-hawkeye-delivery'] ?? $execution.id }}"}</Code>
+      <p>Test requests have no delivery ID, so each falls back to its own run’s ID and gets through.</p>
+
+      <h2 id="api">Call HawkEye from a workflow</h2>
+      <p>
+        The other direction works through HawkEye’s API: a morning message listing open incidents, pausing monitors while a workflow does maintenance,
+        or adding a monitor whenever a new site goes live.
+      </p>
+      <ol>
+        <li>
+          <Link to="/docs/api#keys">Create an API key</Link> in HawkEye. Make it read only unless the workflow changes something. Changes need a read and
+          write key: on Free it can only add monitors, on Pro and Agency it can make any change.
+        </li>
+        <li>
+          Add an <strong>HTTP Request</strong> node. Set <strong>Authentication</strong> to <strong>Generic Credential Type</strong> and{' '}
+          <strong>Generic Auth Type</strong> to <strong>Bearer Auth</strong>, then create a credential with your key as the{' '}
+          <strong>Bearer Token</strong>. n8n keeps it encrypted and out of the workflow.
+        </li>
+        <li>Set the method and URL. For example:</li>
+      </ol>
+      <Code>{`GET  https://hawkeye.observer/api/v1/incidents?status=open
+GET  https://hawkeye.observer/api/v1/monitors
+POST https://hawkeye.observer/api/v1/monitors/<monitor-id>/pause
+POST https://hawkeye.observer/api/v1/monitors/<monitor-id>/resume`}</Code>
+      <p>
+        Responses are JSON, so the next nodes can use their fields directly. <Link to="/docs/api#what">What a key can reach</Link> lists the rest. To
+        quiet alerts during a deploy, <Link to="/docs/deploys">Deploys and CI</Link> is made for it.
+      </p>
+
+      <h2 id="troubleshooting">If it doesn’t work</h2>
+      <ul>
+        <li><strong>HawkEye can’t add the webhook</strong>: the workflow isn’t published, the address is the Test URL, or a self-hosted n8n isn’t reachable over HTTPS on port 443.</li>
+        <li><strong>The Code node can’t find the body</strong>: turn on <strong>Raw Body</strong> in the Webhook node’s options and publish again.</li>
+        <li><strong>“the signature does not match”</strong> on every alert: the secret in the Code node isn’t this webhook’s. A secret can’t be shown again: remove the webhook in HawkEye, add it again and paste the new one.</li>
+        <li><strong>“the timestamp is missing or more than 5 minutes off”</strong> on every alert: the clock where n8n runs is wrong.</li>
       </ul>
     </>
   )

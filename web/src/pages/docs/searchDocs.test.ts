@@ -38,6 +38,8 @@ describe('searchDocs', () => {
     ['oban', '/docs/cron-job-monitoring#elixir'],
     ['webhook signature php', '/docs/webhooks#verify'],
     ['verify webhook ruby', '/docs/webhooks#verify'],
+    ['n8n', '/docs/n8n'],
+    ['n8n webhook signature', '/docs/n8n#verify'],
   ])('puts the right section first for “%s”', (q, to) => expect(top(q)).toBe(to))
 
   it('finds a word from its first letters, but not from its middle', () => {

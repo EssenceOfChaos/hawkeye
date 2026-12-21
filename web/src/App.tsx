@@ -162,6 +162,7 @@ export function AppRoutes() {
       <Route path="/docs/webhooks" element={<DocPage path="/docs/webhooks" />} />
       <Route path="/docs/claude" element={<DocPage path="/docs/claude" />} />
       <Route path="/docs/codex" element={<DocPage path="/docs/codex" />} />
+      <Route path="/docs/n8n" element={<DocPage path="/docs/n8n" />} />
       <Route path="/docs/deploys" element={<DocPage path="/docs/deploys" />} />
       <Route path="/about" element={<Lazy><AboutPage /></Lazy>} />
       <Route path="/compare" element={<Lazy><CompareIndexPage /></Lazy>} />
