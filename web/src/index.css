@@ -292,7 +292,9 @@ a.button.primary, button.primary, .button.primary { background: linear-gradient(
 .home-incident figcaption { margin-top: .75rem; font-size: .88rem; color: var(--muted); text-wrap: pretty; }
 .home-result { padding: 1.5rem clamp(1.1rem, 2.2vw, 1.75rem); }
 .home-result h2 { margin: 0; font-size: 1.35rem; line-height: 1.25; letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; }
-.home-result .audit-part { padding: .55rem .8rem; }
+.home-result .audit-part { padding: .55rem .8rem; background: linear-gradient(#08172b99, #08172b99) var(--panel); /* the usual tint, made opaque: lines pass over each other as they are sorted */ }
+.home-result .is-animated > .audit-warn { z-index: 1; } /* the ones that need attention pass over the rest */
+.home-result .is-animated > .audit-bad { z-index: 2; }
 .home-result .audit-part p { font-size: .95rem; color: #c3d0e3; }
 .home-offer { margin-top: 1.25rem; padding-top: 1.1rem; border-top: 1px solid #2a4569; }
 .home-offer p { margin: 0; color: #c3d0e3; text-wrap: pretty; }
@@ -722,6 +724,7 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .cron-sentence { font-size: 1.25rem; color: var(--gold-hi); margin: 0 0 .5rem; }
 .cron-fields td.mono { white-space: nowrap; }
 .tool-table.cron-fields th, .tool-table.cron-fields td:last-child { white-space: normal; }
+.audit-parts, .audit-part { box-sizing: border-box; } /* ReorderList sets their measured size while they move: without this the padding is added to it */
 /* minmax(0, …): a long line of code in a part scrolls inside its block instead of widening the page on a phone. */
 .audit-parts { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; }
 .audit-part { display: flex; gap: .8rem; align-items: flex-start; border: 1px solid var(--line); border-radius: .5rem; padding: .7rem .9rem;

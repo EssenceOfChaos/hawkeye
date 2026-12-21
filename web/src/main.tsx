@@ -8,12 +8,9 @@ import './index.css'
 import App from './App.tsx'
 import { analyticsEnabled, initAnalytics } from './analytics'
 import { rememberArrival } from './attribution'
-import { reloadForNewBuild } from './chunkReload'
+import { onPreloadError } from './chunkReload'
 
-// Vite fires this when a script the page needs cannot be fetched (typically: a deploy replaced it). Reload once for the new build instead of erroring.
-window.addEventListener('vite:preloadError', (event) => {
-  if (reloadForNewBuild()) event.preventDefault()
-})
+window.addEventListener('vite:preloadError', onPreloadError)
 
 initAnalytics()
 rememberArrival(analyticsEnabled())

@@ -21,6 +21,31 @@ export function reloadForNewBuild(now: () => number = Date.now): boolean {
   return true
 }
 
+let optional = 0
+
+/**
+ * Fetches a script the page works without, such as an animation: undefined when it can't be fetched. It never reloads the page for it, which would throw
+ * away what the visitor was doing.
+ */
+export async function loadOptional<M>(factory: () => Promise<M>): Promise<M | undefined> {
+  optional++
+  try {
+    return await factory()
+  } catch {
+    return undefined
+  } finally {
+    optional--
+  }
+}
+
+/**
+ * Vite fires `vite:preloadError` when a script the page asked for cannot be fetched (typically: a deploy replaced it). Reload once for the new build instead
+ * of erroring, unless the page can do without that script. A page's own script that fails meanwhile still reloads, through lazyWithReload.
+ */
+export function onPreloadError(event: Event) {
+  if (optional === 0 && reloadForNewBuild()) event.preventDefault()
+}
+
 /**
  * lazyWithReload for a module's named export: `lazyNamed(() => import('./pages/AboutPage'), 'AboutPage')`. Several pages can share one module (and so
  * one chunk): each names its own export.
