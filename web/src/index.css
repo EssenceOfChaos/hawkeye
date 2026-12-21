@@ -300,6 +300,7 @@ a.button.primary, button.primary, .button.primary { background: linear-gradient(
 .home-offer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; margin: 1rem 0 0; }
 .home-offer .home-offer-note { margin-top: .75rem; font-size: .9rem; color: var(--muted); }
 @media (max-width: 53.74rem) { .home-hero { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 75rem) { .home-hero { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); } } /* the headline and field outrank the sample incident; any narrower and its text wraps */
 
 .section { padding-top: 2.5rem; padding-bottom: 2.5rem; }
 .section > p { max-width: 48rem; }
