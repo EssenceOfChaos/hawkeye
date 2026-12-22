@@ -1,0 +1,231 @@
+{
+  "name": "HawkEye: add a monitor for each new client",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Add a client to HawkEye",
+        "formDescription": "Starts monitoring the client's website, tagged with their name.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Client name",
+              "fieldName": "client",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Website address",
+              "fieldName": "website",
+              "placeholder": "https://example.com",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {
+          "path": "hawkeye-new-client",
+          "appendAttribution": false
+        }
+      },
+      "id": "d553c80f-728e-5bf9-afba-d5b204634bc3",
+      "name": "New client form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.8,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "5075f98f-8118-5ff9-a895-c4c0676d9681"
+    },
+    {
+      "parameters": {
+        "url": "https://hawkeye.observer/api/v1/tags",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "options": {}
+      },
+      "id": "2429371c-819b-5339-9992-10e2b2cbf6fe",
+      "name": "Get tags",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// The form's answers, and the id of the tag with the client's name (any case), if there is one.\nconst form = $('New client form').first().json\nconst client = form.client.trim()\nconst tag = $input.first().json.tags.find((t) => t.name.toLowerCase() === client.toLowerCase())\nreturn [{ json: { client, website: form.website.trim(), tag_id: tag?.id ?? null } }]"
+      },
+      "id": "b32b7c42-001a-595a-959c-de365d163c6f",
+      "name": "Find the client tag",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "9b915e75-77a0-540d-8fed-aa301d7eae05",
+              "leftValue": "={{ $json.tag_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b58d4199-779b-5f47-8a1d-99e71b135385",
+      "name": "Tag exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://hawkeye.observer/api/v1/tags",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "options": {},
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ name: $('Find the client tag').first().json.client }) }}"
+      },
+      "id": "199ce102-43b6-5955-9dba-397b64c17233",
+      "name": "Create the tag",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://hawkeye.observer/api/v1/monitors",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "options": {},
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ name: $('Find the client tag').first().json.client, url: $('Find the client tag').first().json.website, tag_ids: [$json.tag?.id ?? $json.tag_id] }) }}"
+      },
+      "id": "4357416c-5763-5b8e-ab63-6c31b9306ed0",
+      "name": "Add the monitor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## New client: a HawkEye monitor\nA form for adding a client: it starts monitoring their website, tagged with their name, so you can route their alerts and share a client link.\n\n1. Create a **read and write** API key in HawkEye (account menu, **API keys**). Adding tags needs Pro or Agency.\n2. In each HTTP Request node, choose **Bearer Auth** credentials with the key as the **Bearer Token**.\n3. **Publish**, then open the form from **New client form**'s Production URL.\n\nGuide: https://hawkeye.observer/docs/n8n",
+        "height": 240,
+        "width": 640
+      },
+      "id": "ad0efa78-7935-52bb-8aa3-ba4682ad5857",
+      "name": "Note: client-setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "New client form": {
+      "main": [
+        [
+          {
+            "node": "Get tags",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get tags": {
+      "main": [
+        [
+          {
+            "node": "Find the client tag",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find the client tag": {
+      "main": [
+        [
+          {
+            "node": "Tag exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag exists?": {
+      "main": [
+        [
+          {
+            "node": "Add the monitor",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create the tag",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create the tag": {
+      "main": [
+        [
+          {
+            "node": "Add the monitor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

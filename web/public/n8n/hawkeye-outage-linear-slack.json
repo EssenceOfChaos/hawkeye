@@ -1,0 +1,266 @@
+{
+  "name": "HawkEye outage: open a Linear issue and tell Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "hawkeye-alerts",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "a68ba8dd-a509-5a06-8ac0-5bedd9894968",
+      "name": "HawkEye alert",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "be708d89-afac-5976-91bf-97b9f4c01a3e"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Checks that this request came from HawkEye. Paste your webhook's signing secret below.\nconst crypto = require('crypto')\nconst secret = 'whsec_paste_your_signing_secret_here'\n\nconst { headers, body } = $input.first().json\nconst timestamp = headers['x-hawkeye-timestamp'] ?? ''\nconst signature = headers['x-hawkeye-signature'] ?? ''\nif (!/^\\d+$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) {\n  throw new Error('Not from HawkEye: the timestamp is missing or more than 5 minutes off')\n}\nconst rawBody = await this.helpers.getBinaryDataBuffer(0, 'data')\nconst expected = 'sha256=' + crypto.createHmac('sha256', secret).update(`${timestamp}.`).update(rawBody).digest('hex')\nif (signature.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) {\n  throw new Error('Not from HawkEye: the signature does not match')\n}\nreturn [{ json: body }]"
+      },
+      "id": "ee6ca715-11bb-58d3-b3ed-84ca5a21e0a8",
+      "name": "Verify HawkEye",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "logic": "removeItemsWithAlreadySeenKeyValues",
+        "dedupeValue": "={{ $('HawkEye alert').first().json.headers['x-hawkeye-delivery'] ?? $execution.id }}"
+      },
+      "id": "cda35ed2-0571-5789-95cb-6306b1ee75b5",
+      "name": "Skip repeats",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "8dc494a2-9309-5177-892a-87d1be282bb8",
+                    "leftValue": "={{ $json.event }}",
+                    "rightValue": "outage",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "Outage"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "a179f525-7492-574e-a028-7b681ad158f4",
+                    "leftValue": "={{ $json.event }}",
+                    "rightValue": "recovery",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "Recovery"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1389ed18-676e-5ae6-9592-4de088694b87",
+      "name": "Outage or recovery?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "teamId": "",
+        "title": "={{ $('Skip repeats').first().json.monitor.name }} is down",
+        "additionalFields": {
+          "priorityId": 1,
+          "description": "=**{{ $('Skip repeats').first().json.monitor.name }}** ({{ $('Skip repeats').first().json.monitor.url }}) is down.\n\n- Cause: {{ $('Skip repeats').first().json.incident.cause }}\n- Since: {{ $('Skip repeats').first().json.incident.started_at }}\n\n[Open the incident in HawkEye]({{ $('Skip repeats').first().json.url }})"
+        }
+      },
+      "id": "941f1d01-e42f-5f3e-8977-595c0fae5759",
+      "name": "Open a Linear issue",
+      "type": "n8n-nodes-base.linear",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "text": "=:red_circle: *{{ String($('Skip repeats').first().json.monitor.name ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}* is down: {{ String($('Skip repeats').first().json.incident.cause ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nLinear issue {{ $json.identifier }}. <{{ $('Skip repeats').first().json.url }}|Open in HawkEye>",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "b06a415b-234d-530c-a61e-ffffb14ec417",
+      "name": "Tell Slack it is down",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1140,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "text": "=:large_green_circle: *{{ String($('Skip repeats').first().json.monitor.name ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}* is back up. <{{ $('Skip repeats').first().json.url }}|Open in HawkEye>",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "e4a18ef2-9371-5ae4-b624-88f031cb48ed",
+      "name": "Tell Slack it is back",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        900,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## HawkEye outage: Linear issue and Slack\nOpens a Linear issue for each outage and posts it to Slack, and posts again when the monitor is back. Other alerts are ignored.\n\n1. **Publish** this workflow and copy the Production URL from **HawkEye alert**.\n2. In HawkEye, open **Alerts**, choose **Webhook**, paste the URL and choose **Add destination**.\n3. Copy the signing secret HawkEye shows into **Verify HawkEye** in place of `whsec_paste_your_signing_secret_here`, and publish again.\n\nSelf-hosted n8n: set `NODE_FUNCTION_ALLOW_BUILTIN=crypto`. Guide: https://hawkeye.observer/docs/n8n\n\nThen choose your Linear team in **Open a Linear issue** and a channel in both Slack nodes, connecting your accounts when n8n asks.",
+        "height": 290,
+        "width": 680
+      },
+      "id": "e2b248a4-4f71-510b-8046-9bda48ad2193",
+      "name": "Note: linear-setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -50
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "HawkEye alert": {
+      "main": [
+        [
+          {
+            "node": "Verify HawkEye",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify HawkEye": {
+      "main": [
+        [
+          {
+            "node": "Skip repeats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip repeats": {
+      "main": [
+        [
+          {
+            "node": "Outage or recovery?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outage or recovery?": {
+      "main": [
+        [
+          {
+            "node": "Open a Linear issue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tell Slack it is back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open a Linear issue": {
+      "main": [
+        [
+          {
+            "node": "Tell Slack it is down",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

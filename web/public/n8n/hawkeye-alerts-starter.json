@@ -1,0 +1,329 @@
+{
+  "name": "HawkEye alerts: verified, sorted by event",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "hawkeye-alerts",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "d7383d81-c17a-5d36-b3ec-f9453aed877b",
+      "name": "HawkEye alert",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "2c57b427-22c8-5787-9a26-387e268ba907"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Checks that this request came from HawkEye. Paste your webhook's signing secret below.\nconst crypto = require('crypto')\nconst secret = 'whsec_paste_your_signing_secret_here'\n\nconst { headers, body } = $input.first().json\nconst timestamp = headers['x-hawkeye-timestamp'] ?? ''\nconst signature = headers['x-hawkeye-signature'] ?? ''\nif (!/^\\d+$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) {\n  throw new Error('Not from HawkEye: the timestamp is missing or more than 5 minutes off')\n}\nconst rawBody = await this.helpers.getBinaryDataBuffer(0, 'data')\nconst expected = 'sha256=' + crypto.createHmac('sha256', secret).update(`${timestamp}.`).update(rawBody).digest('hex')\nif (signature.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) {\n  throw new Error('Not from HawkEye: the signature does not match')\n}\nreturn [{ json: body }]"
+      },
+      "id": "dd5af017-f5a4-5aa7-9ded-d30ddf377b1e",
+      "name": "Verify HawkEye",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "logic": "removeItemsWithAlreadySeenKeyValues",
+        "dedupeValue": "={{ $('HawkEye alert').first().json.headers['x-hawkeye-delivery'] ?? $execution.id }}"
+      },
+      "id": "4165caee-7283-5c26-984d-de9c69389180",
+      "name": "Skip repeats",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "3ace19c8-06a7-5778-8614-39aa994cdde4",
+                    "leftValue": "={{ $json.event }}",
+                    "rightValue": "outage",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "Outage"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "ee4d6734-a66f-5b50-8c68-da694cbe6e02",
+                    "leftValue": "={{ $json.event }}",
+                    "rightValue": "recovery",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "Recovery"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "1a602efc-e173-503b-934c-063983e84356",
+                    "leftValue": "={{ $json.event }}",
+                    "rightValue": "ssl_expiry",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  },
+                  {
+                    "id": "c2313101-cace-5e2e-98d3-3de5d12b48b0",
+                    "leftValue": "={{ $json.event }}",
+                    "rightValue": "domain_expiry",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "Expiring"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "a1e8a4b0-8b2f-5000-bb7c-03d37d913798",
+                    "leftValue": "={{ $json.event }}",
+                    "rightValue": "test",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "Test"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Everything else"
+        }
+      },
+      "id": "8c74905f-e2a3-533a-a636-43cf39ea317c",
+      "name": "Which event?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "481e7822-84f3-515b-b136-4369d7f17b28",
+      "name": "On an outage",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        920,
+        60
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "10450e6a-f6fb-5826-b8bc-c85cdedaf474",
+      "name": "On a recovery",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        920,
+        220
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "6c6db143-d9fd-5709-bdf9-48d4255312fc",
+      "name": "On an expiring certificate or domain",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        920,
+        380
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "f8eadddd-6136-5431-ae40-d4d5ec070b44",
+      "name": "On a test",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        920,
+        540
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "57270e8f-bb62-5b90-85c8-254ec1dafe3d",
+      "name": "On anything else",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        920,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## HawkEye alerts, checked\nEvery HawkEye alert, with its signature checked and repeats skipped, sorted by event. Replace the nodes on the right with what each should do. The alert's fields are in `$json`: `event`, `monitor.name`, `incident.cause`, `url`.\n\n1. **Publish** this workflow and copy the Production URL from **HawkEye alert**.\n2. In HawkEye, open **Alerts**, choose **Webhook**, paste the URL and choose **Add destination**.\n3. Copy the signing secret HawkEye shows into **Verify HawkEye** in place of `whsec_paste_your_signing_secret_here`, and publish again.\n\nSelf-hosted n8n: set `NODE_FUNCTION_ALLOW_BUILTIN=crypto`. Guide: https://hawkeye.observer/docs/n8n",
+        "height": 260,
+        "width": 640
+      },
+      "id": "561df7ab-6642-5992-9441-362b06eb1441",
+      "name": "Note: starter-setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -20
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "HawkEye alert": {
+      "main": [
+        [
+          {
+            "node": "Verify HawkEye",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify HawkEye": {
+      "main": [
+        [
+          {
+            "node": "Skip repeats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip repeats": {
+      "main": [
+        [
+          {
+            "node": "Which event?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which event?": {
+      "main": [
+        [
+          {
+            "node": "On an outage",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "On a recovery",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "On an expiring certificate or domain",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "On a test",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "On anything else",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
