@@ -46,7 +46,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        440,
+        520,
         300
       ]
     },
@@ -68,23 +68,56 @@
       "type": "n8n-nodes-base.slack",
       "typeVersion": 2.7,
       "position": [
-        660,
+        740,
         300
       ]
     },
     {
       "parameters": {
-        "content": "## HawkEye morning digest\nEvery weekday at 9:00 (in the workflow's time zone), posts the open incidents to Slack, or an all-clear.\n\n1. Create a **read only** API key in HawkEye (account menu, **API keys**).\n2. In **Get open incidents**, choose **Bearer Auth** credentials with the key as the **Bearer Token**.\n3. Choose a channel in **Post to Slack**, connecting Slack when n8n asks, and **Publish**.\n\nGuide: https://hawkeye.observer/docs/n8n",
-        "height": 230,
-        "width": 600
+        "content": "## Post open HawkEye incidents to Slack every weekday\nFor teams that monitor their sites with [HawkEye](https://hawkeye.observer). Every weekday morning, this posts the incidents still open and how long each has been down, or an all-clear, so nothing is forgotten after a night of alerts.\n\n### How it works\n1. **Weekdays at 9:00** starts the workflow.\n2. **Get open incidents** asks HawkEye's API for the open incidents.\n3. **Write the message** lists each monitor, how long it has been down and why, and links to HawkEye.\n4. **Post to Slack** sends it.\n\n### Setup\n1. In HawkEye, create a **read only** API key (account menu, **API keys**). Any plan works.\n2. In **Get open incidents**, choose **Bearer Auth** credentials with the key as the **Bearer Token**.\n3. In **Post to Slack**, connect Slack and choose a channel.\n4. **Publish** the workflow.\n\n### Customization\nChange the days or time in **Weekdays at 9:00**; it uses the time zone in the workflow's settings. The message lists up to 100 incidents and counts any more. Tested with n8n 3.6. Guide: https://hawkeye.observer/docs/n8n",
+        "height": 580,
+        "width": 560,
+        "color": 1
       },
-      "id": "4cf294b5-222b-53ff-a2cb-d1ae6781de0b",
-      "name": "Note: digest-setup",
+      "id": "dbecef21-8158-5bb8-a16c-e26befc5f036",
+      "name": "Note: overview",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -80,
-        10
+        -680,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Fetch open incidents\nEvery weekday morning, asks HawkEye which incidents are still open.",
+        "height": 320,
+        "width": 440,
+        "color": 7
+      },
+      "id": "fd87f510-8973-5f99-a556-de47c295c1dd",
+      "name": "Note: fetch",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Write and post\nLists each incident and how long it has been down, or posts an all-clear.",
+        "height": 320,
+        "width": 440,
+        "color": 7
+      },
+      "id": "70fd5640-343c-5c2b-98ea-25f49c8e7d9b",
+      "name": "Note: post",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        460,
+        170
       ]
     }
   ],

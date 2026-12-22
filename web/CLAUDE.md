@@ -40,7 +40,8 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
 - The same example in several languages goes in `src/components/CodeTabs.tsx`. Run every one against real input before publishing it (the webhook
   checks were run against a request HawkEye's code built), and if a shown example is reformatted to read, say so: the webhook body arrives on one line.
 - The n8n workflows in `public/n8n/` carry the guide's signature check word for word (`src/n8nTemplates.test.ts`). Change one by importing it into a
-  current n8n and running it, not by editing the JSON blind: the import menu and node options changed between n8n versions.
+  current n8n and running it, not by editing the JSON blind: the import menu and node options changed between n8n versions. Their notes follow n8n's
+  template-library rules (a yellow overview with "How it works" and "Setup", white notes over each group of nodes), which the same test checks.
 
 ## The public header
 

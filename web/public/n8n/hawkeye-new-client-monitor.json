@@ -48,7 +48,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        220,
+        320,
         300
       ]
     },
@@ -61,7 +61,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        440,
+        540,
         300
       ]
     },
@@ -95,7 +95,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.4,
       "position": [
-        660,
+        760,
         300
       ]
     },
@@ -115,8 +115,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        880,
-        400
+        980,
+        420
       ]
     },
     {
@@ -135,23 +135,72 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        1100,
+        1300,
         300
       ]
     },
     {
       "parameters": {
-        "content": "## New client: a HawkEye monitor\nA form for adding a client: it starts monitoring their website, tagged with their name, so you can route their alerts and share a client link.\n\n1. Create a **read and write** API key in HawkEye (account menu, **API keys**). Adding tags needs Pro or Agency.\n2. In each HTTP Request node, choose **Bearer Auth** credentials with the key as the **Bearer Token**.\n3. **Publish**, then open the form from **New client form**'s Production URL.\n\nGuide: https://hawkeye.observer/docs/n8n",
-        "height": 240,
-        "width": 640
+        "content": "## Add a HawkEye monitor for each new client\nFor agencies and freelancers who monitor client sites with [HawkEye](https://hawkeye.observer). Fill in a short form with a client's name and website, and HawkEye starts checking the site, tagged with the client's name so you can route their alerts and share a client link.\n\n### How it works\n1. **New client form** asks for the client's name and website.\n2. **Get tags** and **Find the client tag** look for a tag with the client's name, ignoring case.\n3. **Tag exists?** goes straight on if there is one; if not, **Create the tag** adds it.\n4. **Add the monitor** starts checking the website, with that tag.\n\n### Setup\n1. In HawkEye, create a **read and write** API key (account menu, **API keys**). Creating tags needs the Pro or Agency plan.\n2. In **Get tags**, **Create the tag** and **Add the monitor**, choose **Bearer Auth** credentials with the key as the **Bearer Token**.\n3. **Publish**, then open the form at the Production URL in **New client form**.\n\n### Customization\nAnyone with the form's URL can use it: turn on authentication in **New client form** to limit it. To set more, such as how often to check, add a field and pass it to **Add the monitor** (see HawkEye's API docs). Tested with n8n 3.6. Guide: https://hawkeye.observer/docs/n8n",
+        "height": 540,
+        "width": 560,
+        "color": 1
       },
-      "id": "ad0efa78-7935-52bb-8aa3-ba4682ad5857",
-      "name": "Note: client-setup",
+      "id": "b90f1ef4-58e9-56a1-a261-1fc71d375744",
+      "name": "Note: overview",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -80,
-        0
+        -730,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Take the client's details\nA form for the name and website.",
+        "height": 320,
+        "width": 320,
+        "color": 7
+      },
+      "id": "bb72d918-de78-5032-b588-aee9447b0767",
+      "name": "Note: form",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -110,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Find or create the tag\nReuses a tag with the client's name, or creates one.",
+        "height": 440,
+        "width": 880,
+        "color": 7
+      },
+      "id": "1ed924fc-22d7-5a28-b8e8-4e66d3b28ff2",
+      "name": "Note: tag",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        260,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Add the monitor\nStarts checking the site, tagged for the client.",
+        "height": 320,
+        "width": 320,
+        "color": 7
+      },
+      "id": "4c948cc5-1972-5473-b686-21c7100b537d",
+      "name": "Note: monitor",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1190,
+        170
       ]
     }
   ],
