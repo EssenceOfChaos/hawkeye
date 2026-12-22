@@ -168,7 +168,7 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.5,
       "position": [
-        660,
+        760,
         300
       ]
     },
@@ -179,7 +179,7 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        920,
+        1000,
         60
       ]
     },
@@ -190,7 +190,7 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        920,
+        1000,
         220
       ]
     },
@@ -201,7 +201,7 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        920,
+        1000,
         380
       ]
     },
@@ -212,7 +212,7 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        920,
+        1000,
         540
       ]
     },
@@ -223,23 +223,56 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        920,
+        1000,
         700
       ]
     },
     {
       "parameters": {
-        "content": "## HawkEye alerts, checked\nEvery HawkEye alert, with its signature checked and repeats skipped, sorted by event. Replace the nodes on the right with what each should do. The alert's fields are in `$json`: `event`, `monitor.name`, `incident.cause`, `url`.\n\n1. **Publish** this workflow and copy the Production URL from **HawkEye alert**.\n2. In HawkEye, open **Alerts**, choose **Webhook**, paste the URL and choose **Add destination**.\n3. Copy the signing secret HawkEye shows into **Verify HawkEye** in place of `whsec_paste_your_signing_secret_here`, and publish again.\n\nSelf-hosted n8n: set `NODE_FUNCTION_ALLOW_BUILTIN=crypto`. Guide: https://hawkeye.observer/docs/n8n",
-        "height": 260,
-        "width": 640
+        "content": "## Act on HawkEye alerts, sorted by event\nFor teams that monitor their sites with [HawkEye](https://hawkeye.observer). Every alert HawkEye sends arrives here, checked and sorted, so each kind can do something different: page someone on an outage, close a ticket on a recovery, plan a certificate renewal.\n\n### How it works\n1. HawkEye posts each alert to **HawkEye alert**.\n2. **Verify HawkEye** checks the signature and stops anything HawkEye didn't send.\n3. **Skip repeats** drops an alert HawkEye sent again after a timeout.\n4. **Which event?** sends it down one branch: outage, recovery, expiring certificate or domain, test, or anything else.\n\n### Setup\n1. **Publish** this workflow and copy the Production URL from **HawkEye alert**. n8n must be reachable from the internet.\n2. In HawkEye, open **Alerts**, choose **Webhook**, paste the URL and choose **Add destination**. HawkEye sends a test alert and saves the webhook when n8n answers.\n3. Copy the signing secret HawkEye then shows into **Verify HawkEye** in place of `whsec_paste_your_signing_secret_here`, and publish again.\n4. Self-hosted n8n only: set `NODE_FUNCTION_ALLOW_BUILTIN=crypto`, or the signature check can't run.\n\n### Customization\nReplace each placeholder on the right with your own steps. The alert's fields are in `$json`, such as `event`, `monitor.name`, `incident.cause` and `url`. Tested with n8n 3.6. Guide: https://hawkeye.observer/docs/n8n",
+        "height": 600,
+        "width": 560,
+        "color": 1
       },
-      "id": "561df7ab-6642-5992-9441-362b06eb1441",
-      "name": "Note: starter-setup",
+      "id": "a50273e2-fb53-503c-b952-4b1e02fce013",
+      "name": "Note: overview",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -80,
-        -20
+        -680,
+        -70
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Receive and check\nStops alerts HawkEye didn't sign and drops repeats.",
+        "height": 320,
+        "width": 660,
+        "color": 7
+      },
+      "id": "8b45a6c9-1af8-5ad3-837c-1f22c546e649",
+      "name": "Note: receive",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Act on each event\nOne branch per event. Replace each placeholder with your own steps.",
+        "height": 960,
+        "width": 460,
+        "color": 7
+      },
+      "id": "8b98831f-f633-5ab4-8061-34bc5b0fc09b",
+      "name": "Note: act",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        700,
+        -70
       ]
     }
   ],

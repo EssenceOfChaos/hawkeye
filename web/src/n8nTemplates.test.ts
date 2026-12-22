@@ -7,7 +7,7 @@ import { N8N_VERIFY } from './pages/docs/docsArticles'
 const raw = import.meta.glob<string>('../public/n8n/*', { eager: true, query: '?raw', import: 'default' })
 const text = (f: string) => raw[`../public/n8n/${f}`]
 const files = Object.keys(raw).map((p) => p.replace('../public/n8n/', '')).sort()
-type TemplateNode = { name: string; type: string; typeVersion: number; parameters: Record<string, unknown>; credentials?: unknown; webhookId?: string }
+type TemplateNode = { name: string; type: string; typeVersion: number; position: [number, number]; parameters: Record<string, unknown>; credentials?: unknown; webhookId?: string }
 type Workflow = { name: string; nodes: TemplateNode[]; connections: Record<string, { main: { node: string }[][] }>; settings: { executionOrder: string } }
 const load = (f: string) => JSON.parse(text(f)) as Workflow
 
@@ -40,6 +40,50 @@ describe('n8n workflow templates', () => {
     for (const n of load(f).nodes.filter((n) => n.type === 'n8n-nodes-base.httpRequest')) {
       expect(n.parameters.url, n.name).toMatch(/^https:\/\/hawkeye\.observer\/api\/v1\//)
       expect(n.parameters).toMatchObject({ authentication: 'genericCredentialType', genericAuthType: 'httpBearerAuth' })
+    }
+  })
+
+  // n8n's template library (https://docs.n8n.io/contribute/create-templates/sticky-note-guidelines) rejects a template without these notes.
+  it.each(files)('%s has the notes n8n’s template library asks for', (f) => {
+    const nodes = load(f).nodes
+    const notes = nodes.filter((n) => n.type === 'n8n-nodes-base.stickyNote')
+    const work = nodes.filter((n) => n.type !== 'n8n-nodes-base.stickyNote')
+    const box = (n: TemplateNode) => {
+      const p = n.parameters as { width: number; height: number }
+      return { left: n.position[0], top: n.position[1], right: n.position[0] + p.width, bottom: n.position[1] + p.height }
+    }
+    const words = (n: TemplateNode) => String(n.parameters.content).split(/\s+/).filter(Boolean).length
+
+    // One yellow overview note, in the top-left corner, 100 to 300 words, with the headings the guidelines name.
+    const yellow = notes.filter((n) => (n.parameters.color ?? 1) === 1)
+    expect(yellow).toHaveLength(1)
+    const [overview] = yellow
+    for (const n of nodes) {
+      expect(overview.position[0], n.name).toBeLessThanOrEqual(n.position[0])
+      expect(overview.position[1], n.name).toBeLessThanOrEqual(n.position[1])
+    }
+    expect(words(overview)).toBeGreaterThanOrEqual(100)
+    expect(words(overview)).toBeLessThanOrEqual(300)
+    expect(String(overview.parameters.content)).toMatch(/^### How it works$[\s\S]*^### Setup$/m)
+
+    // White section notes (color 7), under 50 words with a heading, that don't overlap and together cover every node once.
+    const sections = notes.filter((n) => n !== overview)
+    for (const s of sections) {
+      expect(s.parameters.color, s.name).toBe(7)
+      expect(String(s.parameters.content), s.name).toMatch(/^## \S/)
+      expect(words(s), s.name).toBeLessThan(50)
+    }
+    for (const n of work) {
+      const inside = sections.filter((s) => {
+        const b = box(s)
+        return n.position[0] >= b.left && n.position[0] + 100 <= b.right && n.position[1] >= b.top && n.position[1] + 100 <= b.bottom
+      })
+      expect(inside.map((s) => s.name), n.name).toHaveLength(1)
+    }
+    for (const a of notes) for (const b of notes) {
+      if (a === b) continue
+      const [p, q] = [box(a), box(b)]
+      expect(p.right <= q.left || q.right <= p.left || p.bottom <= q.top || q.bottom <= p.top, `${a.name} overlaps ${b.name}`).toBe(true)
     }
   })
 
