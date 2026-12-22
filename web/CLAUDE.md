@@ -39,6 +39,8 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
   search for at least once (SSL, 2FA), and write `{' '}` where a line ends next to a tag: JSX drops that space.
 - The same example in several languages goes in `src/components/CodeTabs.tsx`. Run every one against real input before publishing it (the webhook
   checks were run against a request HawkEye's code built), and if a shown example is reformatted to read, say so: the webhook body arrives on one line.
+- The n8n workflows in `public/n8n/` carry the guide's signature check word for word (`src/n8nTemplates.test.ts`). Change one by importing it into a
+  current n8n and running it, not by editing the JSON blind: the import menu and node options changed between n8n versions.
 
 ## The public header
 

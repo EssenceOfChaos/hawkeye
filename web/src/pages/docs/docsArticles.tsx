@@ -1830,7 +1830,7 @@ export function WebhooksDocs() {
   )
 }
 
-const N8N_VERIFY = `// Checks that this request came from HawkEye. Paste your webhook's signing secret below.
+export const N8N_VERIFY = `// Checks that this request came from HawkEye. Paste your webhook's signing secret below.
 const crypto = require('crypto')
 const secret = 'whsec_paste_your_signing_secret_here'
 
@@ -1855,6 +1855,32 @@ export function N8nDocs() {
         ticket, post where HawkEye doesn’t, restart a service) or to read and change your monitoring from a workflow. You don’t need a special node:
         n8n’s built-in <strong>Webhook</strong> and <strong>HTTP Request</strong> nodes do it. This guide was tested with n8n 3.6.
       </p>
+
+      <h2 id="templates">Start from a ready-made workflow</h2>
+      <p>
+        Download one, open a new workflow in n8n, choose <strong>…</strong> next to its name and then <strong>Import JSON</strong>, and pick the file.
+        (Pasting the file’s contents onto the canvas works too.) Each opens with a note saying what to set up before you publish it.
+      </p>
+      <ul>
+        <li>
+          <a href="/n8n/hawkeye-alerts-starter.json" download>Alerts, checked and sorted by event</a>: every alert with its signature checked and repeats
+          skipped, then a branch each for outages, recoveries, expiring certificates and domains, tests and everything else. Start here for a workflow
+          of your own.
+        </li>
+        <li>
+          <a href="/n8n/hawkeye-outage-linear-slack.json" download>Outage to Linear and Slack</a>: opens a Linear issue for each outage and posts it to a Slack
+          channel, and posts again when the monitor is back.
+        </li>
+        <li>
+          <a href="/n8n/hawkeye-new-client-monitor.json" download>A monitor for each new client</a>: an n8n form that takes a client’s name and website and adds
+          a monitor tagged with the client’s name, creating the tag if it’s new. Needs a read and write API key on Pro or Agency.
+        </li>
+        <li>
+          <a href="/n8n/hawkeye-daily-incident-digest.json" download>Weekday digest in Slack</a>: every weekday at 9:00, a Slack message listing the open
+          incidents and how long each has been open, or an all-clear.
+        </li>
+      </ul>
+      <p>The rest of this page explains how they work, to change them or build your own.</p>
 
       <h2 id="alerts">Run a workflow on every alert</h2>
       <ol>

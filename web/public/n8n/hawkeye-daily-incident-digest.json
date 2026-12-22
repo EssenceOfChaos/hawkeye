@@ -1,0 +1,135 @@
+{
+  "name": "HawkEye: weekday digest of open incidents in Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "92650436-a822-57aa-8242-8954dd49f4ea",
+      "name": "Weekdays at 9:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://hawkeye.observer/api/v1/incidents?status=open&limit=100",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "options": {}
+      },
+      "id": "2d3a6876-cce5-5c7a-a477-e8fede30bcc1",
+      "name": "Get open incidents",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One Slack message: every open incident and how long it has been open, or an all-clear.\nconst { incidents, total } = $input.first().json\nconst esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')\nconst open = (seconds) => {\n  const m = Math.round(seconds / 60)\n  if (m < 60) return `${m} min`\n  if (m < 1440) return `${Math.floor(m / 60)} h ${m % 60} min`\n  return `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h`\n}\nif (incidents.length === 0) return [{ json: { text: ':white_check_mark: No open incidents in HawkEye.' } }]\nconst lines = incidents.map((i) => `• *${esc(i.monitor_name)}*: down for ${open(i.duration_seconds)}${i.summary ? ` (${esc(i.summary)})` : ''}`)\nconst more = total > incidents.length ? `\\n…and ${total - incidents.length} more.` : ''\nconst heading = `:red_circle: ${total} open incident${total === 1 ? '' : 's'} in HawkEye:`\nreturn [{ json: { text: `${heading}\\n${lines.join('\\n')}${more}\\n<https://hawkeye.observer/incidents|Open them in HawkEye>` } }]"
+      },
+      "id": "f80e8f7d-ce85-502b-a7c1-d164bd3beedf",
+      "name": "Write the message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "ec2a33b1-56ec-5c6e-b15f-a867a3d08540",
+      "name": "Post to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## HawkEye morning digest\nEvery weekday at 9:00 (in the workflow's time zone), posts the open incidents to Slack, or an all-clear.\n\n1. Create a **read only** API key in HawkEye (account menu, **API keys**).\n2. In **Get open incidents**, choose **Bearer Auth** credentials with the key as the **Bearer Token**.\n3. Choose a channel in **Post to Slack**, connecting Slack when n8n asks, and **Publish**.\n\nGuide: https://hawkeye.observer/docs/n8n",
+        "height": 230,
+        "width": 600
+      },
+      "id": "4cf294b5-222b-53ff-a2cb-d1ae6781de0b",
+      "name": "Note: digest-setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        10
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Weekdays at 9:00": {
+      "main": [
+        [
+          {
+            "node": "Get open incidents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get open incidents": {
+      "main": [
+        [
+          {
+            "node": "Write the message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the message": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
