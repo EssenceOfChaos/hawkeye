@@ -17,6 +17,12 @@ Read with the root `CLAUDE.md` ("Production changes": nothing by hand on servers
   through that, never a manual restart.
 - Prometheus and Alertmanager read their rules at start; the deploy restarts them.
 
+## Calling outside services
+
+- A script that calls an outside service sends its own `User-Agent` (`hawkeye-<script>/1`). Cloudflare in front of Infisical began refusing
+  Python's default `Python-urllib/3.x` (error 1010), and `fetch-secrets.py` reported it as rejected credentials, which stopped a deploy. Read the
+  answer before blaming the credentials: a Cloudflare refusal is not the service's.
+
 ## Tests
 
 - `python3 -m unittest discover -s scripts -p 'test_*.py'`. The deploy tests need `flock` and are skipped on macOS, so run the suite in a

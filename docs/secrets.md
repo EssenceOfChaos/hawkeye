@@ -33,7 +33,7 @@ atomically; a failed run leaves the server exactly as it was. `APP_VERSION` is n
 
 | Situation | What the deploy does |
 |---|---|
-| Infisical cannot be reached | Carries on with the settings already on the server and prints a warning (an outage at the secret manager never blocks a release). `secrets-only` fails instead, because it has nothing else to do. |
+| Infisical cannot be reached, or Cloudflare in front of it refuses the request | Carries on with the settings already on the server and prints a warning (an outage at the secret manager never blocks a release). `secrets-only` fails instead, because it has nothing else to do. A Cloudflare refusal names its error code, such as `error 1010`. |
 | Infisical rejects the credentials (rotated or revoked) | Stops, does not start the release, and says so. Fix the credentials file (below). |
 | A required value is missing or a placeholder | Stops with the names that are wrong (never the values). The old settings and the running site are untouched. |
 | New settings make the site unhealthy | Rolls back the code **and** the settings that were live. |

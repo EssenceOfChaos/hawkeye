@@ -127,7 +127,8 @@ def healthcheck(name, timeout, grace):
         return 3
     # "unique" makes this an upsert, so running it on every deploy is safe. The key goes in the body: on a command line, it would be visible in `ps`.
     body = json.dumps({"api_key": key, "name": name, "timeout": int(timeout), "grace": int(grace), "channels": "*", "unique": ["name"]}).encode()
-    req = urllib.request.Request(HEALTHCHECKS_API, data=body, headers={"Content-Type": "application/json"}, method="POST")
+    # Our own User-Agent: services behind Cloudflare may refuse Python's default (Infisical did, error 1010).
+    req = urllib.request.Request(HEALTHCHECKS_API, data=body, headers={"Content-Type": "application/json", "User-Agent": "hawkeye-regions/1"}, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=15) as r:
             print(json.load(r)["ping_url"])
