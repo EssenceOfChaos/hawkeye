@@ -73,7 +73,7 @@ export function LandingHero() {
           </div>
           {empty && <p role="alert" className="home-start-error">Enter your website, such as yourdomain.com.</p>}
           <p id="home-start-note">
-            See how it’s doing in a few seconds.{' '}
+            Checks your site’s status, SSL certificate, domain, DNS and security headers in seconds.{' '}
             {!signedIn && <>No account needed, or <Link to="/register">create a free account</Link>.</>}
           </p>
         </form>
