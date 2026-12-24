@@ -26,7 +26,8 @@ interface Outcome {
 function describeChecks(op: Operation): string {
   const status = op.expectedStatuses.length > 0 ? `status ${statusCodesWords(op.expectedStatuses)}` : 'any status below 400'
   if (op.assertions.length === 0) return `Expects ${status}.`
-  const fields = op.assertions.map((a) => (a.operator === 'equals' ? `${a.path} is ${a.value}` : a.path))
+  const fields = op.assertions.map((a) => (a.operator === 'equals' ? `${a.path} is ${a.value}`
+    : a.operator === 'not_exists' ? `no ${a.path === 'errors[0]' ? 'GraphQL errors' : a.path}` : a.path))
   return `Expects ${status}, with ${fields.join(', ')} in the response.`
 }
 
@@ -297,7 +298,7 @@ export function OpenApiImportPage() {
                         ))}
                       </div>
                     )}
-                    {on && !done && op.write && (
+                    {on && !done && (op.write || op.graphql) && (
                       <div className="field">
                         <label htmlFor={`${checkboxID}-body`}>Request body{op.needsBody ? '' : ' (optional)'}</label>
                         <textarea id={`${checkboxID}-body`} rows={3} className="mono" value={bodies[op.id] ?? ''}

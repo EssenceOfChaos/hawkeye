@@ -170,7 +170,7 @@ that are not browsers send none. It is stateless (no MCP sessions; `GET` and `DE
 | `list_private_locations` | read | – | `GET /private-locations` (each location's state as `online`, `offline`, `waiting`, `update_needed` or `over_plan`, and its monitors' IDs; never agent keys) |
 | `suggest_monitors` | read, open world | – | `POST /monitors/suggestions`; returns `create_monitor` arguments, creates nothing |
 | `pause_monitors`, `resume_monitors` | write | write key, paid plan | `POST /monitors/bulk` (by IDs or by tag name) |
-| `create_monitor` | write | write key (any plan) | `POST /monitors` (website with GET, heartbeat or DNS only; a heartbeat takes `check_interval_minutes` or `schedule` and `timezone`, and `max_run_minutes`; a website or TCP monitor takes `slow_usual`; a website, DNS or TCP monitor takes `private_location_ids`, and `get_monitor` returns them with `locations_offline`) |
+| `create_monitor` | write | write key (any plan) | `POST /monitors` (website with GET, or a GraphQL request with `graphql_query`, `graphql_variables` and `graphql_operation_name`, which adds the `errors[0]` check; heartbeat or DNS only; a heartbeat takes `check_interval_minutes` or `schedule` and `timezone`, and `max_run_minutes`; a website or TCP monitor takes `slow_usual`; a website, DNS or TCP monitor takes `private_location_ids`, and `get_monitor` returns them with `locations_offline`) |
 | `post_incident_update`, `delete_incident_update` | write, destructive | write key, paid plan, owner | `POST`/`DELETE /incidents/:id/updates` |
 | `schedule_maintenance` | write | write key, Pro or Agency, owner | `POST /maintenance-windows` (one-off) |
 | `delete_maintenance_window` | write, destructive | write key, paid plan, owner | `DELETE /maintenance-windows/:id` |
@@ -239,7 +239,7 @@ malformed ID gives 404) or, if absent, the organization the caller **owns** (the
 | `GET /usage` | `{usage: {plan, monitors_used, monitor_limit, over_limit, next_plan}}` |
 | `GET /monitors` | filters `status` (unknown/up/down), `enabled`, `q` (name/URL substring), `tag` (a tag id); pagination `limit` (1–100, default 25) and `offset`; returns `{monitors, total, limit, offset}`, newest first. `enabled=false` also returns TCP monitors paused by the plan (`tcp.paused_for_plan`), whose own `enabled` stays true |
 | `GET /tcp-ports` | the ports a TCP port monitor may check: `{ports: [{port, label, group, warning?}]}`, on every plan |
-| `POST /monitors` | `{name, url, method?, expected_status_codes?, check_interval_seconds?, timeout_seconds?, headers?, body?, auth?, assertions?, slow_threshold_ms?, slow_usual?, slow_checks?, tag_ids?}` → 201. For a heartbeat (cron job) monitor: `{type: "heartbeat", name, check_interval_seconds?, schedule?, timezone?, grace_seconds?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *Heartbeat monitors*. For a DNS monitor: `{type: "dns", name, url, dns_record_type?, dns_expected?, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *DNS monitors*. For a TCP port monitor: `{type: "tcp", name, url, tcp_port, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?, recheck?, flap_suppression?, slow_threshold_ms?, slow_usual?, slow_checks?}`; see *TCP port monitors* |
+| `POST /monitors` | `{name, url, method?, expected_status_codes?, check_interval_seconds?, timeout_seconds?, headers?, body? or graphql?, auth?, assertions?, slow_threshold_ms?, slow_usual?, slow_checks?, tag_ids?}` → 201. For a heartbeat (cron job) monitor: `{type: "heartbeat", name, check_interval_seconds?, schedule?, timezone?, grace_seconds?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *Heartbeat monitors*. For a DNS monitor: `{type: "dns", name, url, dns_record_type?, dns_expected?, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *DNS monitors*. For a TCP port monitor: `{type: "tcp", name, url, tcp_port, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?, recheck?, flap_suppression?, slow_threshold_ms?, slow_usual?, slow_checks?}`; see *TCP port monitors* |
 | `GET/PATCH/DELETE /monitors/:id` | PATCH is partial; `expected_status_codes: null`, `body: null` and `slow_threshold_ms: null` clear them, `headers`, `assertions` and `tag_ids` replace the whole list. DELETE is a soft delete (204) and frees a plan slot |
 | `POST /monitors/:id/pause`, `/resume` | toggles `enabled`; allowed even when over the plan limit |
 | `POST /monitors/:id/clone` | → 201 `{monitor}`: a paused copy named "<name> (copy)" with every check setting, its secrets (sealed again for the copy), tags and alert settings; not its history, incidents, badge, status pages, client links or maintenance windows. Counts toward the plan limit (403 `PLAN_LIMIT_REACHED`) and faces the same checks as creating it (a verified address for write methods and TCP monitors). Logged as `monitor.created` with `cloned_from` |
@@ -274,6 +274,16 @@ interval raised to the plan minimum, so a downgrade takes effect without rewriti
   too, because header values are returned by the API; use `auth`.
 - `body`: up to 64 KB of text, only with `POST`, `PUT`, `PATCH` or `DELETE`. Sent as `application/json` when it is valid JSON,
   otherwise as `text/plain`, unless a `Content-Type` header is set.
+- `graphql`: a GraphQL request in place of `body`, `{query, variables?, operation_name?}` (`docs/plan-graphql.md`). `query` is required;
+  `variables` must be a JSON object; `operation_name` chooses the operation when `query` holds several (a 400 on `graphql.operation_name` when it
+  is needed or names none of them). It is sent with `POST` (the default when `graphql` is given; another method is a 400 on `graphql`) as the JSON
+  body `{"query", "operationName"?, "variables"?}`, within the 64 KB body limit, and can't be sent with a non-null `body` (400). HawkEye reads the
+  query: a **query** is read-only (the plan's interval, no verified email, re-checked by `auto`), a **mutation** is a state-changing request (below),
+  and a subscription, a schema or a document that isn't GraphQL is a 400 on `graphql.query`. Responses carry `body_format` (`text` or `graphql`)
+  and, for a GraphQL request, `body: null` and `graphql: {query, variables, operation_name, operation}`, where `operation` (`query` or `mutation`) is
+  read-only; other monitors have `graphql: null`. On PATCH, `graphql` replaces the request and sending `body` makes it a text request again.
+  Most GraphQL servers answer errors with status 200, so add the check `{type: "json_path", path: "errors[0]", operator: "not_exists"}` (the app
+  and MCP add it): it fails when `errors` lists anything, and passes when it is missing, `null` or empty.
 - `auth`: `{type: "none"}`, `{type: "basic", username, secret}`, `{type: "bearer", secret}` or `{type: "header", header_name, secret}`.
   The secret is write-only: responses carry `{type, username?, header_name?, secret_set}`. On PATCH, omitting `secret` keeps the stored
   one as long as `type` is unchanged; `type: "none"` deletes it. Data exports never include it. It is stored encrypted (AES-256-GCM, bound to the monitor, key from
@@ -288,7 +298,7 @@ interval raised to the plan minimum, so a downgrade takes effect without rewriti
   otherwise); the value at the path must be a JSON number or a string holding one (`"512"`), and anything else fails as "is not a number". Not allowed
   with `HEAD`. A failed assertion is recorded with `error_category: "assertion"`; its summary names the rule, never the value found.
 
-**State-changing methods.** `POST`, `PUT`, `PATCH` and `DELETE` repeat a request that changes things on the target, so they need a **verified email address**
+**State-changing methods.** `POST`, `PUT`, `PATCH` and `DELETE` (except a GraphQL query) repeat a request that changes things on the target, so they need a **verified email address**
 (otherwise 403 `EMAIL_NOT_VERIFIED`, when creating a monitor or switching an existing one to such a method) and a **check interval of at least 5 minutes**
 (`check_interval_seconds` below 300 is a 400 on that field; the default for such a monitor is raised to 300 s). Read-only methods (`GET`, `HEAD`, `OPTIONS`) keep the plan's speed.
 
@@ -317,11 +327,11 @@ clears the failure. The same goes the other way: when a down monitor's check fir
 `RECHECK_DELAY` later, so the recovery is confirmed (and the incident closed) in seconds rather than at the next check, which for an hourly
 monitor is an hour away. `recheck` chooses when this happens:
 
-- `auto` (the default, for existing monitors too): only when every request is read-only, meaning `GET`, `HEAD` or `OPTIONS` for the monitor and
-  for every step of a multi-step check. DNS monitors always qualify. A monitor that sends `POST`, `PUT`, `PATCH` or `DELETE` is not re-checked,
+- `auto` (the default, for existing monitors too): only when every request is read-only, meaning `GET`, `HEAD`, `OPTIONS` or a GraphQL query for
+  the monitor and for every step of a multi-step check. DNS monitors always qualify. A monitor that sends `POST`, `PUT`, `PATCH` or `DELETE` is not re-checked,
   so a request that may change data is never repeated unasked. This is decided at each failure from the current methods, so editing a `GET`
   monitor into a `POST` stops its re-checks.
-- `always`: whatever the methods, for a request that is safe to repeat (a search, a GraphQL query).
+- `always`: whatever the methods, for a request that is safe to repeat (a search, a persisted GraphQL query sent as a text body).
 - `off`: never.
 
 Heartbeat monitors are never re-checked; `recheck` other than `auto` is a 400 on them. There is at most one re-check per streak: a failure is
@@ -942,7 +952,7 @@ steps each may have (`plans.max_workflows`, `max_workflow_steps`: Free 1 of up t
 otherwise). The monitor's own website fields (`url`, `headers`, `body`, `auth`, `assertions`, `expected_status_codes`) must be left out: the monitor's
 `url` becomes the first step's address.
 
-- `steps` (1 to 10): each has `name` (1 to 100 characters), `method`, `url`, `headers`, `body`, `auth`, `expected_status_codes`, `assertions` and
+- `steps` (1 to 10): each has `name` (1 to 100 characters), `method`, `url`, `headers`, `body` or `graphql`, `auth`, `expected_status_codes`, `assertions` and
   `timeout_seconds` (1 to 30, default 10), validated as for a website monitor, plus `extractions`: up to 10 values to save from the response for later steps,
   each `{name, from, path}` where `from` is `json_path` (a path such as `data.token`), `header` (a header name) or `cookie` (a cookie name), and `name`
   is a letter or `_` followed by up to 39 letters, digits or `_`.
@@ -956,7 +966,9 @@ otherwise). The monitor's own website fields (`url`, `headers`, `body`, `auth`, 
 - `trace_context` and `trace_url`: as for a website monitor (see *Trace context*); one trace per run, a span per step.
 - A step's `auth.secret` is write-only too. On PATCH, `steps` replaces all the steps; a step sent without `auth.secret` keeps the secret stored for the
   step at the same position, if its `auth.type` is unchanged.
-- A step using POST, PUT, PATCH or DELETE needs a verified address, and the check runs at most every 5 minutes (the default interval is raised to it).
+- A step using POST, PUT, PATCH or DELETE needs a verified address, and the check runs at most every 5 minutes (the default interval is raised to it). A
+  GraphQL query step is read-only; a mutation step counts as a write. In a step's `graphql.variables`, write values in quotes (`"{{token}}"`):
+  they are JSON-escaped like any JSON body. Field errors name the step, as in `steps[1].graphql.query`.
 
 Workflow monitors carry `workflow: {steps, secrets, cookies}` (null for other monitors). A run has 60 seconds in all. Its result is the failing step's,
 with the step named: `"Step 2 (Get account): Received HTTP 401, expected 200"`; `response_time_ms` is the total of the steps, which slow-response alerts

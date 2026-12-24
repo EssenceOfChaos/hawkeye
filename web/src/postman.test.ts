@@ -136,3 +136,30 @@ describe('Postman collections', () => {
       .toMatch(/no requests/)
   })
 })
+
+describe('GraphQL requests in a Postman collection', () => {
+  const gql = (name: string, query: string) => ({
+    name, request: { method: 'POST', url: 'https://api.example.com/graphql', body: { mode: 'graphql', graphql: { query, variables: '{"first": 2}' } } },
+  })
+  const read = () => {
+    const r = readSpec(JSON.stringify({
+      info: { _postman_id: 'g1', name: 'Shop GraphQL', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' },
+      item: [gql('Products', 'query Products($first: Int) { products(first: $first) { id } }'), gql('Cancel order', 'mutation { cancelOrder(id: 1) { id } }'),
+        { name: 'Raw', request: { method: 'POST', url: 'https://api.example.com/graphql', body: { mode: 'raw', raw: '{"query":"{ shop { name } }"}' } } }],
+    }))
+    if (!r.ok) throw new Error(r.error)
+    return r.spec
+  }
+
+  it('become GraphQL checks: a query reads, a mutation writes, and both check for errors', () => {
+    const spec = read()
+    const op = (name: string) => spec.operations.find((o) => o.name === name)!
+    expect(op('Products')).toMatchObject({ graphql: true, write: false, assertions: [{ type: 'json_path', path: 'errors[0]', operator: 'not_exists' }] })
+    expect(op('Raw')).toMatchObject({ graphql: true, write: false })
+    expect(op('Cancel order')).toMatchObject({ graphql: true, write: true })
+    const input = monitorFor(op('Products'), '', {}, op('Products').body, spec.credentials, {}, [])
+    expect(input).toMatchObject({ method: 'POST', body: null, graphql: { query: 'query Products($first: Int) { products(first: $first) { id } }', variables: { first: 2 } } })
+    // A body edited into something that isn't GraphQL is sent as written.
+    expect(monitorFor(op('Products'), '', {}, 'plain text', spec.credentials, {}, [])).toMatchObject({ body: 'plain text' })
+  })
+})

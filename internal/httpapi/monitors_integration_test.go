@@ -246,11 +246,46 @@ func TestStateChangingMethodsRequireAVerifiedEmail(t *testing.T) {
 			t.Fatalf("%s monitor created by an unverified account: %d %v", m, r.Status, r.Body)
 		}
 	}
+	// A GraphQL query is a POST that only reads, so it is open too; a mutation isn't.
+	q := monitorBody("GraphQL query")
+	q["graphql"] = map[string]any{"query": "query { status }"}
+	qr := c.call("POST", "/api/v1/monitors", q)
+	if qr.Status != 201 {
+		t.Fatalf("GraphQL query by an unverified account: %d %v", qr.Status, qr.Body)
+	}
+	// A plain body sent to it makes its POST a text request, which may change data.
+	qid := qr.Body["monitor"].(map[string]any)["id"].(string)
+	if r := c.call("PATCH", "/api/v1/monitors/"+qid, map[string]any{"body": `{"action":"delete"}`, "check_interval_seconds": 600}); r.Status != 403 || errCode(r) != "EMAIL_NOT_VERIFIED" {
+		t.Fatalf("a body sent to a GraphQL query monitor by an unverified account: %d %v", r.Status, r.Body)
+	}
+	if r := c.call("PATCH", "/api/v1/monitors/"+qid, map[string]any{"name": "Renamed"}); r.Status != 200 {
+		t.Fatalf("rename: %d %v", r.Status, r.Body)
+	}
+	// A mutation step needs it too, with or without a method (a GraphQL step is a POST either way).
+	wf := map[string]any{"type": "workflow", "name": "Wipe", "check_interval_seconds": 600, "steps": []any{
+		map[string]any{"name": "Wipe", "url": "https://api.example.com/graphql", "graphql": map[string]any{"query": "mutation { wipe }"}}}}
+	if r := c.call("POST", "/api/v1/monitors", wf); r.Status != 403 || errCode(r) != "EMAIL_NOT_VERIFIED" {
+		t.Fatalf("a mutation step by an unverified account: %d %v", r.Status, r.Body)
+	}
+	mut := monitorBody("GraphQL mutation")
+	mut["graphql"] = map[string]any{"query": "mutation { restart }"}
+	mut["check_interval_seconds"] = 600
+	if r := c.call("POST", "/api/v1/monitors", mut); r.Status != 403 || errCode(r) != "EMAIL_NOT_VERIFIED" {
+		t.Fatalf("GraphQL mutation by an unverified account: %d %v", r.Status, r.Body)
+	}
 	// Switching an existing monitor to a write method is blocked the same way.
 	g := c.call("POST", "/api/v1/monitors", monitorBody("Plain"))
 	id = g.Body["monitor"].(map[string]any)["id"].(string)
 	if r := c.call("PATCH", "/api/v1/monitors/"+id, map[string]any{"method": "DELETE", "check_interval_seconds": 600}); r.Status != 403 {
 		t.Fatalf("patch to DELETE by an unverified account: %d", r.Status)
+	}
+	if r := c.call("PATCH", "/api/v1/monitors/"+id, map[string]any{"graphql": map[string]any{"query": "mutation { restart }"}, "check_interval_seconds": 600}); r.Status != 403 {
+		t.Fatalf("patch to a GraphQL mutation by an unverified account: %d", r.Status)
+	}
+	// A GraphQL query sent to a GET monitor makes it a POST that only reads: open, as on create.
+	if r := c.call("PATCH", "/api/v1/monitors/"+id, map[string]any{"graphql": map[string]any{"query": "{ status }"}}); r.Status != 200 ||
+		r.Body["monitor"].(map[string]any)["method"] != "POST" {
+		t.Fatalf("patch to a GraphQL query by an unverified account: %d %v", r.Status, r.Body)
 	}
 
 	e.verify(t, c, "newbie@example.com")

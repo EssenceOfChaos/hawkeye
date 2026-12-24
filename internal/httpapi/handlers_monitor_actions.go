@@ -54,18 +54,11 @@ func (h *handlers) cloneMonitor(c *echo.Context) error {
 	if err != nil {
 		return mapError(err)
 	}
-	if err := requireVerifiedForWriteMethod(c, &src.Method); err != nil {
+	if err := requireVerifiedForWriteMethod(c, src.Writes()); err != nil {
 		return err
 	}
 	if err := requireVerifiedForTCP(c, src.Type); err != nil {
 		return err
-	}
-	if src.Workflow != nil {
-		for _, st := range src.Workflow.Steps {
-			if err := requireVerifiedForWriteMethod(c, &st.Method); err != nil {
-				return err
-			}
-		}
 	}
 	m, err := h.monitors.Clone(ctx, currentOrg(c), id)
 	if err != nil {

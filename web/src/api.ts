@@ -253,6 +253,21 @@ export interface UsualResponse {
   p90_by_hour?: number[]
 }
 
+/** A saved GraphQL request (docs/plan-graphql.md). operation is what the server worked out: a query only reads, a mutation writes. */
+export interface GraphQLInfo {
+  query: string
+  variables: Record<string, unknown> | null
+  operation_name: string | null
+  operation: 'query' | 'mutation'
+}
+
+/** A GraphQL request as sent, in place of body. variables may be sent as typed (a string) when it isn't valid JSON, so the server can say why. */
+export interface GraphQLInput {
+  query: string
+  variables?: Record<string, unknown> | string | null
+  operation_name?: string
+}
+
 export interface Monitor {
   id: string
   /**
@@ -268,7 +283,10 @@ export interface Monitor {
   /** Accepted statuses: exact codes such as "401" and classes such as "2xx". Empty: any status below 400. */
   expected_status_codes: string[]
   headers: RequestHeader[]
+  /** Null for a GraphQL request: see graphql. */
   body: string | null
+  body_format?: 'text' | 'graphql'
+  graphql?: GraphQLInfo | null
   auth: MonitorAuth
   assertions: Assertion[]
   check_interval_seconds: number
@@ -356,7 +374,10 @@ export interface WorkflowStep {
   method: HttpMethod
   url: string
   headers: RequestHeader[]
+  /** Null for a GraphQL request: see graphql. */
   body: string | null
+  body_format?: 'text' | 'graphql'
+  graphql?: GraphQLInfo | null
   auth: MonitorAuth
   /** The one exact status accepted, when the list is just that; kept for older clients. */
   expected_status_code: number | null
@@ -1055,6 +1076,8 @@ export interface MonitorInput {
   check_interval_seconds?: number
   headers?: RequestHeader[]
   body?: string | null
+  /** A GraphQL request in place of body (POST only); sending body instead makes it text again. */
+  graphql?: GraphQLInput
   auth?: MonitorAuthInput
   assertions?: Assertion[]
   regions?: string[]
@@ -1082,6 +1105,7 @@ export interface WorkflowStepInput {
   url: string
   headers: RequestHeader[]
   body: string | null
+  graphql?: GraphQLInput
   auth: MonitorAuthInput
   /** Accepted statuses: exact codes such as "401" and classes such as "2xx". Null: any status below 400. */
   expected_status_codes?: string[] | null

@@ -232,20 +232,23 @@ func TestARecoveryTheRecheckDoesNotConfirmKeepsTheIncidentOpen(t *testing.T) {
 // A request that may change something is not sent again unless the customer says it is safe to repeat.
 func TestWriteRequestsAreRecheckedOnlyWhenAllowed(t *testing.T) {
 	for _, c := range []struct {
-		method, setting, want string
+		method, graphql, setting, want string
 	}{
-		{"POST", "auto", "fail"},
-		{"POST", "always", "fail,fail+re"},
-		{"GET", "off", "fail"},
-		{"HEAD", "auto", "fail,fail+re"},
+		{"POST", "", "auto", "fail"},
+		{"POST", "", "always", "fail,fail+re"},
+		{"GET", "", "off", "fail"},
+		{"HEAD", "", "auto", "fail,fail+re"},
+		{"POST", "query", "auto", "fail,fail+re"}, // a GraphQL query only reads
+		{"POST", "mutation", "auto", "fail"},
 	} {
-		t.Run(c.method+" "+c.setting, func(t *testing.T) {
+		t.Run(c.method+" "+c.graphql+" "+c.setting, func(t *testing.T) {
 			e := newEnv(t)
 			srv, _ := failing(-1)
 			defer srv.Close()
 			id := e.monitor(t, srv.URL)
-			if _, err := e.pool.Exec(t.Context(), `UPDATE monitors SET method = $2, recheck = $3, check_interval_seconds = 300 WHERE id = $1`,
-				id, c.method, c.setting); err != nil {
+			format := map[bool]string{true: "graphql", false: "text"}[c.graphql != ""]
+			if _, err := e.pool.Exec(t.Context(), `UPDATE monitors SET method = $2, recheck = $3, check_interval_seconds = 300,
+				body_format = $4, graphql_operation = NULLIF($5, '') WHERE id = $1`, id, c.method, c.setting, format, c.graphql); err != nil {
 				t.Fatal(err)
 			}
 			e.tick(t, e.sched, id)
@@ -267,6 +270,8 @@ func TestWorkflowsWithAWriteStepAreNotRecheckedByDefault(t *testing.T) {
 	}{
 		{[]string{"GET", "GET"}, true},
 		{[]string{"POST", "GET"}, false},
+		{[]string{"POST query", "GET"}, true}, // a GraphQL query step only reads
+		{[]string{"GET", "POST mutation"}, false},
 	} {
 		var id uuid.UUID
 		if err := e.pool.QueryRow(t.Context(), `INSERT INTO monitors (organization_id, name, url, kind, check_interval_seconds, next_check_at)
@@ -274,8 +279,10 @@ func TestWorkflowsWithAWriteStepAreNotRecheckedByDefault(t *testing.T) {
 			t.Fatal(err)
 		}
 		for i, m := range c.methods {
-			if _, err := e.pool.Exec(t.Context(), `INSERT INTO monitor_steps (monitor_id, position, name, method, url) VALUES ($1, $2, 's', $3, 'https://example.com')`,
-				id, i, m); err != nil {
+			method, op, _ := strings.Cut(m, " ")
+			format := map[bool]string{true: "graphql", false: "text"}[op != ""]
+			if _, err := e.pool.Exec(t.Context(), `INSERT INTO monitor_steps (monitor_id, position, name, method, url, body_format, graphql_operation)
+				VALUES ($1, $2, 's', $3, 'https://example.com', $4, NULLIF($5, ''))`, id, i, method, format, op); err != nil {
 				t.Fatal(err)
 			}
 		}

@@ -484,6 +484,93 @@ export function TcpMonitoring() {
   )
 }
 
+export function GraphQLMonitoring() {
+  return (
+    <>
+      <p>
+        A GraphQL API answers most failures with status 200: a resolver that can’t reach its database still returns{' '}
+        <code>{'{"data": null, "errors": [...]}'}</code>, so a check of the status code alone passes while the API is broken. A GraphQL monitor sends your
+        query and fails when the answer lists errors. GraphQL monitors are website and API monitors, so they’re on every plan and count toward your
+        plan’s monitor limit.
+      </p>
+
+      <h2 id="create">Monitor a GraphQL API</h2>
+      <ol>
+        <li>On the <strong>Monitors</strong> page choose <strong>Add monitor</strong>, then <strong>Website or API</strong>, and enter the API’s address, such as <code>https://api.example.com/graphql</code>.</li>
+        <li>Open <strong>Request</strong>, set the method to <strong>POST</strong> and choose <strong>GraphQL</strong> as the body type.</li>
+        <li>Write the query. A small one is enough, such as <code>{'query Health { status }'}</code>, or <code>{'{ __typename }'}</code>, which every GraphQL server answers.</li>
+        <li>Add variables as a JSON object if the query takes any, such as <code>{'{"first": 5}'}</code>.</li>
+        <li>Choose <strong>Test request</strong> to see the answer, then <strong>Add monitor</strong>.</li>
+      </ol>
+      <p>
+        Pasting a cURL command does the same: copy the request from your browser’s developer tools (Copy as cURL) or from a GraphQL client, choose{' '}
+        <strong>Paste a cURL command</strong>, and a body with a <code>query</code> opens as GraphQL. A Postman collection’s GraphQL requests become GraphQL
+        monitors when you <Link to="/monitors/import">import it</Link>.
+      </p>
+
+      <h2 id="queries-mutations">Queries and mutations</h2>
+      <p>HawkEye reads the query to tell which kind of operation it is, because that sets how it may run:</p>
+      <ul>
+        <li>
+          <strong>A query</strong> only reads, so it runs like any GET request: as often as your plan allows, without a verified email address, and
+          re-checked at once before an alert.
+        </li>
+        <li>
+          <strong>A mutation</strong> changes data on every check. Like a POST, PUT, PATCH or DELETE request, it needs a verified email address, runs at
+          most every 5 minutes, and isn’t re-checked before alerting unless you turn that on. Only use one on an endpoint that is safe to call again and again.
+        </li>
+        <li><strong>Subscriptions</strong> can’t be checked: HawkEye sends one request and reads one response.</li>
+      </ul>
+      <p>
+        If the query holds several operations, choose the one to run under <strong>Operation to run</strong>. Fragments are fine. The form says as you type
+        whether the query reads or changes data.
+      </p>
+
+      <h2 id="checks">What counts as up</h2>
+      <p>
+        Choosing GraphQL adds a JSON check that <code>errors[0]</code> does not exist. It fails when the answer has at least one error, and passes when{' '}
+        <code>errors</code> is missing, <code>null</code> or empty. Add JSON checks of your own under <strong>What counts as up</strong>, such as{' '}
+        <code>data.status</code> equals <code>ok</code>, and the status codes you accept. Alerts name the check that failed (“JSON path errors[0] exists”)
+        rather than the error text; turn on <strong>Keep the start of failed responses</strong> under <strong>Advanced</strong> to see the messages on the
+        incident.
+      </p>
+
+      <h2 id="credentials">Credentials</h2>
+      <p>
+        Put tokens and API keys under <strong>Authentication</strong> (a bearer token or an API key header), where they are stored encrypted and never shown
+        again, not in the query or variables, which everyone in your organization can see.
+      </p>
+
+      <h2 id="steps">In multi-step API checks</h2>
+      <p>
+        Each step of a <Link to="/docs/api-workflows">multi-step API check</Link> can be a GraphQL request too: set the step’s method to POST and choose{' '}
+        <strong>GraphQL</strong> under <strong>More options</strong>. Pass values from earlier steps in the variables, inside quotes, such as{' '}
+        <code>{'{"token": "{{token}}"}'}</code>, rather than in the query text. A step that runs a query counts as a read; one mutation step makes the whole
+        check a write.
+      </p>
+
+      <h2 id="api">From the API</h2>
+      <p>
+        Send a <code>graphql</code> object in place of <code>body</code> when you create or change a monitor, or a step:
+      </p>
+      <Code>{`curl -X POST https://hawkeye.observer/api/v1/monitors \\
+  -H "Authorization: Bearer $HAWKEYE_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "name": "Shop API",
+    "url": "https://api.example.com/graphql",
+    "graphql": { "query": "query Health { status }" },
+    "assertions": [{ "type": "json_path", "path": "errors[0]", "operator": "not_exists" }]
+  }'`}</Code>
+      <p>
+        The method is POST. Answers show the request as <code>graphql</code>, with <code>operation</code> set to <code>query</code> or{' '}
+        <code>mutation</code>, and <code>body</code> as <code>null</code>; sending a <code>body</code> later turns it back into a text request. See the{' '}
+        <Link to="/docs/api">API guide</Link> for keys.
+      </p>
+    </>
+  )
+}
+
 export function DnsMonitoring() {
   return (
     <>
@@ -915,7 +1002,8 @@ export function ApiWorkflows() {
         <li>Use a test account made for monitoring, not a real person’s, and give it as little access as it needs.</li>
         <li>
           Steps that use POST, PUT, PATCH or DELETE are repeated on every check. They need a verified email address, the check runs at most every 5 minutes,
-          and they should only reach endpoints that are safe to call again and again.
+          and they should only reach endpoints that are safe to call again and again. A <Link to="/docs/graphql-monitoring">GraphQL</Link> query is the
+          exception: it only reads.
         </li>
         <li>A run may take up to 60 seconds in total; <strong>Run test</strong> stops after 25.</li>
       </ul>

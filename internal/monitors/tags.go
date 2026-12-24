@@ -297,22 +297,22 @@ func (s *Service) Bulk(ctx context.Context, orgID uuid.UUID, in BulkInput) (int,
 
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// Monitor rows first, then (for deletes) the organization row: the same order as single edits and deletes, so they cannot deadlock.
-		rows, err := tx.Query(ctx, `SELECT method, kind, timeout_seconds FROM monitors WHERE organization_id = $1 AND id = ANY($2) AND deleted_at IS NULL
-			FOR UPDATE`, orgID, ids)
+		rows, err := tx.Query(ctx, `SELECT method, kind, timeout_seconds, COALESCE(graphql_operation, '') FROM monitors
+			WHERE organization_id = $1 AND id = ANY($2) AND deleted_at IS NULL FOR UPDATE`, orgID, ids)
 		if err != nil {
 			return err
 		}
 		writes, workflows, tcps, maxTimeout := 0, 0, 0, 0
 		found := 0
 		for rows.Next() {
-			var method, kind string
+			var method, kind, graphqlOp string
 			var timeout int
-			if err := rows.Scan(&method, &kind, &timeout); err != nil {
+			if err := rows.Scan(&method, &kind, &timeout, &graphqlOp); err != nil {
 				rows.Close()
 				return err
 			}
 			found++
-			if IsWriteMethod(method) {
+			if SendsWrite(method, graphqlOp) {
 				writes++
 			}
 			if kind == TypeTCP {

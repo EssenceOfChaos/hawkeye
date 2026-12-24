@@ -1,6 +1,15 @@
 # Plan: GraphQL checks
 
-Status: **proposed** (2026-12-24). About 4 build days for website and API monitors, plus 1 to 2 for multi-step checks.
+Status: **built** (2026-12-24), for website and API monitors and the steps of multi-step checks. The open questions at the end were built as
+proposed (the choice beside the body, steps in the same release, the landing line). Where the build differs from this plan:
+
+- **`suggest_monitors` doesn't suggest GraphQL.** Discovery (`internal/discovery`) promises to send only GET requests to fixed paths, and a GraphQL
+  probe would be a POST to the customer's site. The MCP tools take `graphql_query`, and their descriptions say a query is read-only.
+- **A pasted body with `extensions` stays text.** The stored request has no place for them, so converting would drop them (an Apollo persisted
+  query would stop working). A persisted query sent as text counts as a write; `recheck: always` re-checks it.
+- **The end-to-end proof** is `internal/worker/graphql_integration_test.go`: a monitor saved through the service is run by the real scheduler
+  and worker against a local server that checks the GraphQL-over-HTTP request and answers as `application/graphql-response+json`, with
+  `errors: null`, and with errors under status 200. It isn't a run against `graphql-js` or `gqlgen`.
 
 Customers can already check a GraphQL API: it is a POST with a JSON body, and JSON checks can read the answer. Two things make that worse than
 it should be:

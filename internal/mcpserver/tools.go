@@ -287,23 +287,26 @@ type PauseInput struct {
 }
 
 type CreateMonitorInput struct {
-	Type                 string   `json:"type" jsonschema:"website (checks an http or https address), heartbeat (a cron job or scheduled task pings HawkEye), dns (looks up a DNS record) or tcp (checks a port accepts connections)"`
-	Name                 string   `json:"name" jsonschema:"a name people will recognize, 1 to 100 characters"`
-	URL                  string   `json:"url,omitempty" jsonschema:"website only: the address to check, such as https://example.com"`
-	Host                 string   `json:"host,omitempty" jsonschema:"dns and tcp: the host name (tcp also accepts a public IPv4 address)"`
-	Port                 int      `json:"port,omitempty" jsonschema:"tcp only: one of the supported ports, such as 5432"`
-	RecordType           string   `json:"record_type,omitempty" jsonschema:"dns only: A, AAAA, MX, NS or TXT (default A)"`
-	Expected             string   `json:"expected,omitempty" jsonschema:"dns only: a value the answer must contain; leave out to accept any answer"`
-	CheckIntervalMinutes int      `json:"check_interval_minutes,omitempty" jsonschema:"how often to check (website, dns, tcp; the plan sets the minimum; default 1 minute), or how often the job runs (heartbeat, every plan from 1 minute; default 1 day); a heartbeat on a cron schedule gives schedule instead"`
-	CheckIntervalSeconds int      `json:"check_interval_seconds,omitempty" jsonschema:"website, dns and tcp only, instead of check_interval_minutes: how often to check, in seconds; the Agency plan allows 30"`
-	GraceMinutes         int      `json:"grace_minutes,omitempty" jsonschema:"heartbeat only: how late a ping may be before it counts as missed"`
-	Schedule             string   `json:"schedule,omitempty" jsonschema:"heartbeat only, instead of check_interval_minutes: the job's cron expression as in its crontab or Kubernetes CronJob (five fields, or @hourly, @daily, @weekly, @monthly), such as 0 9 * * 1-5"`
-	Timezone             string   `json:"timezone,omitempty" jsonschema:"heartbeat with a schedule: the IANA time zone the job's scheduler uses, such as America/New_York (default UTC)"`
-	MaxRunMinutes        int      `json:"max_run_minutes,omitempty" jsonschema:"heartbeat only: when the job pings /start as it begins, how long a run may take before it counts as failed (default: the grace time)"`
-	Recheck              string   `json:"recheck,omitempty" jsonschema:"website, dns and tcp only: after a first failure, check again 15 seconds later before alerting: auto (the default; for a website, only when every request is GET, HEAD or OPTIONS, so nothing that may change data is sent twice); always; or off"`
-	SlowUsual            *bool    `json:"slow_usual,omitempty" jsonschema:"website and tcp: alert when responses stay slower than usual for this monitor at that hour; HawkEye learns what's usual over about 3 days, so there's no threshold to choose. Don't combine with a threshold."`
-	FlapSuppression      *bool    `json:"flap_suppression,omitempty" jsonschema:"default true: when the monitor keeps going down and coming back, send one flapping alert instead of one per outage (it is still alerted if it stays down); false alerts on every outage"`
-	PrivateLocationIDs   []string `json:"private_location_ids,omitempty" jsonschema:"website, dns and tcp: run it from these private locations (IDs from list_private_locations, at most 5) instead of HawkEye's regions. It may then check private addresses, internal host names and any TCP port inside that network."`
+	Type                 string         `json:"type" jsonschema:"website (checks an http or https address), heartbeat (a cron job or scheduled task pings HawkEye), dns (looks up a DNS record) or tcp (checks a port accepts connections)"`
+	Name                 string         `json:"name" jsonschema:"a name people will recognize, 1 to 100 characters"`
+	URL                  string         `json:"url,omitempty" jsonschema:"website only: the address to check, such as https://example.com"`
+	GraphQLQuery         string         `json:"graphql_query,omitempty" jsonschema:"website only, for a GraphQL API at url: the query to POST instead of a GET, such as { __typename }. A query only reads, so it runs as often as the plan allows; a mutation counts as a write (verified email, at most every 5 minutes). HawkEye also checks that the answer has no errors."`
+	GraphQLVariables     map[string]any `json:"graphql_variables,omitempty" jsonschema:"with graphql_query: the variables, as a JSON object; never a password or token"`
+	GraphQLOperationName string         `json:"graphql_operation_name,omitempty" jsonschema:"with graphql_query, when it holds several operations: the one to run"`
+	Host                 string         `json:"host,omitempty" jsonschema:"dns and tcp: the host name (tcp also accepts a public IPv4 address)"`
+	Port                 int            `json:"port,omitempty" jsonschema:"tcp only: one of the supported ports, such as 5432"`
+	RecordType           string         `json:"record_type,omitempty" jsonschema:"dns only: A, AAAA, MX, NS or TXT (default A)"`
+	Expected             string         `json:"expected,omitempty" jsonschema:"dns only: a value the answer must contain; leave out to accept any answer"`
+	CheckIntervalMinutes int            `json:"check_interval_minutes,omitempty" jsonschema:"how often to check (website, dns, tcp; the plan sets the minimum; default 1 minute), or how often the job runs (heartbeat, every plan from 1 minute; default 1 day); a heartbeat on a cron schedule gives schedule instead"`
+	CheckIntervalSeconds int            `json:"check_interval_seconds,omitempty" jsonschema:"website, dns and tcp only, instead of check_interval_minutes: how often to check, in seconds; the Agency plan allows 30"`
+	GraceMinutes         int            `json:"grace_minutes,omitempty" jsonschema:"heartbeat only: how late a ping may be before it counts as missed"`
+	Schedule             string         `json:"schedule,omitempty" jsonschema:"heartbeat only, instead of check_interval_minutes: the job's cron expression as in its crontab or Kubernetes CronJob (five fields, or @hourly, @daily, @weekly, @monthly), such as 0 9 * * 1-5"`
+	Timezone             string         `json:"timezone,omitempty" jsonschema:"heartbeat with a schedule: the IANA time zone the job's scheduler uses, such as America/New_York (default UTC)"`
+	MaxRunMinutes        int            `json:"max_run_minutes,omitempty" jsonschema:"heartbeat only: when the job pings /start as it begins, how long a run may take before it counts as failed (default: the grace time)"`
+	Recheck              string         `json:"recheck,omitempty" jsonschema:"website, dns and tcp only: after a first failure, check again 15 seconds later before alerting: auto (the default; for a website, only when every request is GET, HEAD or OPTIONS, so nothing that may change data is sent twice); always; or off"`
+	SlowUsual            *bool          `json:"slow_usual,omitempty" jsonschema:"website and tcp: alert when responses stay slower than usual for this monitor at that hour; HawkEye learns what's usual over about 3 days, so there's no threshold to choose. Don't combine with a threshold."`
+	FlapSuppression      *bool          `json:"flap_suppression,omitempty" jsonschema:"default true: when the monitor keeps going down and coming back, send one flapping alert instead of one per outage (it is still alerted if it stays down); false alerts on every outage"`
+	PrivateLocationIDs   []string       `json:"private_location_ids,omitempty" jsonschema:"website, dns and tcp: run it from these private locations (IDs from list_private_locations, at most 5) instead of HawkEye's regions. It may then check private addresses, internal host names and any TCP port inside that network."`
 }
 
 type PostUpdateInput struct {
@@ -942,6 +945,12 @@ func (s *tools) createMonitor(ctx context.Context, c Caller, in CreateMonitorInp
 		secs := in.CheckIntervalMinutes * 60
 		ci.CheckIntervalSeconds = &secs
 	}
+	if in.Type != "website" && (in.GraphQLQuery != "" || in.GraphQLVariables != nil || in.GraphQLOperationName != "") {
+		return MonitorDetail{}, refuse("graphql_query, graphql_variables and graphql_operation_name are for website monitors.")
+	}
+	if in.GraphQLQuery == "" && (in.GraphQLVariables != nil || in.GraphQLOperationName != "") {
+		return MonitorDetail{}, refuse("graphql_variables and graphql_operation_name go with graphql_query.")
+	}
 	if in.Type != "heartbeat" && (in.Schedule != "" || in.Timezone != "" || in.MaxRunMinutes != 0) {
 		return MonitorDetail{}, refuse("schedule, timezone and max_run_minutes are for heartbeats.")
 	}
@@ -951,6 +960,18 @@ func (s *tools) createMonitor(ctx context.Context, c Caller, in CreateMonitorInp
 			return MonitorDetail{}, refuse("A website monitor takes url (and optionally check_interval_minutes); host, port, record_type, expected and grace_minutes are for other types.")
 		}
 		ci.Type, ci.URL = "http", in.URL
+		if in.GraphQLQuery != "" {
+			g, err := graphqlInput(in.GraphQLQuery, in.GraphQLVariables, in.GraphQLOperationName)
+			if err != nil {
+				return MonitorDetail{}, err
+			}
+			// The same gate as the REST API: a mutation is repeated on every check.
+			if monitors.RequestWrites(nil, g) && !c.User.EmailVerified() {
+				return MonitorDetail{}, refuse("Verify your email address to monitor a GraphQL mutation; a query needs no verification.")
+			}
+			// GraphQL reports most failures with HTTP 200 and an errors list, as the app's form also checks.
+			ci.GraphQL, ci.Assertions = g, []checks.Assertion{monitors.GraphQLErrorsCheck()}
+		}
 	case "heartbeat":
 		if in.URL != "" || in.Host != "" || in.Port != 0 || in.RecordType != "" || in.Expected != "" {
 			return MonitorDetail{}, refuse("A heartbeat monitor takes no address or port: give check_interval_minutes (how often the job runs) and optionally grace_minutes.")

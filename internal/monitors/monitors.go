@@ -78,10 +78,9 @@ const (
 // Methods lists the accepted request methods. Only some of them may carry a body.
 var Methods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 
-// IsWriteMethod reports whether a method changes state on the target. Such monitors repeat a state-changing request on every check, so they
-// need a verified email address (enforced by the API layer) and a slower minimum interval.
-// They are also never re-checked (after a failure or a recovery) unless the customer asks for it (checks.RecheckAlways).
-func IsWriteMethod(method string) bool { return checks.WriteMethod(method) }
+// A request that may change state on its target (SendsWrite, in graphql.go) is repeated on every check, so it needs a verified email address
+// (enforced by the API layer) and a slower minimum interval. It is also never re-checked (after a failure or a recovery) unless the customer asks
+// for it (checks.RecheckAlways).
 
 // MinWriteIntervalSeconds is the fastest a monitor using a write method may run, whatever the plan allows.
 const MinWriteIntervalSeconds = 300
@@ -111,16 +110,19 @@ type Monitor struct {
 	CheckIntervalSeconds int                `json:"check_interval_seconds"`
 	// EffectiveCheckIntervalSeconds is what the scheduler uses: the stored value raised to the
 	// plan minimum, so a downgrade takes effect without rewriting data.
-	EffectiveCheckIntervalSeconds int                `json:"effective_check_interval_seconds"`
-	TimeoutSeconds                int                `json:"timeout_seconds"`
-	Headers                       []checks.Header    `json:"headers"`
-	Body                          *string            `json:"body"`
-	Auth                          AuthInfo           `json:"auth"`
-	Assertions                    []checks.Assertion `json:"assertions"`
-	SSL                           *SSLInfo           `json:"ssl"` // null until a check has seen the monitor's TLS certificate
-	Enabled                       bool               `json:"enabled"`
-	CurrentStatus                 string             `json:"current_status"`
-	Regions                       []string           `json:"regions"` // where it is checked from; empty means the primary region only
+	EffectiveCheckIntervalSeconds int             `json:"effective_check_interval_seconds"`
+	TimeoutSeconds                int             `json:"timeout_seconds"`
+	Headers                       []checks.Header `json:"headers"`
+	Body                          *string         `json:"body"` // null for a GraphQL request: see GraphQL
+	// BodyFormat is "text" (the body is sent as written) or "graphql" (GraphQL holds the request, docs/plan-graphql.md).
+	BodyFormat    string             `json:"body_format"`
+	GraphQL       *GraphQL           `json:"graphql"` // set when BodyFormat is graphql
+	Auth          AuthInfo           `json:"auth"`
+	Assertions    []checks.Assertion `json:"assertions"`
+	SSL           *SSLInfo           `json:"ssl"` // null until a check has seen the monitor's TLS certificate
+	Enabled       bool               `json:"enabled"`
+	CurrentStatus string             `json:"current_status"`
+	Regions       []string           `json:"regions"` // where it is checked from; empty means the primary region only
 	// PrivateLocationIDs are the organization's private locations it runs from instead of HawkEye's regions (then regions is empty).
 	PrivateLocationIDs []uuid.UUID `json:"private_location_ids"`
 	// LocationsOffline: it runs from private locations and none of them is online, so it isn't being checked ("location offline").
@@ -323,6 +325,7 @@ type CreateInput struct {
 	TimeoutSeconds       *int               `json:"timeout_seconds"`
 	Headers              []checks.Header    `json:"headers"`
 	Body                 *string            `json:"body"`
+	GraphQL              *GraphQLInput      `json:"graphql"` // a GraphQL request in place of body (POST only)
 	Auth                 *AuthInput         `json:"auth"`
 	Assertions           []checks.Assertion `json:"assertions"`
 	Regions              []string           `json:"regions"`
@@ -358,7 +361,8 @@ type UpdateInput struct {
 	CheckIntervalSeconds *int                `json:"check_interval_seconds"`
 	TimeoutSeconds       *int                `json:"timeout_seconds"`
 	Headers              *[]checks.Header    `json:"headers"`
-	Body                 Nullable[string]    `json:"body"`
+	Body                 Nullable[string]    `json:"body"`    // sending it makes the body text again
+	GraphQL              *GraphQLInput       `json:"graphql"` // replaces the request with a GraphQL one (POST only)
 	Auth                 *AuthInput          `json:"auth"`
 	Assertions           *[]checks.Assertion `json:"assertions"`
 	Regions              *[]string           `json:"regions"`
@@ -499,7 +503,7 @@ const cols = `id, organization_id, name, url, method, expected_status_code, expe
 	flap_suppression, (SELECT started_at FROM flap_episodes WHERE monitor_id = monitors.id AND status = 'open'), capture_failure_body,
 	COALESCE(tcp_port, 0), plan_paused, heartbeat_schedule, heartbeat_timezone, heartbeat_max_run_seconds, run_started_at,
 	stats_since, monitor_maintenance_until(organization_id, id, now()), monitor_maintenance_endable(organization_id, id, now()), trace_url,
-	private_location_ids, locations_offline`
+	private_location_ids, locations_offline, body_format, COALESCE(graphql_operation, '')`
 
 func scan(row pgx.Row, minInterval int) (Monitor, error) {
 	var m Monitor
@@ -510,6 +514,7 @@ func scan(row pgx.Row, minInterval int) (Monitor, error) {
 	var dns DNSCheck
 	var tcp TCPCheck
 	var codes []string
+	var graphqlOp string
 	err := row.Scan(&m.ID, &m.OrganizationID, &m.Name, &m.URL, &m.Method, &m.ExpectedStatusCode, &codes, &m.CheckIntervalSeconds,
 		&m.TimeoutSeconds, &m.Enabled, &m.CurrentStatus, &m.LastCheckedAt, &m.LastSuccessAt, &m.ConsecutiveFailures,
 		&m.ConsecutiveSuccesses, &m.CreatedAt, &m.UpdatedAt, &m.Headers, &m.Body, &m.Auth.Type, &m.Auth.Username,
@@ -517,7 +522,10 @@ func scan(row pgx.Row, minInterval int) (Monitor, error) {
 		&m.SlowThresholdMs, &m.SlowChecks, &m.SlowUsual, &m.SlowSince, &m.SlowCause, &m.BadgeToken, &m.Tags, &m.AlertDelayMinutes, &quietStart, &quietEnd, &quietTZ,
 		&m.Type, &hb.PingToken, &hb.GraceSeconds, &hb.LastPingAt, &hb.DueBy, &dns.RecordType, &dns.Expected, &m.TraceContext, &m.Recheck, &dns.ChangeAlerts, &dns.ChangeStrict, &dns.ChangedSince,
 		&m.FlapSuppression, &m.FlappingSince, &m.CaptureFailureBody, &tcp.Port, &tcp.PausedForPlan, &hb.Schedule, &hb.Timezone, &hb.MaxRunSeconds, &hb.RunningSince,
-		&m.StatsSince, &m.MaintenanceUntil, &m.MaintenanceEndable, &m.TraceURL, &m.PrivateLocationIDs, &m.LocationsOffline)
+		&m.StatsSince, &m.MaintenanceUntil, &m.MaintenanceEndable, &m.TraceURL, &m.PrivateLocationIDs, &m.LocationsOffline, &m.BodyFormat, &graphqlOp)
+	if m.BodyFormat == BodyGraphQL {
+		m.GraphQL = graphqlFromBody(m.Body, graphqlOp)
+	}
 	m.ExpectedStatusCodes = checks.StatusCodesFrom(m.ExpectedStatusCode, codes)
 	m.ExpectedStatusCode = m.ExpectedStatusCodes.Single()
 	if quietStart != nil && quietEnd != nil && quietTZ != nil {
@@ -571,8 +579,11 @@ type fields struct {
 	interval, timeout int
 	headers           []checks.Header
 	body              *string
-	auth              checks.Auth // Secret is "" when no new secret was supplied
-	keepSecret        bool        // the stored secret stays: auth type unchanged and no new secret
+	bodyFormat        string        // BodyText or BodyGraphQL
+	graphqlIn         *GraphQLInput // a GraphQL request sent in this change; validateRequest builds body from it
+	graphqlOp         string        // set by validateRequest for a GraphQL body: GraphQLQuery or GraphQLMutation
+	auth              checks.Auth   // Secret is "" when no new secret was supplied
+	keepSecret        bool          // the stored secret stays: auth type unchanged and no new secret
 	assertions        []checks.Assertion
 	regions           []string
 	private           []uuid.UUID // private locations it runs from (then regions is empty); checked against the database by cleanPrivateLocations
@@ -678,10 +689,11 @@ func (f *fields) validateRequest(bad map[string]string) {
 		}
 	}
 
+	f.validateGraphQL(bad)
 	if f.body != nil && *f.body == "" {
 		f.body = nil
 	}
-	if f.body != nil {
+	if f.body != nil && f.bodyFormat != BodyGraphQL {
 		switch {
 		case !bodyAllowed(f.method):
 			bad["body"] = "can only be sent with POST, PUT, PATCH or DELETE"
@@ -778,6 +790,12 @@ func (f *fields) validateRequest(bad map[string]string) {
 
 func (f *fields) validate() error {
 	bad := map[string]string{}
+	if f.kind != TypeHTTP {
+		if f.graphqlIn != nil {
+			bad["graphql"] = "is only used by website and API monitors, and by the steps of multi-step checks"
+		}
+		f.bodyFormat, f.graphqlIn = BodyText, nil
+	}
 	f.name = strings.TrimSpace(f.name)
 	if n := utf8.RuneCountInString(f.name); n < 1 || n > 100 {
 		bad["name"] = "must be between 1 and 100 characters"
@@ -1120,13 +1138,17 @@ func (f *fields) validateHTTP(bad map[string]string) {
 	f.validateExpected(bad)
 	f.validateTiming(bad)
 	f.validateSlow(bad)
-	if IsWriteMethod(f.method) && f.interval < MinWriteIntervalSeconds {
-		bad["check_interval_seconds"] = fmt.Sprintf("must be at least %d minutes for %s, because the request is repeated on every check", MinWriteIntervalSeconds/60, f.method)
-	}
 	if f.traceContext && slices.ContainsFunc(f.headers, func(h checks.Header) bool { return strings.EqualFold(strings.TrimSpace(h.Name), "traceparent") }) {
 		bad["trace_context"] = "can't be used with a traceparent header of your own: remove the header, or leave trace context off"
 	}
 	f.validateRequest(bad)
+	if SendsWrite(f.method, f.graphqlOp) && f.interval < MinWriteIntervalSeconds {
+		what := f.method
+		if f.graphqlOp == GraphQLMutation {
+			what = "a GraphQL mutation"
+		}
+		bad["check_interval_seconds"] = fmt.Sprintf("must be at least %d minutes for %s, because the request is repeated on every check", MinWriteIntervalSeconds/60, what)
+	}
 }
 
 // lockOrg serializes monitor creation per organization so concurrent requests cannot both
@@ -1209,7 +1231,7 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 			if in.Cookies != nil {
 				f.cookies = *in.Cookies
 			}
-			if in.CheckIntervalSeconds == nil && slices.ContainsFunc(in.Steps, func(st StepInput) bool { return IsWriteMethod(st.Method) }) {
+			if in.CheckIntervalSeconds == nil && StepsWrite(in.Steps) {
 				f.interval = max(f.interval, MinWriteIntervalSeconds)
 			}
 		default:
@@ -1224,12 +1246,18 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 		if f.kind != TypeDNS && (in.DNSChangeAlerts != nil || in.DNSChangeStrict != nil) {
 			return validation.New("dns_change_alerts", "is only used by DNS monitors")
 		}
+		if in.GraphQL != nil {
+			if in.Body != nil {
+				return validation.New("graphql", "send graphql or body, not both")
+			}
+			f.method, f.bodyFormat, f.graphqlIn = "POST", BodyGraphQL, in.GraphQL // GraphQL requests are POSTs
+		}
 		if in.Method != nil {
 			f.method = *in.Method
 		}
 		if in.CheckIntervalSeconds != nil {
 			f.interval = *in.CheckIntervalSeconds
-		} else if IsWriteMethod(f.method) {
+		} else if SendsWrite(f.method, in.GraphQL.operation()) {
 			f.interval = max(f.interval, MinWriteIntervalSeconds)
 		}
 		if in.TimeoutSeconds != nil {
@@ -1325,13 +1353,14 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 			(id, organization_id, name, url, method, expected_status_code, check_interval_seconds, timeout_seconds,
 			 request_headers, request_body, auth_type, auth_username, auth_header_name, auth_secret, assertions, regions, slow_threshold_ms, slow_checks, slow_usual,
 			 alert_delay_minutes, quiet_start, quiet_end, quiet_timezone, kind, ping_token, heartbeat_grace_seconds, dns_record_type, dns_expected, trace_context, recheck, dns_change_alerts, dns_change_strict, flap_suppression, capture_failure_body, tcp_port, next_check_at,
-			 heartbeat_schedule, heartbeat_timezone, heartbeat_max_run_seconds, expected_status_codes, trace_url)
+			 heartbeat_schedule, heartbeat_timezone, heartbeat_max_run_seconds, expected_status_codes, trace_url, body_format, graphql_operation)
 			VALUES ($15,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),NULLIF($12,''),NULLIF($13,''),$14,$16,$17,$18,$39,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,
-				CASE WHEN $23 = 'heartbeat' THEN 'infinity'::timestamptz ELSE now() END, $35, $36, $37, $38, NULLIF($40,'')) RETURNING `+cols,
+				CASE WHEN $23 = 'heartbeat' THEN 'infinity'::timestamptz ELSE now() END, $35, $36, $37, $38, NULLIF($40,''), $41, NULLIF($42,'')) RETURNING `+cols,
 			orgID, f.name, f.url, f.method, f.expected.Single(), f.interval, f.timeout,
 			f.headers, f.body, f.auth.Type, f.auth.Username, f.auth.HeaderName, sealed, f.assertions, id, f.regions, f.slowThreshold, f.slowChecks,
 			f.alertDelay, f.quietStart, f.quietEnd, f.quietTZ, f.kind, pingToken, grace, dnsType, dnsExpected, f.traceContext, f.recheck,
-			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.schedule, f.timezone, f.maxRun, f.expectedColumn(), f.slowUsual, f.traceURL), minInterval)
+			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.schedule, f.timezone, f.maxRun, f.expectedColumn(), f.slowUsual, f.traceURL,
+			f.bodyFormat, f.graphqlOp), minInterval)
 		if err != nil {
 			return err
 		}
@@ -1516,8 +1545,15 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 		if in.FlapSuppression != nil {
 			f.flapSuppression = *in.FlapSuppression
 		}
+		f.bodyFormat = cur.BodyFormat
 		if in.Body.Set {
-			f.body = in.Body.Value
+			if in.GraphQL != nil && in.Body.Value != nil {
+				return validation.New("graphql", "send graphql or body, not both")
+			}
+			f.body, f.bodyFormat = in.Body.Value, BodyText
+		}
+		if in.GraphQL != nil {
+			f.bodyFormat, f.graphqlIn = BodyGraphQL, in.GraphQL
 		}
 		if in.Assertions != nil {
 			f.assertions = slices.Clone(*in.Assertions)
@@ -1546,6 +1582,8 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 		}
 		if in.Method != nil {
 			f.method = *in.Method
+		} else if in.GraphQL != nil {
+			f.method = "POST" // GraphQL requests are POSTs, as on create
 		}
 		if f.expectedIn, f.expectedKey, err = expectedUpdate(in.ExpectedStatusCode, in.ExpectedStatusCodes); err != nil {
 			return err
@@ -1755,14 +1793,15 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 			assertions=$17, regions=$19, slow_threshold_ms=$20, slow_checks=$21, slow_usual=$40,
 			alert_delay_minutes=$22, quiet_start=$23, quiet_end=$24, quiet_timezone=$25, heartbeat_grace_seconds=$26,
 			dns_record_type=$28, dns_expected=$29, trace_context=$30, recheck=$31, dns_change_alerts=$32, dns_change_strict=$33, flap_suppression=$34, capture_failure_body=$35, tcp_port=$36,
-			heartbeat_schedule=$27, heartbeat_timezone=$37, heartbeat_max_run_seconds=$38, trace_url=NULLIF($41,''),
+			heartbeat_schedule=$27, heartbeat_timezone=$37, heartbeat_max_run_seconds=$38, trace_url=NULLIF($41,''), body_format=$42, graphql_operation=NULLIF($43,''),
 			ssl_expires_at = CASE WHEN $18 THEN NULL ELSE ssl_expires_at END, ssl_checked_at = CASE WHEN $18 THEN NULL ELSE ssl_checked_at END,
 			ssl_notified_bucket = CASE WHEN $18 THEN NULL ELSE ssl_notified_bucket END, ssl_notified_for = CASE WHEN $18 THEN NULL ELSE ssl_notified_for END
 			WHERE id = $1 AND organization_id = $2 RETURNING `+cols,
 			id, orgID, f.name, f.url, f.method, f.expected.Single(), f.interval, f.timeout, reset,
 			f.headers, f.body, f.auth.Type, f.auth.Username, f.auth.HeaderName, f.keepSecret, sealed, f.assertions, f.url != cur.URL, f.regions,
 			f.slowThreshold, f.slowChecks, f.alertDelay, f.quietStart, f.quietEnd, f.quietTZ, grace, f.schedule, dnsType, dnsExpected, f.traceContext, f.recheck,
-			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.timezone, f.maxRun, f.expectedColumn(), f.slowUsual, f.traceURL), minInterval)
+			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.timezone, f.maxRun, f.expectedColumn(), f.slowUsual, f.traceURL,
+			f.bodyFormat, f.graphqlOp), minInterval)
 		if err != nil {
 			return err
 		}
@@ -2014,7 +2053,7 @@ func deleteTx(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, ids []uuid.UUID) 
 	// A deleted monitor keeps its history for a while, but never its credentials, headers, request body, tags or a working ping address.
 	tag, err := tx.Exec(ctx, `UPDATE monitors SET deleted_at = now(), enabled = false,
 		auth_type = 'none', auth_secret = NULL, auth_username = NULL, auth_header_name = NULL,
-		request_headers = '[]', request_body = NULL, ping_token = NULL
+		request_headers = '[]', request_body = NULL, body_format = 'text', graphql_operation = NULL, ping_token = NULL
 		WHERE id = ANY($1) AND organization_id = $2 AND deleted_at IS NULL`, ids, orgID)
 	if err != nil || tag.RowsAffected() == 0 {
 		return 0, err

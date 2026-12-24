@@ -16,6 +16,7 @@ export function sectionForField(key: string): SectionID | null {
     case 'method':
     case 'headers':
     case 'body':
+    case 'graphql':
     case 'auth':
       return 'request'
     case 'expected_status_code':

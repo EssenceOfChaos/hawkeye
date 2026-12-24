@@ -6,8 +6,8 @@ import (
 	"hawkeye/internal/checks"
 )
 
-// writeMethodsSQL is checks.WriteMethod's list for queries.
-const writeMethodsSQL = `('POST', 'PUT', 'PATCH', 'DELETE')`
+// writesSQL is monitors.SendsWrite for queries, on a row of monitors or monitor_steps: checks.WriteMethod's list, except a GraphQL query.
+const writesSQL = `(upper(method) IN ('POST', 'PUT', 'PATCH', 'DELETE') AND graphql_operation IS DISTINCT FROM 'query')`
 
 // recheckFacts is what deciding on a re-check needs to know about a result and its monitor.
 type recheckFacts struct {

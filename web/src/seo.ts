@@ -408,6 +408,12 @@ export const PAGES: readonly PageMeta[] = [
     index: true,
   },
   {
+    path: '/docs/graphql-monitoring',
+    title: 'GraphQL API Monitoring | HawkEye Docs',
+    description: 'Monitor a GraphQL API with a query, and get alerted when it answers with errors, even with status 200. A query runs as often as your plan allows.',
+    index: true,
+  },
+  {
     path: '/docs/dns-monitoring',
     title: 'DNS Monitoring | HawkEye Docs',
     description: 'Get alerted when a DNS record disappears or stops matching the value you expect. Watch A, AAAA, MX, NS and TXT records, including SPF and DMARC.',
