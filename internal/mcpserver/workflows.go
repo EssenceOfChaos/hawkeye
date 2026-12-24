@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -38,6 +39,9 @@ type WorkflowStep struct {
 	URL              string              `json:"url" jsonschema:"a public http or https address; {{name}} and {{secret.name}} may be used in the path and query, never in the host"`
 	Headers          []checks.Header     `json:"headers,omitempty" jsonschema:"extra request headers; values may use {{name}}; never put a password or key here, use auth_value with a secret"`
 	Body             string              `json:"body,omitempty" jsonschema:"request body for POST, PUT, PATCH or DELETE; in JSON write values inside quotes, such as \"{{secret.password}}\""`
+	GraphQLQuery     string              `json:"graphql_query,omitempty" jsonschema:"instead of body, for a GraphQL API: the query or mutation, sent as a POST; a query only reads, so the check may run every minute; put values in graphql_variables"`
+	GraphQLVariables map[string]any      `json:"graphql_variables,omitempty" jsonschema:"with graphql_query: the variables, as a JSON object; strings may use {{name}} or {{secret.name}}"`
+	GraphQLOperation string              `json:"graphql_operation_name,omitempty" jsonschema:"with graphql_query, when it holds several operations: the one to run"`
 	AuthType         string              `json:"auth_type,omitempty" jsonschema:"none (the default), basic, bearer or header"`
 	AuthUsername     string              `json:"auth_username,omitempty" jsonschema:"for basic"`
 	AuthHeaderName   string              `json:"auth_header_name,omitempty" jsonschema:"for header, such as X-API-Key"`
@@ -88,6 +92,22 @@ func toSteps(in []WorkflowStep) ([]monitors.StepInput, error) {
 	out := make([]monitors.StepInput, len(in))
 	for i, st := range in {
 		s := monitors.StepInput{Name: st.Name, Method: st.Method, URL: st.URL, Headers: st.Headers, Assertions: st.Checks, Extractions: st.Save}
+		if st.GraphQLQuery != "" {
+			if st.Body != "" {
+				return nil, refuse("Step %d: give body or graphql_query, not both.", i+1)
+			}
+			g, err := graphqlInput(st.GraphQLQuery, st.GraphQLVariables, st.GraphQLOperation)
+			if err != nil {
+				return nil, err
+			}
+			s.GraphQL = g
+			s.Assertions = monitors.WithGraphQLErrorsCheck(s.Assertions) // as the app's editor adds it
+			if s.Method == "" {
+				s.Method = "POST"
+			}
+		} else if st.GraphQLVariables != nil || st.GraphQLOperation != "" {
+			return nil, refuse("Step %d: graphql_variables and graphql_operation_name go with graphql_query.", i+1)
+		}
 		if s.Method == "" {
 			s.Method = "GET"
 		}
@@ -119,14 +139,7 @@ func toSteps(in []WorkflowStep) ([]monitors.StepInput, error) {
 	return out, nil
 }
 
-func writesAny(steps []monitors.StepInput) bool {
-	for _, s := range steps {
-		if monitors.IsWriteMethod(s.Method) {
-			return true
-		}
-	}
-	return false
-}
+func writesAny(steps []monitors.StepInput) bool { return monitors.StepsWrite(steps) }
 
 func (s *tools) createWorkflow(ctx context.Context, c Caller, in CreateWorkflowInput) (CreatedWorkflow, error) {
 	steps, err := toSteps(in.Steps)
@@ -268,4 +281,20 @@ func workflowTool(name, title, desc string, destructive bool) *mcp.Tool {
 	t := writeTool(name, title, desc, destructive, false)
 	t.Annotations.OpenWorldHint = boolPtr(true)
 	return t
+}
+
+// graphqlInput turns an assistant's GraphQL fields into the monitors package's request.
+func graphqlInput(query string, variables map[string]any, operation string) (*monitors.GraphQLInput, error) {
+	g := &monitors.GraphQLInput{Query: query}
+	if variables != nil {
+		b, err := json.Marshal(variables)
+		if err != nil {
+			return nil, refuse("graphql_variables must be a JSON object.")
+		}
+		g.Variables = b
+	}
+	if operation != "" {
+		g.OperationName = &operation
+	}
+	return g, nil
 }

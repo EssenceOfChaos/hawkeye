@@ -1,4 +1,5 @@
 import { BODY_METHODS, HTTP_METHODS, type AuthType, type HttpMethod, type RequestHeader } from './api'
+import { graphqlFromBody } from './graphqlOperation'
 import { RESERVED_HEADERS } from './reservedHeaders'
 
 /**
@@ -355,6 +356,9 @@ export function parseCurl(input: string, opts: ParseOptions = {}): CurlResult {
       notes.push({ subject: 'body', text: `HawkEye doesn’t send a body with ${finalMethod} requests, so it was left out.` })
       body = ''
     }
+  }
+  if (finalMethod === 'POST' && graphqlFromBody(body)) {
+    notes.push({ subject: 'body', text: 'A GraphQL request, so it’s filled in as one: a query only reads. Choose Text or JSON to send it as written.' })
   }
 
   // Credentials: the Authorization header first, then -u or --oauth2-bearer, then the first header that looks like a key. A check has one.

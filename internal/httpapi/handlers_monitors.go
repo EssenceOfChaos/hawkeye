@@ -163,16 +163,11 @@ func (h *handlers) createMonitor(c *echo.Context) error {
 	if err := bind(c, &in); err != nil {
 		return err
 	}
-	if err := requireVerifiedForWriteMethod(c, in.Method); err != nil {
+	if err := requireVerifiedForWriteMethod(c, monitors.RequestWrites(in.Method, in.GraphQL) || monitors.StepsWrite(in.Steps)); err != nil {
 		return err
 	}
 	if err := requireVerifiedForTCP(c, in.Type); err != nil {
 		return err
-	}
-	for _, m := range monitors.StepMethods(in.Steps) {
-		if err := requireVerifiedForWriteMethod(c, &m); err != nil {
-			return err
-		}
 	}
 	m, err := h.monitors.Create(c.Request().Context(), currentOrg(c), in)
 	if err != nil {
@@ -188,8 +183,9 @@ func (h *handlers) createMonitor(c *echo.Context) error {
 
 // requireVerifiedForWriteMethod keeps state-changing request methods (POST, PUT, PATCH, DELETE) behind a verified email address: a monitor
 // repeats the request on every check, so an anonymous throwaway account must not be able to aim it at someone else's API.
-func requireVerifiedForWriteMethod(c *echo.Context, method *string) error {
-	if method == nil || !monitors.IsWriteMethod(*method) || currentUser(c).EmailVerified() {
+// A GraphQL query only reads, so it needs no verified address; a mutation does.
+func requireVerifiedForWriteMethod(c *echo.Context, writes bool) error {
+	if !writes || currentUser(c).EmailVerified() {
 		return nil
 	}
 	return &APIError{Status: http.StatusForbidden, Code: "EMAIL_NOT_VERIFIED",
@@ -231,10 +227,8 @@ func (h *handlers) updateMonitor(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := requireVerifiedForWriteMethod(c, in.Method); err != nil {
-		return err
-	}
-	// Only an unverified caller pays for reading the monitor's type.
+	// Only an unverified caller pays for reading the monitor: whether the change makes it a TCP monitor or a write depends on what is stored
+	// (a plain body sent to a GraphQL query monitor turns its POST into a text request).
 	if !currentUser(c).EmailVerified() {
 		cur, err := h.monitors.Get(c.Request().Context(), currentOrg(c), id)
 		if err != nil {
@@ -243,12 +237,16 @@ func (h *handlers) updateMonitor(c *echo.Context) error {
 		if err := requireVerifiedForTCP(c, cur.Type); err != nil {
 			return err
 		}
-	}
-	if in.Steps != nil {
-		for _, m := range monitors.StepMethods(*in.Steps) {
-			if err := requireVerifiedForWriteMethod(c, &m); err != nil {
+		// Only a change into a write needs it: a monitor that already writes can still be renamed or edited.
+		if cur.Type == monitors.TypeHTTP && !cur.Writes() {
+			if err := requireVerifiedForWriteMethod(c, monitors.UpdateWrites(cur, in)); err != nil {
 				return err
 			}
+		}
+	}
+	if in.Steps != nil {
+		if err := requireVerifiedForWriteMethod(c, monitors.StepsWrite(*in.Steps)); err != nil {
+			return err
 		}
 	}
 	m, err := h.monitors.Update(c.Request().Context(), currentOrg(c), id, in)

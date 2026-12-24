@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"hawkeye/internal/checks"
+	"hawkeye/internal/validation"
 )
 
 // RequestDraft is a website or API monitor's request sent to be tried once without saving it (POST /monitors/test-request), so its response
@@ -25,6 +26,7 @@ type RequestDraft struct {
 	TimeoutSeconds      *int               `json:"timeout_seconds"`
 	Headers             []checks.Header    `json:"headers"`
 	Body                *string            `json:"body"`
+	GraphQL             *GraphQLInput      `json:"graphql"` // a GraphQL request in place of body
 	Auth                *AuthInput         `json:"auth"`
 	Assertions          []checks.Assertion `json:"assertions"`
 }
@@ -36,6 +38,12 @@ func (s *Service) TryRequest(ctx context.Context, orgID uuid.UUID, in RequestDra
 	f := fields{kind: TypeHTTP, name: "Test request", url: in.URL, method: "GET", interval: MinWriteIntervalSeconds,
 		timeout: DefaultTimeoutSeconds, headers: slices.Clone(in.Headers), body: in.Body, assertions: slices.Clone(in.Assertions),
 		slowChecks: DefaultSlowChecks, recheck: checks.RecheckAuto}
+	if in.GraphQL != nil {
+		if in.Body != nil {
+			return checks.Target{}, validation.New("graphql", "send graphql or body, not both")
+		}
+		f.method, f.bodyFormat, f.graphqlIn = "POST", BodyGraphQL, in.GraphQL
+	}
 	if in.Method != nil {
 		f.method = *in.Method
 	}

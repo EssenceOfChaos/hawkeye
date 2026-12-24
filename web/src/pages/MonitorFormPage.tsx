@@ -40,6 +40,8 @@ import { HeartbeatTiming, type TimingMode } from '../components/HeartbeatTiming'
 import { browserZone } from '../heartbeatSchedule'
 import { Toggle } from '../components/Toggle'
 import { CurlImport } from '../components/CurlImport'
+import { GraphQLFields } from '../components/GraphQLFields'
+import { emptyGraphQL, graphqlBodyText, graphqlDraft, graphqlFromBody, graphqlInput, isMutation, MAX_CHECKS, withErrorsCheck, type BodyFormat, type GraphQLDraft } from '../graphqlOperation'
 import { WorkflowEditor } from '../components/WorkflowEditor'
 import { TestRequest, type SentTest } from '../components/TestRequest'
 import { FormSection } from '../components/FormSection'
@@ -51,9 +53,6 @@ import { suggestName, type CurlRequest } from '../curl'
 import { draftsFrom, newStep, secretsInput, stepsInput, usesWriteMethod, type SecretDraft, type StepDraft } from '../workflowDrafts'
 import { formatPeriod } from '../format'
 import { statusCodesInput, statusCodesText } from '../statusCodes'
-
-/** The server allows this many checks in total: text checks and JSON checks together. */
-const MAX_CHECKS = 10
 
 /** Where each submitted assertion came from, so a field error (assertions[i].…) can be shown on the right row. */
 type Origin = { list: 'contains' | 'notContains' | 'json'; row: number }
@@ -134,6 +133,9 @@ export function MonitorFormPage() {
   const [fast, setFast] = useState(false)
   const [headers, setHeaders] = useState<RequestHeader[]>([])
   const [body, setBody] = useState('')
+  // A POST's body can be a GraphQL request instead (docs/plan-graphql.md); the text body is kept while GraphQL is chosen, and the other way round.
+  const [bodyFormat, setBodyFormat] = useState<BodyFormat>('text')
+  const [gql, setGql] = useState<GraphQLDraft>(emptyGraphQL)
   const [authType, setAuthType] = useState<AuthType>('none')
   const [authUsername, setAuthUsername] = useState('')
   const [authHeaderName, setAuthHeaderName] = useState('')
@@ -249,6 +251,8 @@ export function MonitorFormPage() {
         setIntervalMin(String(Math.max(1, Math.round(m.effective_check_interval_seconds / 60))))
         setHeaders(m.headers ?? [])
         setBody(m.body ?? '')
+        setBodyFormat(m.graphql ? 'graphql' : 'text')
+        setGql(m.graphql ? graphqlDraft(m.graphql) : emptyGraphQL())
         if (m.auth) {
           setAuthType(m.auth.type)
           setAuthUsername(m.auth.username ?? '')
@@ -286,8 +290,9 @@ export function MonitorFormPage() {
   }, [monitorID])
 
   const bodyAllowed = BODY_METHODS.includes(method)
-  // POST, PUT, PATCH and DELETE change things on the target, and the request is repeated on every check.
-  const writeMethod = kind === 'workflow' ? usesWriteMethod(steps) : WRITE_METHODS.includes(method)
+  const graphqlOn = method === 'POST' && bodyFormat === 'graphql'
+  // POST, PUT, PATCH and DELETE change things on the target, and the request is repeated on every check. A GraphQL query only reads.
+  const writeMethod = kind === 'workflow' ? usesWriteMethod(steps) : WRITE_METHODS.includes(method) && !(graphqlOn && !isMutation(gql))
   const minIntervalMin = writeMethod ? Math.max(minAllowed, WRITE_MIN_MINUTES) : minAllowed
   // Multi-step checks may take up to a minute, and checks that change data run at most every few minutes.
   const canFast = minSeconds < 60 && kind !== 'workflow' && !writeMethod
@@ -476,7 +481,8 @@ export function MonitorFormPage() {
       method,
       expected_status_codes: statusCodesInput(expected),
       headers: headers.filter((h) => h.name.trim() !== '' || h.value !== ''),
-      body: bodyAllowed && body !== '' ? body : null,
+      body: !graphqlOn && bodyAllowed && body !== '' ? body : null,
+      graphql: graphqlOn ? graphqlInput(gql) : undefined,
       auth,
       assertions: assertionsAllowed ? checks.map((c) => c.assertion) : [],
     }
@@ -514,8 +520,13 @@ export function MonitorFormPage() {
   function importCurl(r: CurlRequest) {
     setUrl(r.url)
     setMethod(r.method)
+    // A GraphQL request pasted from a browser's network tab or a GraphQL client becomes one here, so a query is checked as a read.
+    const g = r.method === 'POST' ? graphqlFromBody(r.body) : null
+    setBodyFormat(g ? 'graphql' : 'text')
+    setGql(g ?? emptyGraphQL())
+    if (g) setAssertions((as) => withErrorsCheck(as, contains.length + notContains.length))
     setHeaders(r.headers)
-    setBody(r.body)
+    setBody(g ? '' : r.body)
     setAuthType(r.auth.type)
     setAuthUsername(r.auth.username ?? '')
     setAuthHeaderName(r.auth.headerName ?? '')
@@ -532,6 +543,29 @@ export function MonitorFormPage() {
     if (!details || details.open) return
     details.open = true // FormSection's onToggle records it in openSections
     requestAnimationFrame(() => (field as HTMLInputElement).reportValidity?.())
+  }
+
+  // Switching to GraphQL fills it from a GraphQL body already typed, and adds the check for errors in the response; switching back keeps what was
+  // typed as the JSON body it is sent as.
+  function chooseFormat(next: BodyFormat) {
+    if (next === bodyFormat) return
+    if (next === 'graphql') {
+      const g = graphqlFromBody(body)
+      if (g) setGql(g)
+      setAssertions((as) => withErrorsCheck(as, contains.length + notContains.length))
+    } else if (body.trim() === '') {
+      setBody(graphqlBodyText(gql))
+    }
+    setBodyFormat(next)
+  }
+
+  // GraphQL is sent with POST: choosing another method turns it back into a text body.
+  function chooseMethod(next: HttpMethod) {
+    if (next !== 'POST' && bodyFormat === 'graphql') {
+      if (body.trim() === '') setBody(graphqlBodyText(gql))
+      setBodyFormat('text')
+    }
+    setMethod(next)
   }
 
   const setHeader = (i: number, patch: Partial<RequestHeader>) =>
@@ -850,17 +884,17 @@ export function MonitorFormPage() {
           <IntervalField min={minIntervalMin} value={intervalMin} onChange={setIntervalMin} fast={fast && canFast} onFast={canFast ? setFast : undefined}
             error={f.check_interval_seconds ?? f.timeout_seconds}
             hint={writeMethod
-              ? `${method} monitors run at most every ${WRITE_MIN_MINUTES} minutes. Leave empty for the default.`
+              ? `${graphqlOn ? 'GraphQL mutations' : `${method} monitors`} run at most every ${WRITE_MIN_MINUTES} minutes. Leave empty for the default.`
               : planHint(minAllowed, canFast)} />
           {regionPicker}
 
           <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
             onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
           <FormSection id="request" title="Request" {...section('request')}
-            summary={requestSummary({ method, headers: headers.length, body: bodyAllowed && body.trim() !== '', auth: authType })}>
+            summary={requestSummary({ method, headers: headers.length, body: bodyAllowed && body.trim() !== '', graphql: graphqlOn, auth: authType })}>
             <div className="field">
               <label htmlFor="method">Request method</label>
-              <select id="method" value={method} onChange={(e) => setMethod(e.target.value as HttpMethod)}
+              <select id="method" value={method} onChange={(e) => chooseMethod(e.target.value as HttpMethod)}
                 aria-invalid={f.method ? true : undefined}>
                 {HTTP_METHODS.map((m) => (
                   <option key={m} value={m}>{m}</option>
@@ -869,7 +903,7 @@ export function MonitorFormPage() {
               {f.method && <small className="error">{f.method}</small>}
               {writeMethod && (
                 <Alert tone="info" role="note">
-                  <strong>This request is repeated on every check.</strong> Use {method} only on an endpoint you are authorized to monitor and that is safe to call
+                  <strong>This request is repeated on every check.</strong> Use {graphqlOn ? 'a mutation' : method} only on an endpoint you are authorized to monitor and that is safe to call
                   again and again. It needs a verified email address, and checks run at most every {WRITE_MIN_MINUTES} minutes.
                 </Alert>
               )}
@@ -901,13 +935,16 @@ export function MonitorFormPage() {
             </div>
 
             {bodyAllowed && (
-              <div className="field">
-                <label htmlFor="body">Request body (optional)</label>
-                <textarea id="body" rows={4} value={body} onChange={(e) => setBody(e.target.value)} placeholder='{"ping": true}'
-                  aria-invalid={f.body ? true : undefined} aria-describedby="body-hint" />
-                <small id="body-hint" className="hint">Sent as application/json when it is valid JSON, otherwise as text. Set a Content-Type header to override.</small>
-                {f.body && <small className="error">{f.body}</small>}
-              </div>
+              <GraphQLFields id="body" showFormat={method === 'POST'} format={bodyFormat} onFormat={chooseFormat} draft={gql} onDraft={setGql}
+                errors={{ graphql: f.graphql, query: f['graphql.query'], variables: f['graphql.variables'], operationName: f['graphql.operation_name'] }}>
+                <div className="field">
+                  <label htmlFor="body">Request body (optional)</label>
+                  <textarea id="body" rows={4} value={body} onChange={(e) => setBody(e.target.value)} placeholder='{"ping": true}'
+                    aria-invalid={f.body ? true : undefined} aria-describedby="body-hint" />
+                  <small id="body-hint" className="hint">Sent as application/json when it is valid JSON, otherwise as text. Set a Content-Type header to override.</small>
+                  {f.body && <small className="error">{f.body}</small>}
+                </div>
+              </GraphQLFields>
             )}
 
             <div className="field">

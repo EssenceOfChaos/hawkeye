@@ -1,5 +1,6 @@
 import { HTTP_METHODS, type HttpMethod } from './api'
 import { HEALTH, isObj, RESERVED, str, WRITES, type Obj } from './importShared'
+import { graphqlFromBody, isMutation, withErrorsCheck } from './graphqlOperation'
 import type { Credential, EnteredCredential, Operation, Param, SpecResult } from './openapi'
 
 /**
@@ -205,7 +206,7 @@ export function readPostman(root: Obj): SpecResult {
       for (const h of headerParams) addParam(h)
 
       // Body, for writes only.
-      const write = WRITES.has(method)
+      let write = WRITES.has(method)
       let body = ''
       let blocked: string | undefined
       let hint: string | undefined
@@ -236,6 +237,9 @@ export function readPostman(root: Obj): SpecResult {
         }
         if (hasVar(body)) hint = 'The body uses a variable with no value in the collection. Replace it before adding this check.'
       }
+      // A GraphQL request (Postman's GraphQL body, or a raw one shaped like it) is checked as GraphQL: a query only reads (docs/plan-graphql.md).
+      const gql = method === 'POST' ? graphqlFromBody(body) : null
+      if (gql) write = isMutation(gql)
 
       // Accepted statuses from saved examples.
       const codes = [...new Set((Array.isArray(it.response) ? it.response : []).map((r) => (isObj(r) && typeof r.code === 'number' ? r.code : 0))
@@ -244,8 +248,8 @@ export function readPostman(root: Obj): SpecResult {
       const finalPath = path + (literal.length > 0 ? `?${literal.join('&')}` : '')
       drafts.push({
         origin, rest: finalPath, method, name: (str(it.name)?.trim() || `${method} ${finalPath}`).replace(/\s+/g, ' ').slice(0, 100), group: group ?? 'Requests',
-        params, body, needsBody: false, expectedStatuses: codes.map(String), assertions: [], credential, write, health: HEALTH.test(path),
-        deprecated: false, blocked, hint,
+        params, body, needsBody: false, expectedStatuses: codes.map(String), assertions: gql ? withErrorsCheck([]) : [], credential, write, health: HEALTH.test(path),
+        deprecated: false, blocked, hint, ...(gql && { graphql: true }),
       })
     }
   }

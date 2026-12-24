@@ -69,6 +69,9 @@ func (s *Service) cloneInput(ctx context.Context, src Monitor) (CreateInput, err
 	in.URL, in.Method, in.CheckIntervalSeconds, in.TimeoutSeconds = src.URL, &method, &interval, &timeout
 	in.ExpectedStatusCodes = slices.Clone([]string(src.ExpectedStatusCodes))
 	in.Headers, in.Body, in.Assertions = slices.Clone(src.Headers), src.Body, slices.Clone(src.Assertions)
+	if src.GraphQL != nil {
+		in.Body, in.GraphQL = nil, src.GraphQL.input()
+	}
 	in.SlowThresholdMs, in.SlowChecks, in.SlowUsual = src.SlowThresholdMs, &src.SlowChecks, &src.SlowUsual
 	in.TraceContext, in.TraceURL, in.CaptureFailureBody = &src.TraceContext, src.TraceURL, &src.CaptureFailureBody
 	if src.Auth.Type != "" && src.Auth.Type != "none" {

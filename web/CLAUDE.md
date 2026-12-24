@@ -76,6 +76,11 @@ the contact form's error message got it reported as a soft 404.
   needs `font: inherit`), and broad page rules (`main.auth input`, `main.auth label`) must exclude it or be outranked. Check it in a browser on
   each page it appears: `src/components/CodeInput.tsx` looked right on the account page and broken on the sign-in page.
 
+## Shared form parts
+
+- A component used on both the monitor form and a multi-step step (`src/components/GraphQLFields.tsx`) sits inside the step's `fieldset.group`,
+  whose `legend` rule (bold, padded) reaches its own fieldsets: give the part's legend a `fieldset.<name> legend` rule, and look at it in a step too.
+
 ## Toggles
 
 - A link or button that opens a panel shows that it's open: use the `button.disclosure` chevron (`DetailsToggle` in

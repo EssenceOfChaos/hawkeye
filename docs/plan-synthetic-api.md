@@ -149,4 +149,5 @@ gradually.
 
 - **Browser checks**: now planned separately in `docs/plan-browser-checks.md` (a hosted browser first, our own Chrome later if the numbers
   justify it).
-- No-code recorders, visual regression, AI-generated tests, scripting in workflows, file uploads, and GraphQL- or gRPC-specific steps.
+- No-code recorders, visual regression, AI-generated tests, scripting in workflows, file uploads, and gRPC-specific steps. GraphQL steps came later:
+  see `docs/plan-graphql.md`.

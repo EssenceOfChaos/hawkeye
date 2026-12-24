@@ -11,10 +11,11 @@ const AUTH: Record<AuthType, string> = { none: 'no authentication', basic: 'basi
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** The Request section: "GET, no authentication", "POST, 2 headers, a body, bearer token". */
-export function requestSummary(r: { method: string; headers: number; body: boolean; auth: AuthType }): string {
+export function requestSummary(r: { method: string; headers: number; body: boolean; graphql?: boolean; auth: AuthType }): string {
   const parts = [r.method]
   if (r.headers > 0) parts.push(count(r.headers, 'header'))
-  if (r.body) parts.push('a body')
+  if (r.graphql) parts.push('a GraphQL request')
+  else if (r.body) parts.push('a body')
   parts.push(AUTH[r.auth])
   return parts.join(', ')
 }

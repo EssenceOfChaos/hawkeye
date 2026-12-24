@@ -1,6 +1,7 @@
 import { parse as parseYAML } from 'yaml'
 import type { Assertion, HttpMethod, MonitorInput, RequestHeader } from './api'
 import { asText, HEALTH, isObj, METHODS, RESERVED, str, WRITES, type Obj } from './importShared'
+import { graphqlFromBody, graphqlInput } from './graphqlOperation'
 import { postmanKind, readPostman } from './postman'
 
 /**
@@ -60,8 +61,10 @@ export interface Operation {
   assertions: Assertion[]
   /** The credential this operation uses (a key into SpecSummary.credentials), or null for none. */
   credential: string | null
-  /** POST, PUT, PATCH or DELETE: repeated on every check, so never preselected. */
+  /** POST, PUT, PATCH or DELETE: repeated on every check, so never preselected. A GraphQL query is a POST that only reads, so not a write. */
   write: boolean
+  /** The body is a GraphQL request (from a Postman collection), created as one so a query is checked as a read. */
+  graphql?: boolean
   /** A health or status endpoint, which is offered first. */
   health: boolean
   deprecated: boolean
@@ -393,6 +396,14 @@ export function monitorFor(op: Operation, base: string, values: Record<string, s
   const input: MonitorInput = {
     name: op.name, url, method: op.method, expected_status_codes: op.expectedStatuses.length > 0 ? op.expectedStatuses : null, headers, assertions: op.method === 'HEAD' ? [] : op.assertions,
     body: op.write && body.trim() !== '' ? body : null, auth: { type: 'none' }, tag_ids: tagIDs,
+  }
+  // A GraphQL request goes as one; a body edited into something else is sent as text, as typed.
+  const gql = op.graphql ? graphqlFromBody(body) : null
+  if (gql) {
+    input.body = null
+    input.graphql = graphqlInput(gql)
+  } else if (op.graphql && body.trim() !== '') {
+    input.body = body
   }
   const cred = op.credential ? credentials.find((c) => c.key === op.credential) : undefined
   const typed = op.credential ? entered[op.credential] : undefined

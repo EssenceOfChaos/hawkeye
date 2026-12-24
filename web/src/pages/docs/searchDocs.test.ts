@@ -34,6 +34,7 @@ describe('searchDocs', () => {
     ['ntfy', '/docs/alerts#ntfy'],
     ['github actions', '/docs/deploys#github'],
     ['dns monitoring', '/docs/dns-monitoring'],
+    ['graphql', '/docs/graphql-monitoring'],
     ['codex', '/docs/codex'],
     ['oban', '/docs/cron-job-monitoring#elixir'],
     ['webhook signature php', '/docs/webhooks#verify'],

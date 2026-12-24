@@ -151,6 +151,7 @@ export function AppRoutes() {
       <Route path="/docs/move-from-uptimerobot" element={<DocPage path="/docs/move-from-uptimerobot" />} />
       <Route path="/docs/cron-job-monitoring" element={<DocPage path="/docs/cron-job-monitoring" />} />
       <Route path="/docs/api-workflows" element={<DocPage path="/docs/api-workflows" />} />
+      <Route path="/docs/graphql-monitoring" element={<DocPage path="/docs/graphql-monitoring" />} />
       <Route path="/docs/dns-monitoring" element={<DocPage path="/docs/dns-monitoring" />} />
       <Route path="/docs/tcp-monitoring" element={<DocPage path="/docs/tcp-monitoring" />} />
       <Route path="/docs/private-locations" element={<DocPage path="/docs/private-locations" />} />

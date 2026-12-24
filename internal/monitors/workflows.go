@@ -38,6 +38,7 @@ type StepInput struct {
 	URL                 string              `json:"url"`
 	Headers             []checks.Header     `json:"headers"`
 	Body                *string             `json:"body"`
+	GraphQL             *GraphQLInput       `json:"graphql"` // a GraphQL request in place of body (POST only)
 	Auth                *AuthInput          `json:"auth"`
 	ExpectedStatusCode  *int                `json:"expected_status_code"`  // one accepted code; or send expected_status_codes, not both
 	ExpectedStatusCodes []string            `json:"expected_status_codes"` // accepted codes and classes, such as ["2xx", "401"]
@@ -52,7 +53,9 @@ type Step struct {
 	Method              string              `json:"method"`
 	URL                 string              `json:"url"`
 	Headers             []checks.Header     `json:"headers"`
-	Body                *string             `json:"body"`
+	Body                *string             `json:"body"`        // null for a GraphQL request: see GraphQL
+	BodyFormat          string              `json:"body_format"` // "text" or "graphql"
+	GraphQL             *GraphQL            `json:"graphql"`     // set when BodyFormat is graphql
 	Auth                AuthInfo            `json:"auth"`
 	ExpectedStatusCode  *int                `json:"expected_status_code"`  // the one code when exactly one exact code is accepted
 	ExpectedStatusCodes checks.StatusCodes  `json:"expected_status_codes"` // empty: any status below 400
@@ -144,6 +147,15 @@ func validateWorkflow(steps []StepInput, newSecrets map[string]*string, declared
 		if in.TimeoutSeconds != nil {
 			f.timeout = *in.TimeoutSeconds
 		}
+		if in.GraphQL != nil {
+			if in.Body != nil {
+				put("graphql", "send graphql or body, not both")
+			}
+			f.bodyFormat, f.graphqlIn = BodyGraphQL, in.GraphQL
+			if strings.TrimSpace(f.method) == "" {
+				f.method = "POST" // GraphQL requests are POSTs
+			}
+		}
 		if strings.TrimSpace(f.method) == "" {
 			f.method = "GET"
 		}
@@ -206,7 +218,13 @@ func validateWorkflow(steps []StepInput, newSecrets map[string]*string, declared
 
 		// Every value a step uses must exist when it runs: secrets from the workflow, other names from an earlier step.
 		texts := map[string]string{"url": f.url, "auth": f.auth.Username + " " + f.auth.Secret}
-		if f.body != nil {
+		// A GraphQL step's errors name the part of the request the editor shows, not the body built from it.
+		if f.bodyFormat == BodyGraphQL && f.graphqlIn != nil {
+			texts["graphql.query"] = f.graphqlIn.Query
+			if len(f.graphqlIn.Variables) > 0 {
+				texts["graphql.variables"] = string(f.graphqlIn.Variables)
+			}
+		} else if f.body != nil {
 			texts["body"] = *f.body
 		}
 		for j, h := range f.headers {
@@ -227,8 +245,12 @@ func validateWorkflow(steps []StepInput, newSecrets map[string]*string, declared
 			extracted[x.Name] = true
 		}
 
+		var gql *GraphQL
+		if f.bodyFormat == BodyGraphQL && f.graphqlOp != "" {
+			gql = graphqlFromBody(f.body, f.graphqlOp)
+		}
 		d.steps = append(d.steps, draftStep{
-			Step: Step{Name: f.name, Method: f.method, URL: f.url, Headers: f.headers, Body: f.body,
+			Step: Step{Name: f.name, Method: f.method, URL: f.url, Headers: f.headers, Body: f.body, BodyFormat: f.bodyFormat, GraphQL: gql,
 				Auth:               AuthInfo{Type: f.auth.Type, Username: f.auth.Username, HeaderName: f.auth.HeaderName, SecretSet: f.auth.Secret != "" || f.keepSecret},
 				ExpectedStatusCode: f.expected.Single(), ExpectedStatusCodes: f.expected, Assertions: f.assertions, Extractions: exts, TimeoutSeconds: f.timeout},
 			auth: f.auth, keepSecret: f.keepSecret,
@@ -285,7 +307,8 @@ func loadWorkflow(ctx context.Context, q querier, id uuid.UUID) (*storedWorkflow
 		return nil, err
 	}
 	rows, err := q.Query(ctx, `SELECT name, method, url, headers, body, auth_type, COALESCE(auth_username, ''), COALESCE(auth_header_name, ''),
-			COALESCE(auth_secret, ''), expected_status_code, expected_status_codes, assertions, extractions, timeout_seconds
+			COALESCE(auth_secret, ''), expected_status_code, expected_status_codes, assertions, extractions, timeout_seconds,
+			body_format, COALESCE(graphql_operation, '')
 		FROM monitor_steps WHERE monitor_id = $1 ORDER BY position`, id)
 	if err != nil {
 		return nil, err
@@ -294,10 +317,14 @@ func loadWorkflow(ctx context.Context, q querier, id uuid.UUID) (*storedWorkflow
 		var st Step
 		var sealed string
 		var codes []string
+		var graphqlOp string
 		if err := rows.Scan(&st.Name, &st.Method, &st.URL, &st.Headers, &st.Body, &st.Auth.Type, &st.Auth.Username, &st.Auth.HeaderName, &sealed,
-			&st.ExpectedStatusCode, &codes, &st.Assertions, &st.Extractions, &st.TimeoutSeconds); err != nil {
+			&st.ExpectedStatusCode, &codes, &st.Assertions, &st.Extractions, &st.TimeoutSeconds, &st.BodyFormat, &graphqlOp); err != nil {
 			rows.Close()
 			return nil, err
+		}
+		if st.BodyFormat == BodyGraphQL {
+			st.GraphQL = graphqlFromBody(st.Body, graphqlOp)
 		}
 		st.ExpectedStatusCodes = checks.StatusCodesFrom(st.ExpectedStatusCode, codes)
 		st.ExpectedStatusCode = st.ExpectedStatusCodes.Single()
@@ -352,9 +379,13 @@ func (w *storedWorkflow) view() *Workflow {
 // input is a stored step as an update starts from: its credentials are kept (by position) unless a new secret is sent.
 func (st Step) input() StepInput {
 	t := st.TimeoutSeconds
-	return StepInput{Name: st.Name, Method: st.Method, URL: st.URL, Headers: slices.Clone(st.Headers), Body: st.Body,
+	in := StepInput{Name: st.Name, Method: st.Method, URL: st.URL, Headers: slices.Clone(st.Headers), Body: st.Body,
 		Auth:                &AuthInput{Type: st.Auth.Type, Username: st.Auth.Username, HeaderName: st.Auth.HeaderName},
 		ExpectedStatusCodes: slices.Clone([]string(st.ExpectedStatusCodes)), Assertions: slices.Clone(st.Assertions), Extractions: slices.Clone(st.Extractions), TimeoutSeconds: &t}
+	if st.GraphQL != nil {
+		in.Body, in.GraphQL = nil, st.GraphQL.input()
+	}
+	return in
 }
 
 func stepAAD(monitorID uuid.UUID) string             { return monitorID.String() + "/step" }
@@ -385,11 +416,15 @@ func (s *Service) saveWorkflow(ctx context.Context, tx pgx.Tx, id uuid.UUID, d w
 		case st.keepSecret && cur != nil && i < len(cur.stepSecrets):
 			sealed = cur.stepSecrets[i]
 		}
+		format, op := BodyText, ""
+		if st.GraphQL != nil {
+			format, op = BodyGraphQL, st.GraphQL.Operation
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO monitor_steps (monitor_id, position, name, method, url, headers, body, auth_type, auth_username,
-				auth_header_name, auth_secret, expected_status_code, assertions, extractions, timeout_seconds, expected_status_codes)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), NULLIF($10, ''), NULLIF($11, ''), $12, $13, $14, $15, $16)`,
+				auth_header_name, auth_secret, expected_status_code, assertions, extractions, timeout_seconds, expected_status_codes, body_format, graphql_operation)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), NULLIF($10, ''), NULLIF($11, ''), $12, $13, $14, $15, $16, $17, NULLIF($18, ''))`,
 			id, i, st.Name, st.Method, st.URL, st.Headers, st.Body, st.auth.Type, st.auth.Username, st.auth.HeaderName, sealed,
-			st.ExpectedStatusCodes.Single(), st.Assertions, st.Extractions, st.TimeoutSeconds, nilIfEmpty(st.ExpectedStatusCodes)); err != nil {
+			st.ExpectedStatusCodes.Single(), st.Assertions, st.Extractions, st.TimeoutSeconds, nilIfEmpty(st.ExpectedStatusCodes), format, op); err != nil {
 			return err
 		}
 	}
@@ -454,20 +489,34 @@ func attachWorkflowsTx(ctx context.Context, tx pgx.Tx, ms []Monitor) error {
 // usesWriteMethod reports whether any step changes state on its target (such workflows need a verified address and run at most every 5 minutes).
 func (d workflowDraft) usesWriteMethod() bool {
 	for _, st := range d.steps {
-		if IsWriteMethod(st.Method) {
+		if st.writes() {
 			return true
 		}
 	}
 	return false
 }
 
-// StepMethods lists the methods of a workflow input's steps, for the API's verified-email rule.
-func StepMethods(steps []StepInput) []string {
-	out := make([]string, len(steps))
-	for i, st := range steps {
-		out[i] = st.Method
+// writes reports whether the stored step may change state on its target.
+func (st Step) writes() bool {
+	op := ""
+	if st.GraphQL != nil {
+		op = st.GraphQL.Operation
 	}
-	return out
+	return SendsWrite(st.Method, op)
+}
+
+// StepsWrite reports whether any step a client sent may change state on its target, for the API's verified-email rule.
+func StepsWrite(steps []StepInput) bool {
+	for _, st := range steps {
+		var method *string // empty: GET, or POST for a GraphQL step, as validateWorkflow saves it
+		if st.Method != "" {
+			method = &st.Method
+		}
+		if RequestWrites(method, st.GraphQL) {
+			return true
+		}
+	}
+	return false
 }
 
 // Runnable turns a stored workflow into what the checker runs, opening its sealed values. A value that can't be opened is an operator problem

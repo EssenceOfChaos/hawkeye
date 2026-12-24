@@ -16,6 +16,8 @@ import {
 } from '../api'
 import { Alert } from './Alert'
 import { CurlImport } from './CurlImport'
+import { GraphQLFields } from './GraphQLFields'
+import { emptyGraphQL, graphqlBodyText, graphqlFromBody, withErrorsCheck, type BodyFormat } from '../graphqlOperation'
 import type { CurlRequest } from '../curl'
 import { key, newStep, secretNameFor, stepsInput, type SecretDraft, type StepDraft } from '../workflowDrafts'
 import { Field } from './Field'
@@ -81,10 +83,14 @@ export function WorkflowEditor({ steps, onSteps, secrets, onSecrets, cookies, on
   // A pasted cURL command replaces a step's request. Its credential becomes a new secret, so it stays hidden in results, and the step uses
   // {{secret.name}}.
   const importInto = (i: number, r: CurlRequest) => {
+    // A pasted GraphQL request becomes one, as on the monitor form.
+    const g = r.method === 'POST' ? graphqlFromBody(r.body) : null
     const patch: Partial<StepDraft> = {
-      method: r.method, url: r.url, headers: r.headers, body: r.body, authType: r.auth.type, authUsername: r.auth.username ?? '',
+      method: r.method, url: r.url, headers: r.headers, body: g ? '' : r.body,
+      bodyFormat: g ? 'graphql' : 'text', gql: g ?? emptyGraphQL(), authType: r.auth.type, authUsername: r.auth.username ?? '',
       authHeaderName: r.auth.headerName ?? '', authSecret: '',
     }
+    if (g) patch.assertions = withErrorsCheck(steps[i].assertions)
     if (r.timeoutSeconds) patch.timeout = String(r.timeoutSeconds)
     if (r.auth.type !== 'none' && r.auth.secret) {
       const name = secretNameFor(r.auth, secrets)
@@ -203,6 +209,23 @@ function StepCard({ step: s, index: i, count, errors, onChange, onMove, onRemove
   const setHeader = (j: number, p: Partial<RequestHeader>) => onChange({ headers: s.headers.map((h, k) => (k === j ? { ...h, ...p } : h)) })
   const setAssertion = (j: number, p: Partial<Assertion>) => onChange({ assertions: s.assertions.map((a, k) => (k === j ? { ...a, ...p } : a)) })
   const setExtraction = (j: number, p: Partial<Extraction>) => onChange({ extractions: s.extractions.map((x, k) => (k === j ? { ...x, ...p } : x)) })
+  // As on the monitor form: GraphQL fills from a GraphQL body already typed and adds the errors check; text keeps what was typed as its JSON.
+  const chooseFormat = (next: BodyFormat) => {
+    if (next === s.bodyFormat) return
+    if (next === 'graphql') {
+      const g = graphqlFromBody(s.body)
+      onChange({ bodyFormat: next, ...(g && { gql: g }), assertions: withErrorsCheck(s.assertions) })
+    } else {
+      onChange({ bodyFormat: next, ...(s.body.trim() === '' && { body: graphqlBodyText(s.gql) }) })
+    }
+  }
+  const chooseMethod = (method: HttpMethod) => {
+    if (method !== 'POST' && s.bodyFormat === 'graphql') {
+      onChange({ method, bodyFormat: 'text', ...(s.body.trim() === '' && { body: graphqlBodyText(s.gql) }) })
+    } else {
+      onChange({ method })
+    }
+  }
 
   return (
     <fieldset className="group workflow-step">
@@ -215,7 +238,7 @@ function StepCard({ step: s, index: i, count, errors, onChange, onMove, onRemove
       <div className="workflow-request">
         <div className="field">
           <label htmlFor={`step-${s.key}-method`}>Method</label>
-          <select id={`step-${s.key}-method`} value={s.method} onChange={(e) => onChange({ method: e.target.value as HttpMethod })}
+          <select id={`step-${s.key}-method`} value={s.method} onChange={(e) => chooseMethod(e.target.value as HttpMethod)}
             aria-invalid={err('method') ? true : undefined}>
             {HTTP_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
           </select>
@@ -280,13 +303,17 @@ function StepCard({ step: s, index: i, count, errors, onChange, onMove, onRemove
           </div>
         </div>
         {bodyAllowed && (
-          <div className="field">
-            <label htmlFor={`step-${s.key}-body`}>Request body (optional)</label>
-            <textarea id={`step-${s.key}-body`} rows={3} value={s.body} onChange={(e) => onChange({ body: e.target.value })}
-              placeholder={'{"email": "monitor@example.com", "password": "{{secret.password}}"}'} aria-invalid={err('body') ? true : undefined} />
-            <small className="hint">In a JSON body, put values inside quotes: "{'{{token}}'}".</small>
-            {err('body') && <small className="error">{err('body')}</small>}
-          </div>
+          <GraphQLFields id={`step-${s.key}-body`} showFormat={s.method === 'POST'} format={s.bodyFormat} onFormat={chooseFormat} draft={s.gql}
+            onDraft={(gql) => onChange({ gql })} variablesHint={<>Use values from earlier steps inside quotes: <code className="nowrap">"{'{{token}}'}"</code>. Credentials go in secrets.</>}
+            errors={{ graphql: err('graphql'), query: err('graphql.query'), variables: err('graphql.variables'), operationName: err('graphql.operation_name') }}>
+            <div className="field">
+              <label htmlFor={`step-${s.key}-body`}>Request body (optional)</label>
+              <textarea id={`step-${s.key}-body`} rows={3} value={s.body} onChange={(e) => onChange({ body: e.target.value })}
+                placeholder={'{"email": "monitor@example.com", "password": "{{secret.password}}"}'} aria-invalid={err('body') ? true : undefined} />
+              <small className="hint">In a JSON body, put values inside quotes: "{'{{token}}'}".</small>
+              {err('body') && <small className="error">{err('body')}</small>}
+            </div>
+          </GraphQLFields>
         )}
         <div className="field">
           <label htmlFor={`step-${s.key}-auth`}>Authentication</label>

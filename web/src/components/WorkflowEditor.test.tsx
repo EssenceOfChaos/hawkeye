@@ -1,10 +1,10 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MonitorFormPage } from '../pages/MonitorFormPage'
 import { WorkflowRun } from './WorkflowRun'
-import { draftsFrom, secretsInput, stepsInput } from '../workflowDrafts'
+import { draftsFrom, secretsInput, stepsInput, usesWriteMethod } from '../workflowDrafts'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -65,6 +65,22 @@ describe('the multi-step API check editor', { timeout: 20_000 }, () => {
     expect(within(step2).getByRole('button', { name: 'Copy {{secret.password}}' })).toBeInTheDocument()
     const step1 = screen.getAllByRole('group').find((g) => g.querySelector('legend')?.textContent?.includes('Step 1'))!
     expect(within(step1).queryByRole('button', { name: 'Copy {{token}}' })).not.toBeInTheDocument() // a step can't use what it saves itself
+  })
+
+  it('sends a step as a GraphQL request, as a read', async () => {
+    const posts = setup(() => json(200, { result: { success: true, status_code: 200, response_time_ms: 50, error_category: null, error_summary: null, steps: [] } }))
+    await userEvent.selectOptions(await screen.findByLabelText('Method'), 'POST')
+    await userEvent.click(screen.getByText('More options: headers, body, authentication and response checks'))
+    expect(screen.getByText(/checks that change data run at most every/i)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('radio', { name: 'GraphQL' }))
+    await userEvent.click(screen.getByLabelText('GraphQL query'))
+    await userEvent.paste('{ viewer { id } }')
+    expect(screen.queryByText(/checks that change data run at most every/i)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Run test' }))
+    await waitFor(() => expect(posts).toHaveLength(1))
+    expect((posts[0].body.steps as unknown[])[0]).toMatchObject({
+      method: 'POST', body: null, graphql: { query: '{ viewer { id } }' }, assertions: [{ type: 'json_path', path: 'errors[0]', operator: 'not_exists' }],
+    })
   })
 
   it('runs a test without saving and shows each step', async () => {
@@ -193,6 +209,27 @@ describe('workflow drafts', () => {
     })
     expect(d.steps[0].expected).toBe('2xx, 401')
     expect(stepsInput(d.steps)[0].expected_status_codes).toEqual(['2xx', '401'])
+  })
+})
+
+describe('GraphQL steps', () => {
+  const graphqlStep = (query: string, operation: 'query' | 'mutation') => draftsFrom({
+    cookies: false, secrets: [],
+    steps: [{ name: 'Orders', method: 'POST', url: 'https://api.example.com/graphql', headers: [], body: null, body_format: 'graphql',
+      graphql: { query, variables: { token: '{{token}}' }, operation_name: null, operation }, auth: { type: 'none', secret_set: false },
+      expected_status_code: null, expected_status_codes: [], assertions: [], extractions: [], timeout_seconds: 10 }],
+  })
+
+  it('load and save as GraphQL, and only a mutation is a write', () => {
+    const q = graphqlStep('query { orders { id } }', 'query')
+    expect(q.steps[0]).toMatchObject({ bodyFormat: 'graphql', gql: { query: 'query { orders { id } }', variables: '{\n  "token": "{{token}}"\n}' } })
+    expect(stepsInput(q.steps)[0]).toMatchObject({ body: null, graphql: { query: 'query { orders { id } }', variables: { token: '{{token}}' } } })
+    expect(usesWriteMethod(q.steps)).toBe(false)
+    expect(usesWriteMethod(graphqlStep('mutation { cancel }', 'mutation').steps)).toBe(true)
+    // Another method sends the body as text again, and POST without GraphQL chosen is a write.
+    expect(stepsInput([{ ...q.steps[0], method: 'PUT', body: 'x' }])[0]).toMatchObject({ body: 'x' })
+    expect(stepsInput([{ ...q.steps[0], method: 'PUT' }])[0]).not.toHaveProperty('graphql')
+    expect(usesWriteMethod([{ ...q.steps[0], bodyFormat: 'text' }])).toBe(true)
   })
 })
 

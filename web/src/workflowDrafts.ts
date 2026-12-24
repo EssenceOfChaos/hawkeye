@@ -1,4 +1,5 @@
 import { BODY_METHODS, WRITE_METHODS, type Assertion, type AuthType, type Extraction, type HttpMethod, type RequestHeader, type WorkflowInfo, type WorkflowStepInput } from './api'
+import { emptyGraphQL, graphqlDraft, graphqlInput, isMutation, type BodyFormat, type GraphQLDraft } from './graphqlOperation'
 import { statusCodesInput, statusCodesText } from './statusCodes'
 
 /** The multi-step API check editor's working copy of a workflow (components/WorkflowEditor.tsx), and its conversion to and from the API's form. */
@@ -10,6 +11,9 @@ export interface StepDraft {
   url: string
   headers: RequestHeader[]
   body: string
+  /** A POST step's body as text, or as the GraphQL request in gql. */
+  bodyFormat: BodyFormat
+  gql: GraphQLDraft
   authType: AuthType
   authUsername: string
   authHeaderName: string
@@ -40,7 +44,7 @@ export const key = () => nextKey++
 
 export function newStep(n: number): StepDraft {
   return {
-    key: key(), name: n === 1 ? 'Sign in' : `Step ${n}`, method: 'GET', url: 'https://', headers: [], body: '', authType: 'none', authUsername: '',
+    key: key(), name: n === 1 ? 'Sign in' : `Step ${n}`, method: 'GET', url: 'https://', headers: [], body: '', bodyFormat: 'text', gql: emptyGraphQL(), authType: 'none', authUsername: '',
     authHeaderName: '', authSecret: '', storedAuthType: null, expected: '', assertions: [], extractions: [], timeout: '10', optionsOpen: false,
   }
 }
@@ -49,7 +53,8 @@ export function newStep(n: number): StepDraft {
 export function draftsFrom(w: WorkflowInfo): { steps: StepDraft[]; secrets: SecretDraft[] } {
   return {
     steps: w.steps.map((s) => ({
-      key: key(), name: s.name, method: s.method, url: s.url, headers: s.headers ?? [], body: s.body ?? '', authType: s.auth.type,
+      key: key(), name: s.name, method: s.method, url: s.url, headers: s.headers ?? [], body: s.body ?? '',
+      bodyFormat: s.graphql ? 'graphql' as const : 'text' as const, gql: s.graphql ? graphqlDraft(s.graphql) : emptyGraphQL(), authType: s.auth.type,
       authUsername: s.auth.username ?? '', authHeaderName: s.auth.header_name ?? '', authSecret: '', storedAuthType: s.auth.secret_set ? s.auth.type : null,
       expected: statusCodesText(s), assertions: s.assertions ?? [], extractions: s.extractions ?? [],
       timeout: String(s.timeout_seconds), optionsOpen: false,
@@ -65,9 +70,10 @@ export function stepsInput(steps: StepDraft[]): WorkflowStepInput[] {
     if (s.authType === 'basic') auth.username = s.authUsername
     if (s.authType === 'header') auth.header_name = s.authHeaderName
     if (s.authType !== 'none' && s.authSecret !== '') auth.secret = s.authSecret
+    const graphql = sendsGraphQL(s)
     return {
       name: s.name, method: s.method, url: s.url, headers: s.headers.filter((h) => h.name.trim() !== '' || h.value !== ''),
-      body: BODY_METHODS.includes(s.method) && s.body !== '' ? s.body : null, auth,
+      body: !graphql && BODY_METHODS.includes(s.method) && s.body !== '' ? s.body : null, ...(graphql && { graphql: graphqlInput(s.gql) }), auth,
       expected_status_codes: statusCodesInput(s.expected), assertions: s.method === 'HEAD' ? [] : s.assertions,
       extractions: s.extractions, timeout_seconds: Number(s.timeout) || 10,
     }
@@ -89,7 +95,13 @@ export function secretsInput(secrets: SecretDraft[]): Record<string, string | nu
   return out
 }
 
-export const usesWriteMethod = (steps: StepDraft[]) => steps.some((s) => WRITE_METHODS.includes(s.method))
+/** Whether a step sends a GraphQL request (a POST with GraphQL chosen). */
+export const sendsGraphQL = (s: StepDraft) => s.method === 'POST' && s.bodyFormat === 'graphql'
+
+/** Whether a step changes data: POST, PUT, PATCH or DELETE, except a GraphQL query, which only reads. */
+export const stepWrites = (s: StepDraft) => WRITE_METHODS.includes(s.method) && !(sendsGraphQL(s) && !isMutation(s.gql))
+
+export const usesWriteMethod = (steps: StepDraft[]) => steps.some(stepWrites)
 
 /**
  * A name for a new secret holding a credential pasted into a step (from a cURL command): token, password, or the header's name (X-API-Key becomes

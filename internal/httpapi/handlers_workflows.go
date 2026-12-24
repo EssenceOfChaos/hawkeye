@@ -26,10 +26,8 @@ func (h *handlers) testWorkflow(c *echo.Context) error {
 	if err := bind(c, &in); err != nil {
 		return err
 	}
-	for _, m := range monitors.StepMethods(in.Steps) {
-		if err := requireVerifiedForWriteMethod(c, &m); err != nil {
-			return err
-		}
+	if err := requireVerifiedForWriteMethod(c, monitors.StepsWrite(in.Steps)); err != nil {
+		return err
 	}
 	wf, err := h.monitors.TryWorkflow(c.Request().Context(), currentOrg(c), in)
 	if err != nil {

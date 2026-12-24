@@ -207,11 +207,11 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 		var usualOn bool
 		var baselineStatus *string
 		var usualLimit, usualP50, usualP90 *int
-		// Heartbeats are pinged, not checked, so there is nothing to re-check. readOnly: the monitor's own method, and for a multi-step check every
-		// step's. A DNS monitor's method column is the GET default.
+		// Heartbeats are pinged, not checked, so there is nothing to re-check. readOnly: the monitor's own request, and for a multi-step check every
+		// step's (a GraphQL query is read-only whatever its method). A DNS monitor's method column is the GET default.
 		err := tx.QueryRow(ctx, `SELECT current_status, consecutive_failures, consecutive_successes, enabled AND NOT plan_paused, in_maintenance(organization_id, id, $2), organization_id, `+chosenRegionsSQL+`,
 				slow_threshold_ms, slow_checks, slow_streak, normal_streak, EXISTS (SELECT 1 FROM slowdowns WHERE monitor_id = monitors.id AND status = 'open'),
-				CASE WHEN kind = 'heartbeat' THEN 'off' ELSE recheck END, upper(method) NOT IN `+writeMethodsSQL+` AND NOT EXISTS (SELECT 1 FROM monitor_steps WHERE monitor_id = monitors.id AND upper(method) IN `+writeMethodsSQL+`),
+				CASE WHEN kind = 'heartbeat' THEN 'off' ELSE recheck END, NOT `+writesSQL+` AND NOT EXISTS (SELECT 1 FROM monitor_steps WHERE monitor_id = monitors.id AND `+writesSQL+`),
 				COALESCE(EXTRACT(EPOCH FROM next_check_at - $2), 0)::float8,
 				CASE WHEN kind = 'dns' THEN COALESCE(dns_record_type, '') ELSE '' END, dns_change_alerts, dns_change_strict,
 				COALESCE((SELECT fingerprint FROM monitor_last_good WHERE monitor_id = monitors.id AND region = $3), ''),

@@ -1,6 +1,6 @@
-import { ArrowDownTrayIcon, ArrowPathIcon, ArrowsRightLeftIcon, BellAlertIcon, BoltIcon, UserGroupIcon, ChatBubbleLeftRightIcon, ClockIcon, CodeBracketIcon, CommandLineIcon, GlobeAltIcon, HomeModernIcon, ServerStackIcon, LinkIcon, PuzzlePieceIcon, RocketLaunchIcon, ShareIcon } from '@heroicons/react/24/outline'
+import { ArrowDownTrayIcon, ArrowPathIcon, ArrowsRightLeftIcon, BellAlertIcon, BoltIcon, UserGroupIcon, ChatBubbleLeftRightIcon, CircleStackIcon, ClockIcon, CodeBracketIcon, CommandLineIcon, GlobeAltIcon, HomeModernIcon, ServerStackIcon, LinkIcon, PuzzlePieceIcon, RocketLaunchIcon, ShareIcon } from '@heroicons/react/24/outline'
 import type { ComponentType, ReactNode, SVGProps } from 'react'
-import { Alerts, ApiDocs, ApiWorkflows, ClaudeDocs, ClientLinksDocs, CodexDocs, DeploysDocs, DnsMonitoring, GettingStarted, HeartbeatMonitoring, JaegerMonitoring, MoveFromUptimeRobot, N8nDocs, PrivateLocations, StatusPageDomains, TcpMonitoring, WebhooksDocs } from './docsArticles'
+import { Alerts, ApiDocs, ApiWorkflows, ClaudeDocs, ClientLinksDocs, CodexDocs, DeploysDocs, DnsMonitoring, GettingStarted, GraphQLMonitoring, HeartbeatMonitoring, JaegerMonitoring, MoveFromUptimeRobot, N8nDocs, PrivateLocations, StatusPageDomains, TcpMonitoring, WebhooksDocs } from './docsArticles'
 
 /** The menu's headings, in order. */
 export const DOC_GROUPS = ['Start here', 'Monitors', 'Alerts and sharing', 'API, AI and tracing'] as const
@@ -23,6 +23,7 @@ export const DOCS: readonly Doc[] = [
   { path: '/docs/move-from-uptimerobot', group: 'Start here', title: 'Move from UptimeRobot', summary: 'Bring your UptimeRobot monitors, alert contacts, maintenance windows and status pages across with a read-only key.', icon: ArrowDownTrayIcon, body: MoveFromUptimeRobot },
   { path: '/docs/cron-job-monitoring', group: 'Monitors', title: 'Heartbeat (cron job) monitoring', summary: 'Get alerted when a backup, scheduled task or queue worker stops running or fails.', icon: ClockIcon, body: HeartbeatMonitoring },
   { path: '/docs/api-workflows', group: 'Monitors', title: 'Multi-step API checks', summary: 'Check that a sequence of requests works, such as signing in and fetching an account, and see which step failed.', icon: ArrowsRightLeftIcon, body: ApiWorkflows },
+  { path: '/docs/graphql-monitoring', group: 'Monitors', title: 'GraphQL monitoring', summary: 'Check a GraphQL API with a query, and get alerted when it answers with errors, even with status 200.', icon: CircleStackIcon, body: GraphQLMonitoring },
   { path: '/docs/dns-monitoring', group: 'Monitors', title: 'DNS monitoring', summary: 'Get alerted when a DNS record disappears or stops matching the value you expect.', icon: GlobeAltIcon, body: DnsMonitoring },
   { path: '/docs/tcp-monitoring', group: 'Monitors', title: 'TCP port monitoring', summary: 'Get alerted when a mail server, database, SSH or game server stops accepting connections.', icon: ServerStackIcon, body: TcpMonitoring },
   { path: '/docs/private-locations', group: 'Monitors', title: 'Private locations', summary: 'Run a small agent inside your network to monitor intranet sites, internal APIs, databases and private DNS.', icon: HomeModernIcon, body: PrivateLocations },
