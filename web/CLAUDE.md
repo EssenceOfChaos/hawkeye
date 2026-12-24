@@ -63,6 +63,10 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
 It needs a route in `src/App.tsx`, an entry in `src/seo.ts`, and its path in the `@app` regex in `deploy/Caddyfile`. Without the Caddy path
 it works in development and returns 404 in production. A staff-only or unlisted page still gets its `seo.ts` entry, with `index: false`: that makes it `noindex` (`src/usePageMeta.ts`), and
 `src/seo.test.ts` fails for a route without an entry.
+The prerender runs no effects, so an indexed page renders its content from data built into the site on the first render (`src/plans.json`,
+`src/contactCategories.json`, each kept equal to the server by a Go test) and fetches only to refresh it: a loading state there is what crawlers read.
+Public pages pick signed-in wording ("Open dashboard") with `useSignedIn()` from `src/auth.ts`, not `status === 'authenticated'`, which flashed
+"Sign in" on every refresh; anything that grants access still waits for `status`.
 An indexed page that loads something from the API needs an `Allow` line for it in `public/robots.txt`: Google renders the page without what is blocked, and
 the contact form's error message got it reported as a soft 404.
 

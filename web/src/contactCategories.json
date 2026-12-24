@@ -1,0 +1,44 @@
+[
+  {
+    "code": "technical",
+    "label": "Something isn't working",
+    "hint": "A monitor, check, alert or the dashboard is behaving unexpectedly.",
+    "priority": "High"
+  },
+  {
+    "code": "billing",
+    "label": "Billing or subscription",
+    "hint": "Payments, invoices, upgrades, downgrades or cancellations.",
+    "priority": "High"
+  },
+  {
+    "code": "account",
+    "label": "Account, data or privacy",
+    "hint": "Sign-in problems, data export or deletion, privacy questions.",
+    "priority": "High"
+  },
+  {
+    "code": "sales",
+    "label": "Plans, agencies and sales",
+    "hint": "Questions before you buy, larger plans or agency needs.",
+    "priority": "Normal"
+  },
+  {
+    "code": "bug",
+    "label": "Report a bug",
+    "hint": "You found something broken or incorrect.",
+    "priority": "Normal"
+  },
+  {
+    "code": "feature",
+    "label": "Suggest a feature",
+    "hint": "Something HawkEye should do that it doesn't yet.",
+    "priority": "Low"
+  },
+  {
+    "code": "other",
+    "label": "Something else",
+    "hint": "Anything that doesn't fit above.",
+    "priority": "Low"
+  }
+]

@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { useAuth } from '../auth'
+import { useSignedIn } from '../auth'
 import { brand, STATUS_URL } from '../brand'
 import { Reveal } from '../components/Reveal'
 import { Scout } from '../components/Scout'
@@ -70,8 +70,7 @@ const COMMITMENTS = [
 ]
 
 export function AboutPage() {
-  const { status } = useAuth()
-  const signedIn = status === 'authenticated'
+  const signedIn = useSignedIn()
   const cta = signedIn ? 'Open dashboard' : 'Create Your Free Account'
   const ctaTo = signedIn ? '/dashboard' : '/register'
 

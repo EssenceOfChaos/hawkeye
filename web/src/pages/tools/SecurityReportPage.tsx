@@ -3,7 +3,7 @@ import { ChevronDownIcon } from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
 import { api, ApiError, type DomainReport, type EmailReport, type HeaderReport, type SslReport } from '../../api'
 import { trackEvent } from '../../analytics'
-import { useAuth } from '../../auth'
+import { useSignedIn } from '../../auth'
 import { Alert } from '../../components/Alert'
 import { CodeBlock } from '../../components/CodeBlock'
 import { Field } from '../../components/Field'
@@ -90,8 +90,7 @@ function Report({ answers, typed }: { answers: Answers; typed: string }) {
 
 /** What comes next: security monitoring, which isn't built yet, and what HawkEye already watches. */
 function Offer() {
-  const { status } = useAuth()
-  const signedIn = status === 'authenticated'
+  const signedIn = useSignedIn()
   return (
     <section className="card tool-cta" aria-labelledby="tool-cta-h">
       <h2 id="tool-cta-h">Get told when this changes</h2>

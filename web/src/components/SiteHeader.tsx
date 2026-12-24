@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router'
-import { useAuth } from '../auth'
+import { useSignedIn } from '../auth'
 import { brand } from '../brand'
 import { useDismiss } from '../hooks'
 
@@ -9,7 +9,7 @@ import { useDismiss } from '../hooks'
  * open the home page at that section, as in SiteFooter. On narrow screens the links are behind the Menu button, which CSS hides on wide ones.
  */
 export function SiteHeader({ onHome = false }: { onHome?: boolean }) {
-  const { status } = useAuth()
+  const signedIn = useSignedIn()
   const [open, setOpen] = useState(false)
   const header = useRef<HTMLElement>(null)
   const menuButton = useRef<HTMLButtonElement>(null)
@@ -47,7 +47,7 @@ export function SiteHeader({ onHome = false }: { onHome?: boolean }) {
             <NavLink to="/compare" onClick={chosen}>Compare</NavLink>
           </nav>
           <div className="site-header-account">
-            {status === 'authenticated' ? (
+            {signedIn ? (
               <Link className="button" to="/dashboard">Open dashboard</Link>
             ) : (
               <>

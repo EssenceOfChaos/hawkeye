@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { trackEvent } from '../analytics'
-import { useAuth } from '../auth'
+import { useSignedIn } from '../auth'
 import { brand } from '../brand'
 import { PageFooter } from './PageFooter'
 
@@ -14,8 +14,7 @@ export function ToolShell({ tool, title, intro, cta, offer, children }: {
   intro: string
   children: React.ReactNode
 } & ({ cta: { heading: string; text: string }; offer?: undefined } | { cta?: undefined; offer: React.ReactNode })) {
-  const { status } = useAuth()
-  const signedIn = status === 'authenticated'
+  const signedIn = useSignedIn()
   return (
     <>
       <div className="legal tool">

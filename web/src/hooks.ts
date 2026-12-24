@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { api, ApiError, type Plan } from './api'
+import plansJson from './plans.json'
+
+const BUILT_IN_PLANS: Plan[] = plansJson
 
 /**
  * For a load that can start again before the last one finishes (a filter, search or page changes while a request is in flight). Call the returned
@@ -71,21 +74,27 @@ export function useApi<T>(path: string | null): State<T> {
   return state
 }
 
-/** The public plan list (null while loading, [] if it could not be loaded) and whether paid checkout is switched on. Shared by the landing pages. */
+/**
+ * The public plan list and whether paid checkout (and yearly billing) is switched on. Shared by the landing pages.
+ *
+ * It starts from plans.json, the copy of the plans table built into the site (internal/plans keeps them equal), with checkout on as in production, so
+ * the first render, and the prerendered HTML crawlers read, already has the real plans instead of a loading skeleton. GET /plans then replaces it with
+ * what this installation sells (a self-hosted one without Stripe switches checkout off); if it can't be reached, the built-in list stays.
+ */
 export function usePlans() {
-  const [plans, setPlans] = useState<Plan[] | null>(null)
-  const [billingEnabled, setBillingEnabled] = useState(false)
-  const [annualEnabled, setAnnualEnabled] = useState(false)
+  const [plans, setPlans] = useState<Plan[]>(BUILT_IN_PLANS)
+  const [billingEnabled, setBillingEnabled] = useState(true)
+  const [annualEnabled, setAnnualEnabled] = useState(() => BUILT_IN_PLANS.some((p) => p.annual_price_cents))
   useEffect(() => {
     let canceled = false
     api<{ plans: Plan[]; billing_enabled?: boolean; annual_billing_enabled?: boolean }>('GET', '/plans')
       .then((r) => {
-        if (canceled) return
+        if (canceled || !Array.isArray(r.plans) || r.plans.length === 0) return
         setPlans(r.plans)
         setBillingEnabled(Boolean(r.billing_enabled))
         setAnnualEnabled(Boolean(r.annual_billing_enabled))
       })
-      .catch(() => !canceled && setPlans([]))
+      .catch(() => {}) // the built-in plans stay
     return () => {
       canceled = true
     }

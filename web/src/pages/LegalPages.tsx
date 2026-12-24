@@ -30,7 +30,7 @@ const SUPPORT = 'customer_support@hawkeye.observer'
 export function PrivacyPage() {
   return (
     <Shell title="HawkEye Privacy Policy" draft={false}>
-      <p><strong>Effective date:</strong> October 14, 2026<br /><strong>Last updated:</strong> December 19, 2026</p>
+      <p><strong>Effective date:</strong> October 14, 2026<br /><strong>Last updated:</strong> December 23, 2026</p>
       <p>
         HawkEye Observer (“HawkEye,” “we,” “us,” or “our”) respects your privacy. This Privacy Policy explains how we collect, use, disclose, and retain information when you
         visit our website, create an account, or use our website-monitoring service (together, the “Service”).
@@ -179,6 +179,7 @@ export function PrivacyPage() {
             <tr><td><code>hawkeye_session</code></td><td>Keeps you signed in. HTTP-only, SameSite=Lax, and Secure.</td><td>Strictly necessary</td><td>Up to 14 days, or until you sign out</td></tr>
             <tr><td><code>hawkeye_social_state</code></td><td>Only while you sign in with Google, GitHub or X: ties the sign-in to your browser, so it can’t be finished from anywhere else. HTTP-only, SameSite=Lax.</td><td>Strictly necessary</td><td>10 minutes, or until you return from the provider</td></tr>
             <tr><td><code>hawkeye_last_sign_in</code> (local storage)</td><td>Remembers which way you last signed in on this browser (Google, GitHub, X, or email and password, never your email address), to mark it “Last used” on the sign-in page.</td><td>Functional</td><td>Until you clear your browser’s site data</td></tr>
+            <tr><td><code>hawkeye_signed_in</code> (local storage)</td><td>Remembers that this browser was signed in, so a page you reload shows “Open dashboard” straight away instead of flashing “Sign in” first. Holds no account details and never signs you in; it is removed when you sign out or your session ends.</td><td>Functional</td><td>Until you sign out or your session ends</td></tr>
             <tr><td><code>hawkeye_plan_choice</code> (local storage)</td><td>Remembers the paid plan you picked before signing up, so verifying your email address leads back to it. Never sent to us.</td><td>Functional</td><td>Until your email address is verified, or 7 days</td></tr>
             <tr><td><code>csrf_token</code></td><td>Protects your account against cross-site request forgery.</td><td>Strictly necessary</td><td>Up to 24 hours</td></tr>
             <tr><td><code>hawkeye_analytics</code></td><td>Remembers your analytics choice (on or off) if you use “Cookie settings.”</td><td>Strictly necessary</td><td>1 year</td></tr>

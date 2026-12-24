@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Link } from 'react-router'
-import { useAuth } from '../auth'
+import { useSignedIn } from '../auth'
 import { brand } from '../brand'
 import { CodeBlock } from '../components/CodeBlock'
 import { Reveal } from '../components/Reveal'
@@ -42,8 +42,7 @@ const FEATURES = [
 ]
 
 export function CronMonitoringPage() {
-  const { status } = useAuth()
-  const signedIn = status === 'authenticated'
+  const signedIn = useSignedIn()
   const cta = signedIn ? 'Open dashboard' : 'Create Your Free Account'
   const ctaTo = signedIn ? '/dashboard' : '/register'
 

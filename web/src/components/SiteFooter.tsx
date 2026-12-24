@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { brand, STATUS_URL } from '../brand'
-import { useAuth } from '../auth'
+import { useSignedIn } from '../auth'
 import { CookieSettingsButton } from './CookieBanner'
 import { COMPARE_PAGES } from '../seo'
 import { SOCIAL_ICON_PATHS } from '../socialIcons'
@@ -22,8 +22,7 @@ const SOCIALS = [
  * open the home page at that section.
  */
 export function SiteFooter({ onHome = false }: { onHome?: boolean }) {
-  const { status } = useAuth()
-  const signedIn = status === 'authenticated'
+  const signedIn = useSignedIn()
   return (
     <>
       <footer className="landing-footer d-footer">

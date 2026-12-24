@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { type BillingInterval } from '../api'
-import { useAuth } from '../auth'
+import { useSignedIn } from '../auth'
 import { brand, STATUS_URL } from '../brand'
 import { CookieSettingsButton } from '../components/CookieBanner'
 import { PlanComparison } from '../components/PlanComparison'
@@ -32,11 +32,10 @@ const AUDIENCES = [
 ]
 
 export function MonitoringLandingPage() {
-  const { status } = useAuth()
   const { plans, billingEnabled, annualEnabled } = usePlans()
   const [period, setPeriod] = useState<BillingInterval>('month')
-  const signedIn = status === 'authenticated'
-  const multiLocation = plans?.some((p) => (p.max_regions ?? 1) > 1) ?? false
+  const signedIn = useSignedIn()
+  const multiLocation = plans.some((p) => (p.max_regions ?? 1) > 1)
   const cta = signedIn ? 'Open dashboard' : 'Create Your Free Account'
   const ctaTo = signedIn ? '/dashboard' : '/register'
 
@@ -117,23 +116,13 @@ export function MonitoringLandingPage() {
       <section aria-labelledby="pricing-h" className="section">
         <h2 id="pricing-h">Simple plans. Clear visibility.</h2>
         <p className="hint">Use HawkEye free for as long as you like. Upgrade when your monitoring needs grow. The free plan is a real plan, not a trial.</p>
-        {plans === null && (
-          <div role="status" aria-label="Loading plans" className="plans-loading">
-            <div className="d-skeleton h-56 w-full" />
-            <div className="d-skeleton h-56 w-full" />
-            <div className="d-skeleton h-56 w-full" />
-          </div>
-        )}
-        {plans?.length === 0 && <p>Pricing is temporarily unavailable. You can still <Link to="/register">create a free account</Link>.</p>}
-        {plans && plans.length > 0 && billingEnabled && annualEnabled && <IntervalToggle value={period} onChange={setPeriod} plans={plans} />}
-        {plans && plans.length > 0 && (
-          <Reveal as="ul" className="plans">
-            {plans.map((p, i) => (
-              <PlanCard key={p.code} plan={p} previous={plans[i - 1]} featured={p.code === 'pro'} billingEnabled={billingEnabled} signedIn={signedIn} interval={period} />
-            ))}
-          </Reveal>
-        )}
-        {plans && plans.length > 0 && <PlanComparison plans={plans} />}
+        {billingEnabled && annualEnabled && <IntervalToggle value={period} onChange={setPeriod} plans={plans} />}
+        <Reveal as="ul" className="plans">
+          {plans.map((p, i) => (
+            <PlanCard key={p.code} plan={p} previous={plans[i - 1]} featured={p.code === 'pro'} billingEnabled={billingEnabled} signedIn={signedIn} interval={period} />
+          ))}
+        </Reveal>
+        <PlanComparison plans={plans} />
       </section>
 
       <section className="mon-final" aria-labelledby="mon-final-h">

@@ -9,6 +9,7 @@ import { useAuth } from '../auth'
 import { Field } from '../components/Field'
 import { PageFooter } from '../components/PageFooter'
 import { SiteHeader } from '../components/SiteHeader'
+import contactCategories from '../contactCategories.json'
 
 interface Category {
   code: string
@@ -16,6 +17,12 @@ interface Category {
   hint: string
   priority: string
 }
+
+/**
+ * The topics, in display order: a copy of internal/contact's Categories built into the site (a Go test keeps them equal), so the form is in the
+ * prerendered page instead of a loading message. GET /contact/categories still answers with the same list for other clients.
+ */
+const CATEGORIES: Category[] = contactCategories
 
 /** An icon for each topic (codes from internal/contact); a topic added later gets the speech bubble until it has its own. */
 const TOPIC_ICONS: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = {
@@ -35,8 +42,6 @@ const WANTS_URL = new Set(['technical', 'bug', 'other'])
 /** Public contact form. The chosen topic is the triage: it tags the support email and sets its priority. */
 export function ContactPage() {
   const { user } = useAuth()
-  const [categories, setCategories] = useState<Category[] | null>(null)
-  const [loadFailed, setLoadFailed] = useState(false)
   const [category, setCategory] = useState('')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -48,16 +53,6 @@ export function ContactPage() {
   const [error, setError] = useState<ApiError | null>(null)
   const [reference, setReference] = useState<string | null>(null)
 
-  useEffect(() => {
-    let canceled = false
-    api<{ categories: Category[] }>('GET', '/contact/categories')
-      .then((r) => !canceled && setCategories(r.categories))
-      .catch(() => !canceled && setLoadFailed(true))
-    return () => {
-      canceled = true
-    }
-  }, [])
-
   // Signed-in visitors start with their own address; they can still change it.
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- deliberate: fills in the signed-in address once it is known, without overwriting what the visitor typed
@@ -65,7 +60,7 @@ export function ContactPage() {
   }, [user?.email])
 
   const fields = error?.fields ?? {}
-  const selected = categories?.find((c) => c.code === category)
+  const selected = CATEGORIES.find((c) => c.code === category)
 
   async function onSubmit(e: SubmitEvent) {
     e.preventDefault()
@@ -104,60 +99,56 @@ export function ContactPage() {
           ) : (
             <>
               <p>Tell us what you need and we’ll route your message to the right place. Choose the topic that fits best.</p>
-              {loadFailed && <Alert>The contact form could not be loaded. Please try again in a moment.</Alert>}
-              {!categories && !loadFailed && <p role="status"><span className="d-loading d-loading-spinner d-loading-sm" aria-hidden="true" /> Loading…</p>}
-              {categories && (
-                <form onSubmit={onSubmit} noValidate>
-                  <fieldset className="topics">
-                    <legend>What is this about?</legend>
-                    <div className="topic-grid">
-                      {categories.map((c) => {
-                        const Icon = TOPIC_ICONS[c.code] ?? ChatBubbleLeftRightIcon
-                        return (
-                          <label key={c.code} className={`topic${category === c.code ? ' selected' : ''}`}>
-                            <input type="radio" name="category" value={c.code} checked={category === c.code} onChange={() => setCategory(c.code)} />
-                            <Icon className="topic-icon" aria-hidden="true" data-topic-icon={c.code} />
-                            <span className="topic-text">
-                              <span className="topic-label">{c.label}</span>
-                              <span className="hint">{c.hint}</span>
-                            </span>
-                          </label>
-                        )
-                      })}
-                    </div>
-                    {fields.category && <small className="error" role="alert">{fields.category}</small>}
-                  </fieldset>
-
-                  {category === 'billing' && <p className="hint">For billing questions, writing from the email address on your account helps us find it quickly.</p>}
-                  {category === 'account' && <p className="hint">For data export or deletion you can also use the self-service options on your <Link to="/account">account page</Link> when signed in.</p>}
-
-                  <Field label="Your name" autoComplete="name" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} error={fields.name} />
-                  <Field label="Email address" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)}
-                    hint="We’ll reply here." error={fields.email} />
-                  <Field label="Subject" required maxLength={150} value={subject} onChange={(e) => setSubject(e.target.value)} error={fields.subject} />
-                  {WANTS_URL.has(category) && (
-                    <Field label="Website concerned (optional)" type="url" inputMode="url" placeholder="https://example.com" value={url} onChange={(e) => setUrl(e.target.value)}
-                      hint="The address of the website this is about, if any." error={fields.url} />
-                  )}
-                  <div className="field">
-                    <label htmlFor="contact-message">Message</label>
-                    <textarea id="contact-message" required rows={8} maxLength={MAX_MESSAGE} value={message} onChange={(e) => setMessage(e.target.value)}
-                      aria-invalid={fields.message ? true : undefined} aria-describedby="contact-message-count" />
-                    <small id="contact-message-count" className={fields.message ? 'error' : 'hint'}>
-                      {fields.message ?? `${message.length} / ${MAX_MESSAGE} characters`}
-                    </small>
+              <form onSubmit={onSubmit} noValidate>
+                <fieldset className="topics">
+                  <legend>What is this about?</legend>
+                  <div className="topic-grid">
+                    {CATEGORIES.map((c) => {
+                      const Icon = TOPIC_ICONS[c.code] ?? ChatBubbleLeftRightIcon
+                      return (
+                        <label key={c.code} className={`topic${category === c.code ? ' selected' : ''}`}>
+                          <input type="radio" name="category" value={c.code} checked={category === c.code} onChange={() => setCategory(c.code)} />
+                          <Icon className="topic-icon" aria-hidden="true" data-topic-icon={c.code} />
+                          <span className="topic-text">
+                            <span className="topic-label">{c.label}</span>
+                            <span className="hint">{c.hint}</span>
+                          </span>
+                        </label>
+                      )
+                    })}
                   </div>
+                  {fields.category && <small className="error" role="alert">{fields.category}</small>}
+                </fieldset>
 
-                  {/* Honeypot: hidden from people and assistive technology; bots that fill every field give themselves away. */}
-                  <div className="hp" aria-hidden="true">
-                    <label>Company<input tabIndex={-1} autoComplete="off" value={company} onChange={(e) => setCompany(e.target.value)} /></label>
-                  </div>
+                {category === 'billing' && <p className="hint">For billing questions, writing from the email address on your account helps us find it quickly.</p>}
+                {category === 'account' && <p className="hint">For data export or deletion you can also use the self-service options on your <Link to="/account">account page</Link> when signed in.</p>}
 
-                  {error && !Object.keys(fields).length && <Alert>{error.message}</Alert>}
-                  <button type="submit" className="primary" disabled={busy}>{busy ? 'Sending…' : 'Send message'}</button>
-                  {selected && <p className="hint">Topic: {selected.label}</p>}
-                </form>
-              )}
+                <Field label="Your name" autoComplete="name" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} error={fields.name} />
+                <Field label="Email address" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)}
+                  hint="We’ll reply here." error={fields.email} />
+                <Field label="Subject" required maxLength={150} value={subject} onChange={(e) => setSubject(e.target.value)} error={fields.subject} />
+                {WANTS_URL.has(category) && (
+                  <Field label="Website concerned (optional)" type="url" inputMode="url" placeholder="https://example.com" value={url} onChange={(e) => setUrl(e.target.value)}
+                    hint="The address of the website this is about, if any." error={fields.url} />
+                )}
+                <div className="field">
+                  <label htmlFor="contact-message">Message</label>
+                  <textarea id="contact-message" required rows={8} maxLength={MAX_MESSAGE} value={message} onChange={(e) => setMessage(e.target.value)}
+                    aria-invalid={fields.message ? true : undefined} aria-describedby="contact-message-count" />
+                  <small id="contact-message-count" className={fields.message ? 'error' : 'hint'}>
+                    {fields.message ?? `${message.length} / ${MAX_MESSAGE} characters`}
+                  </small>
+                </div>
+
+                {/* Honeypot: hidden from people and assistive technology; bots that fill every field give themselves away. */}
+                <div className="hp" aria-hidden="true">
+                  <label>Company<input tabIndex={-1} autoComplete="off" value={company} onChange={(e) => setCompany(e.target.value)} /></label>
+                </div>
+
+                {error && !Object.keys(fields).length && <Alert>{error.message}</Alert>}
+                <button type="submit" className="primary" disabled={busy}>{busy ? 'Sending…' : 'Send message'}</button>
+                {selected && <p className="hint">Topic: {selected.label}</p>}
+              </form>
             </>
           )}
         </main>

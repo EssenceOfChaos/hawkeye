@@ -59,6 +59,30 @@ describe('SiteHeader', () => {
     expect(screen.queryByRole('link', { name: 'Sign up free' })).not.toBeInTheDocument()
   })
 
+  it('shows a browser that was signed in last time its dashboard from the first render, while the session is still being checked', async () => {
+    const { unmount } = show(<SiteHeader />, { signedIn: true })
+    expect(await within(screen.getByRole('banner')).findByRole('link', { name: 'Open dashboard' })).toBeInTheDocument() // remembered from here on
+    unmount()
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {}))) // the check never answers
+    render(<MemoryRouter><AuthProvider><SiteHeader /></AuthProvider></MemoryRouter>)
+    const banner = screen.getByRole('banner')
+    expect(within(banner).getByRole('link', { name: 'Open dashboard' })).toHaveAttribute('href', '/dashboard')
+    expect(within(banner).queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument()
+  })
+
+  it('goes back to Sign in once the check says the session is over, and forgets it', async () => {
+    localStorage.setItem('hawkeye_signed_in', '1')
+    show(<SiteHeader />)
+    expect(await within(screen.getByRole('banner')).findByRole('link', { name: 'Sign in' })).toBeInTheDocument()
+    expect(localStorage.getItem('hawkeye_signed_in')).toBeNull()
+  })
+
+  it('starts signed out in a browser with nothing remembered', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})))
+    render(<MemoryRouter><AuthProvider><SiteHeader /></AuthProvider></MemoryRouter>)
+    expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Sign in' })).toBeInTheDocument()
+  })
+
   it('opens and closes the phone menu from the keyboard, and Escape returns to the button', async () => {
     show(<SiteHeader />)
     const button = screen.getByRole('button', { name: 'Menu' })

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { useAuth } from '../../auth'
+import { useSignedIn } from '../../auth'
 import { inScope, parallax, prefersReducedMotion, rotateScramble } from '../../motion'
 import plans from '../../plans.json'
 
@@ -27,8 +27,7 @@ export const checkedDate = (iso: string) =>
 
 /** Where the call to action goes: sign-up, or the dashboard for someone already signed in. */
 export function useCta() {
-  const { status } = useAuth()
-  const signedIn = status === 'authenticated'
+  const signedIn = useSignedIn()
   return { signedIn, cta: signedIn ? 'Open dashboard' : 'Create Your Free Account', ctaTo: signedIn ? '/dashboard' : '/register' }
 }
 

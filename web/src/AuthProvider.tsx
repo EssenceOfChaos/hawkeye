@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { api, ApiError, ORGANIZATION_LOST_EVENT, setApiOrganization, type Organization, type TwoFactorStatus, type User } from './api'
 import { analyticsEnabled, trackEvent, trackRegistration } from './analytics'
 import { attributionForSignup, forgetArrival } from './attribution'
-import { AuthContext, type AuthState } from './auth'
+import { AuthContext, rememberSignedIn, type AuthState } from './auth'
 import { finishSocialReturn } from './socialSignIn'
 
 const STORED_ORGANIZATION = 'hawkeye_organization'
@@ -59,12 +59,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setOrganizations(r.organizations)
       setActiveId(active?.id ?? null)
       setStatus('authenticated')
+      rememberSignedIn(true)
     } catch (e) {
       if (!(e instanceof ApiError) || e.status !== 401) console.error(e)
       actFor([], null)
       setUser(null)
       setOrganizations([])
       setStatus('anonymous')
+      // Only a definite "not signed in" forgets it: a network error or a server fault says nothing about the session.
+      if (e instanceof ApiError && e.status === 401) rememberSignedIn(false)
     }
   }, [])
 
@@ -129,6 +132,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setOrganizations([])
         setActiveId(null)
         setStatus('anonymous')
+        rememberSignedIn(false)
       },
     }),
     [status, user, organizations, organization, twoFactor, refresh],
