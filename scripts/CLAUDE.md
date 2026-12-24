@@ -29,6 +29,8 @@ Read with the root `CLAUDE.md` ("Production changes": nothing by hand on servers
   Linux container before pushing (Docker must be running):
   `docker run --rm -v "$PWD":/src:ro -w /src python:3.12 bash -c 'apt-get -qq update && apt-get -qq install -y jq >/dev/null; python3 -m unittest discover -s scripts -p "test_*.py"'`
 - Stub commands (`docker`, `ssh`, `sudo`, `curl`) with scripts on `PATH`; never call real servers.
+- A script with an `EXIT` trap checks required settings with an explicit `exit 1`, not `${VAR:?}`: after a `:?` failure the trap's own status
+  became the script's, and `backup-offsite.sh` exited 0 on a missing setting.
 
 ## Build speed
 

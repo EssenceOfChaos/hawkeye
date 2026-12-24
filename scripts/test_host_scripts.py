@@ -116,6 +116,12 @@ class BackupSettingsCopyTests(HostScriptBase):
                             f'if [ "$1" = size ]; then n=$(wc -c < "{self.out}/$(basename "$2")" | tr -d " "); echo "{{\\"count\\":1,\\"bytes\\":$n}}"; fi\nexit 0\n')
         (self.home / ".hawkeye-host.env").write_text(
             "AGE_RECIPIENT=age1recipient\nBACKUP_ENDPOINT=ewr1.example\nBACKUP_BUCKET=bucket\nBACKUP_ACCESS_KEY=ak\nBACKUP_SECRET_KEY=sk\n")
+        # regions.py healthcheck: like the real one, it answers only with HEALTHCHECKS_API_KEY set, and records the check it was asked for.
+        (self.repo / "scripts/regions.py").write_text(
+            f'import os, sys\nif not os.environ.get("HEALTHCHECKS_API_KEY"): sys.exit(3)\n'
+            f'open("{self.calls}", "a").write("healthcheck " + " ".join(sys.argv[2:]) + "\\n")\n'
+            f'print("https://hc-ping.com/" + sys.argv[2].replace(" ", "-"))\n')
+        self.stub("curl", f'echo "curl $*" >> "{self.calls}"\nexit 0\n')
 
     def run_it(self, **env):
         return subprocess.run(["bash", str(self.repo / "scripts/backup-offsite.sh")], capture_output=True, text=True,
@@ -153,6 +159,70 @@ class BackupSettingsCopyTests(HostScriptBase):
         self.assertIn("WARNING: the encrypted copy of the settings was not made", r.stderr)
         self.assertNotIn("secrets/", self.calls_text())
         self.assertEqual(list(self.out.glob("hawkeye-secrets-*")), [])
+
+    def pings(self):
+        return [l for l in self.calls_text().splitlines() if l.startswith("curl")]
+
+    def test_each_night_reports_to_two_daily_checks(self):
+        r = self.run_it(HAWKEYE_INFISICAL_ENV=str(self.creds), HEALTHCHECKS_API_KEY="k")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        calls = self.calls_text()
+        # A day between reports and 3 hours' grace: a night that never runs alerts too.
+        self.assertIn("healthcheck HawkEye nightly backup 86400 10800", calls)
+        self.assertIn("healthcheck HawkEye settings copy 86400 10800", calls)
+        pings = self.pings()
+        self.assertEqual(len(pings), 2, pings)
+        self.assertTrue(pings[0].endswith("hc-ping.com/HawkEye-nightly-backup"), pings)
+        self.assertTrue(pings[1].endswith("hc-ping.com/HawkEye-settings-copy"), pings)
+
+    def test_a_failed_settings_copy_alerts_and_says_why(self):
+        self.write_creds(INFISICAL_API_URL="http://127.0.0.1:9")
+        r = self.run_it(HAWKEYE_INFISICAL_ENV=str(self.creds), HEALTHCHECKS_API_KEY="k")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        pings = self.pings()
+        self.assertTrue(pings[0].endswith("hc-ping.com/HawkEye-nightly-backup"), pings)
+        self.assertIn("hc-ping.com/HawkEye-settings-copy/fail", pings[1])
+        self.assertIn("reading the settings from the secret manager failed", pings[1])
+        self.assertIn("The database backup is fine", pings[1])
+        self.assertNotIn(REQUIRED["SESSION_SECRET"], self.calls_text() + r.stderr, "no setting's value may reach the alert or the log")
+
+    def test_a_failed_upload_of_the_settings_copy_alerts(self):
+        self.stub("rclone", f'echo "rclone $*" >> "{self.calls}"\n'
+                            f'case "$*" in *secrets/*) exit 1;; esac\n'
+                            f'if [ "$1" = size ]; then n=$(wc -c < "{self.out}/$(basename "$2")" | tr -d " "); echo "{{\\"count\\":1,\\"bytes\\":$n}}"; fi\nexit 0\n')
+        r = self.run_it(HAWKEYE_INFISICAL_ENV=str(self.creds), HEALTHCHECKS_API_KEY="k")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("uploading the encrypted copy to bucket/secrets/ failed", self.pings()[-1])
+        self.assertEqual(list(self.out.glob("hawkeye-secrets-*")), [])
+
+    def test_a_failed_dump_alerts_with_the_step_it_stopped_at(self):
+        (self.repo / "scripts/backup.sh").write_text("#!/bin/sh\necho 'pg_dump: connection refused' >&2\nexit 1\n")
+        r = self.run_it(HAWKEYE_INFISICAL_ENV=str(self.creds), HEALTHCHECKS_API_KEY="k")
+        self.assertNotEqual(r.returncode, 0)
+        pings = self.pings()
+        self.assertEqual(len(pings), 1, pings)
+        self.assertIn("hc-ping.com/HawkEye-nightly-backup/fail", pings[0])
+        self.assertIn("failed while taking the dump", pings[0])
+        self.assertNotIn("secrets/", self.calls_text(), "no settings copy after a failed dump")
+
+    def test_an_upload_of_the_wrong_size_alerts(self):
+        self.stub("rclone", f'echo "rclone $*" >> "{self.calls}"\n[ "$1" = size ] && echo \'{{"count":1,"bytes":1}}\'\nexit 0\n')
+        r = self.run_it(HAWKEYE_INFISICAL_ENV=str(self.tmp / "missing.env"), HEALTHCHECKS_API_KEY="k")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("upload size mismatch", r.stderr)
+        self.assertIn("failed while checking the uploaded size", self.pings()[0])
+
+    def test_a_missing_setting_alerts(self):
+        (self.home / ".hawkeye-host.env").write_text("BACKUP_ENDPOINT=ewr1.example\n")
+        r = self.run_it(HEALTHCHECKS_API_KEY="k")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("failed while reading its settings", self.pings()[0])
+
+    def test_nothing_is_reported_without_a_healthchecks_key(self):
+        self.write_creds(INFISICAL_API_URL="http://127.0.0.1:9")
+        r = self.run_it(HAWKEYE_INFISICAL_ENV=str(self.creds))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.pings(), [])
 
     def test_the_host_file_supplies_the_backup_settings(self):
         # No older ~/.hawkeye-backup.env exists in this test: the settings come from the secret manager's file alone.
