@@ -41,6 +41,8 @@ class FakeInfisical:
         self.hidden = False
         self.login_wants = None   # "json": answer a form-encoded login with 415
         self.older_api = False    # only /api/v3/secrets/raw exists (workspaceId)
+        self.cloudflare_blocks_all = False   # Cloudflare refuses every request, whatever the User-Agent
+        self.agents = []
         self.requests = []
         outer = self
 
@@ -56,8 +58,20 @@ class FakeInfisical:
                 self.end_headers()
                 self.wfile.write(data)
 
+            def _blocked(self):
+                # As app.infisical.com answers since December 2026: Cloudflare refuses Python's default User-Agent with error 1010.
+                agent = self.headers.get("User-Agent") or ""
+                outer.agents.append(agent)
+                if outer.cloudflare_blocks_all or agent.startswith("Python-urllib"):
+                    self._send(403, {"title": "Error 1010: Access denied", "status": 403, "error_code": 1010,
+                                     "error_name": "browser_signature_banned", "cloudflare_error": True, "retryable": False})
+                    return True
+                return False
+
             def do_POST(self):
                 raw = self.rfile.read(int(self.headers["Content-Length"])).decode()
+                if self._blocked():
+                    return
                 ctype = self.headers.get("Content-Type")
                 form = json.loads(raw) and {k: [v] for k, v in json.loads(raw).items()} if ctype == "application/json" else urllib.parse.parse_qs(raw)
                 outer.requests.append(("POST", self.path, form, ctype))
@@ -70,6 +84,8 @@ class FakeInfisical:
             def do_GET(self):
                 url = urllib.parse.urlparse(self.path)
                 outer.requests.append(("GET", url.path, urllib.parse.parse_qs(url.query), self.headers.get("Authorization")))
+                if self._blocked():
+                    return
                 if outer.older_api != (url.path == "/api/v3/secrets/raw"):
                     return self._send(404, {"message": "Route not found"})
                 if outer.list_status != 200:
@@ -296,6 +312,26 @@ class CommandTests(Base):
         self.assertEqual(self.run_cli("check")[0], fs.UNREACHABLE)
         self.api.list_status = 429
         self.assertEqual(self.run_cli("check")[0], fs.UNREACHABLE)
+
+    def test_every_request_names_us_so_cloudflare_lets_it_through(self):
+        self.assertEqual(self.run_cli("check")[0], 0)
+        self.assertEqual(set(self.api.agents), {fs.USER_AGENT})
+        self.assertGreaterEqual(len(self.api.agents), 2)   # the login and the list
+
+    def test_a_cloudflare_refusal_is_an_outage_not_rejected_credentials(self):
+        # A deploy then keeps the settings it has (exit 10) instead of refusing to start the release (exit 11).
+        self.api.cloudflare_blocks_all = True
+        code, _, err = self.run_cli("check")
+        self.assertEqual(code, fs.UNREACHABLE)
+        self.assertIn("Cloudflare", err)
+        self.assertIn("error 1010 browser_signature_banned", err)
+        self.assertNotIn("rejected our credentials", err)
+        self.assertEqual(len(self.api.agents), 1)   # not retried: it is a decision, not a hiccup
+
+    def test_cloudflare_html_refusals_are_recognized_too(self):
+        page = "<html><title>Access denied | app.infisical.com used Cloudflare to restrict access</title>error code: 1020</html>"
+        self.assertEqual(fs._cloudflare_block(page), "error 1020")
+        self.assertEqual(fs._cloudflare_block('{"message": "Invalid credentials"}'), "")
 
     def test_a_service_that_is_not_there_is_unreachable(self):
         self.write_creds(INFISICAL_API_URL="http://127.0.0.1:9")

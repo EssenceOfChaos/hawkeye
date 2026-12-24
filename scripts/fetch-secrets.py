@@ -54,6 +54,9 @@ PLACEHOLDERS = ("change_me", "changeme", "replace_me")  # compared in lower case
 TIMEOUT = 15
 BACKOFF = (1, 3)  # seconds to wait before the 2nd and 3rd attempt
 ATTEMPTS = len(BACKOFF) + 1
+# Our own name: Cloudflare in front of Infisical refuses Python's default "Python-urllib/3.x" (error 1010), which once stopped a deploy as
+# "rejected our credentials" while the credentials were fine.
+USER_AGENT = "hawkeye-fetch-secrets/1"
 
 OK, USAGE, UNREACHABLE, REJECTED, NOT_FOUND, INVALID = 0, 2, 10, 11, 12, 13
 
@@ -166,12 +169,18 @@ def _request(req, what):
     for attempt in range(ATTEMPTS):
         if attempt:
             time.sleep(BACKOFF[attempt - 1])
+        req.add_header("User-Agent", USER_AGENT)
         try:
             with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             body = e.read().decode("utf-8", "replace")
             detail = _message(body)
+            blocked = _cloudflare_block(body)
+            if blocked:
+                # Not Infisical's answer and not about our credentials: treat it like an outage, so a deploy keeps the settings it has.
+                raise Failure(UNREACHABLE, f"{what}: Cloudflare in front of the secret manager refused the request (HTTP {e.code}, {blocked}); "
+                                           "the credentials were not checked")
             if e.code in (401, 403):
                 raise Failure(REJECTED, f"{what}: the secret manager rejected our credentials (HTTP {e.code}{detail}); "
                                         "check the client id and secret, and that the identity can read this project and environment")
@@ -186,6 +195,20 @@ def _request(req, what):
         except (ValueError, UnicodeDecodeError):
             last = "the answer was not JSON"
     raise Failure(UNREACHABLE, f"{what}: could not reach the secret manager ({last}) after {ATTEMPTS} attempts")
+
+
+def _cloudflare_block(body):
+    """'error 1010 browser_signature_banned' when the answer is Cloudflare's own refusal, not Infisical's; '' otherwise."""
+    try:
+        doc = json.loads(body)
+    except ValueError:
+        doc = None
+    if isinstance(doc, dict) and doc.get("cloudflare_error"):
+        return f"error {doc.get('error_code', '?')} {doc.get('error_name', '')}".strip()
+    m = re.search(r"error code: (1\d{3})", body)
+    if m and "cloudflare" in body.lower():
+        return f"error {m.group(1)}"
+    return ""
 
 
 def _message(body):
