@@ -96,6 +96,7 @@ not depend on the thing that failed:
 | Prometheus or Alertmanager stops, or Telegram keeps refusing our messages | The Watchdog pings stop; healthchecks.io alerts you |
 | The whole server, the site or the database | `scripts/heartbeat.sh` pings stop or report a failure; healthchecks.io alerts you |
 | A regional worker host | Its own healthchecks.io check (`docs/deployment.md#regional-worker-hosts`) |
+| The nightly database backup, or the encrypted copy of the settings beside it | The "HawkEye nightly backup" and "HawkEye settings copy" checks, which `scripts/backup-offsite.sh` creates and reports to when `HEALTHCHECKS_API_KEY` is set; a failure says which step failed, and a night that never runs alerts after a day and 3 hours |
 
 **Set it up** (once; each step is a setting in Infisical, applied by the next deploy or `scripts/deploy.sh secrets-only`):
 

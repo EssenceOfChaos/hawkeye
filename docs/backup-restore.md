@@ -30,6 +30,11 @@ AGE_RECIPIENT=age1... scripts/backup.sh ...                                  # e
 `~/backups/backup.log`. The age **private** key must live only in a password manager: to restore, download the `.dump.age` and its `.sha256`,
 `age -d -i key.txt file.dump.age > file.dump`, then use `scripts/restore.sh` as below. The same job also uploads an encrypted copy of all the server's settings to `<bucket>/secrets/` (how to read it: `docs/secrets.md`, *Recovery*).
 
+**Alerts.** With `HEALTHCHECKS_API_KEY` in the secret manager, each run reports to two healthchecks.io checks that the script creates with all your integrations
+attached: "HawkEye nightly backup" (the dump, its upload and its size check) and "HawkEye settings copy". A failure alerts at once and says which step failed;
+a run that never happens alerts when a day and 3 hours pass without a report. A failed settings copy never fails the database backup. Deploys run the same job,
+so they report too.
+
 ## Restoring
 
 ```
