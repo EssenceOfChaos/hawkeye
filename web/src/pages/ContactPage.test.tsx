@@ -13,12 +13,6 @@ beforeEach(() => {
 const json = (status: number, body: unknown) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
 
-const categories = [
-  { code: 'technical', label: "Something isn't working", hint: 'A monitor misbehaves.', priority: 'High' },
-  { code: 'billing', label: 'Billing or subscription', hint: 'Payments.', priority: 'High' },
-  { code: 'feature', label: 'Suggest a feature', hint: 'Ideas.', priority: 'Low' },
-]
-
 function mount(opts: { user?: boolean; submit?: () => Promise<Response> } = {}) {
   const posts: any[] = []
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
@@ -27,7 +21,6 @@ function mount(opts: { user?: boolean; submit?: () => Promise<Response> } = {}) 
         ? json(200, { user: { id: 'u', email: 'me@example.org', email_verified_at: '2026-01-01T00:00:00Z' }, organizations: [] })
         : json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })
     }
-    if (url.includes('/contact/categories')) return json(200, { categories })
     if (url.endsWith('/contact') && init?.method === 'POST') {
       posts.push(JSON.parse(init.body as string))
       return opts.submit ? opts.submit() : json(202, { reference: 'HK-ABC123' })
@@ -57,12 +50,27 @@ describe('ContactPage', () => {
     mount()
     await screen.findByLabelText(/Billing or subscription/)
     const icons = [...document.querySelectorAll('.topic svg')]
-    expect(icons.map((i) => i.getAttribute('data-topic-icon'))).toEqual(['technical', 'billing', 'feature'])
+    expect(icons.map((i) => i.getAttribute('data-topic-icon'))).toEqual(['technical', 'billing', 'account', 'sales', 'bug', 'feature', 'other'])
     for (const i of icons) expect(i).toHaveAttribute('aria-hidden', 'true')
-    expect(new Set(icons.map((i) => i.innerHTML)).size).toBe(3)
+    expect(new Set(icons.map((i) => i.innerHTML)).size).toBe(7)
   })
 
-  it('offers the support topics from the API and sends the chosen one', async () => {
+  it('has the whole form on its first render, without waiting for the server, so the prerendered page and crawlers get it too', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})))
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <ContactPage />
+        </AuthProvider>
+      </MemoryRouter>,
+    )
+    expect(screen.getAllByRole('radio')).toHaveLength(7)
+    expect(screen.getByLabelText(/Billing or subscription/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send message' })).toBeInTheDocument()
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
+  })
+
+  it('offers the support topics and sends the chosen one', async () => {
     const posts = mount()
     await fillIn()
     await userEvent.click(screen.getByRole('button', { name: 'Send message' }))

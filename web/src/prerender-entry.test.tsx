@@ -14,6 +14,22 @@ describe('renderPublicPage', () => {
     expect(html).toContain('href="/terms"')
   })
 
+  it('has the plans in the home page’s pricing section, not a loading skeleton, and the signed-out header', async () => {
+    const html = await renderPublicPage('/')
+    expect(html).not.toContain('Loading plans')
+    expect(html).toContain('class="plans"')
+    for (const plan of ['Free', 'Pro', 'Agency']) expect(html).toMatch(new RegExp(`<h3[^>]*>${plan}</h3>`))
+    expect(html).toContain('href="/login"')
+    expect(html).not.toContain('Open dashboard')
+  })
+
+  it('has the whole contact form, not a loading message', async () => {
+    const html = await renderPublicPage('/contact')
+    expect(html).not.toContain('Loading…')
+    expect(html.match(/type="radio"/g)).toHaveLength(7)
+    expect(html).toContain('Send message')
+  })
+
   it('waits for a lazy page instead of writing its loading spinner', async () => {
     const html = await renderPublicPage('/about')
     expect(html).toMatch(/<h1[\s>]/)

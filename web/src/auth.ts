@@ -30,3 +30,33 @@ export function useAuth(): AuthState {
   if (!v) throw new Error('useAuth must be used inside AuthProvider')
   return v
 }
+
+const SIGNED_IN_HINT = 'hawkeye_signed_in'
+
+/** Remembers whether this browser was signed in when the session was last checked. AuthProvider keeps it current; storage may refuse. */
+export function rememberSignedIn(signedIn: boolean): void {
+  try {
+    if (signedIn) window.localStorage.setItem(SIGNED_IN_HINT, '1')
+    else window.localStorage.removeItem(SIGNED_IN_HINT)
+  } catch {
+    // not remembered: a refresh shows the signed-out header until the check answers
+  }
+}
+
+function wasSignedIn(): boolean {
+  try {
+    return window.localStorage.getItem(SIGNED_IN_HINT) === '1'
+  } catch {
+    return false // no storage, or no window while prerendering: the pages are built signed out
+  }
+}
+
+/**
+ * Whether public pages show the signed-in choices ("Open dashboard") or the signed-out ones ("Sign in", "Sign up"). While the session is still
+ * being checked it goes by how this browser was last time, so a refresh doesn't flash the signed-out header. It decides wording only: anything
+ * that grants access waits for `status` (the route guards in App.tsx).
+ */
+export function useSignedIn(): boolean {
+  const { status } = useAuth()
+  return status === 'authenticated' || (status === 'loading' && wasSignedIn())
+}

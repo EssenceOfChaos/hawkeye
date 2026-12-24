@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../AuthProvider'
@@ -29,7 +29,8 @@ describe('LandingPage', () => {
   it('mentions private locations only when a plan includes them', async () => {
     const { unmount } = renderLanding((url) => (url.includes('/plans') ? json(200, { plans }) : json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })))
     await screen.findByText('50 monitors')
-    expect(screen.queryByText(/behind your firewall/)).not.toBeInTheDocument()
+    // The page starts from the built-in plans (which include private locations), then shows what the API sent.
+    await waitFor(() => expect(screen.queryByText(/behind your firewall/)).not.toBeInTheDocument())
     unmount()
     const withPrivate = [plans[0], { ...plans[1], max_private_locations: 1 }]
     renderLanding((url) => (url.includes('/plans') ? json(200, { plans: withPrivate }) : json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })))
@@ -100,9 +101,20 @@ describe('LandingPage', () => {
     expect(within(freeCard as HTMLElement).getByRole('link', { name: 'Create free account' })).toHaveAttribute('href', '/register')
   })
 
-  it('still offers signup when pricing cannot be loaded', async () => {
+  it('shows the plans on its first render, before the API answers, so the prerendered page and crawlers get them too', () => {
+    renderLanding(() => new Promise<Response>(() => {}))
+    const cards = document.querySelector('ul.plans') as HTMLElement
+    expect(within(cards).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Free', 'Pro', 'Agency'])
+    expect(within(cards).getByText('200 monitors')).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: 'Loading plans' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the built-in plans when pricing cannot be loaded', async () => {
     renderLanding(() => Promise.reject(new Error('offline')))
-    expect(await screen.findByText(/Pricing is temporarily unavailable/)).toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 0))
+    const freeCard = screen.getByRole('heading', { name: 'Free', level: 3 }).closest('.plan') as HTMLElement
+    expect(within(freeCard).getByRole('link', { name: 'Create free account' })).toHaveAttribute('href', '/register')
+    expect(screen.getByRole('heading', { name: 'Agency', level: 3 })).toBeInTheDocument()
   })
 
   it('shows the dashboard once, in “See it in action”', () => {

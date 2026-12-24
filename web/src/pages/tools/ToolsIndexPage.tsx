@@ -2,7 +2,7 @@ import { BanknotesIcon, CalculatorIcon, CalendarDaysIcon, ClipboardDocumentCheck
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { trackEvent } from '../../analytics'
-import { useAuth } from '../../auth'
+import { useSignedIn } from '../../auth'
 import { brand } from '../../brand'
 import { PageFooter } from '../../components/PageFooter'
 
@@ -23,8 +23,7 @@ const TOOLS: { to: string; Icon: typeof SignalIcon; title: string; text: string;
 ]
 
 export function ToolsIndexPage() {
-  const { status } = useAuth()
-  const signedIn = status === 'authenticated'
+  const signedIn = useSignedIn()
   const [showNew] = useState(() => Date.now() < NEW_UNTIL)
   return (
     <>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { trackEvent } from '../analytics'
-import { useAuth } from '../auth'
+import { useSignedIn } from '../auth'
 import { inScope, parallax, prefersReducedMotion } from '../motion'
 import { siteHost } from '../tools/securityReport'
 import { toolLink } from '../tools/useHostParam'
@@ -21,7 +21,7 @@ const TOOL = 'home' // in analytics, beside the free tools
  * first, so the domain travels in the router's state (afterLoginPath), which keeps it out of the address.
  */
 export function LandingHero() {
-  const signedIn = useAuth().status === 'authenticated'
+  const signedIn = useSignedIn()
   const [site, setSite] = useState('')
   const [empty, setEmpty] = useState(false)
   const used = useToolUse(TOOL)
