@@ -75,7 +75,7 @@ worst. Open question 3 decides whether 15-second monitors get a 5-second re-chec
    15-second TCP check could get a result 10 seconds old, which would cost most of the speed it was bought for. A check will accept a shared
    result no older than a third of its interval (5 seconds at 15), with the window as the upper limit.
 5. **The delay alert.** `HawkEyeChecksDelayed` fires when the oldest queued check has waited over 15 seconds for 5 minutes: for a 15-second
-   monitor that is a whole skipped check. Lower it to the value the load test supports (*Capacity*) in the release that sells the plan.
+   monitor that is a whole skipped check. Lower it to 10 seconds (*Capacity*) in the release that sells the plan.
 
 ### History and storage
 
@@ -101,25 +101,35 @@ launch, load-test agents at 15 seconds too (`cmd/loadtest agents -interval 15`).
 
 ## Capacity
 
-`cmd/loadtest live` (method in `docs/plan-sub-minute-checks.md`; it already accepts `-interval 15`) on 2026-12-24, against PostgreSQL 17.12
+`cmd/loadtest live` (method in `docs/plan-sub-minute-checks.md`; it already accepts `-interval 15`) on 2026-12-24 and 25, against PostgreSQL 17.12
 limited to 2 CPUs and 2.25 GB with `max_connections=200`, as in the 2026-11-19 test (`docs/plan-high-availability.md`). Unlike that test, the
-load tester itself wasn't limited to one CPU. 15-second monitors with a 7-second timeout plus others at 60 s; 5% of sites slow (3 s), 1% never
+load tester itself wasn't limited to one CPU. 15-second monitors with a 7-second timeout (30-second ones with 10) plus others at 60 s; 5% of sites slow (3 s), 1% never
 answering. "Late" is a gap over 1.5 times the interval. Database CPU is in cores (2.0 is all it had), sampled every 4 seconds.
 
-| Monitors (15 s + 60 s) | Checks/s nominal | `WORKER_CONCURRENCY` | 15 s checks late | Gap p99 (15 s / 60 s) | Oldest queued, max | Scheduler lag, max | DB commits/s | Database CPU avg / p90 |
+| Monitors (fast + 60 s) | Checks/s nominal | `WORKER_CONCURRENCY` | Fast checks late | Gap p99 (fast / 60 s) | Oldest queued, max | Scheduler lag, max | DB commits/s | Database CPU avg / p90 |
 |---|---|---|---|---|---|---|---|---|
-| 1,000 + 800 | 80 | 30 (production) | 0% | 19.4 s / 67.2 s | 4.7 s | 2.8 s | 304 | 0.51 / 0.96 |
-| 1,000 + 800 | 80 | 60 | 0% | 19.2 s / 67.2 s | 4.0 s | 4.0 s | 326 | 0.41 / 0.92 |
+| 2,000 at **30 s** + 800 (comparison) | 80 | 30 (production) | 0% | 34.7 s / 67.2 s | 2.7 s | 2.6 s | 307 | 0.42 / 0.89 |
+| 1,000 at **15 s** + 800 | 80 | 30 (production) | 0% | 19.4 s / 67.2 s | 4.7 s | 2.8 s | 304 | 0.51 / 0.96 |
+| 1,000 at **15 s** + 800 | 80 | 60 | 0% | 19.2 s / 67.2 s | 4.0 s | 4.0 s | 326 | 0.41 / 0.92 |
+| 1,500 at **15 s** + 1,200 | 120 | 60 | 0% | 19.7 s / 67.5 s | 3.6 s | 2.2 s | 465 | 0.62 / 1.47 |
 
-What it says so far:
+What it says:
 
-- **80 checks a second is fine at 15 seconds**, as it was at 30 (the 2026-11-19 table): no late checks, no skipped checks, the worst gap
-  between two checks of a 15-second monitor 21.5 s. All 30 check slots were busy at peaks, but the oldest queued check waited under 5 s.
-- **The cost is per check, not per interval.** 1,000 monitors at 15 seconds are the same 80 checks a second as 2,000 at 30, so the server's
-  limit (between 80 and 120 checks a second, `docs/plan-high-availability.md`) applies as before: the cap in *Who gets it* is what keeps
-  Enterprise inside it.
-- **Still to run:** a 30-second run at the same load on the same machine (to compare like with like), 120 checks a second, and agents at 15
-  seconds. A first run at 40 checks a second overlapped with builds on the test machine (3% late) and is being repeated on an idle machine.
+- **The cost is per check, not per interval.** 1,000 monitors at 15 seconds and 2,000 at 30 are both 80 checks a second, and on the same
+  machine they cost about the same: the same commits a second, database CPU within a tenth of a core, no late or skipped checks. Checks every
+  15 seconds wait a little longer in the queue (4.7 s at most against 2.7 s), well inside their interval.
+- **At 120 checks a second, 15-second checks still ran on time** with 60 check slots: the worst gap between two checks of a 15-second monitor
+  was 21.2 s. The database averaged a third of its 2 CPUs but reached three quarters at peaks, so this is near the top of what the server
+  can take, as the 2026-11-19 test found (between 80 and 120 checks a second, `docs/plan-high-availability.md`). That test had the scheduler
+  falling behind at 120; this one didn't, because the load tester ran with more CPU. Treat 80 checks a second as the safe limit until step 3
+  measures production's shape.
+- **So the cap is what matters.** Enterprise's 15-second monitors must fit, with everyone else's checks, under about 80 checks a second in
+  total, or the managed database (`docs/plan-high-availability.md`, step 3) comes first. Open question 1's 100 monitors from three regions is
+  20 checks a second.
+- **The delay alert can drop to 10 seconds.** The oldest queued check never waited more than 4.7 s in these runs, so `HawkEyeChecksDelayed`
+  at 10 s (from 15) still stays quiet when all is well and fires before a 15-second check is skipped.
+- **Not measured yet:** agents at 15 seconds (`cmd/loadtest agents -interval 15`), and production's own shape (step 3 under *Order of work*).
+  A run at 40 checks a second overlapped with builds on the test machine, and its repeat ran while the Mac slept, so neither is reported.
 
 ## Sweep (CLAUDE.md "Every feature also updates")
 
