@@ -47,6 +47,7 @@ destination within 2 minutes, never a customer's first.
 | 15 s | 25.8 / 35.3 / 42.2 s | 27.6 / 37.3 / 44.1 s | 25.6 / 32.3 / 35.5 s |
 | 30 s (10 s re-check) | 27.8 / 40.3 / 49.6 s | 29.3 / 41.3 / 49.9 s | 26.5 / 37.2 / 41.3 s |
 | 60 s (15 s re-check) | 49.0 / 75.6 / 81.2 s | 50.6 / 76.3 / 83.1 s | 45.9 / 71.2 / 82.7 s |
+| **15 s with a 5 s re-check** (open question 3, a separate run) | 13.6 / 20.4 / 21.9 s | 14.9 / 20.8 / 22.9 s | 14.0 / 20.5 / 22.5 s |
 
 Every 3-minute outage alerted, no healthy monitor opened an incident, and no outage opened two. Short outages (blips):
 
@@ -55,6 +56,11 @@ Every 3-minute outage alerted, no healthy monitor opened an incident, and no out
 | 15 s | 56% / 0% | 94% / 24% |
 | 30 s (10 s re-check) | 34% / 0% | 52% / 26% |
 | 60 s (15 s re-check) | 16% / 0% | 28% / 12% |
+| **15 s with a 5 s re-check** (a separate run) | 50% / 12% | 100% / 88% |
+
+The 5-second re-check was a separate run on 2026-12-25, with the same setup and a build of `cmd/loadtest` whose `fastRecheckDelay` was 5 s
+(never committed): 15-second monitors got a 5-second re-check, 30-second monitors kept 10 seconds, and those came out as in the first run
+(alerts 30.0 s after an outage began on average, 28% of 20-second blips alerted). It also tried 4-second blips: none alerted at either interval.
 
 What it says:
 
@@ -64,7 +70,10 @@ What it says:
 - **15 seconds without a re-check alerts only about 2 seconds sooner than 30 seconds with one** (27.6 against 29.3 s on average, 37 against
   41 s at p90). Sold as it stands, 15-second checks would barely beat Agency. Open question 3 is what would make the difference.
 - **The 10-second re-check's cost, measured:** a quarter of 20-second blips on a 30-second monitor now alert. Before it, none could (two checks
-  30 seconds apart can't both land in 20 seconds). 8-second blips never alert at any interval.
+  30 seconds apart can't both land in 20 seconds). 8-second blips never alert at any of today's intervals.
+- **A 5-second re-check makes 15 seconds twice as fast as Agency:** alerts 14.9 s after an outage began on average and 22.9 s at worst,
+  against 29.3 and 49.9 s at 30 seconds; recoveries are announced twice as fast too. The price: 88% of 20-second blips and 12% of 8-second
+  ones alert, where at 30 seconds a quarter of 20-second blips and no 8-second ones do.
 
 ## Who gets it, and from where
 
@@ -223,11 +232,12 @@ intervals beyond the pricing cards), emails and alert wording, legal pages beyon
 1. **How many 15-second monitors does Enterprise include?** Proposal: 100, which from three regions is 20 checks a second.
 2. **Raw history for 15-second monitors.** Keep 30 days like 30-second monitors (about 41 MB per monitor and location), or 7 days (about 9.5 MB),
    with hourly totals for the plan's whole history either way. Proposal: 30 days, until disk use says otherwise.
-3. **A 5-second re-check for 15-second monitors.** Without it, 15 seconds confirms an outage after 15 to 30 s, little better than Agency's
-   10 to 40 s: measured, its alerts went out 27.6 s after an outage began on average against 29.3 s (*Measured time to alert*). With it,
-   5 to 20 s (12.5 on average) on paper, which is what makes 15 seconds clearly faster. The cost: a blip of 5 seconds or more alerts.
-   Proposal: yes, by letting `results.recheckDelay`'s floor follow the interval (a third of it, so 5 s at 15), and say on the form that 15-second
-   monitors alert on shorter outages.
+3. **A 5-second re-check for 15-second monitors.** Measured (*Measured time to alert*): without it, 15-second alerts went out 27.6 s after an
+   outage began on average, against 29.3 s for Agency's 30-second checks; with it, 14.9 s, and 22.9 s at worst against 49.9. The cost: 88% of
+   20-second outages and 12% of 8-second ones alert, against 26% and none at 30 seconds. Proposal: yes, by letting `results.recheckDelay`'s
+   floor follow the interval (a third of it, so 5 s at 15; 30-second monitors keep 10 s), since speed is what a customer buys 15 seconds for.
+   The form says that 15-second monitors alert on outages as short as a few seconds, and customers who want fewer can choose 30 seconds or
+   raise the failure threshold.
 
 Decided (2026-12-24): Agency's 30-second checks are re-checked after 10 seconds, confirming an outage after 10 to 40 s instead of 30 to 60
 (`results.recheckDelay`, built separately from this plan).
