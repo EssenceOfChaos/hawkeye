@@ -43,6 +43,8 @@ Read with the root `CLAUDE.md`.
 
 - Measure before raising a limit or selling a faster plan: load-test with `cmd/loadtest`, which drives the real scheduler, worker and queries.
   Find the actual bottleneck before scaling the obvious one.
+- Run a long load test on a laptop under `caffeinate -i` (macOS), and nothing else beside it, not even a build: a run during which the Mac
+  slept reported 2,000 s of scheduler lag, and one beside a `go build` showed late checks that a heavier run on an idle machine didn't.
 - A new alert watches the symptom that actually happened (queue wait, `HawkEyeChecksDelayed`), and ask whether existing alerts would have
   fired.
 - Prove an optimization gives the same answers with an equivalence test before switching readers to it (as the rollups did).

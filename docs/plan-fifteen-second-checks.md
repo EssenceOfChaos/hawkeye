@@ -34,6 +34,38 @@ faster on average than 1-minute checks. They now get a 10-second re-check (`docs
 adds: without a re-check of its own, a 15-second monitor is confirmed only 2.5 s sooner on average than a 30-second one, and 10 s sooner at
 worst. Open question 3 decides whether 15-second monitors get a 5-second re-check.
 
+### Measured time to alert
+
+`cmd/loadtest detect` (built for this plan) runs the real scheduler, worker with re-checks, incident engine and alert dispatcher against a fake
+site whose pages go down at random moments, and times each outage from the moment its page started failing. 2026-12-25: 50 monitors for each
+interval and outage length, beside 2,000 healthy monitors at 60 s (51 checks a second in all), `WORKER_CONCURRENCY` 30, `RECHECK_DELAY` 15 s,
+thresholds 2 and 2, against the same 2-CPU database as *Capacity*. Alert grouping was off: it holds only the second and later alerts reaching one
+destination within 2 minutes, never a customer's first.
+
+| Interval | Incident opened, avg / p90 / max | Outage alert sent, avg / p90 / max | Recovery alert after the site is back, avg / p90 / max |
+|---|---|---|---|
+| 15 s | 25.8 / 35.3 / 42.2 s | 27.6 / 37.3 / 44.1 s | 25.6 / 32.3 / 35.5 s |
+| 30 s (10 s re-check) | 27.8 / 40.3 / 49.6 s | 29.3 / 41.3 / 49.9 s | 26.5 / 37.2 / 41.3 s |
+| 60 s (15 s re-check) | 49.0 / 75.6 / 81.2 s | 50.6 / 76.3 / 83.1 s | 45.9 / 71.2 / 82.7 s |
+
+Every 3-minute outage alerted, no healthy monitor opened an incident, and no outage opened two. Short outages (blips):
+
+| Interval | 8-second blip caught by a check / alerted | 20-second blip caught / alerted |
+|---|---|---|
+| 15 s | 56% / 0% | 94% / 24% |
+| 30 s (10 s re-check) | 34% / 0% | 52% / 26% |
+| 60 s (15 s re-check) | 16% / 0% | 28% / 12% |
+
+What it says:
+
+- **The table above holds, plus about 3 seconds.** Averages came out 2 to 4 s over the paper figures: the scheduler's jitter (up to a tenth of
+  the interval), the queue and the dispatcher (1.5 to 2 s from incident to alert). Worst cases run longer than on paper too: a 30-second
+  monitor's re-check doesn't fit when its check was slow or waited in the queue, and then its next scheduled check confirms it (up to 50 s).
+- **15 seconds without a re-check alerts only about 2 seconds sooner than 30 seconds with one** (27.6 against 29.3 s on average, 37 against
+  41 s at p90). Sold as it stands, 15-second checks would barely beat Agency. Open question 3 is what would make the difference.
+- **The 10-second re-check's cost, measured:** a quarter of 20-second blips on a 30-second monitor now alert. Before it, none could (two checks
+  30 seconds apart can't both land in 20 seconds). 8-second blips never alert at any interval.
+
 ## Who gets it, and from where
 
 - **A plan setting, as now.** `plans.minimum_check_interval_seconds` already decides how often each plan may check. The Enterprise row gets 15;
@@ -85,11 +117,39 @@ the interval. Raw results are what grow: a result takes about 235 bytes with its
 5,760 results (1.35 MB) a day, about 41 MB over 30 days. 100 monitors from three locations hold about 12 GB of raw results at any time. See
 open question 2.
 
+Reading 30 days of raw results (`cmd/loadtest read -days 30`, 50 monitors with rollups built, 2026-12-25, medians of 5 runs; 8.6 million results
+at 15 s against 4.3 million at 30 s):
+
+| Query | at 30 s | at 15 s |
+|---|---|---|
+| Dashboard uptime, all monitors, 24 h / 30 days | 11 / 17 ms | 43 / 66 ms |
+| Response-time chart, one monitor, 30 days | 17 ms | 39 ms |
+| History page (50 rows and the total), 30 days | 9 ms | 16 ms |
+| Monthly report, one monitor | 23 ms | 41 ms |
+| Public status page, 50 monitors, 90 days (uncached) | 125 ms | 158 ms |
+| Building the hourly totals for 30 days | 18 s | 43 s |
+
+Twice the results make reads two to four times slower, every median still well under a quarter of a second; the coldest first run was 276 ms (dashboard
+uptime, 24 hours). The hourly totals job adds up one hour at a time, so 43 s for 30 days is about 0.06 s an hour. A result still takes 225 bytes
+with its indexes (235 with the timing breakdown).
+
 ### Private locations
 
 Nothing changes in the agent. A claim returns within a second of a job being queued (`agentapi.pollEvery`), and the agent sends results within
-half a second of the first in a batch (`flushAfter`). The offline rule (90 seconds without a claim) doesn't depend on the interval. Before
-launch, load-test agents at 15 seconds too (`cmd/loadtest agents -interval 15`).
+half a second of the first in a batch (`flushAfter`). The offline rule (90 seconds without a claim) doesn't depend on the interval.
+
+Measured 2026-12-25 (`cmd/loadtest agents`, real agents and agent API, 2-CPU database as in *Capacity*): 300 agents at the same 67 checks a
+second either way.
+
+| Agents' monitors | Late | Gap p99 | Claim p95 | Results p95 | API pool in use, p95 | DB commits/s | Database CPU avg / p90 |
+|---|---|---|---|---|---|---|---|
+| 300 × 10 at 60 s, plus 1,000 on our worker | 0% | 67.2 s | 18.8 s (long poll) | 0.24 s | 20 of 20 | 824 | 0.66 / 1.26 |
+| 300 × 3 at **15 s**, plus 400 on our worker | 0% | 17.5 s | 13.0 s (long poll) | 0.03 s | 2 of 20 | 873 | 0.41 / 0.53 |
+
+Agents at 15 seconds cost no more than at 60: no late checks, no stale or refused results, no location marked offline, and a busier long poll
+returns sooner. Found on the way, and not about this plan: at 60 seconds the agent API's 20 connections were all in use at the 95th percentile
+(20,586 waits for one, 8.8 ms on average). The 2026-12-17 test, against an unlimited database, saw 6 of 20. Follow it up in
+`docs/plan-private-locations.md` before agents reach the hundreds.
 
 ### App, API and MCP
 
@@ -112,6 +172,11 @@ answering. "Late" is a gap over 1.5 times the interval. Database CPU is in cores
 | 1,000 at **15 s** + 800 | 80 | 30 (production) | 0% | 19.4 s / 67.2 s | 4.7 s | 2.8 s | 304 | 0.51 / 0.96 |
 | 1,000 at **15 s** + 800 | 80 | 60 | 0% | 19.2 s / 67.2 s | 4.0 s | 4.0 s | 326 | 0.41 / 0.92 |
 | 1,500 at **15 s** + 1,200 | 120 | 60 | 0% | 19.7 s / 67.5 s | 3.6 s | 2.2 s | 465 | 0.62 / 1.47 |
+| 2,000 at **30 s** + 800, load tester on 1 CPU | 80 | 30 (production) | 0% | 34.4 s / 67.0 s | 2.8 s | 0.9 s | 305 | 0.34 / 0.38 |
+| 1,000 at **15 s** + 800, load tester on 1 CPU | 80 | 30 (production) | 0% | 18.1 s / 66.9 s | 1.9 s | 0.9 s | 302 | 0.34 / 0.40 |
+
+The last two rows ran the load tester in a container limited to 1 CPU and 512 MB, as the worker runs in production and as the 2026-11-19 test
+did, beside the database.
 
 What it says:
 
@@ -128,8 +193,11 @@ What it says:
   20 checks a second.
 - **The delay alert can drop to 10 seconds.** The oldest queued check never waited more than 4.7 s in these runs, so `HawkEyeChecksDelayed`
   at 10 s (from 15) still stays quiet when all is well and fires before a 15-second check is skipped.
-- **Not measured yet:** agents at 15 seconds (`cmd/loadtest agents -interval 15`), and production's own shape (step 3 under *Order of work*).
-  A run at 40 checks a second overlapped with builds on the test machine, and its repeat ran while the Mac slept, so neither is reported.
+- **A worker on 1 CPU changes nothing at 80 checks a second**, at either interval: 15 and 30 seconds again cost the same.
+- **Not measured yet:** real sites (the fake site answers plain HTTP, so checks skip the DNS lookups and TLS handshakes real ones pay for; a fake
+  HTTPS site would need the checker to trust a test certificate), and production's own shape: shared vCPUs, the API, Caddy and Prometheus on
+  the same CPUs, regional workers writing over the tunnel (step 3 under *Order of work*). A run at 40 checks a second overlapped with builds on
+  the test machine, and its repeat ran while the Mac slept, so neither is reported.
 
 ## Sweep (CLAUDE.md "Every feature also updates")
 
@@ -156,7 +224,8 @@ intervals beyond the pricing cards), emails and alert wording, legal pages beyon
 2. **Raw history for 15-second monitors.** Keep 30 days like 30-second monitors (about 41 MB per monitor and location), or 7 days (about 9.5 MB),
    with hourly totals for the plan's whole history either way. Proposal: 30 days, until disk use says otherwise.
 3. **A 5-second re-check for 15-second monitors.** Without it, 15 seconds confirms an outage after 15 to 30 s, little better than Agency's
-   10 to 40 s. With it, 5 to 20 s (12.5 on average), which is what makes 15 seconds clearly faster. The cost: a blip of 5 seconds or more alerts.
+   10 to 40 s: measured, its alerts went out 27.6 s after an outage began on average against 29.3 s (*Measured time to alert*). With it,
+   5 to 20 s (12.5 on average) on paper, which is what makes 15 seconds clearly faster. The cost: a blip of 5 seconds or more alerts.
    Proposal: yes, by letting `results.recheckDelay`'s floor follow the interval (a third of it, so 5 s at 15), and say on the form that 15-second
    monitors alert on shorter outages.
 
