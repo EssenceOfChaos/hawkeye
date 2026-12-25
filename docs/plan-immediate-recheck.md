@@ -83,6 +83,14 @@ Properties:
 **Delay: 15 seconds**, set with `RECHECK_DELAY` (worker config, listed in `docs/operations.md`). It's long enough to get past a container
 restart or a load balancer reshuffle, and short enough that alerts stay fast. It's deliberately not a per-monitor setting.
 
+**Later: 10 seconds for 30-second monitors** (2026-12-24, `docs/plan-fifteen-second-checks.md`). A re-check runs only when the next check is
+more than twice the delay away, so 30-second monitors were almost never re-checked (only when the scheduler's jitter pushed
+the next check past 30 s) and took 30 to 60 s to confirm an outage, no faster on average than
+1-minute ones. The delay is now cut to a third of the monitor's interval when that is shorter, never below 10 s (`results.recheckDelay`), using
+the interval the plan allows (a monitor kept at 30 s after a downgrade runs every minute and keeps 15 s). A 30-second monitor's outage is now
+confirmed after 10 to 40 s; the cost is one extra check per failure streak, and blips of 10 to 30 s that two scheduled checks would have missed
+now alert.
+
 ### Uptime, charts and history
 
 Uptime is successes ÷ checks, so counting re-checks would distort it: an outage would gain one extra failure, and a blip would be diluted by

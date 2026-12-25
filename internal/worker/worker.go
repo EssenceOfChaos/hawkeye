@@ -223,9 +223,9 @@ func (w *Worker) Finish(ctx context.Context, job *queue.Job, res checks.Result) 
 		w.m.Rechecks.WithLabelValues(after, map[bool]string{true: "passed", false: "failed"}[res.Success]).Inc()
 	}
 	if out.Recheck {
-		// A first failure, or a first success of a down monitor: check again soon from here, rather than waiting a whole interval to confirm it.
-		// The job is reused, not removed.
-		if err := queue.Recheck(ctx, w.pool, job.ID, w.store.RecheckDelay()); err != nil {
+		// A first failure, or a first success of a down monitor: check again soon from here (out.RecheckAfter), rather than waiting a whole
+		// interval to confirm it. The job is reused, not removed.
+		if err := queue.Recheck(ctx, w.pool, job.ID, out.RecheckAfter); err != nil {
 			w.m.WorkerErrors.WithLabelValues("complete").Inc()
 			return err // the lease expiry runs it again as an ordinary check
 		}

@@ -27,9 +27,11 @@ type Outcome struct {
 	Before, After checks.State
 	Transition    checks.Transition
 	Speed         checks.SpeedTransition // a confirmed slowdown or return to normal speed (monitors with a slow-response threshold)
-	// Recheck asks the caller to check the monitor again from the same location after the store's re-check delay: the result was a first
-	// failure of a healthy monitor, or a first success of a down one (wantRecheck).
+	// Recheck asks the caller to check the monitor again from the same location after RecheckAfter: the result was a first failure of a
+	// healthy monitor, or a first success of a down one (wantRecheck).
 	Recheck bool
+	// RecheckAfter is the monitor's re-check delay: the store's, or less for a monitor checked every 30 seconds (recheckDelay).
+	RecheckAfter time.Duration
 }
 
 // Outage is a confirmed outage, as Incidents.Opened receives it.
@@ -156,14 +158,12 @@ func (s *Store) WithRegions(r regions.Set) *Store {
 }
 
 // WithRecheck turns on immediate re-checks: a first failure of a healthy monitor, or a first success of a down one, asks for another check from
-// the same location after delay (Outcome.Recheck), instead of waiting a whole interval to confirm it. 0 turns them off.
+// the same location after delay (Outcome.Recheck), or less for a 30-second monitor (Outcome.RecheckAfter), instead of waiting a whole interval
+// to confirm it. 0 turns them off.
 func (s *Store) WithRecheck(delay time.Duration) *Store {
 	s.recheck = delay
 	return s
 }
-
-// RecheckDelay is the delay set by WithRecheck.
-func (s *Store) RecheckDelay() time.Duration { return s.recheck }
 
 // Record persists a result and updates the monitor's counters and status in one transaction. The monitor
 // row is locked, so concurrent results for one monitor are applied one at a time.
@@ -201,6 +201,7 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 		var speed speedSettings
 		var rf recheckFacts
 		var untilNext float64
+		var interval int // as stored; the plan may raise it (see the re-check delay below)
 		var dns dnsSettings
 		var lastGoodFP string
 		var cert certNotified
@@ -212,7 +213,7 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 		err := tx.QueryRow(ctx, `SELECT current_status, consecutive_failures, consecutive_successes, enabled AND NOT plan_paused, in_maintenance(organization_id, id, $2), organization_id, `+chosenRegionsSQL+`,
 				slow_threshold_ms, slow_checks, slow_streak, normal_streak, EXISTS (SELECT 1 FROM slowdowns WHERE monitor_id = monitors.id AND status = 'open'),
 				CASE WHEN kind = 'heartbeat' THEN 'off' ELSE recheck END, NOT `+writesSQL+` AND NOT EXISTS (SELECT 1 FROM monitor_steps WHERE monitor_id = monitors.id AND `+writesSQL+`),
-				COALESCE(EXTRACT(EPOCH FROM next_check_at - $2), 0)::float8,
+				COALESCE(EXTRACT(EPOCH FROM next_check_at - $2), 0)::float8, check_interval_seconds,
 				CASE WHEN kind = 'dns' THEN COALESCE(dns_record_type, '') ELSE '' END, dns_change_alerts, dns_change_strict,
 				COALESCE((SELECT fingerprint FROM monitor_last_good WHERE monitor_id = monitors.id AND region = $3), ''),
 				ssl_notified_bucket, ssl_notified_for,
@@ -225,7 +226,7 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 			FROM monitors WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE`, monitorID, r.FinishedAt, region).
 			Scan(&out.Before.Status, &out.Before.Failures, &out.Before.Successes, &enabled, &maintenance, &orgID, &chosen, &private,
 				&speed.thresholdMs, &speed.checks, &speed.state.SlowStreak, &speed.state.NormalStreak, &speed.state.Slow,
-				&rf.setting, &rf.readOnly, &untilNext, &dns.recordType, &dns.on, &dns.strict, &lastGoodFP,
+				&rf.setting, &rf.readOnly, &untilNext, &interval, &dns.recordType, &dns.on, &dns.strict, &lastGoodFP,
 				&cert.bucket, &cert.forExpiry,
 				&usualOn, &speed.openKind, &speed.openSince, &baselineStatus, &usualLimit, &usualP50, &usualP90)
 		if errors.Is(err, pgx.ErrNoRows) || err == nil && !enabled {
@@ -282,7 +283,18 @@ func (s *Store) RecordTx(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, r 
 		rf.failed, rf.fromRecheck, rf.counts = !r.Success, r.Recheck, counts
 		rf.locationFailures, rf.locationSuccesses, rf.monitorDown = out.After.Failures, out.After.Successes, out.Before.Status == checks.StatusDown
 		rf.untilNextCheck = time.Duration(untilNext * float64(time.Second))
-		out.Recheck = wantRecheck(rf, s.thresholds, s.recheck)
+		every := time.Duration(interval) * time.Second
+		if recheckDelay(s.recheck, every) < s.recheck && (rf.locationFailures == 1 || rf.locationSuccesses == 1) {
+			// A shorter delay is for monitors their plan lets run that often: one kept at 30 s after a downgrade runs at the plan's minimum.
+			// Looked up only for results that may be re-checked.
+			p, err := plans.EffectivePlan(ctx, tx, orgID)
+			if err != nil {
+				return err
+			}
+			every = max(every, time.Duration(p.MinimumCheckIntervalSeconds)*time.Second)
+		}
+		out.RecheckAfter = recheckDelay(s.recheck, every)
+		out.Recheck = wantRecheck(rf, s.thresholds, out.RecheckAfter)
 
 		// A re-check is an extra sample, not one more interval: it doesn't move the slow-response streaks.
 		var streaks *checks.SlowState // the monitor's own new streaks (one location); nil leaves them as they are

@@ -99,3 +99,35 @@ func TestWantRecheckOnRecovery(t *testing.T) {
 		t.Fatal("re-checks off for the installation")
 	}
 }
+
+func TestRecheckDelay(t *testing.T) {
+	const base = 15 * time.Second
+	cases := []struct {
+		base, interval, want time.Duration
+	}{
+		{base, 30 * time.Second, 10 * time.Second}, // Agency's 30-second checks: confirmed after 10 to 40 s
+		{base, time.Minute, base},                  // a third of the interval is longer than the delay: unchanged
+		{base, time.Hour, base},
+		{base, 45 * time.Second, base},
+		{base, 15 * time.Second, 10 * time.Second},           // never below 10 s, so wantRecheck leaves it to the next scheduled check
+		{5 * time.Second, 30 * time.Second, 5 * time.Second}, // a shorter installation delay is kept
+		{0, 30 * time.Second, 0},                             // re-checks off stay off
+	}
+	for _, c := range cases {
+		if got := recheckDelay(c.base, c.interval); got != c.want {
+			t.Errorf("recheckDelay(%v, %v) = %v, want %v", c.base, c.interval, got, c.want)
+		}
+	}
+
+	// A 30-second monitor's first failure, its next check about 28 s away: re-checked after 10 s, where a 15-second delay never fit.
+	f := recheckFacts{setting: checks.RecheckAuto, readOnly: true, failed: true, counts: true, locationFailures: 1, untilNextCheck: 28 * time.Second}
+	th := checks.Thresholds{Failure: 2, Recovery: 2}
+	if !wantRecheck(f, th, recheckDelay(base, 30*time.Second)) || wantRecheck(f, th, base) {
+		t.Fatal("a 30-second monitor's first failure must be re-checked after 10 s")
+	}
+	// A 15-second monitor's next check (about 13 s away) comes as soon as a re-check would.
+	f.untilNextCheck = 13 * time.Second
+	if wantRecheck(f, th, recheckDelay(base, 15*time.Second)) {
+		t.Fatal("a 15-second monitor is confirmed by its scheduled checks")
+	}
+}

@@ -860,14 +860,14 @@ export function Alerts() {
 
       <h2 id="recheck">Re-check before alerting</h2>
       <p>
-        When a healthy monitor fails a check, HawkEye checks it again from the same location 15 seconds later instead of waiting for the next scheduled
-        check. If that fails too, the outage is confirmed and you are alerted right away; if it passes, the failure is forgotten. A five-minute monitor
-        on Free therefore alerts in seconds, not minutes, and two unrelated blips in a row no longer add up to an outage. With several locations, each
-        failing location re-checks itself, and most locations must still agree.
+        When a healthy monitor fails a check, HawkEye checks it again from the same location 15 seconds later (10 seconds for 30-second checks)
+        instead of waiting for the next scheduled check. If that fails too, the outage is confirmed and you are alerted right away; if it passes, the
+        failure is forgotten. A five-minute monitor on Free therefore alerts in seconds, not minutes, and two unrelated blips in a row no longer add up
+        to an outage. With several locations, each failing location re-checks itself, and most locations must still agree.
       </p>
       <p>
-        It works the other way too. When a monitor that is down passes a check, HawkEye checks again 15 seconds later, and a second pass closes the
-        incident. An hourly monitor’s incident therefore closes a few seconds after the site is back, not an hour later.
+        It works the other way too. When a monitor that is down passes a check, HawkEye checks again 15 seconds later (10 for 30-second checks), and
+        a second pass closes the incident. An hourly monitor’s incident therefore closes a few seconds after the site is back, not an hour later.
       </p>
       <ul>
         <li>
@@ -876,7 +876,11 @@ export function Alerts() {
           for such a monitor if repeating the request is safe (a search, for example).
         </li>
         <li>Turn it off, or on, with <strong>Re-check right away before alerting</strong> in the <strong>Alerts</strong> section of the monitor’s edit page.</li>
-        <li>A monitor that is already down isn’t re-checked when it fails again, and 30-second checks aren’t re-checked at all: the next check comes just as soon.</li>
+        <li>A monitor that is already down isn’t re-checked when it fails again.</li>
+        <li>
+          A 30-second check is re-checked after 10 seconds, so the re-check comes before the next check: an outage is confirmed 10 to 40 seconds after it
+          starts, rather than after two checks 30 seconds apart.
+        </li>
         <li>Posting an update marked <strong>Resolved</strong> tells your status page visitors, but only the checks close the incident.</li>
         <li>Re-checks appear in the check history, labeled <strong>Re-check</strong>, but don’t count in uptime or response times.</li>
       </ul>

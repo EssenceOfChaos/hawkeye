@@ -98,24 +98,24 @@ export interface RecheckProps {
   onChange: (v: RecheckSetting) => void
   /** A request (or a step) uses POST, PUT, PATCH or DELETE, so a re-check would send it again. */
   writes: boolean
-  /** Checked every 30 seconds: the next check comes about as soon as a re-check would. */
+  /** Checked every 30 seconds: re-checked after 10 seconds instead of 15, so the re-check comes before the next check. */
   fast: boolean
 }
 
 /**
- * The immediate re-check: a failed check is retried 15 seconds later, and only a second failure counts as an outage (a down monitor's first good check
+ * The immediate re-check: a failed check is retried 15 seconds later (10 for a 30-second check), and only a second failure counts as an outage (a down monitor's first good check
  * is retried the same way, to confirm the recovery). It is on unless the request may
  * change something ("auto" stays off for POST, PUT, PATCH and DELETE); turning it on for such a request stores "always".
  */
 function Recheck({ value, onChange, writes, fast, error }: RecheckProps & { error?: string }) {
   const on = value === 'always' || (value === 'auto' && !writes)
-  let hint = 'A failed check is retried 15 seconds later, and only a second failure counts as an outage: faster alerts, and fewer false alarms. A recovery is confirmed the same way, so incidents close quickly.'
+  const after = fast ? '10 seconds' : '15 seconds'
+  let hint = `A failed check is retried ${after} later, and only a second failure counts as an outage: faster alerts, and fewer false alarms. A recovery is confirmed the same way, so incidents close quickly.`
   if (writes && !on) {
     hint = 'Off for this monitor: it sends a request that may change data, and a re-check would send it again. Turn it on only if repeating the request is safe.'
   } else if (writes) {
-    hint = 'A failed check, and a down monitor’s first good one, is retried 15 seconds later, which sends the request again. Keep this on only if repeating it is safe.'
+    hint = `A failed check, and a down monitor’s first good one, is retried ${after} later, which sends the request again. Keep this on only if repeating it is safe.`
   }
-  if (fast && on) hint = 'Checks every 30 seconds aren’t re-checked: the next check comes just as soon.'
   return (
     <div className="field">
       <Toggle checked={on} onToggle={(v) => onChange(v ? (writes ? 'always' : 'auto') : 'off')}>Re-check right away before alerting</Toggle>

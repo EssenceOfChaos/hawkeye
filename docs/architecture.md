@@ -137,7 +137,7 @@ monitors.next_check_at ──► scheduler.Tick ──► check_jobs ──► w
   (`WentDown` / `Recovered`) that Phase 5 will turn into incidents and notifications inside the same transaction.
 - **Immediate re-check (migration `000051`, `docs/plan-immediate-recheck.md`):** a first failure of a healthy location on a healthy monitor sets
   `Outcome.Recheck` (`results.wantRecheck`): the worker then calls `queue.Recheck`, which puts the *same* job row back with `run_at = now() +
-  RECHECK_DELAY` (default 15 s), `attempts = 0` and `recheck = true`, instead of deleting it. Reusing the row keeps `UNIQUE (monitor_id, region)`,
+  Outcome.RecheckAfter` (`RECHECK_DELAY`, default 15 s, or 10 s for a 30-second monitor: `results.recheckDelay`), `attempts = 0` and `recheck = true`, instead of deleting it. Reusing the row keeps `UNIQUE (monitor_id, region)`,
   adds nothing to queue depth, and the scheduler skips the region meanwhile; if the worker dies first, the lease expiry runs it as an ordinary check.
   The re-check's result counts toward the streaks as usual (so it confirms or clears the failure), but is stored with `check_results.recheck` and left
   out of uptime, response times, rollups and slow-response streaks. Per monitor, `monitors.recheck` is `auto` (only when every request is GET, HEAD
