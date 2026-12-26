@@ -1,11 +1,9 @@
 package checkly
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -16,14 +14,14 @@ import (
 	"hawkeye/internal/monitors"
 )
 
-// website maps API and URL checks.
-func (m *mapper) website(c Check) {
+// website maps API and URL checks, filled in by fillIn; p is what it kept apart.
+func (m *mapper) website(c Check, p *apart) {
 	req := c.Request
 	method := strings.ToUpper(strings.TrimSpace(req.Method))
 	if method == "" {
 		method = http.MethodGet
 	}
-	address := requestURL(req.URL, req.QueryParameters)
+	address := req.URL
 	if !slices.Contains(monitors.Methods, method) {
 		m.cantMove(c, "", "HawkEye doesn't send this request method.")
 		return
@@ -46,7 +44,7 @@ func (m *mapper) website(c Check) {
 	it := m.base(c, writes, &ask)
 	in := &it.Monitor.Input
 	in.URL, in.Method, in.Body, in.GraphQL = address, &method, body, graphql
-	m.credentials(&it, req)
+	p.put(m, &it)
 	m.headers(&it, req.Headers)
 	if ctype != "" && !hasHeader(in.Headers, "Content-Type") && len(in.Headers) < monitors.MaxHeaders {
 		in.Headers = append(in.Headers, checks.Header{Name: "Content-Type", Value: ctype})
@@ -92,29 +90,14 @@ func (m *mapper) website(c Check) {
 	m.finish(it, ask)
 }
 
-// requestURL is the address with the query parameters Checkly keeps apart added to its own.
-func requestURL(raw string, params []KeyValue) string {
-	raw = strings.TrimSpace(raw)
-	base, fragment, hasFragment := strings.Cut(raw, "#")
-	for _, p := range params {
-		if p.Key == "" {
-			continue
-		}
-		sep := "?"
-		if strings.Contains(base, "?") {
-			sep = "&"
-		}
-		base += sep + url.QueryEscape(p.Key) + "=" + url.QueryEscape(p.Value)
-	}
-	if hasFragment {
-		base += "#" + fragment
-	}
-	return base
+// sendsBody reports whether HawkEye sends the request's body: it has one, and a method that takes one.
+func sendsBody(req *Request) bool {
+	return req.Body != "" && req.BodyType != "NONE" && checks.WriteMethod(req.Method)
 }
 
 // requestBody is the body to send, as text or as a GraphQL request, and the content type Checkly gives it.
 func requestBody(req *Request, method string) (body *string, graphql *monitors.GraphQLInput, contentType string) {
-	if req.Body == "" || req.BodyType == "NONE" || !checks.WriteMethod(method) {
+	if !sendsBody(req) {
 		return nil, nil, ""
 	}
 	switch req.BodyType {
@@ -134,56 +117,12 @@ func requestBody(req *Request, method string) (body *string, graphql *monitors.G
 	return &req.Body, nil, ""
 }
 
-// credentials moves basic auth or an Authorization header into the monitor's one credential, apart from the preview. Basic auth wins.
-func (m *mapper) credentials(it *imports.Item, req *Request) {
-	var auth *monitors.AuthInput
-	secret := ""
-	if b := req.BasicAuth; b != nil && (b.Username != "" || b.Password != "") {
-		if b.Username != "" && b.Password != "" && !strings.Contains(b.Username, ":") &&
-			utf8.RuneCountInString(b.Username) <= 200 && printable(b.Username) {
-			auth, secret = &monitors.AuthInput{Type: checks.AuthBasic, Username: b.Username}, b.Password
-		} else {
-			// HawkEye's basic auth needs both parts. Often only the user name is set, and it is an API key: send the same header, all of it secret.
-			auth = &monitors.AuthInput{Type: checks.AuthHeader, HeaderName: "Authorization"}
-			secret = "Basic " + base64.StdEncoding.EncodeToString([]byte(b.Username+":"+b.Password))
-		}
-	}
-	for _, h := range req.Headers {
-		v := strings.TrimSpace(h.Value)
-		if !strings.EqualFold(strings.TrimSpace(h.Key), "Authorization") || v == "" {
-			continue
-		}
-		if auth != nil {
-			it.Changes = append(it.Changes, imports.Change{Text: "An Authorization header is left out: HawkEye sends one credential, and it has another."})
-			continue
-		}
-		scheme, token, _ := strings.Cut(v, " ")
-		if token = strings.TrimSpace(token); strings.EqualFold(scheme, "Bearer") && token != "" {
-			auth, secret = &monitors.AuthInput{Type: checks.AuthBearer}, token
-		} else {
-			auth, secret = &monitors.AuthInput{Type: checks.AuthHeader, HeaderName: "Authorization"}, v
-		}
-	}
-	if auth == nil {
-		return
-	}
-	if utf8.RuneCountInString(secret) > maxSecret || !printable(secret) {
-		it.Paused, it.Monitor.Input.Paused = true, true
-		it.Changes = append(it.Changes, imports.Change{
-			Text: fmt.Sprintf("Its credential is left out and it starts paused: HawkEye takes up to %d characters without line breaks.", maxSecret)})
-		return
-	}
-	it.Monitor.Input.Auth = auth
-	it.Monitor.HasSecret = true
-	m.s[it.Ref] = secret
-}
-
 const (
 	maxSecret      = 2048 // characters in a monitor's credential
 	maxHeaderValue = 1024 // bytes
 )
 
-// reservedHeaders are the ones monitors.Create refuses because HawkEye sets them. Authorization is handled by credentials.
+// reservedHeaders are the ones monitors.Create refuses because HawkEye sets them. Authorization is handled by signIn.
 var reservedHeaders = map[string]bool{
 	"Host": true, "Content-Length": true, "Transfer-Encoding": true, "Connection": true, "Upgrade": true, "Te": true, "Trailer": true,
 	"Keep-Alive": true, "Proxy-Authorization": true, "Proxy-Connection": true, "Accept-Encoding": true, "User-Agent": true, "Cookie2": true,
@@ -200,7 +139,7 @@ func (m *mapper) headers(it *imports.Item, hs []KeyValue) {
 		n := strings.TrimSpace(h.Key)
 		canon := http.CanonicalHeaderKey(n)
 		switch {
-		case n == "" || canon == "Authorization":
+		case n == "":
 		case reservedHeaders[canon]:
 			left(fmt.Sprintf("Its %s header is left out: HawkEye sets that one itself.", canon))
 		case !headerName.MatchString(n) || !printable(h.Value) || len(h.Value) > maxHeaderValue:

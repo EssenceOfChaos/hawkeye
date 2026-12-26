@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hawkeye/internal/imports"
+	"hawkeye/internal/imports/checkly"
 	"hawkeye/internal/imports/uptimerobot"
 	"hawkeye/internal/metrics"
 	"hawkeye/internal/monitors"
@@ -388,5 +389,32 @@ func TestAToDoComesWithItsMonitor(t *testing.T) {
 	}
 	if len(res.Created) != 1 || len(res.ToDo) != 1 || res.ToDo[0] != "Shop: enter its password, then resume the monitor." {
 		t.Errorf("created %v, to do %q, failed %+v", refs(res.Created), res.ToDo, res.Failed)
+	}
+}
+
+// A Checkly secret's value isn't in its API: the monitor is still made, paused, and the result says which value to enter.
+func TestApplyAChecklyMonitorWithoutItsSecret(t *testing.T) {
+	e := newApplyEnv(t, "pro")
+	every := 10
+	p, sec := checkly.Map(&checkly.Account{Variables: []checkly.Variable{{Key: "TOKEN", Secret: true}}, Checks: []checkly.Check{{
+		ID: "c1", Name: "Orders", Type: "API", Frequency: &every, Activated: true, Request: &checkly.Request{Method: "GET", URL: "https://example.com/",
+			Headers: []checkly.KeyValue{{Key: "Authorization", Value: "Bearer {{TOKEN}}"}}}}}}, checkly.Target{Plan: proLike})
+	st, err := e.svc.Save(t.Context(), e.org, e.owner.ID, p, sec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.svc.Apply(t.Context(), e.org, e.owner, st.ID, imports.ApplyInput{Answers: imports.Answers{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Created) != 1 || len(res.Failed) != 0 {
+		t.Fatalf("created %v, failed %+v", refs(res.Created), res.Failed)
+	}
+	if want := "Orders: enter the value of TOKEN as its bearer token, then resume the monitor."; len(res.ToDo) != 1 || res.ToDo[0] != want {
+		t.Errorf("to do %q", res.ToDo)
+	}
+	if n := e.count(t, `SELECT count(*) FROM monitors WHERE organization_id = $1 AND NOT enabled AND auth_type = 'none' AND import_source_id = 'ck:monitor:c1'`,
+		e.org); n != 1 {
+		t.Error("the monitor wasn't created paused, without a credential")
 	}
 }

@@ -53,9 +53,17 @@ func (m *mapper) check(c Check) {
 }
 
 func (m *mapper) movable(c Check) {
+	if c.Type == "HEARTBEAT" {
+		m.heartbeat(c)
+		return
+	}
+	c, p, ok := m.fillIn(c)
+	if !ok {
+		return
+	}
 	switch c.Type {
 	case "API", "URL":
-		m.website(c)
+		m.website(c, p)
 	case "TCP":
 		m.tcp(c)
 	case "DNS":
@@ -65,8 +73,6 @@ func (m *mapper) movable(c Check) {
 	case "ICMP":
 		m.siteInstead(c, c.Request.Hostname, 443, imports.ReasonPing,
 			"HawkEye doesn't send pings. A website check of the same address tells you the server answers.")
-	case "HEARTBEAT":
-		m.heartbeat(c)
 	}
 }
 

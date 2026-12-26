@@ -133,6 +133,8 @@ type Assertion struct {
 	Comparison string `json:"comparison"` // EQUALS, NOT_EQUALS, GREATER_THAN, CONTAINS, NOT_NULL, ...
 	Target     text   `json:"target"`
 	Regex      string `json:"regex"`
+
+	unfilled bool // it uses a variable whose value can't be shown or isn't known, so its texts were taken out (fillIn)
 }
 
 // text is a string that may be written as a number or a boolean.

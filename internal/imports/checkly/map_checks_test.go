@@ -624,7 +624,7 @@ func TestMapRequest(t *testing.T) {
 			Headers: []KeyValue{{Key: "X-One", Value: "1"}, {Key: "User-Agent", Value: "me"}, {Key: "x-one", Value: "2"}, {}}}
 	}))
 	in := it.Monitor.Input
-	if in.URL != "https://example.com/orders?a=1&q=a+b%26c#top" || *in.Method != "POST" || *in.Body != "x=1&y=2" {
+	if in.URL != "https://example.com/orders?a=1&q=a+b%26c" || *in.Method != "POST" || *in.Body != "x=1&y=2" {
 		t.Errorf("request %s %s %q", *in.Method, in.URL, *in.Body)
 	}
 	if want := []checks.Header{{Name: "X-One", Value: "1"}, {Name: "Content-Type", Value: "application/x-www-form-urlencoded"}}; !slices.Equal(in.Headers, want) {

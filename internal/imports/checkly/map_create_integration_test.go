@@ -27,10 +27,8 @@ func TestDraftsCanBeCreated(t *testing.T) {
 
 	var cs []Check
 	for _, c := range recordedChecks(t) {
-		if !strings.HasPrefix(c.Name, "api get") { // its address is a variable (Task 5 fills those in)
-			c.Activated = true
-			cs = append(cs, c)
-		}
+		c.Activated = true
+		cs = append(cs, c)
 	}
 	for name := range reservedHeaders {
 		cs = append(cs, plain(func(c *Check) { c.Request.Headers = []KeyValue{{Key: name, Value: "x"}} }))
@@ -39,6 +37,13 @@ func TestDraftsCanBeCreated(t *testing.T) {
 		return Assertion{Source: source, Property: property, Comparison: cmp, Target: text(target)}
 	}
 	cs = append(cs,
+		plain(func(c *Check) {
+			c.Request.URL = "https://u:{{HAWKEYE_TEST_SECRET}}@example.com/{{HAWKEYE_TEST_LOCKED}}?q={{HAWKEYE_TEST_SECRET}}"
+			c.Request.Headers = []KeyValue{{Key: "X-Api-Key", Value: "k"}, {Key: "x-api-key", Value: "k"}, {Key: "X-A", Value: "{{HAWKEYE_TEST_LOCKED}}"}}
+		}),
+		plain(func(c *Check) {
+			c.Request.Method, c.Request.BodyType, c.Request.Body = "POST", "GRAPHQL", "{{HAWKEYE_TEST_SECRET}}"
+		}),
 		plain(func(c *Check) { c.Name = strings.Repeat("n", 150) }),
 		plain(func(c *Check) { c.Name = " " }),
 		plain(func(c *Check) {
@@ -85,7 +90,7 @@ func TestDraftsCanBeCreated(t *testing.T) {
 		plan := all[slices.IndexFunc(all, func(p plans.Plan) bool { return p.Code == code })]
 		made := 0
 		for _, c := range cs {
-			p, s := Map(&Account{Checks: []Check{c}}, Target{Plan: plan, Regions: serverRegions})
+			p, s := Map(&Account{Variables: accountVars(t), Checks: []Check{c}}, Target{Plan: plan, Regions: serverRegions})
 			it := p.Items[0]
 			if it.Outcome == imports.OutcomeCantMove {
 				continue

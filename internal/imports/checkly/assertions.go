@@ -29,6 +29,9 @@ func dropped(text string) imports.Change {
 // drop is the change for an assertion HawkEye has no exact match for.
 func drop(a Assertion) imports.Change {
 	k := kind(a)
+	if a.unfilled && k != "" {
+		return dropped(fmt.Sprintf("A %s assertion doesn't move: it uses a variable HawkEye can't fill in.", k))
+	}
 	if k == "" {
 		return dropped("An assertion doesn't move: HawkEye doesn't know its kind.")
 	}
