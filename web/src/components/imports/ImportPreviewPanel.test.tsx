@@ -32,6 +32,25 @@ function renderPanel(p: ImportPreview = preview, leave: string[] = []) {
 }
 
 describe('ImportPreviewPanel', () => {
+  it('shows the price comparison as a headline, the explainer and the footnote, and nothing about price otherwise', () => {
+    const title = 'It looks like you could save $9 a month by switching!'
+    const text = 'The listed price for UptimeRobot Solo with 50 monitors is $28 a month. Your 34 monitors fit HawkEye Pro at $19 a month for an estimated savings of $9 a month.'
+    const footnote = 'UptimeRobot’s monthly list price on Nov 29, 2026. If you pay yearly or are on an older plan, you may pay less.'
+    const { unmount } = render(
+      <ImportPreviewPanel preview={{ ...preview, savings: {
+        their_plan: 'Solo', their_monitor_limit: 50, their_monthly_cents: 2800, hawkeye_plan: 'pro', hawkeye_plan_name: 'Pro',
+        hawkeye_monthly_cents: 1900, monitors: 34, prices_checked_on: '2026-11-29', title, text, footnote,
+      } }} answers={{}} onAnswer={vi.fn()} leave={[]} onLeave={vi.fn()} />,
+    )
+    expect(screen.getByRole('region', { name: title })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: title })).toBeInTheDocument()
+    expect(screen.getByText(text)).toBeInTheDocument()
+    expect(screen.getByText(footnote)).toBeInTheDocument()
+    unmount()
+    renderPanel()
+    expect(screen.queryByText(/list price/)).not.toBeInTheDocument()
+  })
+
   it('shows the counts, the notes and each question with its options', () => {
     renderPanel()
     expect(screen.getByText('2 move as is, 2 move with a change, 1 can’t move')).toBeInTheDocument()

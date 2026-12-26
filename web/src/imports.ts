@@ -38,11 +38,35 @@ export interface ImportNote {
   about?: string[]
 }
 
+/**
+ * The other service's monthly list price for the person's plan beside the cheapest HawkEye plan that holds the import. The server sets it only
+ * when HawkEye costs less, and writes the words (title, text, footnote), so the page and Claude say the same thing.
+ */
+export interface ImportSavings {
+  their_plan: string
+  their_monitor_limit: number
+  their_monthly_cents: number
+  hawkeye_plan: string
+  hawkeye_plan_name: string
+  hawkeye_monthly_cents: number
+  monitors: number
+  prices_checked_on: string
+  title: string
+  text: string
+  footnote: string
+}
+
+/** Cents as the server writes them in a price comparison: whole dollars when whole ("$9"), with cents otherwise. */
+export function dollars(cents: number): string {
+  return cents % 100 === 0 ? `$${cents / 100}` : `$${(cents / 100).toFixed(2)}`
+}
+
 export interface ImportPreview {
   source: string
   items: ImportItem[]
   questions: ImportQuestion[]
   notes: ImportNote[]
+  savings?: ImportSavings
 }
 
 export interface ImportResultItem {

@@ -66,7 +66,7 @@ The API serves its metrics on a **separate port that is never published or proxi
 | `hawkeye_email_actions_suppressed_total{action}` | emails not sent because an address hit its hourly cap (mail-bombing attempts) |
 | `hawkeye_db_pool_*` | connection pool usage (`acquired`, `idle`, `total`, `max`, `empty_acquires_total`, `acquire_wait_seconds_total`); also exposed by the worker |
 | `hawkeye_billing_webhook_events_total{result}`, `hawkeye_billing_risk_events_total{type}` | billing intake (the API receives webhooks) |
-| `hawkeye_imports_total{source,stage}` | imports from other services by stage: `started` (a key was sent), `previewed`, `applied`. Many `started` and few `previewed` means reads are failing (look for "reading the account failed" in the API log) |
+| `hawkeye_imports_total{source,stage}` | imports from other services by stage: `started` (a key was sent), `previewed`, `applied`, and `savings_shown` and `applied_with_savings` for those whose preview compared prices (docs/plan-uptimerobot-savings.md). Many `started` and few `previewed` means reads are failing (look for "reading the account failed" in the API log) |
 | `hawkeye_import_gaps_total{source,reason,choice}` | what an import's account had that HawkEye couldn't take exactly, by reason code: `noted` at preview, `moved` or `left` at apply. The staff page shows the same counts per import (*Import gaps*) |
 
 ## Alerting and external monitoring

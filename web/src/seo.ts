@@ -165,6 +165,8 @@ export const CHECKLY_FAQ: readonly { q: string; a: string }[] = [
  * price struck through beside the annual one: switch it to Monthly before reading a price (on 2026-11-29: Solo $13 or $28, Team $39 billed
  * monthly; $12, $24 and $33 annual). Regions are the four on its locations help page. Check them again, and move checkedOn, whenever the page
  * is edited. What Free leaves out comes from its pricing page, its plan list (pricing.md), and its DNS and domain expiry pages: sources.
+ * The prices and checkedOn are also in Prices (internal/imports/uptimerobot/prices.go), which the import's price comparison reads: change both,
+ * then rerun its TestWebsitePricesMatch with UPDATE_PRICES_JSON=1; src/seo.test.ts checks these against the file that writes.
  */
 export const UPTIMEROBOT = {
   checkedOn: '2026-11-29',

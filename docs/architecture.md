@@ -26,7 +26,7 @@ internal/apitokens     API keys: create (shown once, hashed), list, revoke, auth
 internal/plans         plan catalog + the entitlement service (all limit decisions live here)
 internal/monitors      monitor CRUD, validation, soft delete, per-organization scoping
 internal/imports       importing from another monitoring service: the preview (items, questions, notes) and the reason codes that count gaps (docs/plan-uptimerobot-import.md)
-internal/imports/uptimerobot  UptimeRobot's v3 API: a read-only client (rate limits, its own next links only), reading a whole account, and mapping it to a preview (pure)
+internal/imports/uptimerobot  UptimeRobot's v3 API: a read-only client (rate limits, its own next links only), reading a whole account, mapping it to a preview (pure), and comparing its plan's list price with HawkEye's (docs/plan-uptimerobot-savings.md)
 cmd/worker             monitoring engine process: scheduler + check workers + metrics endpoint (:9090)
 internal/safehttp      SSRF-safe HTTP client (see docs/security.md)
 internal/checks        runs one check (`Check` for websites, `CheckDNS` for DNS records, `CheckTCP` for TCP ports (worker only, connect-only, results shared per `IP:port` for 10 s), `RunWorkflow` for multi-step API checks, in workflow.go: values passed between steps, redaction), classifies errors, and the pure state rule (`Apply`); no database code, so the private location agent carries none

@@ -279,6 +279,9 @@ func (r *run) finish(ctx context.Context, id uuid.UUID) error {
 			}
 		}
 		r.s.m.Imports.WithLabelValues(r.p.Source, "applied").Inc()
+		if r.p.Savings != nil {
+			r.s.m.Imports.WithLabelValues(r.p.Source, "applied_with_savings").Inc()
+		}
 	}
 	return err
 }

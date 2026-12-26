@@ -131,6 +131,9 @@ func (s *Service) Save(ctx context.Context, orgID, userID uuid.UUID, p Preview, 
 			s.m.ImportGaps.WithLabelValues(p.Source, string(r), "noted").Add(float64(g.Items))
 		}
 		s.m.Imports.WithLabelValues(p.Source, "previewed").Inc()
+		if p.Savings != nil {
+			s.m.Imports.WithLabelValues(p.Source, "savings_shown").Inc()
+		}
 	}
 	return st, nil
 }

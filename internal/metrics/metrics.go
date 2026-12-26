@@ -125,7 +125,7 @@ func newOn(r *prometheus.Registry) *Metrics {
 		ImportGaps: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_import_gaps_total",
 			Help: "Items in imports from other services that didn't move 1:1, by reason, and by what the person chose for questions."}, []string{"source", "reason", "choice"}),
 		Imports: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_imports_total",
-			Help: "Imports from other services by stage: started (an account read began), previewed, applied."}, []string{"source", "stage"}),
+			Help: "Imports from other services by stage: started (an account read began), previewed, applied; savings_shown and applied_with_savings count those whose preview compared prices."}, []string{"source", "stage"}),
 		AIAnalysisTokens: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_ai_analysis_tokens_total",
 			Help: "Model tokens used by AI incident analyses, by direction (input, output)."}, []string{"direction"}),
 		AIAnalysisModel: prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "hawkeye_ai_analysis_model_seconds",

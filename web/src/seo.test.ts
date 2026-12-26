@@ -5,7 +5,8 @@ import indexHtml from '../index.html?raw'
 import robots from '../public/robots.txt?raw'
 import footer from './components/SiteFooter.tsx?raw'
 import plans from './plans.json'
-import { COMPARE_PAGES, CRONITOR_FAQ, cronitorBreakEven, cronitorBusiness, DEFAULT_SHARE_IMAGE, HOME_DESCRIPTION, HOME_TITLE, PAGES, PLAN_PRICES, SOCIAL_PROFILES, STATIC_PAGES, STATUSCAKE_FAQ } from './seo'
+import uptimeRobotPrices from './uptimerobotPrices.json'
+import { COMPARE_PAGES, CRONITOR_FAQ, cronitorBreakEven, cronitorBusiness, DEFAULT_SHARE_IMAGE, HOME_DESCRIPTION, HOME_TITLE, PAGES, PLAN_PRICES, SOCIAL_PROFILES, STATIC_PAGES, STATUSCAKE_FAQ, UPTIMEROBOT } from './seo'
 
 // The preview images in public/share. Vite lists the files that exist; a missing one is a link preview with a broken picture.
 const shareImages = Object.keys(import.meta.glob('../public/share/*.jpg')).map((f) => f.replace('../public', ''))
@@ -108,6 +109,15 @@ describe('comparison pages', () => {
   it('lists every /compare/ page in the footer’s Compare column, and nothing else', () => {
     expect(COMPARE_PAGES.map((p) => p.path).sort()).toEqual(PAGES.filter((p) => p.path.startsWith('/compare/')).map((p) => p.path).sort())
     expect(footer).toContain('COMPARE_PAGES.map')
+  })
+
+  it('quotes UptimeRobot’s prices as uptimerobotPrices.json gives them (which the import’s price comparison reads, kept equal by a Go test)', () => {
+    const cents = (plan: string, monitors: number) => uptimeRobotPrices.plans.find((p) => p.plan === plan && p.monitors === monitors)?.monthly_cents
+    expect(UPTIMEROBOT.checkedOn).toBe(uptimeRobotPrices.checked_on)
+    expect(UPTIMEROBOT.sources.pricing).toBe(uptimeRobotPrices.source)
+    expect(UPTIMEROBOT.solo.price10 * 100).toBe(cents('Solo', 10))
+    expect(UPTIMEROBOT.solo.price50 * 100).toBe(cents('Solo', 50))
+    expect(UPTIMEROBOT.team.price * 100).toBe(cents('Team', UPTIMEROBOT.team.monitors))
   })
 
   it('quotes HawkEye Pro’s monitor count from plans.json in the StatusCake answers', () => {

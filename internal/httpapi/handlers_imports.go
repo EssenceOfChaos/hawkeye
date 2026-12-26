@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
@@ -12,6 +13,7 @@ import (
 	"hawkeye/internal/imports"
 	"hawkeye/internal/imports/uptimerobot"
 	"hawkeye/internal/organizations"
+	"hawkeye/internal/plans"
 )
 
 // importPreviewsPerHour limits account reads per organization, so the endpoint can't be used to hammer UptimeRobot with someone else's key.
@@ -43,7 +45,11 @@ func (h *handlers) previewUptimeRobot(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	preview, secrets := uptimerobot.Map(account, uptimerobot.Target{Plan: usage.Plan})
+	onSale, err := plans.List(ctx, h.pool)
+	if err != nil {
+		return err
+	}
+	preview, secrets := uptimerobot.Map(account, uptimerobot.Target{Plan: usage.Plan, Plans: onSale, Now: time.Now()})
 	if len(preview.Items) == 0 {
 		return &APIError{Status: http.StatusUnprocessableEntity, Code: "NOTHING_TO_IMPORT", Message: "There is nothing to import in this UptimeRobot account."}
 	}

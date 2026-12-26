@@ -19,8 +19,27 @@ type Account struct {
 
 // User is the account's owner and plan (GET /user/me).
 type User struct {
-	MonitorLimit  int `json:"monitorLimit"`
-	MonitorsCount int `json:"monitorsCount"`
+	MonitorLimit       int          `json:"monitorLimit"`
+	MonitorsCount      int          `json:"monitorsCount"`
+	ActiveSubscription Subscription `json:"activeSubscription"`
+}
+
+// Subscription is the account's plan. Plan is a display name UptimeRobot may rename (Enterprise became Scale), so it is only ever read with
+// MonitorLimit (prices.go). Status has no values listed in UptimeRobot's spec. It is read only to compare prices, so a shape we don't expect
+// leaves it empty instead of failing the import.
+type Subscription struct {
+	Plan         string `json:"plan"`
+	MonitorLimit int    `json:"monitorLimit"`
+	Status       string `json:"status"`
+}
+
+func (s *Subscription) UnmarshalJSON(b []byte) error {
+	type plain Subscription
+	var p plain
+	if json.Unmarshal(b, &p) == nil {
+		*s = Subscription(p)
+	}
+	return nil
 }
 
 type Monitor struct {
