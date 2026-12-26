@@ -45,7 +45,6 @@ const STATUSCAKE_WINS = [
   { title: 'Server monitoring', text: 'CPU, memory and disk alerts from inside your servers. HawkEye watches only from outside.' },
   { title: 'More locations', text: `${STATUSCAKE.locations} locations in ${STATUSCAKE.countries} countries, and paid plans choose where tests run from.` },
   { title: 'SMS alerts', text: `${STATUSCAKE.superior.sms} text messages a month on Superior. HawkEye doesn’t send SMS.` },
-  { title: 'More team members', text: `${STATUSCAKE.superior.team} on Superior, against ${pro.max_team_members} on HawkEye ${pro.name}.` },
 ]
 
 const PAID_ROWS = [

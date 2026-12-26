@@ -419,7 +419,7 @@ changes either; nor below 60 s with a multi-step API check selected, or below tw
 
 ## Team
 
-An owner can invite colleagues to the organization, up to the plan's seats (`max_team_members`: Free and Pro 1, Agency 5). An invitation is an emailed link, valid for 7 days, bound to one address. Whoever follows it signs in (or creates an account) with **that** address, which must be **verified**, and joins as a `member`. A member can see and manage monitors and incidents like any member; owner-only actions (billing, alert recipients, status page, maintenance, domains, branding, and the team itself) stay with the owner. An organization has exactly one owner, who cannot be removed and cannot leave.
+An owner can invite colleagues to the organization, up to the plan's seats (`max_team_members`: Free 1, Pro 3, Agency 5). An invitation is an emailed link, valid for 7 days, bound to one address. Whoever follows it signs in (or creates an account) with **that** address, which must be **verified**, and joins as a `member`. A member can see and manage monitors and incidents like any member; owner-only actions (billing, alert recipients, status page, maintenance, domains, branding, and the team itself) stay with the owner. An organization has exactly one owner, who cannot be removed and cannot leave.
 
 A pending invitation holds a seat, so an owner cannot send more invitations than there are seats. Accepting, canceling or letting one expire frees or uses the seat. If the plan shrinks (a downgrade) after an invitation was sent, nobody new can join until there is room; existing members are never removed automatically.
 

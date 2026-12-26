@@ -17,7 +17,7 @@ const json = (status: number, body: unknown) =>
 const free = { code: 'free', name: 'Free', monthly_price_cents: 0, max_monitors: 5, minimum_check_interval_seconds: 300, history_retention_days: 7, max_domains: 3, max_team_members: 1, max_regions: 1, max_workflows: 1, max_workflow_steps: 3, max_ai_analyses: 25 }
 const pro = {
   code: 'pro', name: 'Pro', monthly_price_cents: 1900, annual_price_cents: 19000, max_monitors: 50, minimum_check_interval_seconds: 60, history_retention_days: 90,
-  max_domains: 25, max_team_members: 1, max_regions: 3, maintenance_enabled: true, tcp_enabled: true, otlp_export_enabled: true, reports_enabled: true, api_write_enabled: true, ai_drafts_enabled: true, max_ai_analyses: 250,
+  max_domains: 25, max_team_members: 3, max_regions: 3, maintenance_enabled: true, tcp_enabled: true, otlp_export_enabled: true, reports_enabled: true, api_write_enabled: true, ai_drafts_enabled: true, max_ai_analyses: 250,
   max_client_links: 3,
 }
 const agency = {
@@ -85,14 +85,14 @@ describe('pricing cards stay in sync', () => {
       expect(cards.Free.slice(2)).toEqual(['5 monitors', 'Checks every 5 minutes, cron jobs every minute', '7 days of history', 'Checks from 1 HawkEye region', '25 AI root cause analyses a month'])
       expect(cards.Pro.slice(2)).toEqual([
         '50 monitors', 'Checks every 1 minute', '90 days of history', 'Checks from up to 3 HawkEye regions worldwide', '250 AI root cause analyses a month',
-        'Maintenance windows and quiet deploys from CI', 'TCP port monitors', 'API and Claude can make changes, not just read',
+        '3 team members, with two-factor sign-in you can require', 'Maintenance windows and quiet deploys from CI', 'TCP port monitors', 'API and Claude can make changes, not just read',
         'Checks sent as spans to your OpenTelemetry tracing',
         'Private pages for 3 clients, no login needed', 'Monthly PDF uptime reports',
         'AI-drafted incident updates',
       ])
       expect(cards.Agency.slice(2)).toEqual([
         '200 monitors', 'Checks every 1 minute', '365 days of history', 'Checks from up to 5 HawkEye regions worldwide', '1,000 AI root cause analyses a month',
-        '5 team members, with two-factor sign-in you can require', 'Status pages on your clients’ own domains', 'Reports with your name and logo',
+        '5 team members', 'Status pages on your clients’ own domains', 'Reports with your name and logo',
       ])
       // Features every plan has are said once, under the cards, not repeated on each.
       for (const card of Object.values(cards)) expect(card).not.toContain('Alerts that show what changed: status, headers and timings')

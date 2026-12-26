@@ -5,7 +5,7 @@ import { PlanComparison } from './PlanComparison'
 
 const free: Plan = { code: 'free', name: 'Free', monthly_price_cents: 0, max_monitors: 5, minimum_check_interval_seconds: 300, history_retention_days: 7, max_domains: 3, max_team_members: 1, max_regions: 1, max_status_pages: 1, max_workflows: 1, max_workflow_steps: 3, max_ai_analyses: 25 }
 const pro: Plan = {
-  code: 'pro', name: 'Pro', monthly_price_cents: 1900, max_monitors: 50, minimum_check_interval_seconds: 60, history_retention_days: 90, max_domains: 25, max_team_members: 1,
+  code: 'pro', name: 'Pro', monthly_price_cents: 1900, max_monitors: 50, minimum_check_interval_seconds: 60, history_retention_days: 90, max_domains: 25, max_team_members: 3,
   max_regions: 3, max_status_pages: 3, max_workflows: 5, max_workflow_steps: 10, maintenance_enabled: true, reports_enabled: true, api_write_enabled: true, ai_drafts_enabled: true, status_page_branding: true,
   max_ai_analyses: 250,
 }
@@ -25,7 +25,7 @@ describe('plan comparison table', () => {
     expect(cells('Fastest check interval')).toEqual(['5 minutes', '1 minute', '30 seconds'])
     expect(cells('History kept')).toEqual(['7 days', '90 days', '365 days'])
     expect(cells('Check locations per monitor')).toEqual(['1', '3', '5'])
-    expect(cells('Team members')).toEqual(['1', '1', '5'])
+    expect(cells('Team members')).toEqual(['1', '3', '5'])
     expect(cells('Multi-step API checks')).toEqual(['1, up to 3 steps', '5, up to 10 steps', '50, up to 10 steps'])
     expect(cells('AI root cause analyses per month')).toEqual(['25', '250', '1,000'])
     expect(cells('API and Claude (MCP) access')).toEqual(['Read and add monitors', 'Read and make changes', 'Read and make changes'])
