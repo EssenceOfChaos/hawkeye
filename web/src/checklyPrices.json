@@ -10,7 +10,9 @@
     },
     {
       "plan": "Team",
-      "monthly_cents": 8000
+      "monthly_cents": 8000,
+      "uptime_monitors": 75,
+      "api_runs": 100000
     }
   ],
   "addons": [

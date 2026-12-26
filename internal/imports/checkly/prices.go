@@ -36,7 +36,7 @@ var Prices = PriceList{
 	Source:    "https://www.checklyhq.com/pricing/",
 	Plans: []PlanPrice{
 		{Plan: "Starter", MonthlyCents: 2900, UptimeMonitors: 50, APIRuns: 25_000},
-		{Plan: "Team", MonthlyCents: 8000}, // what it includes hasn't been read, so Team accounts see no savings yet
+		{Plan: "Team", MonthlyCents: 8000, UptimeMonitors: 75, APIRuns: 100_000},
 	},
 	Addons: []AddonPrice{
 		{Addon: "communicate", Tier: "hobby"},

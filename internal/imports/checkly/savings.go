@@ -21,16 +21,39 @@ func (t Target) savings(a *Account) *imports.Savings {
 	if err != nil || t.Now.Sub(checked) > imports.MaxPriceAge {
 		return nil
 	}
-	cents, ok := listPrice(a)
-	if !ok || usesSMSOrPhone(a) { // HawkEye doesn't offer those alerts, so the prices don't compare like for like
+	if usesSMSOrPhone(a) { // HawkEye doesn't offer those alerts, so the prices don't compare like for like
 		return nil
 	}
 	p, n, ok := imports.CheapestFit(t.Plans, func(p plans.Plan) (int, bool) { return t.fits(a, p) })
-	if !ok || n == 0 || p.MonthlyPriceCents >= cents {
+	if !ok || n == 0 {
+		return nil
+	}
+	cents, ok := listPrice(t.movedPart(a, p))
+	if !ok || p.MonthlyPriceCents >= cents {
 		return nil
 	}
 	theirs, _ := planPrice(a.Plan)
 	return describe(theirs, cents, p, n, checked)
+}
+
+// movedPart is the account with each check in only as many locations as HawkEye's plan p would check it from. Checkly bills a parallel check
+// once per location, and the ones that don't move aren't something HawkEye does for less.
+func (t Target) movedPart(a *Account, p plans.Plan) *Account {
+	prev, _ := mapAccount(a, Target{Plan: p, Regions: t.Regions, Now: t.Now})
+	places := map[string]int{}
+	for _, it := range prev.Items {
+		if it.Monitor != nil {
+			places[it.Ref] = max(len(it.Monitor.Input.Regions), 1) // no regions means the primary alone
+		}
+	}
+	out := *a
+	out.Checks = slices.Clone(a.Checks)
+	for i, c := range out.Checks {
+		if n, ok := places[ref("monitor", c.ID)]; ok && len(c.Locations) > n {
+			out.Checks[i].Locations = c.Locations[:n]
+		}
+	}
+	return &out
 }
 
 func planPrice(name string) (PlanPrice, bool) {
@@ -81,7 +104,7 @@ func activeChecks(a *Account) []Check {
 }
 
 // fits maps the account for plan p, with the mapping's own rules, and reports whether p holds all of it (imports.Fits), every active check
-// moves, and the status pages, which don't move, could be made again there.
+// moves as often as it runs now, and the status pages, which don't move, could be made again there.
 func (t Target) fits(a *Account, p plans.Plan) (n int, ok bool) {
 	prev, _ := mapAccount(a, Target{Plan: p, Regions: t.Regions, Now: t.Now})
 	active := map[string]bool{}
@@ -90,6 +113,12 @@ func (t Target) fits(a *Account, p plans.Plan) (n int, ok bool) {
 	}
 	for _, it := range prev.Items {
 		if it.Outcome == imports.OutcomeCantMove && active[it.Ref] {
+			return 0, false
+		}
+	}
+	for _, q := range prev.Questions {
+		// Slowed on every plan, so not the same checks for less. Fits already refuses a plan too slow for the others.
+		if q.Reason == imports.ReasonWriteInterval && slices.ContainsFunc(q.About, func(r string) bool { return active[r] }) {
 			return 0, false
 		}
 	}

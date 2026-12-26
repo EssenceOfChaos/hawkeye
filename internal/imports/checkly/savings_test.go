@@ -101,6 +101,41 @@ func TestListPrice(t *testing.T) {
 	}
 }
 
+func TestTeamPrice(t *testing.T) {
+	for name, tc := range map[string]struct {
+		checks []Check
+		want   int
+	}{
+		"75 uptime monitors":     {copies(75, "URL", nil), 8000},
+		"76 uptime monitors":     {copies(76, "URL", nil), 9000},
+		"10 API checks a minute": {copies(10, "API", nil), 14800}, // 332,000 past the plan's 100,000: 34 blocks
+	} {
+		if got, ok := listPrice(&Account{Plan: "team", Checks: tc.checks}); !ok || got != tc.want {
+			t.Errorf("%s: %d %v, want %d", name, got, ok, tc.want)
+		}
+	}
+}
+
+// Checkly bills a parallel check once per location. Locations HawkEye wouldn't check from aren't part of what it does for less.
+func TestOnlyLocationsHawkEyeChecksFromArePriced(t *testing.T) {
+	from := func(codes ...string) func(c *Check) {
+		return func(c *Check) { c.Locations, c.RunParallel = codes, true }
+	}
+	for name, tc := range map[string]struct {
+		change func(c *Check)
+		want   int
+	}{
+		"both near HawkEye's":   {from("us-east-1", "eu-west-1"), 19700},
+		"one with none near":    {from("us-east-1", "ap-southeast-1"), 11100},
+		"two near the same one": {from("us-east-1", "us-east-2"), 11100},
+		"none near any":         {from("ap-southeast-1", "ap-southeast-2"), 11100},
+	} {
+		if s := compare(t, starter(copies(10, "API", tc.change)...)); s == nil || s.TheirMonthlyCents != tc.want {
+			t.Errorf("%s: %+v, want %d", name, s, tc.want)
+		}
+	}
+}
+
 func TestListPriceRoundsDown(t *testing.T) {
 	was := Prices
 	t.Cleanup(func() { Prices = was })
@@ -175,6 +210,9 @@ func TestNoSavings(t *testing.T) {
 		"a private location": base(add(plain(func(c *Check) { c.PrivateLocations = []string{"p"} }))),
 		"a check every 10 seconds": base(add(plain(func(c *Check) {
 			c.Frequency, c.FrequencyOffset = ptr(0), 10
+		}))),
+		"a POST every minute": base(add(plain(func(c *Check) { // HawkEye sends one every 5 minutes at most, on any plan
+			c.Frequency, c.Request = ptr(1), &Request{Method: "POST", URL: "https://example.com/orders"}
 		}))),
 		"SMS in use": base(func(a *Account) {
 			a.Channels = []Channel{{Type: "SMS", Subscriptions: []Subscription{{CheckID: ptr("API0"), Activated: true}}}}
@@ -263,6 +301,15 @@ func TestAPortCheckNeedsAPaidPlan(t *testing.T) {
 	port := recorded(t, "tcp", func(c *Check) { c.Request.Port = 22 })
 	if s := compare(t, starter(port)); s == nil || s.HawkEyePlan != "pro" || s.Monitors != 1 {
 		t.Errorf("%+v", s)
+	}
+}
+
+func TestAFastWriteThatIsOffDoesNotHideSavings(t *testing.T) {
+	write := plain(func(c *Check) {
+		c.ID, c.Activated, c.Frequency, c.Request = "w", false, ptr(1), &Request{Method: "POST", URL: "https://example.com/orders"}
+	})
+	if compare(t, starter(append(copies(10, "API", nil), write)...)) == nil {
+		t.Error("a POST check that is off hid the savings")
 	}
 }
 
