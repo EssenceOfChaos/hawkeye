@@ -11,7 +11,7 @@ const json = (status: number, body: unknown) =>
 
 const plans = [
   { code: 'free', name: 'Free', monthly_price_cents: 0, max_monitors: 5, minimum_check_interval_seconds: 300, history_retention_days: 7, max_domains: 3, max_team_members: 1 },
-  { code: 'pro', name: 'Pro', monthly_price_cents: 1900, max_monitors: 50, minimum_check_interval_seconds: 60, history_retention_days: 90, max_domains: 25, max_team_members: 1 },
+  { code: 'pro', name: 'Pro', monthly_price_cents: 1900, max_monitors: 50, minimum_check_interval_seconds: 60, history_retention_days: 90, max_domains: 25, max_team_members: 3 },
 ]
 
 function renderLanding(fetchImpl: (url: string) => Promise<Response>) {
@@ -39,14 +39,13 @@ describe('LandingPage', () => {
     expect(screen.queryByRole('button', { name: 'Get notified about Private locations' })).not.toBeInTheDocument()
   })
 
-  it('advertises team seats only on a plan that has more than one, with the number from the plans table', async () => {
+  it('advertises team seats only on plans that add some, with the number from the plans table', async () => {
     const withSeats = [plans[0], plans[1], { code: 'agency', name: 'Agency', monthly_price_cents: 5900, max_monitors: 200, minimum_check_interval_seconds: 60, history_retention_days: 365, max_domains: 100, max_team_members: 5 }]
     renderLanding((url) => (url.includes('/plans') ? json(200, { plans: withSeats }) : json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })))
     await screen.findByText('200 monitors')
     const cards = document.querySelector('ul.plans') as HTMLElement
-    expect(within(cards).getAllByText(/team members/)).toHaveLength(1)
-    expect(within(cards).getByText('5 team members, with two-factor sign-in you can require')).toBeInTheDocument()
-    expect([...cards.querySelectorAll('.plan-plus')].map((e) => e.textContent)).toEqual(['Everything in Pro, plus:'])
+    expect(within(cards).getAllByText(/team members/).map((e) => e.textContent)).toEqual(['3 team members, with two-factor sign-in you can require', '5 team members'])
+    expect([...cards.querySelectorAll('.plan-plus')].map((e) => e.textContent)).toEqual(['Everything in Free, plus:', 'Everything in Pro, plus:'])
   })
 
   it('lists reports on a plan only when that plan includes them', async () => {
@@ -73,8 +72,10 @@ describe('LandingPage', () => {
     // Paid checkout is not built yet, so the page must not pretend it is.
     expect(screen.getByRole('button', { name: /open soon/i })).toBeDisabled()
     expect(screen.getAllByRole('link', { name: 'Create free account' }).length).toBeGreaterThan(0)
-    // Features that are not built (CSV exports, priority support, SMS) must not be advertised, and neither may team seats on plans that are for one person.
-    expect(screen.queryByText(/priority support|team members|csv export/i)).not.toBeInTheDocument()
+    // Features that are not built (CSV exports, priority support, SMS) must not be advertised, and neither may team seats on Free, which is for one person.
+    expect(screen.queryByText(/priority support|csv export/i)).not.toBeInTheDocument()
+    expect(document.querySelector('ul.plans > li')).toHaveTextContent('5 monitors')
+    expect(document.querySelector('ul.plans > li')).not.toHaveTextContent(/team members/)
     expect(screen.getByRole('heading', { level: 1, name: 'Know your site is down before your customers do' })).toBeInTheDocument()
   })
 

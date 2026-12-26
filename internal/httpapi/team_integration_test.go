@@ -247,6 +247,24 @@ func TestSendingAgainReplacesTheLinkAndExpiredLinksFail(t *testing.T) {
 	}
 }
 
+func TestProHasThreeSeats(t *testing.T) {
+	e, owner, org := teamEnv(t)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE subscriptions SET plan_id = (SELECT id FROM plans WHERE code = 'pro') WHERE organization_id = $1`, org); err != nil {
+		t.Fatal(err)
+	}
+	// The owner holds one, and each pending invitation another.
+	e.invite(t, owner, org, "p1@example.com")
+	e.invite(t, owner, org, "p2@example.com")
+	r := owner.call("POST", "/api/v1/organizations/"+org+"/invitations", map[string]string{"email": "p3@example.com"})
+	if r.Status != 403 || errCode(r) != "PLAN_LIMIT_REACHED" {
+		t.Fatalf("third invitation: %d %v", r.Status, r.Body)
+	}
+	d := r.Body["error"].(map[string]any)["details"].(map[string]any)
+	if d["limit_type"] != "team_members" || d["limit"] != float64(3) || d["used"] != float64(3) {
+		t.Fatalf("details: %v", d)
+	}
+}
+
 func TestSeatsAreLimitedByPlanAndPendingInvitationsHoldOne(t *testing.T) {
 	e, owner, org := teamEnv(t)
 	// Agency has 5 seats and the owner holds one.
@@ -283,22 +301,17 @@ func TestSeatsAreLimitedByPlanAndPendingInvitationsHoldOne(t *testing.T) {
 	}
 }
 
-func TestFreeAndProOwnersCannotInvite(t *testing.T) {
-	for _, plan := range []string{"free", "pro"} {
-		e := newEnv(t, 1000)
-		owner, org := e.register(t, "solo@example.com")
-		e.verify(t, owner, "solo@example.com")
-		if _, err := e.pool.Exec(t.Context(), `UPDATE subscriptions SET plan_id = (SELECT id FROM plans WHERE code = $1)`, plan); err != nil {
-			t.Fatal(err)
-		}
-		r := owner.call("POST", "/api/v1/organizations/"+org+"/invitations", map[string]string{"email": "friend@example.com"})
-		if r.Status != 403 || errCode(r) != "PLAN_LIMIT_REACHED" || !strings.Contains(r.Body["error"].(map[string]any)["message"].(string), "one person") {
-			t.Fatalf("%s: %d %v", plan, r.Status, r.Body)
-		}
-		for _, m := range e.mail.Messages() {
-			if m.To == "friend@example.com" {
-				t.Fatalf("%s: nothing may be sent when the plan has no seat", plan)
-			}
+func TestFreeOwnersCannotInvite(t *testing.T) {
+	e := newEnv(t, 1000)
+	owner, org := e.register(t, "solo@example.com")
+	e.verify(t, owner, "solo@example.com")
+	r := owner.call("POST", "/api/v1/organizations/"+org+"/invitations", map[string]string{"email": "friend@example.com"})
+	if r.Status != 403 || errCode(r) != "PLAN_LIMIT_REACHED" || !strings.Contains(r.Body["error"].(map[string]any)["message"].(string), "one person") {
+		t.Fatalf("free: %d %v", r.Status, r.Body)
+	}
+	for _, m := range e.mail.Messages() {
+		if m.To == "friend@example.com" {
+			t.Fatal("nothing may be sent when the plan has no seat")
 		}
 	}
 }

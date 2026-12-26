@@ -29,7 +29,7 @@ const json = (status: number, body: unknown) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
 
 const free = { code: 'free', name: 'Free', monthly_price_cents: 0, max_monitors: 5, minimum_check_interval_seconds: 300, history_retention_days: 7 }
-const pro = { code: 'pro', name: 'Pro', monthly_price_cents: 1900, max_monitors: 50, minimum_check_interval_seconds: 60, history_retention_days: 90 }
+const pro = { code: 'pro', name: 'Pro', monthly_price_cents: 1900, max_monitors: 50, minimum_check_interval_seconds: 60, history_retention_days: 90, max_team_members: 3 }
 const agency = { code: 'agency', name: 'Agency', monthly_price_cents: 5900, max_monitors: 200, minimum_check_interval_seconds: 60, history_retention_days: 365, max_team_members: 5 }
 
 function sub(o: object = {}) {
@@ -152,10 +152,10 @@ describe('BillingPage', () => {
     expect(screen.getByRole('button', { name: 'Choose Agency' })).toBeDisabled()
   })
 
-  it('lists team seats on the plan that has them, and only there', async () => {
+  it('lists team seats on the plans that have them, and only there', async () => {
     setup({})
-    expect(await screen.findByText('5 team members, with two-factor sign-in you can require')).toBeInTheDocument()
-    expect(within(document.querySelector('ul.plans') as HTMLElement).getAllByText(/team members/)).toHaveLength(1)
+    expect(await screen.findByText('3 team members, with two-factor sign-in you can require')).toBeInTheDocument()
+    expect(within(document.querySelector('ul.plans') as HTMLElement).getAllByText(/team members/).map((e) => e.textContent)).toEqual(['3 team members, with two-factor sign-in you can require', '5 team members'])
   })
 
   it('shows members a read-only view', async () => {

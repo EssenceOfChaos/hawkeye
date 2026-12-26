@@ -35,7 +35,7 @@
     "max_monitors": 50,
     "minimum_check_interval_seconds": 60,
     "history_retention_days": 90,
-    "max_team_members": 1,
+    "max_team_members": 3,
     "reports_enabled": true,
     "branded_reports_enabled": false,
     "maintenance_enabled": true,

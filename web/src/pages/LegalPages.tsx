@@ -436,7 +436,7 @@ export function PrivacyPage() {
 export function TermsPage() {
   return (
     <Shell title="HawkEye Terms and Conditions" draft={false}>
-      <p><strong>Effective date:</strong> October 14, 2026<br /><strong>Last updated:</strong> December 17, 2026</p>
+      <p><strong>Effective date:</strong> October 14, 2026<br /><strong>Last updated:</strong> December 26, 2026</p>
       <p>
         These Terms and Conditions (“Terms”) govern access to and use of the HawkEye website, applications, and website-monitoring services (together, the “Service”).
       </p>
@@ -529,7 +529,7 @@ export function TermsPage() {
       </p>
       <ul>
         <li><strong>Free:</strong> up to 5 monitors, checks every 5 minutes, and 7 days of monitoring history.</li>
-        <li><strong>Pro:</strong> up to 50 monitors, checks every minute, and 90 days of monitoring history.</li>
+        <li><strong>Pro:</strong> up to 50 monitors, checks every minute, 90 days of monitoring history, and up to 3 team members (you and up to two invited colleagues).</li>
         <li><strong>Agency:</strong> up to 200 monitors, checks as often as every 30 seconds, 365 days of monitoring history, and up to 5 team members (you and up to four invited colleagues).</li>
       </ul>
       <p>

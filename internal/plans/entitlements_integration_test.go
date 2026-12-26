@@ -35,6 +35,16 @@ func addMonitors(t *testing.T, pool *pgxpool.Pool, org uuid.UUID, n int) {
 	}
 }
 
+func addMembers(t *testing.T, pool *pgxpool.Pool, org uuid.UUID, n int) {
+	t.Helper()
+	for range n {
+		if _, err := pool.Exec(t.Context(), `WITH u AS (INSERT INTO users (email, password_hash) VALUES ($2, 'x') RETURNING id)
+			INSERT INTO organization_members (organization_id, user_id, role) SELECT $1, id, 'member' FROM u`, org, uuid.NewString()+"@example.com"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestEntitlementsByPlanAndStatus(t *testing.T) {
 	pool := testutil.NewPool(t)
 	svc := plans.NewService("http://app.test")
@@ -152,9 +162,43 @@ func TestCheckIntervalAndTeamLimits(t *testing.T) {
 	if err := svc.CanAddTeamMember(t.Context(), pool, free); !errors.As(err, &le) || le.Kind != plans.LimitTeamMembers {
 		t.Fatalf("free allows 1 member: %v", err)
 	}
+	pro := newOrg(t, pool, "pro", "active")
+	for used := range 3 {
+		if err := svc.CanAddTeamMember(t.Context(), pool, pro); err != nil {
+			t.Fatalf("pro with %d members: %v", used, err)
+		}
+		addMembers(t, pool, pro, 1)
+	}
+	if err := svc.CanAddTeamMember(t.Context(), pool, pro); !errors.As(err, &le) || le.Kind != plans.LimitTeamMembers || le.Limit != 3 {
+		t.Fatalf("pro allows 3 members: %v", err)
+	}
 	agency := newOrg(t, pool, "agency", "active")
 	if err := svc.CanAddTeamMember(t.Context(), pool, agency); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A smaller plan never removes anyone: the people stay, and nobody new can be invited.
+func TestMembersStayWhenThePlanShrinks(t *testing.T) {
+	pool := testutil.NewPool(t)
+	svc := plans.NewService("")
+	for _, c := range []struct {
+		from, to       string
+		members, limit int
+	}{{"agency", "pro", 4, 3}, {"pro", "free", 3, 1}} {
+		org := newOrg(t, pool, c.from, "active")
+		addMembers(t, pool, org, c.members)
+		if _, err := pool.Exec(t.Context(), `UPDATE subscriptions SET plan_id = (SELECT id FROM plans WHERE code = $2) WHERE organization_id = $1`, org, c.to); err != nil {
+			t.Fatal(err)
+		}
+		var le *plans.LimitError
+		if err := svc.CanInviteTeamMember(t.Context(), pool, org); !errors.As(err, &le) || le.Kind != plans.LimitTeamMembers || le.Limit != c.limit {
+			t.Errorf("%s to %s: inviting should be refused at %d: %v", c.from, c.to, c.limit, err)
+		}
+		var n int
+		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM organization_members WHERE organization_id = $1`, org).Scan(&n); err != nil || n != c.members {
+			t.Errorf("%s to %s: %d members, want %d (%v)", c.from, c.to, n, c.members, err)
+		}
 	}
 }
 

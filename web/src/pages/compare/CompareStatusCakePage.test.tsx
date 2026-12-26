@@ -48,11 +48,14 @@ describe('CompareStatusCakePage', () => {
     expect(document.body.textContent).toContain(`StatusCake Superior does include more monitors: ${STATUSCAKE.superior.monitors} against ${pro.max_monitors}`)
   })
 
-  it('gives StatusCake its due: more monitors, page speed, servers, locations, SMS and seats', () => {
+  it('gives StatusCake its due: more monitors, page speed, servers, locations and SMS', () => {
     renderPage()
-    for (const name of ['More monitors', 'Page speed monitoring', 'Server monitoring', 'More locations', 'SMS alerts', 'More team members']) {
+    for (const name of ['More monitors', 'Page speed monitoring', 'Server monitoring', 'More locations', 'SMS alerts']) {
       expect(screen.getByRole('heading', { name })).toBeInTheDocument()
     }
+    // StatusCake Superior includes 2 people and HawkEye Pro 3, so seats are in the table, not among its advantages.
+    expect(screen.queryByRole('heading', { name: 'More team members' })).not.toBeInTheDocument()
+    expect(row('Team members')[0]).toHaveTextContent('32')
     expect(row('Cron job monitoring')[0]).toHaveTextContent('IncludedIncluded (push tests)')
   })
 
