@@ -1,6 +1,6 @@
 # Plan: import from Checkly
 
-Status: **approved** (2026-12-26), not built. Build plans: `docs/superpowers/plans/2026-12-26-pro-seats.md`, then `2026-12-26-checkly-import.md`. Builds on the UptimeRobot import
+Status: **built** (2026-12-26), not released: still to do is the check by hand on the owner's account and on a paid one (*Tests*, last line). Build plans: `docs/superpowers/plans/2026-12-26-pro-seats.md`, then `2026-12-26-checkly-import.md`. Builds on the UptimeRobot import
 (`docs/plan-uptimerobot-import.md`) and its price comparison (`docs/plan-uptimerobot-savings.md`), which must be merged first.
 
 A Checkly customer pastes an API key on a HawkEye page. HawkEye reads the account, shows what will move, asks about what doesn't move exactly, and
@@ -115,7 +115,7 @@ Read from a Hobby account, with switched-off test items made for it and then del
 | Header and response time assertions | none | Listed on the monitor as not moved |
 | Degraded response time | `slow_threshold_ms` | When below the timeout; otherwise dropped with a note |
 | Maximum response time | `timeout_seconds` | Rounded up to a second and capped at HawkEye's limit (30 seconds and half the interval), with a note |
-| `shouldFail` (the check passes when the request fails) | none | Can't move |
+| `shouldFail` | `expected_status_codes` | On API and URL checks it lets 4xx and 5xx answers pass while assertions still apply (Checkly's docs, corrected 2026-12-26), so it moves as the accepted statuses. Without it a status of 400 or above fails, whatever the assertions say. On other checks: can't move |
 | Setup and teardown scripts, on the check or its group (read from the group: they aren't merged) | none | Can't move: without them the request is usually not signed in |
 | `followRedirects: false`, `skipSSL: true`, IPv6 only | none | Moves with a note, as for UptimeRobot |
 | Locations | HawkEye's regions | The nearest of New York, Amsterdam and Los Angeles, up to the plan's number. A note names locations with nothing nearby, such as Singapore and Sydney |
@@ -173,6 +173,9 @@ Shown only when **all** of these hold:
 - extra uptime monitors past the plan's number, at $10 per 25;
 - extra API runs past the plan's number, at $2.00 per 10,000, part blocks rounded up. A check that runs from its locations in parallel counts one
   run per location; otherwise one run per interval.
+
+Only locations HawkEye would check from are counted for a parallel check, and an active POST, PUT, PATCH or DELETE check that HawkEye would slow to
+every 5 minutes means no savings: neither is the same checks for less (added while building, 2026-12-26).
 
 Paused checks don't count toward Checkly's price, but do count toward HawkEye's monitor limit. Both choices keep the savings low. Checkly's total and
 the savings are each rounded down to whole dollars.

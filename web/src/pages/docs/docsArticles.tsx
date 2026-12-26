@@ -1550,7 +1550,7 @@ export function MoveFromCheckly() {
       <ul>
         <li><strong>Assertions:</strong> status codes, JSON values and text in the body move where HawkEye has the same rule. Every one that doesn’t move is listed on its monitor.</li>
         <li><strong>Groups:</strong> each check keeps the address, headers, sign-in and assertions it gets from its group, and the group’s name becomes a tag.</li>
-        <li><strong>Variables:</strong> replaced by their values. Checkly doesn’t share the value of a secret, so a monitor that uses one arrives paused, and the summary says what to enter.</li>
+        <li><strong>Variables:</strong> replaced by their values. Checkly doesn’t share the value of a secret, so a monitor that uses one arrives paused, and the summary says what to enter. A locked value is kept only as the monitor’s credential; used anywhere else, it is left out for you to add.</li>
         <li><strong>Locations:</strong> the nearest HawkEye locations, up to your plan’s number.</li>
       </ul>
 
@@ -1562,7 +1562,7 @@ export function MoveFromCheckly() {
         <li><strong>Webhooks</strong> now receive HawkEye’s signed JSON. Each signing secret is shown once in the summary: store it where your receiver can read it.</li>
       </ul>
       <p>
-        TCP monitors and maintenance windows need the Pro or Agency plan. Only the organization’s owner can add alert destinations and maintenance windows;
+        TCP monitors and maintenance windows need the Pro or Agency plan. HawkEye repeats windows daily or weekly, and offers a monthly one as weekly. Only the organization’s owner can add alert destinations and maintenance windows;
         a member’s import lists them as not imported, and the owner can import again later. Importing again never duplicates what is already in HawkEye.
       </p>
 
@@ -1576,10 +1576,11 @@ export function MoveFromCheckly() {
       <h2 id="not-yet">What doesn’t move yet</h2>
       <ul>
         <li>Browser, Playwright and multi-step checks, and any check with a setup or teardown script. You can rebuild a multi-step check as a <Link to="/docs/api-workflows">multi-step API check</Link>.</li>
-        <li>Checks that run only from a private location. HawkEye has its own <Link to="/docs/private-locations">private locations</Link>.</li>
+        <li>Checks that run from a private location. HawkEye has its own <Link to="/docs/private-locations">private locations</Link>.</li>
         <li>gRPC and traceroute checks, port and DNS checks that expect to fail, and DNS records other than A, AAAA, MX, NS and TXT.</li>
         <li>Status pages: Checkly’s list services that aren’t linked to checks. Make a new one in HawkEye and choose its monitors.</li>
-        <li>SMS and phone alerts, and your check history, which stays in Checkly.</li>
+        <li>SMS, phone, PagerDuty and Opsgenie channels, and Slack through Checkly’s own app. HawkEye alerts Slack and PagerDuty too: add those on the <strong>Alerts</strong> page.</li>
+        <li>Your check history, which stays in Checkly.</li>
       </ul>
       <p>Checkly keeps checking until you turn its checks off. Run both for a day if you like, then switch them off in Checkly.</p>
 

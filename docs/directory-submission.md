@@ -80,6 +80,7 @@ Metadata Documents later would let Claude Code and custom connectors connect by 
      (`create_monitor`), "Schedule maintenance tonight at 2am for 30 minutes" (`schedule_maintenance`)
    - "Move my monitors from UptimeRobot" (`start_import`; on the page, paste a read-only key from a test UptimeRobot account), then "show me the
      preview" (`get_import_preview`) and answer its questions to apply it (`apply_import`, Claude asks first); delete what it made afterward
+     ("Move my checks from Checkly" works the same way, with a test Checkly account)
    - "Post an update on that incident" (`post_incident_update`, Claude asks first), then delete it and the maintenance window
      (`delete_incident_update`, `delete_maintenance_window`, Claude asks first)
 

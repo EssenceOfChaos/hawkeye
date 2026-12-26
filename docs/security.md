@@ -312,11 +312,16 @@ run once per feature, and is recorded in the staff member's security log.
 
 ## Imports from other services
 
-- **The other service's key** (`POST /imports/uptimerobot`) must be read-only: before reading, HawkEye asks UptimeRobot to change a monitor that
+- **An UptimeRobot key** (`POST /imports/uptimerobot`) must be read-only: before reading, HawkEye asks UptimeRobot to change a monitor that
   can't exist, and refuses a key that isn't told "no write rights". The key is used for the reads in that one request and dropped; it is never
   stored, logged, sent to analytics or returned (a test sends keys and checks the log and every response). The endpoints are session-only, so a
-  key is only typed on a HawkEye page, and previews are limited to 10 an hour per organization so the endpoint can't hammer UptimeRobot.
-- **Requests go only to UptimeRobot's API** (`https://api.uptimerobot.com/v3`): next-page links pointing anywhere else are refused.
+  key is only typed on a HawkEye page, and previews are limited to 10 an hour per organization across both services, so the endpoints can't hammer either.
+- **A Checkly key** (`POST /imports/checkly`) may be able to make changes, because Checkly offers read-only keys only on paid plans. HawkEye sends only
+  GET requests with it, handles it like the UptimeRobot key (used in the one request and dropped), and tells the person to delete it afterward.
+- **Requests go only to the service's own API** (`https://api.uptimerobot.com/v3`, `https://api.checklyhq.com`). UptimeRobot's
+  next-page links pointing anywhere else are refused; Checkly's pages are asked for by number, so no address from it is followed.
+- **Checkly scripts are dropped while reading**: never stored, logged or shown. Locked variables and basic auth passwords arrive in plain text from its
+  API, so they are treated as credentials (next line).
 - **Credentials an import moves** (monitor passwords and tokens, webhook and chat URLs) are never in the preview. They are sealed with
   `SECRETS_ENCRYPTION_KEY`, bound to the import's ID, and cleared when the import is applied or, if it never is, by retention a day after the 24-hour preview
   expires (so at most about two days); once applied they are
