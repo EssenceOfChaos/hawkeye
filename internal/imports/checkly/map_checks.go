@@ -112,7 +112,7 @@ func (m *mapper) draft(c Check) imports.Item {
 		it.Changes = append(it.Changes, imports.Change{
 			Text: "Its group couldn't be read, so it starts paused: check that the group is on in Checkly and runs no script, then resume it."})
 	}
-	if (c.Muted || g.Muted) && !in.Paused {
+	if (c.Muted || g.Muted) && !in.Paused && c.Type != "HEARTBEAT" { // heartbeats start paused
 		it.Changes = append(it.Changes, imports.Change{Text: "It is muted in Checkly. HawkEye has no mute, so it will alert."})
 	}
 	return it

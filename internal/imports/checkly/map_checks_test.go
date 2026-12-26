@@ -601,6 +601,13 @@ func TestDeactivatedIsPaused(t *testing.T) {
 	}
 }
 
+func TestAMutedHeartbeatIsNotSaidToAlert(t *testing.T) {
+	it, _, _ := mapOne(t, proPlan, recorded(t, "heartbeat", func(c *Check) { c.Muted = true }))
+	if changed(it, "it will alert") {
+		t.Errorf("it starts paused, so it won't alert yet: %+v", it.Changes)
+	}
+}
+
 func TestMutedMovesActiveWithANote(t *testing.T) {
 	it, _, _ := mapOne(t, proPlan, plain(func(c *Check) { c.Muted = true }))
 	if it.Paused || it.Outcome != imports.OutcomeChanged || !changed(it, "muted") {
