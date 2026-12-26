@@ -1,6 +1,11 @@
 // Imports from other monitoring services (docs/plan-uptimerobot-import.md): the shapes the API returns for a stored import, and small helpers
 // the import page uses to show them. Credentials never appear in these shapes: the server keeps them apart from the preview.
 
+const SERVICE_NAMES: Record<string, string> = { uptimerobot: 'UptimeRobot', checkly: 'Checkly' }
+
+/** A service's name from its ID in an import (internal/imports/sources.go). */
+export const serviceName = (source: string): string => SERVICE_NAMES[source] ?? source
+
 export type ImportOutcome = 'as_is' | 'changed' | 'ask' | 'cant_move'
 export type ImportKind = 'monitor' | 'destination' | 'maintenance_window' | 'status_page'
 

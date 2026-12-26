@@ -326,6 +326,7 @@ export function MonitorsPage() {
           ) : (
             <Link to="/monitors/import/uptimerobot">Import from UptimeRobot</Link>
           )}
+          <span aria-hidden="true"> · </span><Link to="/monitors/import/checkly">Import from Checkly</Link>
           <span aria-hidden="true"> · </span><Link to="/monitors/import">Import from OpenAPI or Postman</Link>
           <span aria-hidden="true"> · </span><Link to="/monitors/new?type=heartbeat">Monitor a cron job</Link>
           <span aria-hidden="true"> · </span><Link to="/monitors/new?type=dns">Monitor a DNS record</Link>

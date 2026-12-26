@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router'
 import { api, ApiError } from '../api'
 import { trackEvent } from '../analytics'
 import { useAuth } from '../auth'
@@ -14,19 +14,39 @@ import { defaultAnswers, expired, sections, type ImportResult, type StoredImport
 /** How long the page keeps checking on an apply whose response it didn't get: as long as the server lets one run. */
 const WAIT_LIMIT_MS = 10 * 60 * 1000
 
-type Phase = 'loading' | 'key' | 'reading' | 'preview' | 'applying' | 'waiting' | 'summary'
+type Phase = 'loading' | 'key' | 'choose' | 'reading' | 'preview' | 'applying' | 'waiting' | 'summary'
 
 const errorMessage = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
 
-/**
- * "Import from UptimeRobot" (docs/plan-uptimerobot-import.md): the person pastes a read-only UptimeRobot key, HawkEye reads the account and
- * stores a preview (the key isn't kept), the person answers its questions and unticks what they don't want, and applies it once. The import's
- * ID is kept in the address, so a reload, a second tab or a link from Claude reopens it. If an apply's response is lost, the page reads the
- * import and waits for its result rather than saying it failed: the server finishes an apply that has started.
- */
 const TOO_LONG = 'It’s taking longer than expected. Reload this page to check again.'
 
-export function UptimeRobotImportPage({ pollMs = 3000 }: { pollMs?: number }) {
+/** One of the accounts a key can see. */
+interface AccountChoice {
+  id: string
+  name: string
+}
+
+export interface ImportPageProps {
+  /** The service's ID in the API ("uptimerobot"): where the key is posted. */
+  source: string
+  title: string
+  intro: ReactNode
+  keyLabel: string
+  keyHint: string
+  /** Shown under the key form. */
+  footer: ReactNode
+  /** How often to check on an apply whose response was lost. */
+  pollMs?: number
+}
+
+/**
+ * Importing from another monitoring service (docs/plan-uptimerobot-import.md, docs/plan-checkly-import.md): the person pastes an API key,
+ * chooses an account if the key sees several, HawkEye reads it and stores a preview (the key isn't kept), the person answers its questions and
+ * unticks what they don't want, and applies it once. The import's ID is kept in the address, so a reload, a second tab or a link from Claude
+ * reopens it. If an apply's response is lost, the page reads the import and waits for its result rather than saying it failed: the server
+ * finishes an apply that has started.
+ */
+export function ImportPage({ source, title, intro, keyLabel, keyHint, footer, pollMs = 3000 }: ImportPageProps) {
   const { user, organization } = useAuth()
   const isOwner = organization?.role === 'owner'
   const verified = Boolean(user?.email_verified_at)
@@ -36,6 +56,9 @@ export function UptimeRobotImportPage({ pollMs = 3000 }: { pollMs?: number }) {
   const [phase, setPhase] = useState<Phase>(initialID.current ? 'loading' : 'key')
   const [key, setKey] = useState('')
   const [keyError, setKeyError] = useState<string | undefined>()
+  const [accounts, setAccounts] = useState<AccountChoice[]>([])
+  const [account, setAccount] = useState('')
+  const chosen = accounts.length > 0
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [stored, setStored] = useState<StoredImport | null>(null)
@@ -62,6 +85,10 @@ export function UptimeRobotImportPage({ pollMs = 3000 }: { pollMs?: number }) {
 
   const startOver = (message: string | null) => {
     setStored(null)
+    setKey('')
+    setAccounts([])
+    setAccount('')
+    setError(null)
     setNotice(message)
     setPhase('key')
     setParams({}, { replace: true })
@@ -115,16 +142,29 @@ export function UptimeRobotImportPage({ pollMs = 3000 }: { pollMs?: number }) {
     setNotice(null)
     setPhase('reading')
     try {
-      const st = await api<StoredImport>('POST', '/imports/uptimerobot', { key: key.trim() })
+      const st = await api<StoredImport>('POST', `/imports/${source}`, { key: key.trim(), account_id: account || undefined })
       setKey('')
+      setAccounts([])
+      setAccount('')
       setParams({ import: st.id }, { replace: true })
       const s = sections(st.preview)
-      trackEvent('import_uptimerobot_read', { items: String(st.preview.items.length), questions: String(st.preview.questions.length),
+      trackEvent(`import_${source}_read`, { items: String(st.preview.items.length), questions: String(st.preview.questions.length),
         cant_move: String(s.cantMove.length) })
       show(st)
     } catch (err) {
-      setPhase('key')
-      if (err instanceof ApiError && err.fields.key) setKeyError(err.fields.key)
+      if (err instanceof ApiError && err.code === 'CHOOSE_ACCOUNT') {
+        setAccounts((err.details.accounts as AccountChoice[] | undefined) ?? [])
+        setPhase('choose')
+        return
+      }
+      setPhase(chosen ? 'choose' : 'key')
+      if (err instanceof ApiError && err.fields.account_id) setError(err.fields.account_id)
+      else if (err instanceof ApiError && err.fields.key) {
+        setAccounts([])
+        setAccount('')
+        setPhase('key')
+        setKeyError(err.fields.key)
+      }
       else setError(errorMessage(err))
     }
   }
@@ -149,7 +189,7 @@ export function UptimeRobotImportPage({ pollMs = 3000 }: { pollMs?: number }) {
     setPhase('applying')
     try {
       const res = await api<ImportResult>('POST', `/imports/${stored.id}/apply`, { answers, leave })
-      trackEvent('import_uptimerobot', { created: String(res.created.length), existing: String(res.existing.length), failed: String(res.failed.length) })
+      trackEvent(`import_${source}`, { created: String(res.created.length), existing: String(res.existing.length), failed: String(res.failed.length) })
       setResult(res)
       setPhase('summary')
     } catch (err) {
@@ -176,29 +216,46 @@ export function UptimeRobotImportPage({ pollMs = 3000 }: { pollMs?: number }) {
     <>
       <div className="row">
         <PageIcon src={brand.icons.monitors} />
-        <h1>Import from UptimeRobot</h1>
+        <h1>{title}</h1>
       </div>
 
-      {(phase === 'key' || phase === 'reading') && (
+      {(phase === 'key' || (phase === 'reading' && !chosen)) && (
         <>
-          <p>
-            HawkEye reads your UptimeRobot monitors, alert contacts, maintenance windows and status pages, shows what will move and asks about
-            anything that doesn’t move exactly. Nothing is created until you press Import. Your uptime history stays in UptimeRobot.
-          </p>
+          <p>{intro}</p>
           {notice && <Alert tone="info">{notice}</Alert>}
           {/* A plain field, not a password one: browsers and password managers would offer to save the key as the HawkEye password. */}
           <form className="card narrow-left" onSubmit={(e) => void read(e)}>
-            <Field label="UptimeRobot read-only API key" type="text" autoComplete="off" spellCheck={false} autoCapitalize="off"
+            <Field label={keyLabel} type="text" autoComplete="off" spellCheck={false} autoCapitalize="off"
               data-1p-ignore="" data-lpignore="true" data-bwignore="" data-form-type="other" required value={key}
               onChange={(e) => setKey(e.target.value)} error={keyError}
-              hint="In UptimeRobot: Integrations & API → API → Read-only API key. HawkEye uses it once to read your account and doesn’t keep it." />
+              hint={keyHint} />
             {error && <Alert>{error}</Alert>}
             <button className="primary" type="submit" disabled={phase === 'reading' || key.trim() === ''}>
               {phase === 'reading' ? 'Reading your account…' : 'Read my account'}
             </button>
           </form>
-          <p className="hint">Moving an API instead? <Link to="/monitors/import">Import from OpenAPI or Postman</Link>.</p>
+          <p className="hint">{footer}</p>
         </>
+      )}
+
+      {(phase === 'choose' || (phase === 'reading' && chosen)) && (
+        <form className="card narrow-left" onSubmit={(e) => void read(e)}>
+          <fieldset className="import-question import-accounts">
+            <legend>Which account do you want to move?</legend>
+            {accounts.map((a) => (
+              <label key={a.id} className="import-option">
+                <input type="radio" name="import-account" value={a.id} checked={account === a.id} onChange={() => setAccount(a.id)} /> {a.name}
+              </label>
+            ))}
+          </fieldset>
+          {error && <Alert>{error}</Alert>}
+          <div className="row">
+            <button className="primary" type="submit" disabled={phase === 'reading' || account === ''}>
+              {phase === 'reading' ? 'Reading your account…' : 'Read this account'}
+            </button>
+            <button type="button" onClick={() => startOver(null)} disabled={phase === 'reading'}>Start over</button>
+          </div>
+        </form>
       )}
 
       {phase === 'loading' && <p className="hint">Loading the import…</p>}

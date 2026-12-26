@@ -10,6 +10,7 @@ import (
 
 	"hawkeye/internal/audit"
 	"hawkeye/internal/imports"
+	"hawkeye/internal/imports/checkly"
 	"hawkeye/internal/imports/uptimerobot"
 )
 
@@ -21,11 +22,11 @@ import (
 const maxPreviewItems = 200
 
 type StartImportInput struct {
-	Source string `json:"source" jsonschema:"the service to move from; only uptimerobot for now"`
+	Source string `json:"source" jsonschema:"the service to move from: uptimerobot or checkly"`
 }
 
 type StartImport struct {
-	URL string `json:"url" jsonschema:"the HawkEye page where the person pastes their read-only key"`
+	URL string `json:"url" jsonschema:"the HawkEye page where the person pastes their key"`
 	Say string `json:"say" jsonschema:"what to tell the person"`
 }
 
@@ -109,8 +110,8 @@ type ApplyImportInput struct {
 
 func (s *tools) registerImports(srv *mcp.Server) {
 	add(s, srv, readTool("start_import", "Start an import",
-		"Starts moving an account from another monitoring service (UptimeRobot) into HawkEye: returns the HawkEye page where the person pastes a "+
-			"read-only key from that service, and what to tell them. The key is never sent through this connection. It changes nothing; once the page "+
+		"Starts moving an account from another monitoring service (UptimeRobot or Checkly) into HawkEye: returns the HawkEye page where the person "+
+			"pastes a key from that service, and what to tell them. The key is never sent through this connection. It changes nothing; once the page "+
 			"has read the account, get_import_preview shows what will move."),
 		access{}, s.startImport)
 
@@ -136,16 +137,24 @@ func (s *tools) registerImports(srv *mcp.Server) {
 
 var errNoImports = refuse("Imports aren't available on this server.")
 
+// whichKey says which key to make in each service, and where.
+var whichKey = map[string]string{
+	uptimerobot.Source: "a read-only API key from UptimeRobot (Integrations & API → API → Read-only API key).",
+	checkly.Source: "an API key from Checkly (Account settings → API keys; on a paid plan, a service key with the Read Only role). HawkEye only " +
+		"reads with it and doesn't keep it, so delete it in Checkly afterward.",
+}
+
 func (s *tools) startImport(_ context.Context, _ Caller, in StartImportInput) (StartImport, error) {
 	if s.d.Imports == nil {
 		return StartImport{}, errNoImports
 	}
-	if in.Source != uptimerobot.Source {
-		return StartImport{}, refuse(`source must be "uptimerobot": that is the only service HawkEye imports from so far.`)
+	src, ok := imports.SourceByID(in.Source)
+	say, known := whichKey[in.Source]
+	if !ok || !known {
+		return StartImport{}, refuse(`source must be "uptimerobot" or "checkly": those are the services HawkEye imports from.`)
 	}
-	return StartImport{URL: s.appURL("/monitors/import/uptimerobot"),
-		Say: "Open this page in HawkEye and paste a read-only API key from UptimeRobot (Integrations & API → API → Read-only API key). Don't paste " +
-			"the key here. HawkEye reads the account and shows what will move; then ask me to look at the preview."}, nil
+	return StartImport{URL: s.appURL(src.Path), Say: "Open this page in HawkEye and paste " + say + " Don't paste the key here. HawkEye reads the account " +
+		"and shows what will move; then ask me to look at the preview."}, nil
 }
 
 func (s *tools) getImportPreview(ctx context.Context, c Caller, in ImportPreviewInput) (ImportPreview, error) {

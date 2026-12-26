@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { kindLabel, namesFor, sections, type ImportItem, type ImportPreview } from '../../imports'
+import { kindLabel, namesFor, sections, serviceName, type ImportItem, type ImportPreview } from '../../imports'
+import { BrowserChecksNote } from './BrowserChecksNote'
 import { SavingsBanner } from './SavingsBanner'
 
 /** A section longer than this is folded, so a large account's preview stays scannable. */
@@ -17,8 +18,9 @@ interface Props {
 const moves = (n: number) => `${n} ${n === 1 ? 'moves' : 'move'}`
 
 /**
- * What an import would do, before it is applied: the price comparison when there is one, a count, the notes about the whole account, the questions (one per kind of decision, with
- * the items each is about), then what moves as is, what moves with a change, and what can't move. Items that move can be unticked.
+ * What an import would do, before it is applied: the price comparison when there is one, a count, the notes about the whole account, browser
+ * checks HawkEye doesn't have yet, the questions (one per kind of decision, with the items each is about), then what moves as is, what moves
+ * with a change, and what can't move. Items that move can be unticked.
  */
 export function ImportPreviewPanel({ preview, answers, onAnswer, leave, onLeave }: Props) {
   const { asIs, changed, cantMove } = sections(preview)
@@ -53,6 +55,8 @@ export function ImportPreviewPanel({ preview, answers, onAnswer, leave, onLeave 
           {preview.notes.map((n, i) => <li key={i}>{n.text}</li>)}
         </ul>
       )}
+
+      <BrowserChecksNote preview={preview} serviceName={serviceName(preview.source)} />
 
       {preview.questions.length > 0 && (
         <section className="card" aria-labelledby="import-questions-h">

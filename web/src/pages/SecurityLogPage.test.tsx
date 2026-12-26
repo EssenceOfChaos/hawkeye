@@ -100,6 +100,9 @@ describe('security log sentences', () => {
     expect(sentence(ev({ action: 'import.applied', details: { source: 'uptimerobot', created: 1, existing: 2, skipped: 0, failed: 1 } }))).toBe(
       'Imported from UptimeRobot: 1 item created, 2 already here, 0 skipped, 1 failed',
     )
+    expect(sentence(ev({ action: 'import.applied', details: { source: 'checkly', created: 2, existing: 0, skipped: 0, failed: 0 } }))).toBe(
+      'Imported from Checkly: 2 items created, 0 already here, 0 skipped, 0 failed',
+    )
     expect(sentence(ev({ action: 'something.new' }))).toBe('something.new')
   })
 

@@ -552,3 +552,18 @@ func TestUptimeRobotAPIURLOnlyOutsideProduction(t *testing.T) {
 		t.Fatalf("read %q", c.UptimeRobotAPIURL)
 	}
 }
+
+func TestChecklyAPIURLOnlyOutsideProduction(t *testing.T) {
+	m := prodBase()
+	m["CHECKLY_API_URL"] = "http://127.0.0.1:8788"
+	if _, err := load(env(m)); err == nil || !strings.Contains(err.Error(), "CHECKLY_API_URL") {
+		t.Fatalf("production must refuse it: %v", err)
+	}
+	c, err := load(env(map[string]string{"DATABASE_URL": "postgres://x", "CHECKLY_API_URL": "http://127.0.0.1:8788"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.ChecklyAPIURL != "http://127.0.0.1:8788" {
+		t.Fatalf("read %q", c.ChecklyAPIURL)
+	}
+}

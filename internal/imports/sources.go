@@ -4,9 +4,10 @@ package imports
 // page in HawkEye where its key is pasted.
 type SourceInfo struct{ ID, Name, Path string }
 
-// sources are the services HawkEye imports from.
+// sources are the services HawkEye imports from. The web app has the same names (serviceName in web/src/imports.ts).
 var sources = []SourceInfo{
 	{ID: "uptimerobot", Name: "UptimeRobot", Path: "/monitors/import/uptimerobot"},
+	{ID: "checkly", Name: "Checkly", Path: "/monitors/import/checkly"},
 }
 
 // SourceByID finds a service by its ID.

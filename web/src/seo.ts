@@ -156,7 +156,7 @@ export const CHECKLY_FAQ: readonly { q: string; a: string }[] = [
   },
   {
     q: 'Can I move my checks from Checkly to HawkEye?',
-    a: 'There is no Checkly importer. You can import API checks from an OpenAPI or Postman file, paste a cURL command, or enter your domain and let HawkEye suggest monitors.',
+    a: 'Yes, for API, URL, heartbeat, TCP, DNS and SSL checks, on every plan. On the Monitors page choose “Import from Checkly” and paste an API key. HawkEye shows what will move, asks about anything that doesn’t move exactly, and creates nothing until you press Import. The key is used once and not kept. Browser, Playwright and multi-step checks can’t move, and your check history stays in Checkly.',
   },
 ]
 
@@ -396,6 +396,7 @@ export const PAGES: readonly PageMeta[] = [
   tool('/tools/downtime-cost-calculator', 'Downtime Cost Calculator | HawkEye', 'Estimate the revenue a website outage puts at risk from your daily revenue, trading hours and how long the site is down. Free.', 'Downtime Cost Calculator'),
   { path: '/docs', title: 'Documentation | HawkEye', description: 'How to monitor websites, APIs, cron jobs, DNS records and TCP ports with HawkEye, and how to route alerts, delay them and set quiet hours.', index: true },
   { path: '/docs/move-from-uptimerobot', title: 'Move from UptimeRobot | HawkEye Docs', description: 'Import your UptimeRobot monitors, alert contacts, maintenance windows and status pages into HawkEye with a read-only API key: what moves, what to check after.', index: true },
+  { path: '/docs/move-from-checkly', title: 'Move from Checkly | HawkEye Docs', description: 'Import your Checkly API and uptime checks, alert channels and maintenance windows into HawkEye: what moves, what can’t, and what to check after.', index: true },
   { path: '/docs/getting-started', title: 'Getting Started with HawkEye | Docs', description: 'Set up HawkEye in minutes: add a website, API, cron job or DNS monitor, choose where alerts go, and share uptime with a status page.', index: true },
   {
     path: '/docs/cron-job-monitoring',
@@ -573,6 +574,7 @@ export const PAGES: readonly PageMeta[] = [
   { path: '/monitors/new', title: 'Add a monitor | HawkEye', description: 'Add a website or API monitor.', index: false },
   { path: '/monitors/setup', title: 'Set up from your domain | HawkEye', description: 'Get suggested monitors for your website.', index: false },
   { path: '/monitors/import', title: 'Import from OpenAPI or Postman | HawkEye', description: 'Create API checks from an OpenAPI spec or a Postman collection.', index: false },
+  { path: '/monitors/import/checkly', title: 'Import from Checkly | HawkEye', description: 'Move your Checkly checks, alert channels and maintenance windows to HawkEye.', index: false },
   { path: '/monitors/import/uptimerobot', title: 'Import from UptimeRobot | HawkEye', description: 'Move your UptimeRobot monitors, alert contacts, maintenance windows and status pages to HawkEye.', index: false },
   // A client view-only link (/client#<token>): private, so never indexed. The page sets its own title once it has loaded.
   { path: '/client', title: 'Client monitoring | HawkEye', description: 'A private page showing one client’s monitors, uptime and incidents.', index: false },

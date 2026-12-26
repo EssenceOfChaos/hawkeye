@@ -11,12 +11,13 @@ import (
 
 	"hawkeye/internal/audit"
 	"hawkeye/internal/imports"
+	"hawkeye/internal/imports/checkly"
 	"hawkeye/internal/imports/uptimerobot"
 	"hawkeye/internal/organizations"
 	"hawkeye/internal/plans"
 )
 
-// importPreviewsPerHour limits account reads per organization, so the endpoint can't be used to hammer UptimeRobot with someone else's key.
+// importPreviewsPerHour limits account reads per organization, so the endpoints can't be used to hammer another service with someone else's key.
 const importPreviewsPerHour = 10
 
 // previewUptimeRobot reads an UptimeRobot account with a read-only key, maps it and stores the preview. The key is used for the reads and
@@ -32,7 +33,6 @@ func (h *handlers) previewUptimeRobot(c *echo.Context) error {
 		return fieldError("key", "is required")
 	}
 	ctx := c.Request().Context()
-	org := currentOrg(c)
 	h.imports.Started(uptimerobot.Source)
 	client := h.uptimeRobot(body.Key)
 	body.Key = ""
@@ -41,6 +41,72 @@ func (h *handlers) previewUptimeRobot(c *echo.Context) error {
 		return h.importReadError(c, err)
 	}
 
+	return h.storePreview(c, uptimerobot.Source, func(plan plans.Plan, onSale []plans.Plan) (imports.Preview, imports.Secrets) {
+		return uptimerobot.Map(account, uptimerobot.Target{Plan: plan, Plans: onSale, Now: time.Now()})
+	})
+}
+
+// previewCheckly reads a Checkly account, maps it and stores the preview, as previewUptimeRobot does. Two differences: the key may be able to
+// make changes (Checkly's free plan has no read-only ones), so HawkEye only ever reads with it; and it may see several accounts, in which case
+// the person is asked for one (409) and nothing is read until they choose.
+func (h *handlers) previewCheckly(c *echo.Context) error {
+	var body struct {
+		Key       string `json:"key"`
+		AccountID string `json:"account_id"`
+	}
+	if err := bind(c, &body); err != nil {
+		return err
+	}
+	if body.Key == "" {
+		return fieldError("key", "is required")
+	}
+	ctx := c.Request().Context()
+	h.imports.Started(checkly.Source)
+	client := h.checkly(body.Key)
+	body.Key = ""
+	accounts, err := client.Accounts(ctx)
+	if err != nil {
+		return h.checklyReadError(c, err)
+	}
+	id, err := chooseAccount(accounts, body.AccountID)
+	if err != nil {
+		return err
+	}
+	account, err := client.Fetch(ctx, id)
+	if err != nil {
+		return h.checklyReadError(c, err)
+	}
+	return h.storePreview(c, checkly.Source, func(plan plans.Plan, onSale []plans.Plan) (imports.Preview, imports.Secrets) {
+		var codes []string
+		for _, r := range h.regions.List() {
+			codes = append(codes, r.Code)
+		}
+		return checkly.Map(account, checkly.Target{Plan: plan, Plans: onSale, Regions: codes, Now: time.Now()})
+	})
+}
+
+// chooseAccount is the account to read: the one asked for when the key sees it, or the only one. It never guesses among several.
+func chooseAccount(accounts []checkly.AccountRef, want string) (string, error) {
+	switch {
+	case len(accounts) == 0:
+		return "", fieldError("key", "This key can't see any Checkly account.")
+	case want == "" && len(accounts) == 1:
+		return accounts[0].ID, nil
+	case want == "":
+		return "", &APIError{Status: http.StatusConflict, Code: "CHOOSE_ACCOUNT", Message: "This key can see several Checkly accounts. Choose the one to move.",
+			Details: map[string]any{"accounts": accounts}}
+	}
+	for _, a := range accounts {
+		if a.ID == want {
+			return a.ID, nil
+		}
+	}
+	return "", fieldError("account_id", "This key can't see that account.")
+}
+
+// storePreview maps an account for the organization's plan with mapFor, notes what its plan has no room for, and stores the preview.
+func (h *handlers) storePreview(c *echo.Context, source string, mapFor func(plan plans.Plan, onSale []plans.Plan) (imports.Preview, imports.Secrets)) error {
+	ctx, org := c.Request().Context(), currentOrg(c)
 	usage, err := h.plans.Usage(ctx, h.pool, org)
 	if err != nil {
 		return err
@@ -49,9 +115,10 @@ func (h *handlers) previewUptimeRobot(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	preview, secrets := uptimerobot.Map(account, uptimerobot.Target{Plan: usage.Plan, Plans: onSale, Now: time.Now()})
+	preview, secrets := mapFor(usage.Plan, onSale)
 	if len(preview.Items) == 0 {
-		return &APIError{Status: http.StatusUnprocessableEntity, Code: "NOTHING_TO_IMPORT", Message: "There is nothing to import in this UptimeRobot account."}
+		src, _ := imports.SourceByID(source)
+		return &APIError{Status: http.StatusUnprocessableEntity, Code: "NOTHING_TO_IMPORT", Message: "There is nothing to import in this " + src.Name + " account."}
 	}
 	room, err := h.imports.Room(ctx, org, usage.Plan, usage.MonitorsUsed)
 	if err != nil {
@@ -84,6 +151,21 @@ func (h *handlers) importReadError(c *echo.Context, err error) error {
 	}
 	h.log.WarnContext(c.Request().Context(), "uptimerobot: reading the account failed", "error", err)
 	return &APIError{Status: http.StatusBadGateway, Code: "UPSTREAM_ERROR", Message: "UptimeRobot couldn't be read; try again."}
+}
+
+// checklyReadError is importReadError for Checkly.
+func (h *handlers) checklyReadError(c *echo.Context, err error) error {
+	var apiErr *checkly.APIError
+	switch {
+	case errors.Is(err, checkly.ErrKeyInvalid):
+		return fieldError("key", "Checkly didn't accept this key.")
+	case errors.As(err, &apiErr) && apiErr.Status == http.StatusForbidden:
+		return fieldError("key", "This key isn't allowed to read your checks. Use a service key with the Read Only role, or your own API key.")
+	case errors.Is(err, checkly.ErrRateLimited), errors.Is(err, context.DeadlineExceeded):
+		return &APIError{Status: http.StatusServiceUnavailable, Code: "UNAVAILABLE", Message: "Checkly is busy; try again in a minute."}
+	}
+	h.log.WarnContext(c.Request().Context(), "checkly: reading the account failed", "error", err)
+	return &APIError{Status: http.StatusBadGateway, Code: "UPSTREAM_ERROR", Message: "Checkly couldn't be read; try again."}
 }
 
 func (h *handlers) getImport(c *echo.Context) error {

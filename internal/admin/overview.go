@@ -46,13 +46,16 @@ type ImportPeriod struct {
 	Reasons   []ReasonCount `json:"reasons"` // most imports first, then by reason
 }
 
-// ReasonCount is one gap: in how many imports it came up, for how many items, and how many of those moved anyway or were left behind.
+// ReasonCount is one gap in imports from one service: in how many it came up, for how many items, how many of those moved anyway or were left
+// behind, and how often they ran in a month, for the reasons that count it (browser checks).
 type ReasonCount struct {
+	Source  string `json:"source"`
 	Reason  string `json:"reason"`
 	Imports int    `json:"imports"`
 	Items   int    `json:"items"`
 	Moved   int    `json:"moved"`
 	Left    int    `json:"left"`
+	Runs    int    `json:"runs"`
 }
 
 // Feedback is what members said about AI analyses.
@@ -151,18 +154,18 @@ func loadImports(ctx context.Context, db DB, days int, p *ImportPeriod) error {
 		return err
 	}
 	rows, err := db.Query(ctx, `
-		SELECT g.key, count(*), sum(coalesce((g.value->>'items')::int, 0)), sum(coalesce((g.value->>'moved')::int, 0)),
-		       sum(coalesce((g.value->>'left')::int, 0))
+		SELECT i.source, g.key, count(*), sum(coalesce((g.value->>'items')::int, 0)), sum(coalesce((g.value->>'moved')::int, 0)),
+		       sum(coalesce((g.value->>'left')::int, 0)), sum(coalesce((g.value->>'runs')::bigint, 0))::bigint
 		FROM imports i, jsonb_each(i.gaps) g
 		WHERE i.created_at >= $1
-		GROUP BY g.key
-		ORDER BY count(*) DESC, g.key`, since)
+		GROUP BY i.source, g.key
+		ORDER BY count(*) DESC, g.key, i.source`, since)
 	if err != nil {
 		return err
 	}
 	p.Reasons, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (ReasonCount, error) {
 		var c ReasonCount
-		return c, r.Scan(&c.Reason, &c.Imports, &c.Items, &c.Moved, &c.Left)
+		return c, r.Scan(&c.Source, &c.Reason, &c.Imports, &c.Items, &c.Moved, &c.Left, &c.Runs)
 	})
 	if p.Reasons == nil {
 		p.Reasons = []ReasonCount{} // the page reads a list, never null

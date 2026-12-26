@@ -1498,5 +1498,6 @@ export interface AdminOverview {
 export interface AdminImportPeriod {
   previewed: number
   applied: number
-  reasons: { reason: string; imports: number; items: number; moved: number; left: number }[]
+  /** runs is how often those items ran in a month, for the reasons that count it (browser checks). */
+  reasons: { source: string; reason: string; imports: number; items: number; moved: number; left: number; runs: number }[]
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api, ApiError, type AdminOverview, type AdminShadow, type AdminTally, type AgentAdvisory } from '../api'
+import { serviceName } from '../imports'
 import { NotFoundPage } from './NotFoundPage'
 
 /**
@@ -242,8 +243,11 @@ function Shadow({ data }: { data: AdminShadow }) {
 function ImportGaps({ data }: { data: AdminOverview['imports'] }) {
   const recent = data.last_30_days
   const wider = data.last_90_days
-  const byReason = new Map(recent.reasons.map((r) => [r.reason, r]))
-  const zero = { imports: 0, items: 0, moved: 0, left: 0 }
+  const [from, setFrom] = useState('')
+  const id = (r: { source: string; reason: string }) => `${r.source} ${r.reason}`
+  const last30 = new Map(recent.reasons.map((r) => [id(r), r]))
+  const zero = { imports: 0, items: 0, moved: 0, left: 0, runs: 0 }
+  const services = [...new Set(wider.reasons.map((r) => r.source))].sort()
   return (
     <section id="imports" className="admin-section">
       <h2>Import gaps</h2>
@@ -253,24 +257,34 @@ function ImportGaps({ data }: { data: AdminOverview['imports'] }) {
         <>
           <p className="hint">
             {recent.previewed} previewed, {recent.applied} applied in the last 30 days; {wider.previewed} previewed, {wider.applied} applied in the last 90.
-            Each row counts the imports a reason came up in, its items, and how many of those moved anyway or were left behind.
+            Each row counts the imports a reason came up in, its items, how many of those moved anyway or were left behind, and, for browser and
+            multi-step checks, how often they ran in a month.
           </p>
+          <label className="row">
+            Moved from
+            <select value={from} onChange={(e) => setFrom(e.target.value)}>
+              <option value="">Every service</option>
+              {services.map((s) => <option key={s} value={s}>{serviceName(s)}</option>)}
+            </select>
+          </label>
           <div className="table-wrap">
             <table className="admin-table">
               <thead>
-                <tr><td /><th scope="colgroup" colSpan={4}>Last 30 days</th><th scope="colgroup" colSpan={4}>Last 90 days</th></tr>
+                <tr><td colSpan={2} /><th scope="colgroup" colSpan={5}>Last 30 days</th><th scope="colgroup" colSpan={5}>Last 90 days</th></tr>
                 <tr>
                   <th scope="col">Reason</th>
-                  {[30, 90].flatMap((d) => ['Imports', 'Items', 'Moved', 'Left'].map((h) => <th key={`${d}${h}`} scope="col" className="num">{h}</th>))}
+                  <th scope="col">From</th>
+                  {[30, 90].flatMap((d) => ['Imports', 'Items', 'Moved', 'Left', 'Runs'].map((h) => <th key={`${d}${h}`} scope="col" className="num">{h}</th>))}
                 </tr>
               </thead>
               <tbody>
-                {wider.reasons.map((r) => {
-                  const last = byReason.get(r.reason) ?? zero
+                {wider.reasons.filter((r) => from === '' || r.source === from).map((r) => {
+                  const last = last30.get(id(r)) ?? zero
                   return (
-                    <tr key={r.reason}>
+                    <tr key={id(r)}>
                       <th scope="row"><code>{r.reason}</code></th>
-                      {[last, r].flatMap((c, i) => [c.imports, c.items, c.moved, c.left].map((n, j) => <td key={`${i}${j}`} className="num">{n}</td>))}
+                      <td>{serviceName(r.source)}</td>
+                      {[last, r].flatMap((c, i) => [c.imports, c.items, c.moved, c.left, c.runs].map((n, j) => <td key={`${i}${j}`} className="num">{n.toLocaleString('en-US')}</td>))}
                     </tr>
                   )
                 })}
