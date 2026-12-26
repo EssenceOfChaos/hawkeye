@@ -8,8 +8,11 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+
+	"hawkeye/internal/imports/checkly"
 )
 
 // The keys the stand-in Checkly knows. None of them is real.
@@ -18,6 +21,7 @@ const (
 	checklyTwoKey    = "cu_checkly_two_accounts_0123456789abcdef"
 	checklyBrokenKey = "cu_checkly_broken_0123456789abcdef"
 	checklyNoReadKey = "cu_checkly_no_checks_0123456789abcdef"
+	checklyPaidKey   = "cu_checkly_starter_0123456789abcdef"
 	checklyAccount   = "a0000000-0000-4000-8000-000000000001"
 	checklySecond    = "a0000000-0000-4000-8000-000000000002"
 )
@@ -39,7 +43,7 @@ func checklyStandIn(t *testing.T) *httptest.Server {
 			_, _ = w.Write([]byte(body))
 		}
 		switch list := r.URL.Path == "/v1/accounts"; {
-		case key != checklyKey && key != checklyTwoKey && key != checklyBrokenKey && key != checklyNoReadKey:
+		case key != checklyKey && key != checklyTwoKey && key != checklyBrokenKey && key != checklyNoReadKey && key != checklyPaidKey:
 			say(401, `{"statusCode":401,"error":"Unauthorized"}`)
 		case list && key == checklyTwoKey:
 			say(200, `[{"id":"`+checklyAccount+`","name":"Acme"},{"id":"`+checklySecond+`","name":"Acme staging"}]`)
@@ -49,6 +53,8 @@ func checklyStandIn(t *testing.T) *httptest.Server {
 			say(500, `{}`)
 		case r.URL.Path == "/v1/checks" && key == checklyNoReadKey:
 			say(403, `{"statusCode":403}`)
+		case r.URL.Path == "/v1/accounts/me" && key == checklyPaidKey:
+			say(200, `{"plan":"starter","addons":{"communicate":{"tier":"starter"},"resolve":{"tier":"starter"}}}`)
 		case files[r.URL.Path] == "":
 			t.Errorf("unexpected request %s", r.URL)
 			say(404, `{}`)
@@ -130,6 +136,35 @@ func TestChecklyPreviewAndApply(t *testing.T) {
 	b := owner.call("POST", "/api/v1/imports/"+r.Body["id"].(string)+"/apply", map[string]any{"answers": moveAnswers(t, r.Body)})
 	if b.Status != 200 || monitorsIn(b.Body["created"]) != 0 || monitorsIn(b.Body["existing"]) != created {
 		t.Errorf("second apply: %d, created %v, existing %d of %d", b.Status, b.Body["created"], monitorsIn(b.Body["existing"]), created)
+	}
+}
+
+// A paid Checkly account whose checks fit a cheaper HawkEye plan gets the price comparison, kept with the preview; a Hobby one doesn't.
+func TestChecklyPreviewComparesPrices(t *testing.T) {
+	// The comparison stops 90 days after the prices were checked; this test is about storing it, not the date.
+	checked := checkly.Prices.CheckedOn
+	checkly.Prices.CheckedOn = time.Now().UTC().Format(time.DateOnly)
+	t.Cleanup(func() { checkly.Prices.CheckedOn = checked })
+
+	e := newChecklyEnv(t, nil)
+	owner, _ := e.importOwner(t, "owner@example.com")
+	r := owner.call("POST", checklyPath, map[string]string{"key": checklyPaidKey})
+	if r.Status != 201 {
+		t.Fatalf("preview: %d %v", r.Status, r.Body)
+	}
+	sv, _ := r.Body["preview"].(map[string]any)["savings"].(map[string]any)
+	// Starter with both add-ons is $60: the fixtures' two active checks are uptime monitors. The ones that are off need Pro, not Free.
+	if sv["their_plan"] != "Starter" || sv["their_monitor_limit"] != float64(50) || sv["their_monthly_cents"] != float64(6000) ||
+		sv["hawkeye_plan"] != "pro" || sv["title"] != "It looks like you could save $41 a month by switching!" || sv["footnote"] == "" {
+		t.Fatalf("savings: %v", sv)
+	}
+	g := owner.call("GET", "/api/v1/imports/"+r.Body["id"].(string), nil)
+	if got, _ := g.Body["preview"].(map[string]any)["savings"].(map[string]any); got["text"] != sv["text"] {
+		t.Fatalf("the stored preview lost the comparison: %v", g.Body)
+	}
+	hobby := owner.call("POST", checklyPath, map[string]string{"key": checklyKey})
+	if _, ok := hobby.Body["preview"].(map[string]any)["savings"]; hobby.Status != 201 || ok {
+		t.Fatalf("Checkly Hobby got a comparison: %d %v", hobby.Status, hobby.Body)
 	}
 }
 

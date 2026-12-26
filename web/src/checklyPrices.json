@@ -1,0 +1,50 @@
+{
+  "checked_on": "2026-12-26",
+  "source": "https://www.checklyhq.com/pricing/",
+  "plans": [
+    {
+      "plan": "Starter",
+      "monthly_cents": 2900,
+      "uptime_monitors": 50,
+      "api_runs": 25000
+    },
+    {
+      "plan": "Team",
+      "monthly_cents": 8000
+    }
+  ],
+  "addons": [
+    {
+      "addon": "communicate",
+      "tier": "hobby",
+      "monthly_cents": 0
+    },
+    {
+      "addon": "communicate",
+      "tier": "starter",
+      "monthly_cents": 1200
+    },
+    {
+      "addon": "communicate",
+      "tier": "team",
+      "monthly_cents": 3400
+    },
+    {
+      "addon": "resolve",
+      "tier": "hobby",
+      "monthly_cents": 0
+    },
+    {
+      "addon": "resolve",
+      "tier": "starter",
+      "monthly_cents": 1900
+    },
+    {
+      "addon": "resolve",
+      "tier": "team",
+      "monthly_cents": 4900
+    }
+  ],
+  "prepaid_per_10k_cents": 200,
+  "extra_monitors_per_25_cents": 1000
+}

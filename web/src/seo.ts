@@ -118,10 +118,11 @@ export const CRON_FAQ: readonly { q: string; a: string }[] = [
 ]
 
 /**
- * Checkly's plans as its own pages state them, for /compare/checkly. Prices are US dollars a month, billed monthly. Check them again, and move
- * CHECKED_ON, whenever the page is edited: Checkly changes its modules and run prices. Its pricing page loads on Annually: switch it to Monthly before
- * reading a price (on 2026-12-26, runs bought ahead were $2.00 per 10,000 billed monthly and $1.80 billed yearly). Its FAQ says how runs are
- * counted. Sources: CHECKLY.sources.
+ * Checkly's plans as its own pages state them, for /compare/checkly. Prices are US dollars a month, billed monthly. The import's price comparison
+ * uses them too: change them here and in internal/imports/checkly/prices.go, which writes checklyPrices.json (seo.test.ts checks this against it).
+ * Check them again, and move checkedOn in both, whenever the page is edited: Checkly changes its modules and run prices. Its pricing page loads
+ * on Annually: switch it to Monthly before reading a price (on 2026-12-26, runs bought ahead were $2.00 per 10,000 billed
+ * monthly and $1.80 billed yearly). Its FAQ says how runs are counted. Sources: CHECKLY.sources.
  */
 export const CHECKLY = {
   checkedOn: '2026-12-26',

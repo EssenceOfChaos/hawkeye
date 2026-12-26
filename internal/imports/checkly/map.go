@@ -36,17 +36,16 @@ type mapper struct {
 
 // Map turns an account into a preview and the secrets to move with it. It is pure: it reads nothing and changes nothing.
 func Map(a *Account, t Target) (imports.Preview, imports.Secrets) {
-	return mapAccount(a, t)
+	p, s := mapAccount(a, t)
+	p.Savings = t.savings(a)
+	return p, s
 }
 
 // mapAccount is Map without the price comparison, which maps the account again for each plan.
 func mapAccount(a *Account, t Target) (imports.Preview, imports.Secrets) {
 	p := imports.Preview{Source: Source, Items: []imports.Item{}, Questions: []imports.Question{}, Notes: []imports.Note{}}
-	m := &mapper{a: a, t: t, p: &p, s: imports.Secrets{}, groups: map[int64]Group{},
+	m := &mapper{a: a, t: t, p: &p, s: imports.Secrets{}, groups: groupsByID(a),
 		checkDest: map[string][]string{}, groupDest: map[int64][]string{}}
-	for _, g := range a.Groups {
-		m.groups[g.ID] = g
-	}
 	for _, c := range a.Channels { // before the checks, which name the destinations they alert
 		m.channel(c)
 	}
@@ -61,6 +60,14 @@ func mapAccount(a *Account, t Target) (imports.Preview, imports.Secrets) {
 	}
 	m.notes()
 	return p, m.s
+}
+
+func groupsByID(a *Account) map[int64]Group {
+	out := map[int64]Group{}
+	for _, g := range a.Groups {
+		out[g.ID] = g
+	}
+	return out
 }
 
 func ref(kind, id string) string { return "ck:" + kind + ":" + id }
