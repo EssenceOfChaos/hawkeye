@@ -98,3 +98,15 @@ func TestAnnotate(t *testing.T) {
 		t.Errorf("notes: %+v", r.Notes)
 	}
 }
+
+func TestCountGapsAddsRuns(t *testing.T) {
+	browser := func(ref string, runs int) Item {
+		// The same reason twice on one item counts its runs once.
+		return Item{Ref: ref, Kind: KindMonitor, Outcome: OutcomeCantMove, MonthlyRuns: runs,
+			Changes: []Change{{Reason: ReasonMonitorTypeBrowser, Text: "a"}, {Reason: ReasonMonitorTypeBrowser, Text: "b"}}}
+	}
+	g := CountGaps(Preview{Items: []Item{browser("ck:monitor:1", 4320), browser("ck:monitor:2", 720)}})
+	if got, want := g[ReasonMonitorTypeBrowser], (Gap{Items: 2, Runs: 5040}); got != want {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}

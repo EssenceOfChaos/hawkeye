@@ -98,7 +98,7 @@ func TestImportRefusalSaysWhatToDoNext(t *testing.T) {
 		{fmt.Errorf("%w: %w", imports.ErrSecretsUnreadable, errors.New("bad seal")), []string{"nothing was imported", "start_import"}},
 	}
 	for _, c := range cases {
-		msg, ok := asRefusal(importRefusal(c.err))
+		msg, ok := asRefusal(importRefusal(c.err, imports.SourceInfo{ID: "uptimerobot", Name: "UptimeRobot"}))
 		if !ok {
 			t.Errorf("%v: not a refusal", c.err)
 			continue
@@ -110,7 +110,7 @@ func TestImportRefusalSaysWhatToDoNext(t *testing.T) {
 		}
 	}
 	other := errors.New("database down")
-	if importRefusal(other) != other {
+	if importRefusal(other, imports.SourceInfo{ID: "uptimerobot", Name: "UptimeRobot"}) != other {
 		t.Error("an unexpected error should pass through, to be logged")
 	}
 }

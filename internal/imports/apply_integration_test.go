@@ -370,3 +370,23 @@ func TestHeartbeatToDoSaysToResume(t *testing.T) {
 		t.Errorf("the heartbeat to do doesn't say to resume the paused monitor: %q", res.ToDo)
 	}
 }
+
+func TestAToDoComesWithItsMonitor(t *testing.T) {
+	e := newApplyEnv(t, "pro")
+	item := func(ref, name string) imports.Item {
+		return imports.Item{Ref: ref, Kind: imports.KindMonitor, Name: name, Outcome: imports.OutcomeAsIs, Paused: true,
+			Monitor: &imports.MonitorDraft{Input: monitors.CreateInput{Name: name, URL: "https://example.com/"}, ToDo: "enter its password, then resume the monitor."}}
+	}
+	p := imports.Preview{Source: "uptimerobot", Items: []imports.Item{item("ur:monitor:1", "Shop"), item("ur:monitor:2", "Blog")}}
+	st, err := e.svc.Save(t.Context(), e.org, e.owner.ID, p, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.svc.Apply(t.Context(), e.org, e.owner, st.ID, imports.ApplyInput{Leave: []string{"ur:monitor:2"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Created) != 1 || len(res.ToDo) != 1 || res.ToDo[0] != "Shop: enter its password, then resume the monitor." {
+		t.Errorf("created %v, to do %q, failed %+v", refs(res.Created), res.ToDo, res.Failed)
+	}
+}

@@ -157,19 +157,20 @@ func (s *tools) getImportPreview(ctx context.Context, c Caller, in ImportPreview
 	if in.ImportID == "" {
 		st, err = s.d.Imports.Latest(ctx, c.OrganizationID)
 		if errors.Is(err, imports.ErrNotFound) {
-			return ImportPreview{}, refuse("There's no UptimeRobot preview waiting to be applied. If one was just applied, get_import_preview with its import_id shows how it went. Otherwise use start_import to get the page where the person pastes their key.")
+			return ImportPreview{}, refuse("There's no import preview waiting to be applied. If one was just applied, get_import_preview with its import_id shows how it went. Otherwise use start_import to get the page where the person pastes their key.")
 		}
 	} else {
 		id, perr := uuid.Parse(in.ImportID)
 		if perr != nil {
-			return ImportPreview{}, importRefusal(imports.ErrNotFound)
+			return ImportPreview{}, importRefusal(imports.ErrNotFound, imports.SourceInfo{})
 		}
 		st, err = s.d.Imports.Get(ctx, c.OrganizationID, id)
 	}
 	if err != nil {
-		return ImportPreview{}, importRefusal(err)
+		return ImportPreview{}, importRefusal(err, imports.SourceInfo{})
 	}
-	return previewOut(st, s.appURL("/monitors/import/uptimerobot?import="+st.ID.String()), maxPreviewItems), nil
+	src, _ := imports.SourceByID(st.Source)
+	return previewOut(st, s.appURL(src.Path+"?import="+st.ID.String()), maxPreviewItems), nil
 }
 
 func (s *tools) applyImport(ctx context.Context, c Caller, in ApplyImportInput) (ImportResult, error) {
@@ -181,22 +182,27 @@ func (s *tools) applyImport(ctx context.Context, c Caller, in ApplyImportInput) 
 	}
 	id, err := uuid.Parse(in.ImportID)
 	if err != nil {
-		return ImportResult{}, importRefusal(imports.ErrNotFound)
+		return ImportResult{}, importRefusal(imports.ErrNotFound, imports.SourceInfo{})
 	}
 	actor := imports.Actor{ID: c.User.ID, Email: c.User.Email, Owner: c.isOwner()}
+	st, err := s.d.Imports.Get(ctx, c.OrganizationID, id)
+	if err != nil {
+		return ImportResult{}, importRefusal(err, imports.SourceInfo{})
+	}
+	src, _ := imports.SourceByID(st.Source)
 	res, err := s.d.Imports.Apply(ctx, c.OrganizationID, actor, id, imports.ApplyInput{Answers: in.Answers, Leave: in.Leave})
 	if err != nil {
-		return ImportResult{}, importRefusal(err)
+		return ImportResult{}, importRefusal(err, src)
 	}
 	// The apply runs to the end even if the client gave up waiting; so does its log entry.
-	s.record(context.WithoutCancel(ctx), c, audit.ImportApplied, "import", id.String(), uptimerobot.Source, map[string]any{"source": uptimerobot.Source,
+	s.record(context.WithoutCancel(ctx), c, audit.ImportApplied, "import", id.String(), st.Source, map[string]any{"source": st.Source,
 		"created": len(res.Created), "existing": len(res.Existing), "skipped": len(res.Skipped), "failed": len(res.Failed)})
 	return resultOut(res), nil
 }
 
 // importRefusal says what to do next for an import that can't be read or applied; other errors pass through (validation errors become a
-// field-by-field refusal in toolError).
-func importRefusal(err error) error {
+// field-by-field refusal in toolError). src is the service the import came from, once that is known.
+func importRefusal(err error, src imports.SourceInfo) error {
 	switch {
 	case errors.Is(err, imports.ErrNotFound):
 		return refuse("That import wasn't found. Use get_import_preview without an ID to find the open one.")
@@ -205,7 +211,7 @@ func importRefusal(err error) error {
 	case errors.Is(err, imports.ErrExpired):
 		return refuse("That preview has expired. Use start_import so the person can read their account again.")
 	case errors.Is(err, imports.ErrSecretsUnreadable):
-		return refuse("The passwords and addresses read from UptimeRobot couldn't be opened, so nothing was imported. Use start_import so the person can read their account again.")
+		return refuse("%s Use start_import so the person can read their account again.", imports.UnreadableText(src))
 	}
 	return err
 }

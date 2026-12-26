@@ -18,7 +18,7 @@ type PriceList struct {
 // price struck through beside the yearly one: switch it to Monthly before reading a price (on 2026-11-29: $12, $24 and $33 a month billed
 // yearly). The import's price comparison reads it, and the comparison pages state the same prices (UPTIMEROBOT in web/src/seo.ts, which
 // src/seo.test.ts checks against web/src/uptimerobotPrices.json, written from this by TestWebsitePricesMatch). Check the page again, and move
-// CheckedOn here and there, whenever a comparison page is edited: the import stops comparing prices 90 days after CheckedOn (maxPriceAge).
+// CheckedOn here and there, whenever a comparison page is edited: the import stops comparing prices 90 days after CheckedOn (imports.MaxPriceAge).
 var Prices = PriceList{
 	CheckedOn: "2026-11-29",
 	Source:    "https://uptimerobot.com/pricing/",

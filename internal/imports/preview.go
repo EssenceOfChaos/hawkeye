@@ -71,6 +71,7 @@ type Item struct {
 	Outcome     string            `json:"outcome"`
 	Changes     []Change          `json:"changes"`
 	Paused      bool              `json:"paused"`
+	MonthlyRuns int               `json:"monthly_runs,omitempty"` // how often it ran in a month, for items counted by it (CountGaps)
 	Monitor     *MonitorDraft     `json:"monitor,omitempty"`
 	Destination *DestinationDraft `json:"destination,omitempty"`
 	Maintenance *MaintenanceDraft `json:"maintenance_window,omitempty"`
@@ -107,12 +108,14 @@ type Note struct {
 }
 
 // MonitorDraft is the monitor to create. Input.Auth.Secret is always nil here: HasSecret says one is held in Secrets. Tags are names (created
-// if missing); Destinations are refs of destination items.
+// if missing); Destinations are refs of destination items. ToDo is what the person must do once the monitor is made ("enter its password, then
+// resume the monitor."); the result says it after the monitor's name.
 type MonitorDraft struct {
 	Input        monitors.CreateInput `json:"input"`
 	Tags         []string             `json:"tags"`
 	Destinations []string             `json:"destinations"`
 	HasSecret    bool                 `json:"has_secret"`
+	ToDo         string               `json:"to_do,omitempty"`
 }
 
 // DestinationDraft is an alert destination. Email shows the address; for any other channel the target (a webhook address, a routing key) is

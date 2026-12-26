@@ -7,11 +7,12 @@ import (
 )
 
 // Gap is how often one reason came up in an import: the items it touched, and for questions how many the person moved to the suggested
-// alternative or left out. It holds counts only, so it can be kept after the import's details are deleted.
+// alternative or left out. Runs is how often those items ran in a month, where the reader works it out (Item.MonthlyRuns). It holds counts only, so it can be kept after the import's details are deleted.
 type Gap struct {
 	Items int `json:"items"`
 	Moved int `json:"moved,omitempty"`
 	Left  int `json:"left,omitempty"`
+	Runs  int `json:"runs,omitempty"`
 }
 
 // Gaps is an import's count per reason.
@@ -30,7 +31,9 @@ func CountGaps(p Preview) Gaps {
 		}
 		seen[r][ref] = true
 	}
+	runs := map[string]int{}
 	for _, it := range p.Items {
+		runs[it.Ref] = it.MonthlyRuns
 		for _, c := range it.Changes {
 			mark(c.Reason, it.Ref)
 		}
@@ -50,7 +53,11 @@ func CountGaps(p Preview) Gaps {
 	}
 	g := Gaps{}
 	for r, refs := range seen {
-		g[r] = Gap{Items: len(refs)}
+		gap := Gap{Items: len(refs)}
+		for ref := range refs {
+			gap.Runs += runs[ref]
+		}
+		g[r] = gap
 	}
 	return g
 }

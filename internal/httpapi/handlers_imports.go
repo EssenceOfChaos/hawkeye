@@ -93,7 +93,7 @@ func (h *handlers) getImport(c *echo.Context) error {
 	}
 	st, err := h.imports.Get(c.Request().Context(), currentOrg(c), id)
 	if err != nil {
-		return importError(err)
+		return importError(err, imports.SourceInfo{})
 	}
 	return c.JSON(http.StatusOK, st)
 }
@@ -109,20 +109,26 @@ func (h *handlers) applyImport(c *echo.Context) error {
 	}
 	u := currentUser(c)
 	actor := imports.Actor{ID: u.ID, Email: u.Email, Owner: c.Get(roleKey) == organizations.RoleOwner}
+	st, err := h.imports.Get(c.Request().Context(), currentOrg(c), id)
+	if err != nil {
+		return importError(err, imports.SourceInfo{})
+	}
+	src, _ := imports.SourceByID(st.Source)
 	res, err := h.imports.Apply(c.Request().Context(), currentOrg(c), actor, id, in)
 	if err != nil {
-		return importError(err)
+		return importError(err, src)
 	}
 	// Apply finishes even when the request is gone (the tab closed, or it ran past the request timeout); so does its log entry.
 	c.SetRequest(c.Request().WithContext(context.WithoutCancel(c.Request().Context())))
-	h.recordOrg(c, audit.ImportApplied, target{"import", id.String(), uptimerobot.Source}, map[string]any{"source": uptimerobot.Source,
+	h.recordOrg(c, audit.ImportApplied, target{"import", id.String(), st.Source}, map[string]any{"source": st.Source,
 		"created": len(res.Created), "existing": len(res.Existing), "skipped": len(res.Skipped), "failed": len(res.Failed)})
 	return c.JSON(http.StatusOK, res)
 }
 
 var importNotFound = &APIError{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "Import not found."}
 
-func importError(err error) error {
+// importError words an import that can't be read or applied; src is the service it came from, once that is known.
+func importError(err error, src imports.SourceInfo) error {
 	switch {
 	case errors.Is(err, imports.ErrNotFound):
 		return importNotFound
@@ -130,7 +136,7 @@ func importError(err error) error {
 		return &APIError{Status: http.StatusConflict, Code: "ALREADY_APPLIED", Message: "This preview was already applied."}
 	case errors.Is(err, imports.ErrSecretsUnreadable):
 		return &APIError{Status: http.StatusConflict, Code: "READ_AGAIN",
-			Message: "The passwords and addresses read from UptimeRobot couldn't be opened, so nothing was imported. Read your UptimeRobot account again."}
+			Message: imports.UnreadableText(src) + " Read your " + src.Name + " account again."}
 	case errors.Is(err, imports.ErrExpired):
 		return &APIError{Status: http.StatusGone, Code: "EXPIRED", Message: "This preview has expired. Read the account again."}
 	}

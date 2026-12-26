@@ -53,6 +53,9 @@ func (r *run) monitors(ctx context.Context) {
 			continue
 		}
 		r.add(&r.res.Created, it, &m.ID, "", "")
+		if it.Monitor.ToDo != "" {
+			r.res.ToDo = append(r.res.ToDo, it.Name+": "+it.Monitor.ToDo)
+		}
 		if m.Heartbeat != nil && m.Heartbeat.PingToken != "" {
 			r.res.ToDo = append(r.res.ToDo, fmt.Sprintf("%s: point the job at %s/ping/%s, then resume the monitor (it was made paused so it wouldn't alert first).", m.Name,
 				strings.TrimSuffix(r.s.deps.AppBaseURL, "/"), m.Heartbeat.PingToken))
