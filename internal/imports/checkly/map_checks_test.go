@@ -464,8 +464,8 @@ func TestIntervals(t *testing.T) {
 		})
 	}
 	_, p, _ := mapOne(t, proPlan, plain(func(c *Check) { c.Frequency = ptr(1); c.Request.Method = "DELETE" }))
-	want := []imports.Option{{Value: imports.OptionMove, Label: "They're safe to repeat: keep their speed, up to every minute", Recommended: true},
-		{Value: imports.OptionSlow, Label: "Check them every 5 minutes"}, {Value: imports.OptionSkip, Label: "Leave it out"}}
+	want := []imports.Option{{Value: imports.OptionMove, Label: "They're safe to repeat: keep their speed, up to every minute"},
+		{Value: imports.OptionSlow, Label: "Check them every 5 minutes", Recommended: true}, {Value: imports.OptionSkip, Label: "Leave it out"}}
 	if q := p.Questions[0]; q.Text != "Some checks change data (POST, PUT, PATCH or DELETE) more often than every 5 minutes. Are their requests safe to repeat that often?" ||
 		!slices.Equal(q.Options, want) {
 		t.Errorf("question %+v", q)

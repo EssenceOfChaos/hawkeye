@@ -108,7 +108,7 @@ Read from a Hobby account, with switched-off test items made for it and then del
 
 | Checkly | HawkEye | Notes |
 |---|---|---|
-| Interval | `check_interval_seconds` | Faster than the plan allows: ask, as today. POST, PUT, PATCH and DELETE (except GraphQL reads) faster than every 5 minutes: **ask whether they are safe to repeat that often**. Yes keeps their speed, up to every minute (`repeat_safe`); no moves them at 5 minutes; or leave them out. On Free, whose fastest is 5 minutes, only the plan question is asked (changed 2026-12-26; they used to be slowed to 5 minutes on every plan) |
+| Interval | `check_interval_seconds` | Faster than the plan allows: ask, as today. POST, PUT, PATCH and DELETE (except GraphQL reads) faster than every 5 minutes: **ask whether they are safe to repeat that often**. Yes keeps their speed, up to every minute (`repeat_safe`); no moves them at 5 minutes, and is picked in advance, since only the person can say yes; or leave them out. On Free, whose fastest is 5 minutes, only the plan question is asked (changed 2026-12-26; they used to be slowed to 5 minutes on every plan) |
 | Status code assertions | `expected_status_codes` | Equals and simple ranges that match a class such as `2xx`; others are listed as not moved. Several status assertions must all hold, so they move only as the codes that meet every one |
 | JSON body assertions | `json_path` | Only paths and comparisons HawkEye has |
 | Text body assertions | `body_contains`, `body_not_contains` | No regular expressions |
@@ -176,7 +176,7 @@ Shown only when **all** of these hold:
 
 Only locations HawkEye would check from are counted for a parallel check, and an active POST, PUT, PATCH or DELETE check that runs faster than
 every minute means no savings, because HawkEye would slow it on any plan: neither is the same checks for less (added while building, 2026-12-26).
-One that runs every minute to every 5 counts at its own speed, the recommended answer to its question.
+One that runs every minute to every 5 counts at its own speed, and the footnote says the figure assumes that, because the answer picked in advance is 5 minutes.
 
 Paused checks don't count toward Checkly's price, but do count toward HawkEye's monitor limit. Both choices keep the savings low. Checkly's total and
 the savings are each rounded down to whole dollars.

@@ -144,11 +144,12 @@ func (m *mapper) base(c Check, writes bool, ask *[]func()) imports.Item {
 			it.Changes = append(it.Changes, imports.Change{Reason: imports.ReasonWriteInterval,
 				Text: fmt.Sprintf("Checked every %s at most, because its request changes data.", seconds(fastest))})
 		}
+		// The page picks the recommended answer in advance, and only the person can say a request is safe to repeat: so slowing it is recommended.
 		*ask = append(*ask, func() {
 			m.p.Ask(imports.ReasonWriteInterval, it.Ref,
 				"Some checks change data (POST, PUT, PATCH or DELETE) more often than every 5 minutes. Are their requests safe to repeat that often?",
 				"They're safe to repeat: keep their speed, up to every minute",
-				imports.Option{Value: imports.OptionSlow, Label: "Check them every 5 minutes"})
+				imports.Option{Value: imports.OptionSlow, Label: "Check them every 5 minutes", Recommended: true})
 		})
 	}
 	if interval < least {

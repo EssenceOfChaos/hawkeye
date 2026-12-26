@@ -54,12 +54,13 @@ func TestAWebsiteInsteadSaysWhatItLoses(t *testing.T) {
 
 func TestNamesThatHoldCredentials(t *testing.T) {
 	for _, n := range []string{"authToken", "sig", "clientSecret", "accessKey", "pwd", "subscriptionKey", "auth", "X-Auth", "X-Authorization", "apiSecret",
-		"APIToken", "signature", "X-API-Key", "client_secret", "Ocp-Apim-Subscription-Key", "Cookie", "passwd", "jwt"} {
+		"APIToken", "signature", "X-API-Key", "client_secret", "Ocp-Apim-Subscription-Key", "Cookie", "passwd", "jwt",
+		"sessiontoken", "refreshtoken", "secretkey", "privatekey", "subscriptionkey", "X-Sessiontoken", "userpassword", "xapikey"} {
 		if !namesCredential(n) {
 			t.Errorf("%s would be shown", n)
 		}
 	}
-	for _, n := range []string{"Accept", "Content-Type", "X-Request-Id", "page", "author", "design", "keyboard", "X-Tenant", "q", "authority"} {
+	for _, n := range []string{"Accept", "Content-Type", "X-Request-Id", "page", "author", "design", "keyboard", "X-Tenant", "q", "authority", "monkey", "secretary"} {
 		if namesCredential(n) {
 			t.Errorf("%s would be left out", n)
 		}
@@ -130,3 +131,17 @@ func TestARateLimitPastTheDeadlineIsSaidAtOnce(t *testing.T) {
 type roundTrip func(*http.Request) *http.Response
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r), nil }
+
+// Only the locations the plan leaves are described: one dropped for the plan isn't checked from at all.
+func TestADroppedLocationIsNotSaidToBeChecked(t *testing.T) {
+	one := proPlan
+	one.MaxRegions = 1
+	it, _, _ := mapOne(t, one, plain(func(c *Check) { c.Locations = []string{"us-east-1", "eu-west-1", "eu-west-2"} }))
+	if changed(it, "in place of") || !changed(it, "Checked from 1 location, the most your plan has, not 2.") {
+		t.Errorf("%+v", it.Changes)
+	}
+	it, _, _ = mapOne(t, one, plain(func(c *Check) { c.Locations = []string{"eu-west-1", "eu-west-2", "us-east-1"} }))
+	if !changed(it, "one location in place of Ireland and London") {
+		t.Errorf("the location kept: %+v", it.Changes)
+	}
+}

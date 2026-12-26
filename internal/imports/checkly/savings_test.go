@@ -6,6 +6,7 @@ import (
 	"os"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -306,7 +307,8 @@ func TestAPortCheckNeedsAPaidPlan(t *testing.T) {
 
 func TestAWriteEveryMinuteKeepsItsSavings(t *testing.T) {
 	a := starter(copies(10, "API", func(c *Check) { c.Request = &Request{Method: "POST", URL: "https://example.com/orders"} })...)
-	if s := compare(t, a); s == nil || s.HawkEyePlan != "pro" || s.TheirMonthlyCents != 11100 {
+	const assumes = " This assumes your checks that change data keep running as often as they do now."
+	if s := compare(t, a); s == nil || s.HawkEyePlan != "pro" || s.TheirMonthlyCents != 11100 || !strings.HasSuffix(s.Footnote, assumes) {
 		t.Errorf("%+v", s)
 	}
 	// One is few enough for Free, which can't check it that often.

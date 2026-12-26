@@ -78,16 +78,16 @@ func (m *mapper) regions(from []string) ([]string, []imports.Change) {
 		changes = append(changes, imports.Change{Reason: imports.ReasonLocationFar,
 			Text: fmt.Sprintf("HawkEye has no location near %s, so it isn't checked from there.", strings.Join(far, ", "))})
 	}
+	if limit := max(m.t.Plan.MaxRegions, 1); len(out) > limit { // before the notes below, which describe only the ones kept
+		changes = append(changes, imports.Change{
+			Text: fmt.Sprintf("Checked from %s, the most your plan has, not %d.", plural(limit, "location"), len(out))})
+		out = out[:limit]
+	}
 	for _, region := range out {
 		if names := taken[region]; len(names) > 1 {
 			changes = append(changes, imports.Change{
 				Text: fmt.Sprintf("HawkEye checks it from one location in place of %s, the nearest it has.", and(names))})
 		}
-	}
-	if limit := max(m.t.Plan.MaxRegions, 1); len(out) > limit {
-		changes = append(changes, imports.Change{
-			Text: fmt.Sprintf("Checked from %s, the most your plan has, not %d.", plural(limit, "location"), len(out))})
-		out = out[:limit]
 	}
 	if len(out) == 0 || len(out) == 1 && out[0] == primary {
 		return nil, changes

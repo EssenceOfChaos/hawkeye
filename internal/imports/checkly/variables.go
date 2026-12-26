@@ -161,15 +161,17 @@ func (f *filler) whyUnknown(refused bool) string {
 // camelCase finds where a new word starts: authToken, APIToken.
 var camelCase = regexp.MustCompile(`([a-z0-9])([A-Z])|([A-Z])([A-Z][a-z])`)
 
-// namesCredential reports whether a header or query parameter of this name usually holds a credential: by its last word, or as a whole when
-// it runs its words together.
+// namesCredential reports whether a header or query parameter of this name usually holds a credential: by its last word, or by how
+// that ends when it runs its words together (sessiontoken).
 func namesCredential(name string) bool {
 	n := camelCase.ReplaceAllString(strings.TrimSpace(name), "$1$3-$2$4")
 	n = strings.ReplaceAll(strings.ToLower(n), "_", "-")
-	switch n[strings.LastIndexByte(n, '-')+1:] {
+	last := n[strings.LastIndexByte(n, '-')+1:]
+	switch last {
 	case "token", "key", "secret", "auth", "authorization", "cookie", "password", "passwd", "pwd", "pass", "sig", "signature", "jwt",
-		"credential", "credentials", "apikey", "accesstoken", "accesskey", "authtoken", "apitoken", "apisecret", "clientsecret":
+		"credential", "credentials":
 		return true
 	}
-	return false
+	return slices.ContainsFunc([]string{"token", "secret", "password", "apikey", "accesskey", "secretkey", "privatekey", "subscriptionkey"},
+		func(end string) bool { return strings.HasSuffix(last, end) })
 }

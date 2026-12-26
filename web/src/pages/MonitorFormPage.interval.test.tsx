@@ -92,6 +92,22 @@ describe('MonitorFormPage check interval', () => {
     expect(JSON.parse(post[1]!.body as string)).toMatchObject({ check_interval_seconds: 60, repeat_safe: true })
   })
 
+  it('asks again when the request changes to another one that changes data', async () => {
+    const user = userEvent.setup()
+    setup(60)
+    await screen.findByText(/every 1 minute or slower/)
+    await user.selectOptions(screen.getByLabelText('Request method'), 'POST')
+    const safe = () => screen.getByLabelText('This request is safe to repeat every minute')
+    await user.click(safe())
+    expect(safe()).toBeChecked()
+    await user.selectOptions(screen.getByLabelText('Request method'), 'DELETE')
+    expect(safe()).not.toBeChecked()
+    expect(screen.getByLabelText('Check every (minutes)')).toHaveAttribute('min', '5')
+    await user.click(safe())
+    await fill(user, 'URL', 'example.com/items/1')
+    expect(safe()).not.toBeChecked()
+  })
+
   it('does not offer it on a plan that checks every 5 minutes', async () => {
     const user = userEvent.setup()
     setup(300)

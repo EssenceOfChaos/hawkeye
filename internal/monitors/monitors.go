@@ -606,13 +606,14 @@ type fields struct {
 	private           []uuid.UUID // private locations it runs from (then regions is empty); checked against the database by cleanPrivateLocations
 	slowThreshold     *int        // ms; nil: slow-response alerts off
 	slowChecks        int
-	slowUsual         bool   // alert when slower than usual (never with slowThreshold)
-	traceContext      bool   // website, API and multi-step monitors: send a traceparent header
-	traceURL          string // a link to the trace, with {trace_id}; "" for none
-	captureBody       bool   // website, API and multi-step monitors: keep the start of a failed response's body
-	recheck           string // checks.RecheckAuto, RecheckAlways or RecheckOff
-	repeatSafe        bool   // the request may change data and is safe to repeat every minute
-	flapSuppression   bool   // one "flapping" alert instead of one per outage
+	slowUsual         bool     // alert when slower than usual (never with slowThreshold)
+	traceContext      bool     // website, API and multi-step monitors: send a traceparent header
+	traceURL          string   // a link to the trace, with {trace_id}; "" for none
+	captureBody       bool     // website, API and multi-step monitors: keep the start of a failed response's body
+	recheck           string   // checks.RecheckAuto, RecheckAlways or RecheckOff
+	repeatSafe        bool     // the request may change data and is safe to repeat every minute
+	agreedFor         []string // on an update that doesn't send repeat_safe: the requests it was given for (writeRequests); nil otherwise
+	flapSuppression   bool     // one "flapping" alert instead of one per outage
 	alertDelay        int
 	quiet             *QuietHours // nil: no quiet hours
 	quietStart        *int        // stored form of quiet, set by validate
@@ -1008,7 +1009,11 @@ func (f *fields) validateWorkflowMonitor(bad map[string]string) {
 		bad["slow_checks"] = fmt.Sprintf("must be between %d and %d", MinSlowChecks, MaxSlowChecks)
 	}
 	f.validateSlowMode(bad)
-	f.validateWriteInterval(f.draft.usesWriteMethod(), "when a step uses POST, PUT, PATCH or DELETE, because the requests are repeated on every check", bad)
+	steps := make([]Step, len(f.draft.steps))
+	for i, st := range f.draft.steps {
+		steps[i] = st.Step
+	}
+	f.validateWriteInterval(writeSteps(steps), "when a step uses POST, PUT, PATCH or DELETE, because the requests are repeated on every check", bad)
 	f.url = ""
 	if len(f.draft.steps) > 0 {
 		f.url = f.draft.steps[0].URL
@@ -1165,15 +1170,62 @@ func (f *fields) validateHTTP(bad map[string]string) {
 	if f.graphqlOp == GraphQLMutation {
 		what = "a GraphQL mutation"
 	}
-	f.validateWriteInterval(SendsWrite(f.method, f.graphqlOp), "for "+what+", because the request is repeated on every check", bad)
+	var writes []string
+	if SendsWrite(f.method, f.graphqlOp) {
+		writes = []string{writeRequest(f.method, f.url, f.graphqlOp, f.body)}
+	}
+	f.validateWriteInterval(writes, "for "+what+", because the request is repeated on every check", bad)
 }
 
-// validateWriteInterval holds a monitor whose request may change data to its slower minimum interval; why ends the message. One that only
-// reads has nothing to be safe to repeat, so the setting is dropped: a different request later must be agreed to again.
-func (f *fields) validateWriteInterval(writes bool, why string, bad map[string]string) {
-	f.repeatSafe = f.repeatSafe && writes
+// writeRequest identifies a request that may change data by what "safe to repeat" was said about: its method, address and GraphQL request.
+func writeRequest(method, url, graphqlOp string, body *string) string {
+	id := method + " " + url
+	if graphqlOp != "" && body != nil {
+		id += " " + *body
+	}
+	return id
+}
+
+// writeSteps are the writeRequests of a workflow's steps that may change data.
+func writeSteps(steps []Step) []string {
+	out := []string{}
+	for _, st := range steps {
+		if !st.writes() {
+			continue
+		}
+		var body *string
+		op := ""
+		if st.GraphQL != nil {
+			op = st.GraphQL.Operation
+			if b, _, reason := buildGraphQL(*st.GraphQL.input()); reason == "" {
+				body = &b
+			}
+		}
+		out = append(out, writeRequest(st.Method, st.URL, op, body))
+	}
+	return out
+}
+
+// covers reports whether every one of requests is in agreed, as many times.
+func covers(agreed, requests []string) bool {
+	left := slices.Clone(agreed)
+	for _, r := range requests {
+		i := slices.Index(left, r)
+		if i < 0 {
+			return false
+		}
+		left = slices.Delete(left, i, i+1)
+	}
+	return true
+}
+
+// validateWriteInterval holds a monitor whose requests may change data (writes, see writeRequest) to its slower minimum interval; why ends the
+// message. "Safe to repeat" covers only the requests it was given for: it is dropped when the monitor only reads, and when an update brings a
+// request that changes data it wasn't given for, unless the update says so again.
+func (f *fields) validateWriteInterval(writes []string, why string, bad map[string]string) {
+	f.repeatSafe = f.repeatSafe && len(writes) > 0 && (f.agreedFor == nil || covers(f.agreedFor, writes))
 	switch {
-	case !writes || f.interval >= minWriteInterval(f.repeatSafe):
+	case len(writes) == 0 || f.interval >= minWriteInterval(f.repeatSafe):
 	case f.repeatSafe:
 		bad["check_interval_seconds"] = "must be at least 1 minute " + why
 	default:
@@ -1582,6 +1634,13 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 			f.flapSuppression = *in.FlapSuppression
 		}
 		f.bodyFormat = cur.BodyFormat
+		if in.RepeatSafe == nil && cur.RepeatSafe && cur.Type == TypeHTTP {
+			op := ""
+			if cur.GraphQL != nil {
+				op = cur.GraphQL.Operation
+			}
+			f.agreedFor = []string{writeRequest(cur.Method, cur.URL, op, cur.Body)}
+		}
 		if in.Body.Set {
 			if in.GraphQL != nil && in.Body.Value != nil {
 				return validation.New("graphql", "send graphql or body, not both")
@@ -1691,6 +1750,9 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 				return err
 			}
 			f.url, f.cookies, f.newSecrets = "", f.curWorkflow.cookies, in.Secrets
+			if in.RepeatSafe == nil && cur.RepeatSafe {
+				f.agreedFor = writeSteps(f.curWorkflow.steps)
+			}
 			f.steps = make([]StepInput, len(f.curWorkflow.steps))
 			for i, st := range f.curWorkflow.steps {
 				f.steps[i] = st.input()

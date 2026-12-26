@@ -51,7 +51,7 @@ import { advancedSummary, alertsSummary, checksSummary, requestSummary } from '.
 import { requestIsSet, SECTION_IDS, sectionsForErrors, sectionsInUse, type SectionID } from '../monitorFormSections'
 import { isNumberOperator, JSON_OPERATORS, needsValue } from '../jsonRules'
 import { suggestName, type CurlRequest } from '../curl'
-import { draftsFrom, newStep, secretsInput, stepsInput, usesWriteMethod, type SecretDraft, type StepDraft } from '../workflowDrafts'
+import { draftsFrom, newStep, secretsInput, stepsInput, usesWriteMethod, writeStepsKey, type SecretDraft, type StepDraft } from '../workflowDrafts'
 import { formatPeriod } from '../format'
 import { statusCodesInput, statusCodesText } from '../statusCodes'
 
@@ -172,7 +172,8 @@ export function MonitorFormPage() {
   const [traceOn, setTraceOn] = useState(false)
   const [traceURL, setTraceURL] = useState('')
   const [recheck, setRecheck] = useState<RecheckSetting>('auto')
-  const [repeatSafe, setRepeatSafe] = useState(false) // a request that changes data may run every minute
+  // The request (requestKey) the person said is safe to repeat every minute, or null. Any other request that changes data needs its own yes.
+  const [safeFor, setSafeFor] = useState<string | null>(null)
   const [flap, setFlap] = useState(true)
   const [captureBody, setCaptureBody] = useState(false)
   const [avgMs, setAvgMs] = useState<number | null>(null) // this monitor's average response over the last 24 hours, as a guide
@@ -275,7 +276,9 @@ export function MonitorFormPage() {
         setTraceOn(Boolean(m.trace_context))
         setTraceURL(m.trace_url ?? '')
         setRecheck(m.recheck ?? 'auto')
-        setRepeatSafe(Boolean(m.repeat_safe))
+        if (m.repeat_safe) {
+          setSafeFor(m.workflow ? writeStepsKey(draftsFrom(m.workflow).steps) : requestKey(m.method, m.url, m.graphql ? graphqlDraft(m.graphql) : null))
+        }
         setFlap(m.flap_suppression ?? true)
         setCaptureBody(Boolean(m.capture_failure_body))
         setTagIDs((m.tags ?? []).map((t) => t.id))
@@ -296,10 +299,12 @@ export function MonitorFormPage() {
   const graphqlOn = method === 'POST' && bodyFormat === 'graphql'
   // POST, PUT, PATCH and DELETE change things on the target, and the request is repeated on every check. A GraphQL query only reads.
   const writeMethod = kind === 'workflow' ? usesWriteMethod(steps) : WRITE_METHODS.includes(method) && !(graphqlOn && !isMutation(gql))
+  const writeKey = !writeMethod ? null : kind === 'workflow' ? writeStepsKey(steps) : requestKey(method, url, graphqlOn ? gql : null)
+  const repeatSafe = writeKey !== null && safeFor === writeKey
   const writeMinutes = repeatSafe ? REPEAT_SAFE_MIN_MINUTES : WRITE_MIN_MINUTES
   const minIntervalMin = writeMethod ? Math.max(minAllowed, writeMinutes) : minAllowed
   // Offered only where the plan allows it: on Free, every check runs at most every 5 minutes.
-  const repeatSafeChoice = writeMethod && minAllowed < WRITE_MIN_MINUTES ? { value: repeatSafe, onChange: setRepeatSafe, steps: kind === 'workflow' } : undefined
+  const repeatSafeChoice = writeMethod && minAllowed < WRITE_MIN_MINUTES ? { value: repeatSafe, onChange: (on: boolean) => setSafeFor(on ? writeKey : null), steps: kind === 'workflow' } : undefined
   const writeHint = (what: string) => `${what} run at most every ${minIntervalMin === 1 ? 'minute' : `${minIntervalMin} minutes`}. Leave empty for the default (${WRITE_MIN_MINUTES} minutes).`
   // Multi-step checks may take up to a minute, and checks that change data run at most every minute.
   const canFast = minSeconds < 60 && kind !== 'workflow' && !writeMethod
@@ -410,7 +415,7 @@ export function MonitorFormPage() {
   async function onSubmitWorkflow() {
     const payload: WorkflowInput = {
       name, steps: stepsInput(steps), secrets: secretsInput(secrets), cookies, tag_ids: tagIDs, alert_delay_minutes: alertDelay, quiet_hours: quiet, recheck, flap_suppression: flap,
-      repeat_safe: writeMethod && repeatSafe,
+      repeat_safe: repeatSafe,
       capture_failure_body: captureBody, trace_context: traceOn, trace_url: traceURL.trim(),
     }
     applyLocations(payload)
@@ -448,7 +453,7 @@ export function MonitorFormPage() {
       trace_context: traceOn,
       trace_url: traceURL.trim(),
       recheck,
-      repeat_safe: writeMethod && repeatSafe,
+      repeat_safe: repeatSafe,
       tag_ids: tagIDs,
       alert_delay_minutes: alertDelay,
       quiet_hours: quiet,
@@ -1122,6 +1127,9 @@ function planHint(minMinutes: number, canFast: boolean): string {
   if (canFast) return 'Leave empty for the default, every minute.'
   return `Your plan allows checks every ${minMinutes} minute${minMinutes === 1 ? '' : 's'} or slower. Leave empty for the default.`
 }
+
+/** A request as "safe to repeat" is said about it: its method, address and GraphQL request. */
+const requestKey = (method: string, url: string, gql: GraphQLDraft | null) => JSON.stringify([method, url.trim(), gql])
 
 /**
  * How often HawkEye checks, in minutes, and on plans that allow it a switch for every 30 seconds. Thirty-second checks keep each check's

@@ -33,7 +33,18 @@ func (t Target) savings(a *Account) *imports.Savings {
 		return nil
 	}
 	theirs, _ := planPrice(a.Plan)
-	return describe(theirs, cents, p, n, checked)
+	s := describe(theirs, cents, p, n, checked)
+	if t.asksAboutWrites(a, p) {
+		s.Footnote += " This assumes your checks that change data keep running as often as they do now."
+	}
+	return s
+}
+
+// asksAboutWrites reports whether moving to plan p asks if requests that change data are safe to repeat as often as now. The comparison
+// counts them at that speed, which isn't the answer picked in advance, so it has to say so.
+func (t Target) asksAboutWrites(a *Account, p plans.Plan) bool {
+	prev, _ := mapAccount(a, Target{Plan: p, Regions: t.Regions, Now: t.Now})
+	return slices.ContainsFunc(prev.Questions, func(q imports.Question) bool { return q.Reason == imports.ReasonWriteInterval })
 }
 
 // movedPart is the account with each check in only as many locations as HawkEye's plan p would check it from. Checkly bills a parallel check

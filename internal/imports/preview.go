@@ -5,6 +5,7 @@ package imports
 
 import (
 	"fmt"
+	"slices"
 
 	"hawkeye/internal/maintenance"
 	"hawkeye/internal/monitors"
@@ -144,7 +145,8 @@ type StatusPageDraft struct {
 }
 
 // Ask puts the item ref under the question for reason (one question per reason, numbered in order of first use) and makes the item an ask.
-// text is the question; moveLabel names the prepared alternative; more are the options between it and leaving the items out.
+// text is the question; moveLabel names the prepared alternative, recommended unless one of more is;
+// more are the options between it and leaving the items out.
 func (p *Preview) Ask(reason Reason, ref, text, moveLabel string, more ...Option) {
 	for i := range p.Items {
 		if p.Items[i].Ref == ref {
@@ -160,7 +162,8 @@ func (p *Preview) Ask(reason Reason, ref, text, moveLabel string, more ...Option
 			return
 		}
 	}
-	options := append([]Option{{Value: OptionMove, Label: moveLabel, Recommended: true}}, more...)
+	other := slices.ContainsFunc(more, func(o Option) bool { return o.Recommended })
+	options := append([]Option{{Value: OptionMove, Label: moveLabel, Recommended: !other}}, more...)
 	p.Questions = append(p.Questions, Question{
 		ID: fmt.Sprintf("q%d", len(p.Questions)+1), Reason: reason, About: []string{ref}, Text: text,
 		Options: append(options, Option{Value: OptionSkip, Label: leaveOut(1)}),
