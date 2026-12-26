@@ -11,7 +11,7 @@ A modular monolith: one Go module, one PostgreSQL database, and separately runna
 cmd/api        REST API process (Echo)
 cmd/migrate    applies embedded SQL migrations
 cmd/oauthclient registers OAuth clients for the MCP server (Claude's connector)
-cmd/loadtest   measures what the engine and history queries cost at a given check interval (docs/plan-sub-minute-checks.md), and what private location agents' long polls cost (`agents`, docs/plan-private-locations.md), on a scratch database
+cmd/loadtest   measures what the engine and history queries cost at a given check interval (docs/plan-sub-minute-checks.md), what private location agents' long polls cost (`agents`, docs/plan-private-locations.md), and how long an outage takes to reach an alert (`detect`, docs/plan-fifteen-second-checks.md), on a scratch database
 internal/auth          register/login/sessions/password reset/email verification (Argon2id, hashed tokens); social.go: sign-in with Google, GitHub and X (linking, confirming, sign-in methods)
 internal/socialauth    the Google, GitHub and X OAuth clients (PKCE): the address to send the browser to, and the code turned into an identity
 internal/organizations tenant access; every query scoped by membership; removing members and leaving
@@ -137,7 +137,7 @@ monitors.next_check_at ──► scheduler.Tick ──► check_jobs ──► w
   (`WentDown` / `Recovered`) that Phase 5 will turn into incidents and notifications inside the same transaction.
 - **Immediate re-check (migration `000051`, `docs/plan-immediate-recheck.md`):** a first failure of a healthy location on a healthy monitor sets
   `Outcome.Recheck` (`results.wantRecheck`): the worker then calls `queue.Recheck`, which puts the *same* job row back with `run_at = now() +
-  RECHECK_DELAY` (default 15 s), `attempts = 0` and `recheck = true`, instead of deleting it. Reusing the row keeps `UNIQUE (monitor_id, region)`,
+  Outcome.RecheckAfter` (`RECHECK_DELAY`, default 15 s, or 10 s for a 30-second monitor: `results.recheckDelay`), `attempts = 0` and `recheck = true`, instead of deleting it. Reusing the row keeps `UNIQUE (monitor_id, region)`,
   adds nothing to queue depth, and the scheduler skips the region meanwhile; if the worker dies first, the lease expiry runs it as an ordinary check.
   The re-check's result counts toward the streaks as usual (so it confirms or clears the failure), but is stored with `check_results.recheck` and left
   out of uptime, response times, rollups and slow-response streaks. Per monitor, `monitors.recheck` is `auto` (only when every request is GET, HEAD

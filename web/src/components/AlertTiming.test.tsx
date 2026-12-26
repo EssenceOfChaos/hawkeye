@@ -15,6 +15,20 @@ function Harness({ initialDelay = 0, initialQuiet = null as QuietHours | null, o
 }
 
 describe('AlertTiming', () => {
+  it('says a 30-second check is re-checked after 10 seconds, others after 15', () => {
+    const timing = (fast: boolean, writes = false) => (
+      <AlertTiming delay={0} quiet={null} errors={{}} onDelay={() => {}} onQuiet={() => {}}
+        recheck={{ value: writes ? 'always' : 'auto', onChange: () => {}, writes, fast }} />
+    )
+    const { rerender } = render(timing(false))
+    expect(screen.getByText(/A failed check is retried 15 seconds later/)).toBeInTheDocument()
+    rerender(timing(true))
+    expect(screen.getByText(/A failed check is retried 10 seconds later/)).toBeInTheDocument()
+    expect(screen.queryByText(/aren’t re-checked/)).not.toBeInTheDocument()
+    rerender(timing(true, true))
+    expect(screen.getByText(/first good one, is retried 10 seconds later, which sends the request again/)).toBeInTheDocument()
+  })
+
   it('offers alert delays in words and keeps an unusual saved value', () => {
     render(<Harness initialDelay={45} />)
     const select = screen.getByLabelText('Alert me') as HTMLSelectElement

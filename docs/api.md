@@ -321,8 +321,8 @@ dial-time validation) is in the checker (`internal/safehttp`). Editing the URL, 
 
 ### Re-check before alerting
 
-When a healthy monitor fails a check, the same location checks it again `RECHECK_DELAY` later (15 s by default) instead of waiting for the next
-scheduled check. A second failure confirms the outage at once; a success
+When a healthy monitor fails a check, the same location checks it again `RECHECK_DELAY` later (15 s by default; 10 s for a monitor checked every
+30 seconds, so the re-check comes before its next check) instead of waiting for the next scheduled check. A second failure confirms the outage at once; a success
 clears the failure. The same goes the other way: when a down monitor's check first succeeds again, the same location checks it again
 `RECHECK_DELAY` later, so the recovery is confirmed (and the incident closed) in seconds rather than at the next check, which for an hourly
 monitor is an hour away. `recheck` chooses when this happens:

@@ -831,7 +831,8 @@ ORDER BY started_at DESC LIMIT 5;` and `SELECT * FROM flap_episodes WHERE monito
 
 `RECHECK_DELAY` (default 15 s; 5 s to 5 min, or 0 to turn re-checks off for the installation) is how long after a healthy monitor's first failure the
 same location checks it again (`docs/plan-immediate-recheck.md`), and likewise after a down monitor's first success, to confirm the recovery.
-Shorter alerts sooner but is more likely to land in the same blip. A re-check reuses the job's queue row, so it adds no queue depth; at most one runs
+Shorter alerts sooner but is more likely to land in the same blip. A monitor checked every 30 seconds uses a third of its interval instead (10 s),
+never below 10 s (`results.recheckDelay`); a 15 s `RECHECK_DELAY` would never fit before its next check. A re-check reuses the job's queue row, so it adds no queue depth; at most one runs
 per failure streak or recovery streak.
 
 `CHECK_DENY_OWN` lists HawkEye's own public addresses: the production host and every linked regional host. `scripts/deploy.sh` writes it on every

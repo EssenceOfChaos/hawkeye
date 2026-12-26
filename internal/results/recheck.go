@@ -23,6 +23,21 @@ type recheckFacts struct {
 	untilNextCheck    time.Duration // until the monitor's next scheduled check
 }
 
+// fastRecheckDelay is the shortest a monitor's re-check delay is cut to so a re-check still fits before its next scheduled check: 10 s on a
+// 30-second monitor, confirming an outage after 10 to 40 s rather than the 30 to 60 s two scheduled checks take. Shorter would confirm blips
+// of a few seconds as outages; a monitor whose interval can't fit even this (15 s) is confirmed by its scheduled checks instead.
+const fastRecheckDelay = 10 * time.Second
+
+// recheckDelay is how long after a result its re-check runs, for a monitor checked every interval: the installation's delay, cut to a third
+// of the interval when that is shorter (never below fastRecheckDelay, or the installation's delay if that is shorter still), so the re-check
+// lands well before the next scheduled check. 0 (re-checks off) stays 0.
+func recheckDelay(base, interval time.Duration) time.Duration {
+	if third := interval / 3; third < base {
+		return max(third, min(base, fastRecheckDelay))
+	}
+	return base
+}
+
 // wantRecheck decides whether a result should be re-checked from the same location shortly after, instead of waiting a whole interval for the
 // next check to confirm it. Two results are:
 //
