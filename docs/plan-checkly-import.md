@@ -6,9 +6,9 @@ Status: **approved** (2026-12-26), not built. Build plans: `docs/superpowers/pla
 A Checkly customer pastes an API key on a HawkEye page. HawkEye reads the account, shows what will move, asks about what doesn't move exactly, and
 creates it all when they press Import. When HawkEye covers the whole account for less, the preview says so:
 
-> **It looks like you could save $83 a month by switching!**
-> The listed price for Checkly Starter with your checks is about $102 a month. Your 10 monitors fit HawkEye Pro at $19 a month for an estimated
-> savings of $83 a month.
+> **It looks like you could save $92 a month by switching!**
+> The listed price for Checkly Starter with your checks is about $111 a month. Your 10 monitors fit HawkEye Pro at $19 a month for an estimated
+> savings of $92 a month.
 > *Checkly's monthly list prices on [date], with extra check runs at its prepaid rate. If you pay yearly or have a discount, you may pay less.*
 
 ## Why
@@ -40,7 +40,7 @@ depend on browser checks.
 |---|---|
 | Accounts with browser checks | **Import the rest, with no savings claim** (discussed 2026-12-26). They would still need Checkly |
 | Which key | **Ask for a Read Only service key, but accept any key.** Checkly offers service keys only on paid plans; a Hobby user has only a personal key, which can do whatever its owner can. We only send read requests, never store the key, and tell the person to delete it afterward. (UptimeRobot keys that can write are refused, because everyone there can make a read-only one.) |
-| Which price for extra runs | **The prepaid rate ($1.80 per 10,000), not overage ($2.60).** It is the cheapest way to buy them, so the savings can't be overstated that way |
+| Which price for extra runs | **The prepaid rate ($2.00 per 10,000, billed monthly), not overage ($2.60).** It is the cheapest way to buy them, so the savings can't be overstated that way |
 | How runs are counted | **From the checks' own schedules, for a 30-day month.** Checkly's usage figure covers only the billing period so far, so it reads low early in the month. Retries aren't counted, which again keeps the figure low |
 | Accounts using SMS or phone alerts | **No savings claim**, as for UptimeRobot: HawkEye has neither |
 | Pro seats | Pro has 1 seat and Checkly Starter has 3. **Raise Pro to 3 before this ships** (*Pro seats* below) |
@@ -143,8 +143,8 @@ Shown only when **all** of these hold:
 **Checkly's price** is the sum of:
 
 - the plan's monthly price, and the status page and AI add-ons the account has;
-- extra uptime monitors past the plan's number, at $8 per 25;
-- extra API runs past the plan's number, at $1.80 per 10,000, part blocks rounded up. A check that runs from its locations in parallel counts one
+- extra uptime monitors past the plan's number, at $10 per 25;
+- extra API runs past the plan's number, at $2.00 per 10,000, part blocks rounded up. A check that runs from its locations in parallel counts one
   run per location; otherwise one run per interval.
 
 Paused checks don't count toward Checkly's price, but do count toward HawkEye's monitor limit. Both choices keep the savings low. Checkly's total and
@@ -154,10 +154,10 @@ the savings are each rounded down to whole dollars.
 |---|---|---|---|
 | 30 uptime monitors, Starter | $29 | Pro $19 | $10 |
 | The same with status pages and AI | $60 | Pro $19 | $41 |
-| 10 API checks every minute, Starter | $102 (432,000 runs; 41 blocks) | Pro $19 | $83 |
+| 10 API checks every minute, Starter | $111 (432,000 runs; 41 blocks) | Pro $19 | $92 |
 
-**Prices to check when building:** Starter is $29 a month, with add-ons at $12 and $19 (our check on 2026-11-28). On 2026-12-26 the page we read showed
-only yearly prices (Starter $24, Team $64), so read the monthly ones, including Team's, in a browser with the switch on Monthly.
+**Checkly's monthly prices**, read in a browser on 2026-12-26 with the pricing page's switch on Monthly: Starter $29 and Team $80; status pages $12 and
+$34; AI $19 and $49. The page loads on Annually, whose rates are lower for extra runs ($1.80) and monitors ($8 per 25) too: don't mix them.
 
 **Team size.** We don't know how many people use the account, so the footnote adds "HawkEye Pro includes 3 people" (whatever the fitted plan has).
 
@@ -197,8 +197,8 @@ than one, so Agency's 5 would disappear from its card and needs a rule), the Ter
 
 ## Sweep (CLAUDE.md "Every feature also updates")
 
-- **Comparison page:** say the import exists. **Separately and now:** its example prices extra runs only at overage (about $136). Checkly also sells them
-  prepaid, which makes the same example about $103, so the page should show the lower figure or both.
+- **Comparison page:** say the import exists. **Separately and now:** its example priced extra runs only at overage
+  (about $136); bought ahead they make it about $111, so the page shows both.
 - **Landing page FAQ, public docs** (a Move from Checkly guide, `seo.ts`, the route, the Caddyfile), **`llms.txt`, `README.md`**, plugin READMEs.
 - **Internal docs:** `api.md`, `architecture.md`, `operations.md`, `security.md`, `plan-uptimerobot-import.md`.
 - **Privacy Policy:** name Checkly, the plan and add-ons we read, that the key may not be read-only, and the run counts we keep.
