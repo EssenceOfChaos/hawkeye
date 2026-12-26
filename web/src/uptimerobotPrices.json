@@ -1,0 +1,21 @@
+{
+  "checked_on": "2026-11-29",
+  "source": "https://uptimerobot.com/pricing/",
+  "plans": [
+    {
+      "plan": "Solo",
+      "monitors": 10,
+      "monthly_cents": 1300
+    },
+    {
+      "plan": "Solo",
+      "monitors": 50,
+      "monthly_cents": 2800
+    },
+    {
+      "plan": "Team",
+      "monitors": 100,
+      "monthly_cents": 3900
+    }
+  ]
+}

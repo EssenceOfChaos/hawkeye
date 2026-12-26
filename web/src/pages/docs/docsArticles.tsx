@@ -1443,6 +1443,11 @@ export function MoveFromUptimeRobot() {
         choose <strong>Read my account</strong>. The preview lists what moves as is, what moves with a change (and what the change is), and what can’t
         move and why. Untick anything you don’t want. The preview is kept for 24 hours, and its address reopens it in another tab.
       </p>
+      <p>
+        If you’re on a paid UptimeRobot plan and HawkEye would cost less, the preview also compares prices: UptimeRobot’s monthly list price for your
+        plan beside the cheapest HawkEye plan that holds everything being moved, at the same check intervals. It uses list prices because UptimeRobot
+        doesn’t share what you pay, so if you pay yearly or are on an older plan, yours may be lower.
+      </p>
 
       <h2 id="questions">3. Answer the questions</h2>
       <p>Where something doesn’t move exactly, HawkEye asks, with the choice it recommends already picked. For example:</p>
@@ -1493,7 +1498,7 @@ export function MoveFromUptimeRobot() {
 
       <h2 id="privacy">Privacy</h2>
       <p>
-        HawkEye reads your UptimeRobot account only when you ask, with a key it does not keep. Passwords and webhook addresses being moved are held
+        HawkEye reads your UptimeRobot account only when you ask, with a key it does not keep, and reads your plan’s name only to compare prices. Passwords and webhook addresses being moved are held
         encrypted until you import (for up to about two days), and afterwards HawkEye keeps only counts of what couldn’t move, for 13 months.
       </p>
     </>

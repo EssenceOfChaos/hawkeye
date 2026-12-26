@@ -91,6 +91,14 @@ type ImportPreview struct {
 	ItemsTotal int              `json:"items_total"`
 	ItemsShown int              `json:"items_shown" jsonschema:"items lists at most 200; page_url shows them all, and is where to leave out items not listed here"`
 	Result     *ImportResult    `json:"result,omitempty" jsonschema:"once applied: what it did"`
+	Savings    *ImportSavings   `json:"savings,omitempty" jsonschema:"set only when HawkEye costs less than the list price of the person's plan in the other service"`
+}
+
+// ImportSavings is the preview's price comparison, in the words the import page shows.
+type ImportSavings struct {
+	Title    string `json:"title" jsonschema:"the headline"`
+	Text     string `json:"text" jsonschema:"the comparison, to pass on as it is"`
+	Footnote string `json:"footnote" jsonschema:"always pass this on with text: the other price is a list price, not what the person pays"`
 }
 
 type ApplyImportInput struct {
@@ -109,7 +117,9 @@ func (s *tools) registerImports(srv *mcp.Server) {
 	add(s, srv, readTool("get_import_preview", "Get an import preview",
 		"Shows what an import will do: items that move as is, with a change or not at all, and the questions the person must answer before it is "+
 			"applied, each with its options and the recommended one. Without an ID it is the organization's newest preview that can still be applied. "+
-			"Never includes passwords, tokens, webhook addresses or the other service's key. Once applied, it shows the result."),
+			"Never includes passwords, tokens, webhook addresses or the other service's key. Once applied, it shows the result. When savings is "+
+			"set, share its title and text with its footnote: the other service's figure is a list price, so the savings are an estimate; never call "+
+			"them what the person pays or will save."),
 		access{}, s.getImportPreview)
 
 	add(s, srv, writeTool("apply_import", "Apply an import",
@@ -228,6 +238,9 @@ func previewOut(st imports.Stored, pageURL string, limit int) ImportPreview {
 		}
 	}
 	out.ItemsShown = len(out.Items)
+	if sv := p.Savings; sv != nil && st.AppliedAt == nil {
+		out.Savings = &ImportSavings{Title: sv.Title, Text: sv.Text, Footnote: sv.Footnote}
+	}
 	for _, q := range p.Questions {
 		oq := ImportQuestion{ID: q.ID, Text: q.Text, About: make([]string, 0, len(q.About)), Options: make([]ImportOption, 0, len(q.Options))}
 		for _, ref := range q.About {

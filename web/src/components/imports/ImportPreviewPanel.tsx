@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { kindLabel, namesFor, sections, type ImportItem, type ImportPreview } from '../../imports'
+import { SavingsBanner } from './SavingsBanner'
 
 /** A section longer than this is folded, so a large account's preview stays scannable. */
 const FOLD_AFTER = 20
@@ -16,7 +17,7 @@ interface Props {
 const moves = (n: number) => `${n} ${n === 1 ? 'moves' : 'move'}`
 
 /**
- * What an import would do, before it is applied: a count, the notes about the whole account, the questions (one per kind of decision, with
+ * What an import would do, before it is applied: the price comparison when there is one, a count, the notes about the whole account, the questions (one per kind of decision, with
  * the items each is about), then what moves as is, what moves with a change, and what can't move. Items that move can be unticked.
  */
 export function ImportPreviewPanel({ preview, answers, onAnswer, leave, onLeave }: Props) {
@@ -43,6 +44,8 @@ export function ImportPreviewPanel({ preview, answers, onAnswer, leave, onLeave 
 
   return (
     <div className="import-preview">
+      {preview.savings && <SavingsBanner savings={preview.savings} />}
+
       <p className="import-counts"><strong>{moves(asIs.length)} as is, {moves(changed.length)} with a change, {cantMove.length} can’t move</strong></p>
 
       {preview.notes.length > 0 && (

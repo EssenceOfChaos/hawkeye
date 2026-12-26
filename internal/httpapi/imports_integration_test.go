@@ -9,18 +9,22 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	"hawkeye/internal/imports/uptimerobot"
 )
 
 // The keys the stand-in UptimeRobot knows. None of them is real.
 const (
 	readOnlyKey = "ur-read-only-0123456789abcdef"
+	soloKey     = "ur-solo-read-only-0123456789abcdef" // reads the same account, on UptimeRobot Solo with 50 monitors
 	writeKey    = "ur-can-write-0123456789abcdef"
 	brokenKey   = "ur-broken-read-0123456789abcdef"
 	fixturePass = "example-password" // the basic auth password in monitors_basic_auth.json
 )
 
-// uptimeRobotStandIn serves Step 1's fixtures the way UptimeRobot does for each key: the read-only key reads everything, the key that can
-// write is told so by the read-only check, a broken key fails on its first read, and any other key is refused.
+// uptimeRobotStandIn serves Step 1's fixtures the way UptimeRobot does for each key: the read-only key reads everything (soloKey too, on a
+// paid plan), the key that can write is told so by the read-only check, a broken key fails on its first read, and any other key is refused.
 func uptimeRobotStandIn(t *testing.T) *httptest.Server {
 	t.Helper()
 	fixture := func(name string) []byte {
@@ -39,6 +43,10 @@ func uptimeRobotStandIn(t *testing.T) *httptest.Server {
 		monitors = append(monitors, page.Data...)
 	}
 	monitorsBody, _ := json.Marshal(map[string]any{"data": monitors})
+	soloUser := bytes.Replace(fixture("user_me.json"), []byte(`"plan": "FREE"`), []byte(`"plan": "Solo"`), 1)
+	if bytes.Equal(soloUser, fixture("user_me.json")) {
+		t.Fatal("user_me.json no longer names the plan as this stand-in expects")
+	}
 	files := map[string]string{
 		"/user/me": "user_me.json", "/alert-contacts": "alert_contacts.json", "/integrations": "integrations.json",
 		"/psps": "psps.json", "/monitor-groups": "monitor_groups.json", "/tags": "tags.json",
@@ -49,7 +57,7 @@ func uptimeRobotStandIn(t *testing.T) *httptest.Server {
 		path := strings.TrimSuffix(r.URL.Path, "/")
 		if r.Method == http.MethodPatch && path == "/monitors/1" {
 			switch key {
-			case readOnlyKey, brokenKey:
+			case readOnlyKey, soloKey, brokenKey:
 				w.WriteHeader(401)
 				_, _ = w.Write(fixture("write_with_read_only_key_401.json"))
 			case writeKey:
@@ -65,9 +73,11 @@ func uptimeRobotStandIn(t *testing.T) *httptest.Server {
 		case key == brokenKey:
 			w.WriteHeader(500)
 			_, _ = w.Write([]byte(`{}`))
-		case key != readOnlyKey:
+		case key != readOnlyKey && key != soloKey:
 			w.WriteHeader(401)
 			_, _ = w.Write([]byte(`{}`))
+		case path == "/user/me" && key == soloKey:
+			_, _ = w.Write(soloUser)
 		case path == "/monitors":
 			_, _ = w.Write(monitorsBody)
 		case path == "/maintenance-windows":
@@ -310,5 +320,37 @@ func TestImportWithUnreadableCredentialsSaysReadAgain(t *testing.T) {
 	a := owner.call("POST", "/api/v1/imports/"+id+"/apply", map[string]any{"answers": moveAnswers(t, r.Body)})
 	if a.Status != 409 || errCode(a) != "READ_AGAIN" {
 		t.Fatalf("apply: %d %v", a.Status, a.Body)
+	}
+}
+
+// A paid UptimeRobot account whose monitors fit a cheaper HawkEye plan gets the price comparison, kept with the preview; a Free one doesn't.
+func TestImportPreviewComparesPrices(t *testing.T) {
+	// The comparison stops 90 days after the prices were checked; this test is about storing it, not the date.
+	checked := uptimerobot.Prices.CheckedOn
+	uptimerobot.Prices.CheckedOn = time.Now().UTC().Format(time.DateOnly)
+	t.Cleanup(func() { uptimerobot.Prices.CheckedOn = checked })
+
+	e := newImportEnv(t, nil)
+	owner, _ := e.importOwner(t, "owner@example.com")
+
+	r := owner.call("POST", "/api/v1/imports/uptimerobot", map[string]string{"key": soloKey})
+	if r.Status != 201 {
+		t.Fatalf("preview: %d %v", r.Status, r.Body)
+	}
+	sv, _ := r.Body["preview"].(map[string]any)["savings"].(map[string]any)
+	// The fixtures' 9 monitors (the ping check moving as a website check) check every 5 minutes: too many for Free, so Pro.
+	if sv["hawkeye_plan"] != "pro" || sv["monitors"] != float64(9) || sv["their_monthly_cents"] != float64(2800) ||
+		sv["title"] != "It looks like you could save $9 a month by switching!" ||
+		!strings.Contains(sv["text"].(string), "Your 9 monitors fit HawkEye Pro at $19 a month for an estimated savings of $9 a month.") || sv["footnote"] == "" {
+		t.Fatalf("savings: %v", sv)
+	}
+	g := owner.call("GET", "/api/v1/imports/"+r.Body["id"].(string), nil)
+	if got, _ := g.Body["preview"].(map[string]any)["savings"].(map[string]any); got["text"] != sv["text"] {
+		t.Fatalf("the stored preview lost the comparison: %v", g.Body)
+	}
+
+	free := owner.call("POST", "/api/v1/imports/uptimerobot", map[string]string{"key": readOnlyKey})
+	if _, ok := free.Body["preview"].(map[string]any)["savings"]; free.Status != 201 || ok {
+		t.Fatalf("UptimeRobot Free got a comparison: %d %v", free.Status, free.Body)
 	}
 }

@@ -1,5 +1,8 @@
 # Plan: import from UptimeRobot (in the app, and by asking Claude)
 
+Later: the preview compares UptimeRobot's list price for the person's plan with the cheapest HawkEye plan that holds the import, when HawkEye costs
+less (`docs/plan-uptimerobot-savings.md`, 2026-12-26).
+
 Status: **Step 5 done** (2026-12-14): every surface in *Every feature also updates* checked against what was built; nothing was missing, so
 this step only brought the plan in line. The landing page's FAQ entry was moved to the comparison page at the owner's request (the landing page's
 Claude answer mentions moving from UptimeRobot instead). Still to do before calling the import released: the hand check against a real account

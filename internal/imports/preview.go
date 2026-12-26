@@ -39,6 +39,24 @@ type Preview struct {
 	Items     []Item     `json:"items"`
 	Questions []Question `json:"questions"`
 	Notes     []Note     `json:"notes"`
+	Savings   *Savings   `json:"savings,omitempty"`
+}
+
+// Savings compares the other service's monthly list price for the person's plan with the cheapest HawkEye plan that holds everything the
+// import would create (docs/plan-uptimerobot-savings.md). It is set only when it should be shown: HawkEye is cheaper and the price is known.
+// Title, Text and Footnote are the words to show, so the page and Claude say the same thing.
+type Savings struct {
+	TheirPlan           string `json:"their_plan"`
+	TheirMonitorLimit   int    `json:"their_monitor_limit"`
+	TheirMonthlyCents   int    `json:"their_monthly_cents"`
+	HawkEyePlan         string `json:"hawkeye_plan"`
+	HawkEyePlanName     string `json:"hawkeye_plan_name"`
+	HawkEyeMonthlyCents int    `json:"hawkeye_monthly_cents"`
+	Monitors            int    `json:"monitors"`
+	PricesCheckedOn     string `json:"prices_checked_on"`
+	Title               string `json:"title"`
+	Text                string `json:"text"`
+	Footnote            string `json:"footnote"`
 }
 
 // Secrets are the values an import moves but never shows, keyed by the ref of the item they belong to.

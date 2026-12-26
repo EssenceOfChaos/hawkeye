@@ -70,6 +70,23 @@ func TestPreviewOutSaysWhenStillApplying(t *testing.T) {
 	}
 }
 
+// Claude gets the comparison's words, the same as the page, and only while the preview can still be applied.
+func TestPreviewOutPassesOnTheComparison(t *testing.T) {
+	sv := &imports.Savings{Title: "It looks like you could save $9 a month by switching!",
+		Text: "The listed price for UptimeRobot Solo with 50 monitors is $28 a month.", Footnote: "UptimeRobot's monthly list price."}
+	open := previewOut(imports.Stored{ID: uuid.New(), Preview: imports.Preview{Savings: sv}}, "u", 200)
+	if open.Savings == nil || open.Savings.Title != sv.Title || open.Savings.Text != sv.Text || open.Savings.Footnote != sv.Footnote {
+		t.Errorf("open preview: %+v", open.Savings)
+	}
+	now := time.Now()
+	if done := previewOut(imports.Stored{ID: uuid.New(), Preview: imports.Preview{Savings: sv}, AppliedAt: &now}, "u", 200); done.Savings != nil {
+		t.Errorf("an applied import still compares prices: %+v", done.Savings)
+	}
+	if none := previewOut(imports.Stored{ID: uuid.New()}, "u", 200); none.Savings != nil {
+		t.Errorf("no comparison in the preview, but one shown: %+v", none.Savings)
+	}
+}
+
 func TestImportRefusalSaysWhatToDoNext(t *testing.T) {
 	cases := []struct {
 		err  error
