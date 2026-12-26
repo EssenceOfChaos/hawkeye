@@ -27,10 +27,15 @@ const regions = (p: Plan) => p.max_regions ?? 1
 /**
  * The plan features a card can name in its "Everything in <previous plan>, plus" list: each is on or off per plan. A card lists only the ones its
  * plan has and the plan before it does not, so the cards show what differs between plans. Everything else (limits that every plan has, and the
- * features all plans share) is in the comparison table, PlanComparison.tsx.
+ * features all plans share) is in the comparison table, PlanComparison.tsx. `more` is for a number that keeps growing: it lists the line again
+ * on a plan that has more of it than the one before.
  */
-const ADDITIONS: { has: (p: Plan) => boolean; label: (p: Plan) => string }[] = [
-  { has: (p) => seats(p) > 1, label: (p) => `${seats(p)} team members, with two-factor sign-in you can require` },
+const ADDITIONS: { has: (p: Plan) => boolean; more?: (p: Plan, previous: Plan) => boolean; label: (p: Plan, previous: Plan) => string }[] = [
+  {
+    has: (p) => seats(p) > 1,
+    more: (p, previous) => seats(p) > seats(previous),
+    label: (p, previous) => `${seats(p)} team members${seats(previous) > 1 ? '' : ', with two-factor sign-in you can require'}`,
+  },
   { has: (p) => !!p.maintenance_enabled, label: () => 'Maintenance windows and quiet deploys from CI' },
   { has: (p) => !!p.tcp_enabled, label: () => 'TCP port monitors' },
   { has: (p) => !!p.api_write_enabled, label: () => 'API and Claude can make changes, not just read' },
@@ -53,7 +58,7 @@ export function PlanDetails({ plan, previous, interval = 'month' }: { plan: Plan
   const tagline = planTagline(plan.code)
   const yearly = interval === 'year' && plan.annual_price_cents != null && plan.monthly_price_cents > 0
   const free = monthsFree(plan)
-  const added = previous ? ADDITIONS.filter((a) => a.has(plan) && !a.has(previous)) : []
+  const added = previous ? ADDITIONS.filter((a) => a.has(plan) && (a.more ? a.more(plan, previous) : !a.has(previous))).map((a) => a.label(plan, previous)) : []
   return (
     <>
       {tagline && <p className="plan-tagline">{tagline}</p>}
@@ -91,7 +96,7 @@ export function PlanDetails({ plan, previous, interval = 'month' }: { plan: Plan
         <>
           <p className="plan-plus">Everything in {previous!.name}, plus:</p>
           <ul className="plan-adds">
-            {added.map((a) => <li key={a.label(plan)}>{a.label(plan)}</li>)}
+            {added.map((label) => <li key={label}>{label}</li>)}
           </ul>
         </>
       )}
