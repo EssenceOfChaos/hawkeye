@@ -107,7 +107,7 @@ func (m *mapper) draft(c Check) imports.Item {
 	g, known := m.group(c)
 	in := monitors.CreateInput{Name: truncate(name(c), maxName), Paused: m.paused(c)}
 	it := imports.Item{Ref: ref("monitor", c.ID), Kind: imports.KindMonitor, Name: name(c), Paused: in.Paused,
-		Monitor: &imports.MonitorDraft{Input: in, Tags: tags(c, g), Destinations: []string{}}}
+		Monitor: &imports.MonitorDraft{Input: in, Tags: tags(c, g), Destinations: m.destinations(c)}}
 	if !known {
 		it.Changes = append(it.Changes, imports.Change{
 			Text: "Its group couldn't be read, so it starts paused: check that the group is on in Checkly and runs no script, then resume it."})

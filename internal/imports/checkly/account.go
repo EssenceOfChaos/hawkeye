@@ -193,6 +193,8 @@ type Channel struct {
 	Type          string         `json:"type"` // EMAIL, SLACK, SLACK_APP, WEBHOOK, SMS, CALL, PAGERDUTY or OPSGENIE
 	Config        ChannelConfig  `json:"config"`
 	Subscriptions []Subscription `json:"subscriptions"`
+	SendFailure   *bool          `json:"sendFailure"`
+	SendRecovery  *bool          `json:"sendRecovery"`
 }
 
 type ChannelConfig struct {
@@ -211,8 +213,8 @@ type Subscription struct {
 	Activated bool    `json:"activated"`
 }
 
-// MaintenanceWindow is a planned window (GET /v1/maintenance-windows). It covers the checks that have one of Tags, or every check when
-// PauseAllChecks is set.
+// MaintenanceWindow is a planned window (GET /v1/maintenance-windows). It pauses the checks that have one of Tags, or every check when
+// PauseAllChecks is set, and silences the alerts of those with one of SilenceAlertsTags, or all. HawkEye's windows do the latter.
 type MaintenanceWindow struct {
 	ID             int64    `json:"id"`
 	Name           string   `json:"name"`
@@ -225,6 +227,9 @@ type MaintenanceWindow struct {
 	RepeatEndsAt   string   `json:"repeatEndsAt"`
 	Timezone       string   `json:"timezone"`
 	PauseAllChecks bool     `json:"pauseAllChecks"`
+
+	SilenceAlertsTags []string `json:"silenceAlertsTags"`
+	SilenceAllAlerts  bool     `json:"silenceAllAlerts"`
 }
 
 // StatusPage is a public status page (GET /v1/status-pages). It lists services, which have no link to checks.

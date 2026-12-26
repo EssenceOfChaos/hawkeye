@@ -23,13 +23,15 @@ type Target struct {
 
 // mapper holds one mapping in progress.
 type mapper struct {
-	a        *Account
-	t        Target
-	p        *imports.Preview
-	s        imports.Secrets
-	groups   map[int64]Group
-	sslNoted []string // refs of monitors that didn't verify certificates
-	checked  bool     // a monitor HawkEye checks itself moves, so the note on retries applies
+	a         *Account
+	t         Target
+	p         *imports.Preview
+	s         imports.Secrets
+	groups    map[int64]Group
+	sslNoted  []string            // refs of monitors that didn't verify certificates
+	checkDest map[string][]string // Checkly check ID -> refs of the destinations it alerts
+	groupDest map[int64][]string  // the same for a group
+	checked   bool                // a monitor HawkEye checks itself moves, so the note on retries applies
 }
 
 // Map turns an account into a preview and the secrets to move with it. It is pure: it reads nothing and changes nothing.
@@ -40,12 +42,22 @@ func Map(a *Account, t Target) (imports.Preview, imports.Secrets) {
 // mapAccount is Map without the price comparison, which maps the account again for each plan.
 func mapAccount(a *Account, t Target) (imports.Preview, imports.Secrets) {
 	p := imports.Preview{Source: Source, Items: []imports.Item{}, Questions: []imports.Question{}, Notes: []imports.Note{}}
-	m := &mapper{a: a, t: t, p: &p, s: imports.Secrets{}, groups: map[int64]Group{}}
+	m := &mapper{a: a, t: t, p: &p, s: imports.Secrets{}, groups: map[int64]Group{},
+		checkDest: map[string][]string{}, groupDest: map[int64][]string{}}
 	for _, g := range a.Groups {
 		m.groups[g.ID] = g
 	}
+	for _, c := range a.Channels { // before the checks, which name the destinations they alert
+		m.channel(c)
+	}
 	for _, c := range a.Checks {
 		m.check(c)
+	}
+	for _, w := range a.Maintenance {
+		m.maintenance(w)
+	}
+	for _, sp := range a.StatusPages {
+		m.statusPage(sp)
 	}
 	m.notes()
 	return p, m.s
@@ -77,6 +89,7 @@ func (m *mapper) finish(it imports.Item, ask []func()) {
 
 // notes are said once for the whole import.
 func (m *mapper) notes() {
+	m.refused()
 	if n := len(m.a.Unreadable); n > 0 {
 		verb, them := "aren't", "them"
 		if n == 1 {
