@@ -119,17 +119,18 @@ export const CRON_FAQ: readonly { q: string; a: string }[] = [
 
 /**
  * Checkly's plans as its own pages state them, for /compare/checkly. Prices are US dollars a month, billed monthly. Check them again, and move
- * CHECKED_ON, whenever the page is edited: Checkly changes its modules and run prices. Sources: CHECKLY.sources.
+ * CHECKED_ON, whenever the page is edited: Checkly changes its modules and run prices. Its pricing page loads on Annually: switch it to Monthly before
+ * reading a price (on 2026-12-26, runs bought ahead were $2.00 per 10,000 billed monthly and $1.80 billed yearly). Its FAQ says how runs are
+ * counted. Sources: CHECKLY.sources.
  */
 export const CHECKLY = {
-  checkedOn: '2026-11-28',
+  checkedOn: '2026-12-26',
   sources: {
     pricing: 'https://www.checklyhq.com/pricing/',
-    billing: 'https://www.checklyhq.com/docs/monitoring/check-pricing/',
     dns: 'https://www.checklyhq.com/docs/detect/uptime-monitoring/dns-monitors/overview/',
   },
   // Detect (monitoring), Communicate (status pages) and Resolve (AI) are priced separately.
-  starter: { detect: 29, communicate: 12, resolve: 19, apiRuns: 25_000, overagePer10k: 2.6, uptimeMonitors: 50, uptimeMinutes: 1, ai: 50, browserRuns: 3_000 },
+  starter: { detect: 29, communicate: 12, resolve: 19, apiRuns: 25_000, prepaidPer10k: 2, overagePer10k: 2.6, uptimeMonitors: 50, uptimeMinutes: 1, ai: 50, browserRuns: 3_000 },
   hobby: { apiRuns: 10_000, uptimeMonitors: 10, uptimeMinutes: 2, ai: 10 },
   team: { ai: 150 },
   locations: { starter: 6, team: 21 },

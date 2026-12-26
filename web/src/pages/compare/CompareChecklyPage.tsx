@@ -16,11 +16,12 @@ const pro = plan('pro')
 const agency = plan('agency')
 
 // The worked example: ten API endpoints checked every minute from one location, for a 30-day month. Checkly bills runs past the plan's
-// allowance in blocks of 10,000, so a part block is rounded up.
+// allowance in blocks of 10,000, so a part block is rounded up. The example uses the cheaper way to buy them, ahead of time.
 const ENDPOINTS = 10
 const runs = ENDPOINTS * 30 * 24 * 60
-const overage = Math.ceil(Math.max(0, runs - CHECKLY.starter.apiRuns) / 10_000) * CHECKLY.starter.overagePer10k
-const checklyExample = Math.round(CHECKLY.starter.detect + overage)
+const extraBlocks = Math.ceil(Math.max(0, runs - CHECKLY.starter.apiRuns) / 10_000)
+const checklyExample = Math.round(CHECKLY.starter.detect + extraBlocks * CHECKLY.starter.prepaidPer10k)
+const checklyOverage = Math.round(CHECKLY.starter.detect + extraBlocks * CHECKLY.starter.overagePer10k)
 const checklyFull = CHECKLY.starter.detect + CHECKLY.starter.communicate + CHECKLY.starter.resolve
 const checked = checkedDate(CHECKLY.checkedOn)
 
@@ -54,7 +55,7 @@ const CHECKLY_WINS = [
 
 const TABLE: { feature: string; hawkeye: string; them: string }[] = [
   { feature: 'Price a month', hawkeye: `${dollars(pro.monthly_price_cents)}`, them: `$${CHECKLY.starter.detect}, or $${checklyFull} with status pages and AI added` },
-  { feature: 'Check runs', hawkeye: 'Not counted', them: `${count(CHECKLY.starter.apiRuns)} API runs, then $${CHECKLY.starter.overagePer10k.toFixed(2)} per 10,000` },
+  { feature: 'Check runs', hawkeye: 'Not counted', them: `${count(CHECKLY.starter.apiRuns)} API runs, then $${CHECKLY.starter.prepaidPer10k.toFixed(2)} per 10,000 bought ahead, or $${CHECKLY.starter.overagePer10k.toFixed(2)}` },
   { feature: 'Monitors', hawkeye: `${count(pro.max_monitors)}, checked ${every(pro.minimum_check_interval_seconds)}`, them: `${CHECKLY.starter.uptimeMonitors} uptime monitors, ${CHECKLY.starter.uptimeMinutes === 1 ? 'every minute' : `every ${CHECKLY.starter.uptimeMinutes} minutes`}, plus API checks by the run` },
   { feature: 'AI incident analyses', hawkeye: `${count(pro.max_ai_analyses)} a month, included`, them: `${CHECKLY.starter.ai} a month, in the AI module` },
   { feature: 'Status pages', hawkeye: `${pro.max_status_pages}, included`, them: `In the status page module ($${CHECKLY.starter.communicate})` },
@@ -106,7 +107,7 @@ export function CompareChecklyPage() {
           <p className="eyebrow">Flat pricing</p>
           <h2 id="pricing-h">No meter on your checks.</h2>
           <p className="about-lede">
-            Checkly counts every API check run, from every location, retries included. HawkEye gives each plan a number of monitors and checks them as
+            Checkly counts every API check run, in every location checked in parallel, retries included. HawkEye gives each plan a number of monitors and checks them as
             often as the plan allows, without counting.
           </p>
           <Reveal className="compare-cost">
@@ -115,7 +116,8 @@ export function CompareChecklyPage() {
               <p className="compare-price">About ${checklyExample}<small> a month</small></p>
               <p>
                 ${CHECKLY.starter.detect} includes {count(CHECKLY.starter.apiRuns)} API check runs. {ENDPOINTS} endpoints checked every minute is{' '}
-                {count(runs)} runs a month, and the rest are billed at ${CHECKLY.starter.overagePer10k.toFixed(2)} per 10,000. A second location doubles the runs.
+                {count(runs)} runs a month. Bought ahead, the rest cost ${CHECKLY.starter.prepaidPer10k.toFixed(2)} per 10,000. Otherwise they are billed at $
+                {CHECKLY.starter.overagePer10k.toFixed(2)}, about ${checklyOverage} in all. A second location checked in parallel doubles the runs.
               </p>
             </div>
             <div className="about-panel compare-us" data-reveal>
@@ -128,8 +130,8 @@ export function CompareChecklyPage() {
             </div>
           </Reveal>
           <p className="about-note">
-            Both checked from one location, for a 30-day month. Checkly’s prices from its <a href={CHECKLY.sources.pricing}>pricing page</a> and how runs
-            are counted from its <a href={CHECKLY.sources.billing}>billing guide</a>.
+            Both checked from one location, for a 30-day month. Checkly’s prices, and how it counts runs, are from its{' '}
+            <a href={CHECKLY.sources.pricing}>pricing page</a>.
           </p>
         </section>
 
@@ -199,8 +201,7 @@ export function CompareChecklyPage() {
           <h2 id="side-by-side-h">HawkEye {pro.name} and Checkly Starter.</h2>
           <CompareTable caption={`HawkEye ${pro.name} and Checkly Starter compared, billed monthly`} head={[`HawkEye ${pro.name}`, 'Checkly Starter']} rows={TABLE} />
           <p className="about-note">
-            Billed monthly. Checkly figures from its <a href={CHECKLY.sources.pricing}>pricing page</a>, <a href={CHECKLY.sources.billing}>billing guide</a>{' '}
-            and <a href={CHECKLY.sources.dns}>DNS monitor guide</a>, checked {checked}. Prices and limits change, so check theirs before you decide.
+            Billed monthly. Checkly figures from its <a href={CHECKLY.sources.pricing}>pricing page</a> and <a href={CHECKLY.sources.dns}>DNS monitor guide</a>, checked {checked}. Prices and limits change, so check theirs before you decide.
           </p>
         </section>
 

@@ -40,11 +40,13 @@ describe('CompareChecklyPage', () => {
     ])
   })
 
-  it('works out the ten-endpoint example from Checkly’s run allowance and overage price', () => {
+  it('works out the ten-endpoint example from Checkly’s run allowance and prepaid price, and gives the overage price too', () => {
     renderPage()
-    // 10 endpoints × 43,200 checks = 432,000 runs; 407,000 over the allowance is 41 blocks of 10,000 at $2.60, plus $29.
+    // 10 endpoints × 43,200 checks = 432,000 runs; 407,000 over the allowance is 41 blocks of 10,000 bought ahead at $2.00, plus $29. At the $2.60 overage rate it is $136.
     expect(screen.getByText('432,000', { exact: false })).toBeInTheDocument()
-    expect(screen.getByText(/About \$136/)).toBeInTheDocument()
+    expect(screen.getByText(/About \$111/)).toBeInTheDocument()
+    expect(document.body.textContent).toContain('Bought ahead, the rest cost $2.00 per 10,000. Otherwise they are billed at $2.60, about $136 in all.')
+    expect(document.body.textContent).toContain('A second location checked in parallel doubles the runs.')
     expect(screen.getAllByText(`$${pro.monthly_price_cents / 100}`, { exact: false }).length).toBeGreaterThan(0)
   })
 
@@ -66,8 +68,8 @@ describe('CompareChecklyPage', () => {
     expect(screen.getByRole('heading', { name: 'When Checkly is the better fit.' })).toBeInTheDocument()
     expect(document.body.textContent).toContain('browser checks are coming soon')
     // No launch year anywhere: the only years are the "checked on" dates and the footer's copyright.
-    expect(document.body.textContent!.replace(/checked November\s28,\s2026|© 2026/g, '')).not.toMatch(/\b20\d\d\b/)
-    expect(screen.getAllByText(/checked November 28, 2026/).length).toBeGreaterThan(0)
+    expect(document.body.textContent!.replace(/checked December\s26,\s2026|© 2026/g, '')).not.toMatch(/\b20\d\d\b/)
+    expect(screen.getAllByText(/checked December 26, 2026/).length).toBeGreaterThan(0)
     for (const url of Object.values(CHECKLY.sources)) expect(screen.getAllByRole('link').some((a) => a.getAttribute('href') === url), url).toBe(true)
   })
 

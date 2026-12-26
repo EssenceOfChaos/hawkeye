@@ -61,6 +61,6 @@ describe('CompareIndexPage', () => {
   it('links to every full comparison, and dates the competitor figures', () => {
     renderPage()
     for (const p of COMPARE_PAGES) expect(screen.getByRole('link', { name: `HawkEye vs ${p.competitor}` })).toHaveAttribute('href', p.path)
-    expect(screen.getByText(/checked between November 28, 2026 and November 29, 2026/)).toBeInTheDocument()
+    expect(screen.getByText(/checked between November 28, 2026 and December 26, 2026/)).toBeInTheDocument()
   })
 })
