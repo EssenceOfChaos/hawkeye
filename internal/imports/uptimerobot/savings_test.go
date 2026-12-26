@@ -50,7 +50,10 @@ func compare(t *testing.T, a *Account) *imports.Savings {
 	return p.Savings
 }
 
-const footnote = "UptimeRobot's monthly list price on Nov 29, 2026. If you pay yearly or are on an older plan, you may pay less."
+// footnote is what the comparison says under it, dated from Prices so that checking the prices again doesn't break the test.
+func footnote(t *testing.T) string {
+	return "UptimeRobot's monthly list price on " + checkedOn(t).Format("Jan 2, 2006") + ". If you pay yearly or are on an older plan, you may pay less."
+}
 
 func TestSavingsNameTheCheapestPlanThatFits(t *testing.T) {
 	for name, tc := range map[string]struct {
@@ -74,7 +77,7 @@ func TestSavingsNameTheCheapestPlanThatFits(t *testing.T) {
 			if s == nil {
 				t.Fatal("no comparison")
 			}
-			if s.Title != tc.title || s.Text != tc.text || s.HawkEyePlan != tc.plan || s.Footnote != footnote || s.PricesCheckedOn != Prices.CheckedOn {
+			if s.Title != tc.title || s.Text != tc.text || s.HawkEyePlan != tc.plan || s.Footnote != footnote(t) || s.PricesCheckedOn != Prices.CheckedOn {
 				t.Errorf("got %+v", s)
 			}
 		})
