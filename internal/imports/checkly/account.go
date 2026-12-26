@@ -110,8 +110,13 @@ type Request struct {
 }
 
 type SSLConfig struct {
-	Hostname string `json:"hostname"`
-	Port     int    `json:"port"`
+	Hostname            string `json:"hostname"`
+	Port                int    `json:"port"`
+	SkipChainValidation bool   `json:"skipChainValidation"`
+	// SecurityBaseline holds rules on TLS version, key size, ciphers and more. Only whether there are any matters: HawkEye has none.
+	SecurityBaseline *struct {
+		Enabled bool `json:"enabled"`
+	} `json:"securityBaseline"`
 }
 
 // KeyValue is a header or a query parameter. Locked hides the value in Checkly's app; the API still returns it.

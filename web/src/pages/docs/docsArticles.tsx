@@ -1551,7 +1551,7 @@ export function MoveFromCheckly() {
         <li><strong>Assertions:</strong> status codes, JSON values and text in the body move where HawkEye has the same rule. Every one that doesn’t move is listed on its monitor.</li>
         <li><strong>Groups:</strong> each check keeps the address, headers, sign-in and assertions it gets from its group, and the group’s name becomes a tag.</li>
         <li><strong>Variables:</strong> replaced by their values. Checkly doesn’t share the value of a secret, so a monitor that uses one arrives paused, and the summary says what to enter. A locked value is kept only as the monitor’s credential; used anywhere else, it is left out for you to add.</li>
-        <li><strong>Locations:</strong> the nearest HawkEye locations, up to your plan’s number.</li>
+        <li><strong>Locations:</strong> the nearest HawkEye locations, up to your plan’s number. HawkEye has fewer than Checkly, so several can become one; the preview says when.</li>
       </ul>
 
       <h2 id="after">4. Import, then finish the switch</h2>

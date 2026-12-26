@@ -200,7 +200,8 @@ func (m *mapper) allDropped(r string, had, kept int, ask *[]func()) {
 	})
 }
 
-// siteInstead offers a website check of the host. The original's response time limits aren't for a page, so they don't move with it.
+// siteInstead offers a website check of the host, and says what the original checked that a website check doesn't. Its response time limits
+// aren't for a page, so they don't move.
 func (m *mapper) siteInstead(c Check, host string, port int, reason imports.Reason, question string) {
 	address := "https://" + strings.TrimSpace(host)
 	if port == 80 {
@@ -213,6 +214,19 @@ func (m *mapper) siteInstead(c Check, host string, port int, reason imports.Reas
 	var ask []func()
 	it := m.base(c, false, &ask)
 	it.Monitor.Input.URL = address
+	if cfg := c.Request.SSLConfig; c.Type == "SSL" && cfg != nil {
+		if cfg.SecurityBaseline != nil && cfg.SecurityBaseline.Enabled {
+			it.Changes = append(it.Changes, imports.Change{
+				Text: "Its rules on TLS version, key size and ciphers don't move: HawkEye checks that the certificate is valid and when it expires."})
+		}
+		if cfg.SkipChainValidation {
+			m.sslNoted = append(m.sslNoted, it.Ref)
+		}
+	}
+	if c.MaxResponseTime > 0 || c.DegradedTime > 0 {
+		it.Changes = append(it.Changes, imports.Change{Text: "Its response time limits don't move: they aren't meant for a whole page."})
+	}
+	it.Changes = append(it.Changes, sentData(c)...)
 	it.Changes = append(it.Changes, ipv6(c)...)
 	it.Changes = append(it.Changes, dropAll(c.Request.Assertions)...)
 	ask = append(ask, func() { m.p.Ask(reason, it.Ref, question, "Check the website instead") })
@@ -256,9 +270,7 @@ func (m *mapper) tcp(c Check) {
 	in := &it.Monitor.Input
 	in.Type, in.URL, in.TCPPort = monitors.TypeTCP, host, &port
 	limits(c, &it)
-	if c.Request.Data != "" {
-		it.Changes = append(it.Changes, imports.Change{Text: "HawkEye checks that the port accepts connections; it doesn't send the data."})
-	}
+	it.Changes = append(it.Changes, sentData(c)...)
 	it.Changes = append(it.Changes, ipv6(c)...)
 	it.Changes = append(it.Changes, dropAll(c.Request.Assertions)...)
 	m.allDropped(it.Ref, len(c.Request.Assertions), 0, &ask)
@@ -389,6 +401,14 @@ func (m *mapper) canSchedule(expr, zone string) bool {
 	}
 	_, err = s.Check(now)
 	return err == nil
+}
+
+// sentData notes a port check that sends something once connected.
+func sentData(c Check) []imports.Change {
+	if c.Type != "TCP" || c.Request.Data == "" {
+		return nil
+	}
+	return []imports.Change{{Text: "HawkEye checks that the port accepts connections; it doesn't send the data."}}
 }
 
 // ipv6 notes a check that uses IPv6 only.

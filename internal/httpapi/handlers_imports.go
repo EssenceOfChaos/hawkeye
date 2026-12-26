@@ -161,8 +161,11 @@ func (h *handlers) checklyReadError(c *echo.Context, err error) error {
 		return fieldError("key", "Checkly didn't accept this key.")
 	case errors.As(err, &apiErr) && apiErr.Status == http.StatusForbidden:
 		return fieldError("key", "This key isn't allowed to read your checks. Use a service key with the Read Only role, or your own API key.")
-	case errors.Is(err, checkly.ErrRateLimited), errors.Is(err, context.DeadlineExceeded):
+	case errors.Is(err, checkly.ErrRateLimited):
 		return &APIError{Status: http.StatusServiceUnavailable, Code: "UNAVAILABLE", Message: "Checkly is busy; try again in a minute."}
+	case errors.Is(err, context.DeadlineExceeded):
+		return &APIError{Status: http.StatusServiceUnavailable, Code: "UNAVAILABLE",
+			Message: "Checkly took too long to answer; try again. If it happens again, contact us: a very large account may need our help."}
 	}
 	h.log.WarnContext(c.Request().Context(), "checkly: reading the account failed", "error", err)
 	return &APIError{Status: http.StatusBadGateway, Code: "UPSTREAM_ERROR", Message: "Checkly couldn't be read; try again."}

@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -29,14 +31,15 @@ func (c *Client) Accounts(ctx context.Context) ([]AccountRef, error) {
 // Refused, and something whose fields aren't what we expect is named in Unreadable.
 func (c *Client) Fetch(ctx context.Context, accountID string) (*Account, error) {
 	a := &Account{}
-	if err := c.plan(ctx, accountID, a); err != nil {
-		return nil, err
-	}
+	// First, because a key that can read these is good: whatever answer it gets for another list is about that list.
 	raw, err := c.pages(ctx, accountID, "/v1/checks?applyGroupSettings=true&")
 	if err != nil {
 		return nil, err
 	}
 	a.Checks = decode[Check](a, raw, "a check")
+	if err := c.plan(ctx, accountID, a); err != nil {
+		return nil, err
+	}
 	for _, l := range []struct {
 		name, path string
 		keep       func([]json.RawMessage)
@@ -70,7 +73,10 @@ func (c *Client) Fetch(ctx context.Context, accountID string) (*Account, error) 
 // refused notes a list the key may not read, or that the account's plan doesn't include, and reports whether err was that.
 func (a *Account) refused(list string, err error) bool {
 	var apiErr *APIError
-	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusForbidden && apiErr.Status != http.StatusPaymentRequired {
+	switch {
+	case errors.Is(err, ErrKeyInvalid): // a 401
+	case errors.As(err, &apiErr) && slices.Contains([]int{http.StatusForbidden, http.StatusPaymentRequired, http.StatusNotFound}, apiErr.Status):
+	default:
 		return false
 	}
 	a.Refused = append(a.Refused, list)
@@ -143,6 +149,9 @@ func (c *Client) statusPages(ctx context.Context, accountID string) ([]json.RawM
 	return nil, errTooManyPages
 }
 
+// nul finds an escaped NUL in JSON, and not an escaped backslash before "u0000". PostgreSQL can't store one, so it would fail the whole import.
+var nul = regexp.MustCompile(`(^|[^\\])(\\\\)*\\u0000`)
+
 // decode reads each item on its own, so one with a field of an unexpected type is left out and named, and the rest still import. Only counts
 // are logged: a value can be a password.
 func decode[T any](a *Account, raw []json.RawMessage, what string) []T {
@@ -150,7 +159,7 @@ func decode[T any](a *Account, raw []json.RawMessage, what string) []T {
 	bad := 0
 	for _, r := range raw {
 		var v T
-		if json.Unmarshal(r, &v) != nil {
+		if nul.Match(r) || json.Unmarshal(r, &v) != nil {
 			bad++
 			a.Unreadable = append(a.Unreadable, itemName(r, what))
 			continue
@@ -158,7 +167,7 @@ func decode[T any](a *Account, raw []json.RawMessage, what string) []T {
 		out = append(out, v)
 	}
 	if bad > 0 {
-		slog.Info("checkly: left out, fields had unexpected types", "what", what, "count", bad)
+		slog.Info("checkly: left out, their fields couldn't be used", "what", what, "count", bad)
 	}
 	return out
 }
@@ -169,8 +178,10 @@ func itemName(r json.RawMessage, what string) string {
 		Name any `json:"name"`
 	}
 	_ = json.Unmarshal(r, &loose)
-	if n, ok := loose.Name.(string); ok && strings.TrimSpace(n) != "" {
-		return strings.TrimSpace(n)
+	if n, ok := loose.Name.(string); ok {
+		if n = strings.TrimSpace(strings.ReplaceAll(n, "\x00", "")); n != "" {
+			return n
+		}
 	}
 	return what
 }

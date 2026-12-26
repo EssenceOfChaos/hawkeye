@@ -157,7 +157,7 @@ export const CHECKLY_FAQ: readonly { q: string; a: string }[] = [
   },
   {
     q: 'Can I move my checks from Checkly to HawkEye?',
-    a: 'Yes, for API, URL, heartbeat, TCP, DNS and SSL checks, on every plan. On the Monitors page choose “Import from Checkly” and paste an API key. HawkEye shows what will move, asks about anything that doesn’t move exactly, and creates nothing until you press Import. The key is used once and not kept. Browser, Playwright and multi-step checks can’t move, and your check history stays in Checkly.',
+    a: 'Yes, for API, URL, heartbeat, TCP, DNS and SSL checks. It works on every plan; TCP checks and maintenance windows need Pro or Agency. On the Monitors page choose “Import from Checkly” and paste an API key. HawkEye shows what will move, asks about anything that doesn’t move exactly, and creates nothing until you press Import. The key is used once and not kept. Browser, Playwright and multi-step checks can’t move, and your check history stays in Checkly.',
   },
 ]
 

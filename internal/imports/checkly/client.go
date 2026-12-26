@@ -125,6 +125,9 @@ func (c *Client) do(ctx context.Context, account, path string) (int, []byte, err
 			return 0, nil, ErrRateLimited
 		}
 		wait = max(min(wait, left), time.Second) // "0" must not become a tight loop
+		if end, ok := ctx.Deadline(); ok && time.Until(end) < wait {
+			return 0, nil, ErrRateLimited // the request would be over before the wait is
+		}
 		if err := c.sleep(ctx, wait); err != nil {
 			return 0, nil, err
 		}

@@ -210,6 +210,9 @@ func (m *mapper) maintenance(w MaintenanceWindow) {
 		}
 	}
 	it := imports.Item{Ref: r, Kind: imports.KindMaintenance, Name: name, Maintenance: d}
+	if d.Input.AllMonitors {
+		it.Changes = append(it.Changes, imports.Change{Text: "It covers every monitor in HawkEye, not only the ones from Checkly."})
+	}
 	if repeat != maintenance.RepeatNone {
 		if limited {
 			it.Changes = append(it.Changes, imports.Change{

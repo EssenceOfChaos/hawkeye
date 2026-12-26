@@ -52,6 +52,7 @@ func (m *mapper) regions(from []string) ([]string, []imports.Change) {
 		primary = m.t.Regions[0]
 	}
 	var out, far []string
+	taken := map[string][]string{} // region -> the locations it takes the place of
 	for _, code := range from {
 		l, known := locations[code]
 		if !known {
@@ -68,11 +69,20 @@ func (m *mapper) regions(from []string) ([]string, []imports.Change) {
 		if !slices.Contains(out, region) {
 			out = append(out, region)
 		}
+		if !slices.Contains(taken[region], l.name) {
+			taken[region] = append(taken[region], l.name)
+		}
 	}
 	var changes []imports.Change
 	if len(far) > 0 {
 		changes = append(changes, imports.Change{Reason: imports.ReasonLocationFar,
 			Text: fmt.Sprintf("HawkEye has no location near %s, so it isn't checked from there.", strings.Join(far, ", "))})
+	}
+	for _, region := range out {
+		if names := taken[region]; len(names) > 1 {
+			changes = append(changes, imports.Change{
+				Text: fmt.Sprintf("HawkEye checks it from one location in place of %s, the nearest it has.", and(names))})
+		}
 	}
 	if limit := max(m.t.Plan.MaxRegions, 1); len(out) > limit {
 		changes = append(changes, imports.Change{

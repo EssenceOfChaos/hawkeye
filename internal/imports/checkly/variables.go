@@ -158,12 +158,18 @@ func (f *filler) whyUnknown(refused bool) string {
 	return "It uses " + and(names) + ", which isn't among your variables in Checkly."
 }
 
-// namesCredential reports whether a header or query parameter of this name usually holds a credential.
+// camelCase finds where a new word starts: authToken, APIToken.
+var camelCase = regexp.MustCompile(`([a-z0-9])([A-Z])|([A-Z])([A-Z][a-z])`)
+
+// namesCredential reports whether a header or query parameter of this name usually holds a credential: by its last word, or as a whole when
+// it runs its words together.
 func namesCredential(name string) bool {
-	n := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(name)), "_", "-")
-	switch n {
-	case "authorization", "cookie", "x-api-key", "token", "key", "secret", "api-key", "apikey", "access-token", "accesstoken", "password":
+	n := camelCase.ReplaceAllString(strings.TrimSpace(name), "$1$3-$2$4")
+	n = strings.ReplaceAll(strings.ToLower(n), "_", "-")
+	switch n[strings.LastIndexByte(n, '-')+1:] {
+	case "token", "key", "secret", "auth", "authorization", "cookie", "password", "passwd", "pwd", "pass", "sig", "signature", "jwt",
+		"credential", "credentials", "apikey", "accesstoken", "accesskey", "authtoken", "apitoken", "apisecret", "clientsecret":
 		return true
 	}
-	return strings.HasSuffix(n, "-token") || strings.HasSuffix(n, "-key") || strings.HasSuffix(n, "-secret")
+	return false
 }
