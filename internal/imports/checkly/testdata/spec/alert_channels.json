@@ -1,0 +1,101 @@
+[
+  {
+    "id": 8101,
+    "type": "WEBHOOK",
+    "config": {
+      "name": "Hook",
+      "url": "https://example.com/hook",
+      "method": "POST",
+      "headers": [],
+      "queryParameters": [],
+      "webhookType": "WEBHOOK_CUSTOM",
+      "template": "{}",
+      "webhookSecret": ""
+    },
+    "subscriptions": [],
+    "sendRecovery": true,
+    "sendFailure": true,
+    "sendDegraded": false,
+    "sslExpiry": false,
+    "sslExpiryThreshold": 30,
+    "autoSubscribe": false
+  },
+  {
+    "id": 8102,
+    "type": "SMS",
+    "config": {
+      "name": "On call",
+      "number": "+15555550100"
+    },
+    "subscriptions": [],
+    "sendRecovery": true,
+    "sendFailure": true,
+    "sendDegraded": false,
+    "sslExpiry": false,
+    "sslExpiryThreshold": 30,
+    "autoSubscribe": false
+  },
+  {
+    "id": 8103,
+    "type": "CALL",
+    "config": {
+      "name": "On call",
+      "number": "+15555550100"
+    },
+    "subscriptions": [],
+    "sendRecovery": true,
+    "sendFailure": true,
+    "sendDegraded": false,
+    "sslExpiry": false,
+    "sslExpiryThreshold": 30,
+    "autoSubscribe": false
+  },
+  {
+    "id": 8104,
+    "type": "PAGERDUTY",
+    "config": {
+      "serviceKey": "example",
+      "serviceName": "Example"
+    },
+    "subscriptions": [],
+    "sendRecovery": true,
+    "sendFailure": true,
+    "sendDegraded": false,
+    "sslExpiry": false,
+    "sslExpiryThreshold": 30,
+    "autoSubscribe": false
+  },
+  {
+    "id": 8105,
+    "type": "OPSGENIE",
+    "config": {
+      "name": "Example",
+      "apiKey": "example",
+      "region": "US",
+      "priority": "P1"
+    },
+    "subscriptions": [],
+    "sendRecovery": true,
+    "sendFailure": true,
+    "sendDegraded": false,
+    "sslExpiry": false,
+    "sslExpiryThreshold": 30,
+    "autoSubscribe": false
+  },
+  {
+    "id": 8106,
+    "type": "SLACK_APP",
+    "config": {
+      "slackChannels": [
+        "#alerts"
+      ]
+    },
+    "subscriptions": [],
+    "sendRecovery": true,
+    "sendFailure": true,
+    "sendDegraded": false,
+    "sslExpiry": false,
+    "sslExpiryThreshold": 30,
+    "autoSubscribe": false
+  }
+]

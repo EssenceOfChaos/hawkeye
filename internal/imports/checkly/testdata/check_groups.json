@@ -1,0 +1,101 @@
+[
+  {
+    "id": 7001,
+    "name": "group",
+    "concurrency": 3,
+    "apiCheckDefaults": {
+      "url": "https://example.com/base",
+      "headers": [
+        {
+          "key": "X-Group",
+          "value": "from-group",
+          "locked": false
+        }
+      ],
+      "basicAuth": {
+        "password": "fake-group-password",
+        "username": "group-user"
+      },
+      "assertions": [
+        {
+          "regex": "",
+          "source": "STATUS_CODE",
+          "target": "200",
+          "property": "",
+          "comparison": "EQUALS"
+        }
+      ],
+      "queryParameters": [
+        {
+          "key": "gq",
+          "value": "1",
+          "locked": false
+        }
+      ]
+    },
+    "alertSettings": {
+      "reminders": {
+        "amount": 0,
+        "interval": 5
+      },
+      "escalationType": "RUN_BASED",
+      "runBasedEscalation": {
+        "failedRunThreshold": 1
+      },
+      "parallelRunFailureThreshold": {
+        "enabled": false,
+        "percentage": 10
+      }
+    },
+    "environmentVariables": [
+      {
+        "key": "HAWKEYE_TEST_HOST",
+        "value": "group.example.com",
+        "locked": false,
+        "secret": false
+      },
+      {
+        "key": "HAWKEYE_TEST_GSECRET",
+        "value": null,
+        "locked": false,
+        "secret": true
+      }
+    ],
+    "setupSnippetId": null,
+    "tearDownSnippetId": null,
+    "localSetupScript": "// fake group setup",
+    "localTearDownScript": null,
+    "activated": false,
+    "muted": true,
+    "useGlobalAlertSettings": true,
+    "doubleCheck": true,
+    "locations": [
+      "us-west-1"
+    ],
+    "tags": [
+      "group-tag"
+    ],
+    "created_at": "2026-01-02T03:04:05.000Z",
+    "updated_at": null,
+    "runtimeId": null,
+    "retryStrategy": {
+      "type": "FIXED",
+      "maxRetries": 1,
+      "baseBackoffSeconds": 0,
+      "maxDurationSeconds": 600,
+      "sameRegion": false
+    },
+    "runParallel": true,
+    "alertChannelSubscriptions": [
+      {
+        "alertChannelId": 8002,
+        "activated": true
+      }
+    ],
+    "privateLocations": [],
+    "projectBindings": {
+      "owner": null,
+      "references": []
+    }
+  }
+]

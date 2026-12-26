@@ -1,0 +1,54 @@
+[
+  {
+    "id": 1,
+    "name": "Weekly deploy",
+    "tags": [
+      "api-tag"
+    ],
+    "startsAt": "2027-01-04T03:00:00.000Z",
+    "endsAt": "2027-01-04T04:00:00.000Z",
+    "repeatInterval": 1,
+    "repeatUnit": "WEEK",
+    "repeatCron": null,
+    "repeatEndsAt": "2027-12-31T00:00:00.000Z",
+    "timezone": "America/New_York",
+    "description": null,
+    "pauseAllChecks": false,
+    "silenceAlertsTags": [],
+    "silenceAllAlerts": false
+  },
+  {
+    "id": 2,
+    "name": "Once",
+    "tags": [],
+    "startsAt": "2027-01-04T03:00:00.000Z",
+    "endsAt": "2027-01-04T04:00:00.000Z",
+    "repeatInterval": null,
+    "repeatUnit": null,
+    "repeatCron": null,
+    "repeatEndsAt": null,
+    "timezone": "America/New_York",
+    "description": null,
+    "pauseAllChecks": true,
+    "silenceAlertsTags": [],
+    "silenceAllAlerts": false
+  },
+  {
+    "id": 3,
+    "name": "Monthly",
+    "tags": [
+      "api-tag"
+    ],
+    "startsAt": "2027-01-04T03:00:00.000Z",
+    "endsAt": "2027-01-04T04:00:00.000Z",
+    "repeatInterval": 1,
+    "repeatUnit": "MONTH",
+    "repeatCron": null,
+    "repeatEndsAt": "2027-12-31T00:00:00.000Z",
+    "timezone": "America/New_York",
+    "description": null,
+    "pauseAllChecks": false,
+    "silenceAlertsTags": [],
+    "silenceAllAlerts": false
+  }
+]

@@ -1,0 +1,1373 @@
+[
+  {
+    "id": "c0000000-0000-4000-8000-000000000001",
+    "checkType": "URL",
+    "name": "url 1",
+    "frequency": 5,
+    "frequencyOffset": 44,
+    "activated": true,
+    "muted": false,
+    "shouldFail": false,
+    "locations": [
+      "us-east-1",
+      "us-west-1"
+    ],
+    "script": null,
+    "created_at": "2026-01-02T03:04:05.000Z",
+    "updated_at": "2026-01-02T03:04:05.000Z",
+    "environmentVariables": [],
+    "doubleCheck": false,
+    "tags": [],
+    "sslCheckDomain": "example.com",
+    "setupSnippetId": null,
+    "tearDownSnippetId": null,
+    "localSetupScript": null,
+    "localTearDownScript": null,
+    "alertSettings": {
+      "reminders": {
+        "amount": 0,
+        "interval": 5
+      },
+      "escalationType": "RUN_BASED",
+      "runBasedEscalation": {
+        "failedRunThreshold": 1
+      },
+      "timeBasedEscalation": {
+        "minutesFailingThreshold": 5
+      },
+      "parallelRunFailureThreshold": {
+        "enabled": false,
+        "percentage": 10
+      }
+    },
+    "useGlobalAlertSettings": true,
+    "degradedResponseTime": 3000,
+    "maxResponseTime": 5000,
+    "groupId": null,
+    "groupOrder": null,
+    "runtimeId": null,
+    "scriptPath": null,
+    "retryStrategy": {
+      "type": "SINGLE_RETRY",
+      "sameRegion": true,
+      "baseBackoffSeconds": 60
+    },
+    "runParallel": false,
+    "triggerIncident": null,
+    "description": null,
+    "intent": null,
+    "aiAutoRepairEnabled": null,
+    "request": {
+      "method": "GET",
+      "url": "https://example.com/url-1",
+      "followRedirects": true,
+      "skipSSL": false,
+      "ipFamily": "IPv4",
+      "assertions": []
+    },
+    "alertChannelSubscriptions": [],
+    "privateLocations": [],
+    "projectBindings": {
+      "owner": null,
+      "references": []
+    },
+    "project": null,
+    "logicalId": null,
+    "member": null,
+    "pending": null
+  },
+  {
+    "id": "c0000000-0000-4000-8000-000000000002",
+    "checkType": "API",
+    "name": "api get",
+    "frequency": 10,
+    "frequencyOffset": 34,
+    "activated": false,
+    "muted": true,
+    "shouldFail": false,
+    "locations": [
+      "us-east-1",
+      "eu-central-1"
+    ],
+    "script": null,
+    "created_at": "2026-01-02T03:04:05.000Z",
+    "updated_at": null,
+    "environmentVariables": null,
+    "doubleCheck": true,
+    "tags": [
+      "api-tag"
+    ],
+    "sslCheckDomain": "{{HAWKEYE_TEST_HOST}}",
+    "setupSnippetId": null,
+    "tearDownSnippetId": null,
+    "localSetupScript": null,
+    "localTearDownScript": null,
+    "alertSettings": {
+      "reminders": {
+        "amount": 0,
+        "interval": 5
+      },
+      "escalationType": "RUN_BASED",
+      "runBasedEscalation": {
+        "failedRunThreshold": 1
+      },
+      "parallelRunFailureThreshold": {
+        "enabled": false,
+        "percentage": 10
+      }
+    },
+    "useGlobalAlertSettings": true,
+    "degradedResponseTime": 5000,
+    "maxResponseTime": 20000,
+    "groupId": null,
+    "groupOrder": null,
+    "runtimeId": null,
+    "scriptPath": null,
+    "retryStrategy": {
+      "type": "FIXED",
+      "maxRetries": 1,
+      "baseBackoffSeconds": 0,
+      "maxDurationSeconds": 600,
+      "sameRegion": false
+    },
+    "runParallel": false,
+    "triggerIncident": null,
+    "description": null,
+    "intent": null,
+    "aiAutoRepairEnabled": null,
+    "request": {
+      "method": "GET",
+      "url": "https://{{HAWKEYE_TEST_HOST}}/status",
+      "body": "",
+      "bodyType": "NONE",
+      "headers": [
+        {
+          "key": "X-Api-Key",
+          "value": "{{HAWKEYE_TEST_SECRET}}",
+          "locked": true
+        }
+      ],
+      "queryParameters": [
+        {
+          "key": "v",
+          "value": "1",
+          "locked": false
+        }
+      ],
+      "assertions": [
+        {
+          "regex": "",
+          "source": "STATUS_CODE",
+          "target": "200",
+          "property": "",
+          "comparison": "EQUALS"
+        },
+        {
+          "regex": "",
+          "source": "JSON_BODY",
+          "target": "ok",
+          "property": "$.status",
+          "comparison": "EQUALS"
+        },
+        {
+          "regex": "",
+          "source": "JSON_BODY",
+          "target": "",
+          "property": "$.id",
+          "comparison": "NOT_NULL"
+        },
+        {
+          "regex": "",
+          "source": "JSON_BODY",
+          "target": "3",
+          "property": "$.items.length",
+          "comparison": "GREATER_THAN"
+        },
+        {
+          "regex": "",
+          "source": "TEXT_BODY",
+          "target": "ok",
+          "property": "",
+          "comparison": "CONTAINS"
+        },
+        {
+          "regex": "",
+          "source": "HEADERS",
+          "target": "application/json",
+          "property": "content-type",
+          "comparison": "EQUALS"
+        },
+        {
+          "regex": "",
+          "source": "RESPONSE_TIME",
+          "target": "2000",
+          "property": "",
+          "comparison": "LESS_THAN"
+        }
+      ],
+      "basicAuth": null,
+      "followRedirects": true,
+      "skipSSL": false,
+      "ipFamily": "IPv4"
+    },
+    "alertChannelSubscriptions": [],
+    "privateLocations": [],
+    "projectBindings": {
+      "owner": null,
+      "references": []
+    },
+    "project": null,
+    "logicalId": null,
+    "member": null,
+    "pending": null
+  },
+  {
+    "id": "c0000000-0000-4000-8000-000000000003",
+    "checkType": "API",
+    "name": "api post",
+    "frequency": 30,
+    "frequencyOffset": 121,
+    "activated": false,
+    "muted": true,
+    "shouldFail": false,
+    "locations": [
+      "us-east-1",
+      "eu-central-1"
+    ],
+    "script": null,
+    "created_at": "2026-01-02T03:04:05.000Z",
+    "updated_at": null,
+    "environmentVariables": null,
+    "doubleCheck": true,
+    "tags": [],
+    "sslCheckDomain": "example.com",
+    "setupSnippetId": null,
+    "tearDownSnippetId": null,
+    "localSetupScript": null,
+    "localTearDownScript": null,
+    "alertSettings": {
+      "reminders": {
+        "amount": 0,
+        "interval": 5
+      },
+      "escalationType": "RUN_BASED",
+      "runBasedEscalation": {
+        "failedRunThreshold": 1
+      },
+      "parallelRunFailureThreshold": {
+        "enabled": false,
+        "percentage": 10
+      }
+    },
+    "useGlobalAlertSettings": true,
+    "degradedResponseTime": 5000,
+    "maxResponseTime": 20000,
+    "groupId": null,
+    "groupOrder": null,
+    "runtimeId": null,
+    "scriptPath": null,
+    "retryStrategy": {
+      "type": "FIXED",
+      "maxRetries": 1,
+      "baseBackoffSeconds": 0,
+      "maxDurationSeconds": 600,
+      "sameRegion": false
+    },
+    "runParallel": true,
+    "triggerIncident": null,
+    "description": null,
+    "intent": null,
+    "aiAutoRepairEnabled": null,
+    "request": {
+      "method": "POST",
+      "url": "https://example.com/orders",
+      "body": "{\"a\":\"{{HAWKEYE_TEST_LOCKED}}\"}",
+      "bodyType": "JSON",
+      "headers": [],
+      "queryParameters": [],
+      "assertions": [],
+      "basicAuth": {
+        "password": "fake-password",
+        "username": "fake-user"
+      },
+      "followRedirects": true,
+      "skipSSL": false,
+      "ipFamily": "IPv4"
+    },
+    "alertChannelSubscriptions": [],
+    "privateLocations": [],
+    "projectBindings": {
+      "owner": null,
+      "references": []
+    },
+    "project": null,
+    "logicalId": null,
+    "member": null,
+    "pending": null
+  },
+  {
+    "id": "c0000000-0000-4000-8000-000000000004",
+    "checkType": "API",
+    "name": "api graphql",
+    "frequency": 30,
+    "frequencyOffset": 163,
+    "activated": false,
+    "muted": true,
+    "shouldFail": false,
+    "locations": [
+      "us-east-1",
+      "eu-central-1"
+    ],
+    "script": null,
+    "created_at": "2026-01-02T03:04:05.000Z",
+    "updated_at": null,
+    "environmentVariables": null,
+    "doubleCheck": true,
+    "tags": [],
+    "sslCheckDomain": "example.com",
+    "setupSnippetId": null,
+    "tearDownSnippetId": null,
+    "localSetupScript": null,
+    "localTearDownScript": null,
+    "alertSettings": {
+      "reminders": {
+        "amount": 0,
+        "interval": 5
+      },
+      "escalationType": "RUN_BASED",
+      "runBasedEscalation": {
+        "failedRunThreshold": 1
+      },
+      "parallelRunFailureThreshold": {
+        "enabled": false,
+        "percentage": 10
+      }
+    },
+    "useGlobalAlertSettings": true,
+    "degradedResponseTime": 5000,
+    "maxResponseTime": 20000,
+    "groupId": null,
+    "groupOrder": null,
+    "runtimeId": null,
+    "scriptPath": null,
+    "retryStrategy": {
+      "type": "FIXED",
+      "maxRetries": 1,
+      "baseBackoffSeconds": 0,
+      "maxDurationSeconds": 600,
+      "sameRegion": false
+    },
+    "runParallel": false,
+    "triggerIncident": null,
+    "description": null,
+    "intent": null,
+    "aiAutoRepairEnabled": null,
+    "request": {
+      "method": "POST",
+      "url": "https://example.com/graphql",
+      "body": "query { me { id } }",
+      "bodyType": "GRAPHQL",
+      "headers": [],
+      "queryParameters": [],
+      "assertions": [],
+      "basicAuth": null,
+      "followRedirects": true,
+      "skipSSL": false,
+      "ipFamily": "IPv4"
+    },
+    "alertChannelSubscriptions": [],
+    "privateLocations": [],
+    "projectBindings": {
+      "owner": null,
+      "references": []
+    },
+    "project": null,
+    "logicalId": null,
+    "member": null,
+    "pending": null
+  },
+  {
+    "id": "c0000000-0000-4000-8000-000000000005",
+    "checkType": "API",
+    "name": "api setup",
+    "frequency": 60,
+    "frequencyOffset": 2,
+    "activated": false,
+    "muted": true,
+    "shouldFail": false,
+    "locations": [
+      "us-east-1",
+      "eu-central-1"
+    ],
+    "script": null,
+    "created_at": "2026-01-02T03:04:05.000Z",
+    "updated_at": null,
+    "environmentVariables": null,
+    "doubleCheck": true,
+    "tags": [],
+    "sslCheckDomain": "example.com",
+    "setupSnippetId": null,
+    "tearDownSnippetId": null,
+    "localSetupScript": "// fake setup",
+    "localTearDownScript": null,
+    "alertSettings": {
+      "reminders": {
+        "amount": 0,
+        "interval": 5
+      },
+      "escalationType": "RUN_BASED",
+      "runBasedEscalation": {
+        "failedRunThreshold": 1
+      },
+      "parallelRunFailureThreshold": {
+        "enabled": false,
+        "percentage": 10
+      }
+    },
+    "useGlobalAlertSettings": true,
+    "degradedResponseTime": 5000,
+    "maxResponseTime": 20000,
+    "groupId": null,
+    "groupOrder": null,
+    "runtimeId": null,
+    "scriptPath": null,
+    "retryStrategy": {
+      "type": "FIXED",
+      "maxRetries": 1,
+      "baseBackoffSeconds": 0,
+      "maxDurationSeconds": 600,
+      "sameRegion": false
+    },
+    "runParallel": false,
+    "triggerIncident": null,
+    "description": null,
+    "intent": null,
+    "aiAutoRepairEnabled": null,
+    "request": {
+      "method": "GET",
+      "url": "https://example.com/",
+      "body": "",
+      "bodyType": "NONE",
+      "headers": [],
+      "queryParameters": [],
+      "assertions": [],
+      "basicAuth": null,
+      "followRedirects": true,
+      "skipSSL": false,
+      "ipFamily": "IPv4"
+    },
+    "alertChannelSubscriptions": [],
+    "privateLocations": [],
+    "projectBindings": {
+      "owner": null,
+      "references": []
+    },
+    "project": null,
+    "logicalId": null,
+    "member": null,
+    "pending": null
+  },
+  {
+    "id": "c0000000-0000-4000-8000-000000000006",
+    "checkType": "TCP",
+    "name": "tcp",
+    "frequency": 10,
+    "frequencyOffset": 79,
+    "activated": false,
+    "muted": true,
+    "shouldFail": false,
+    "locations": [
+      "us-east-1",
+      "eu-central-1"
+    ],
+    "script": null,
+    "created_at": "2026-01-02T03:04:05.000Z",
+    "updated_at": null,
+    "environmentVariables": null,
+    "doubleCheck": true,
+    "tags": [],
+    "sslCheckDomain": "example.com",
+    "setupSnippetId": null,
+    "tearDownSnippetId": null,
+    "localSetupScript": null,
+    "localTearDownScript": null,
+    "alertSettings": {
+      "reminders": {
+        "amount": 0,
+        "interval": 5
+      },
+      "escalationType": "RUN_BASED",
+      "runBasedEscalation": {
+        "failedRunThreshold": 1
+      },
+      "parallelRunFailureThreshold": {
+        "enabled": false,
+        "percentage": 10
+      }
+    },
+    "useGlobalAlertSettings": true,
+    "degradedResponseTime": 3000,
+    "maxResponseTime": 5000,
+    "groupId": null,
+    "groupOrder": null,
+    "runtimeId": null,
+    "scriptPath": null,
+    "retryStrategy": {
+      "type": "FIXED",
+      "maxRetries": 1,
+      "baseBackoffSeconds": 0,
+      "maxDurationSeconds": 600,
+      "sameRegion": false
+    },
+    "runParallel": false,
+    "triggerIncident": null,
+    "description": null,
+    "intent": null,
+    "aiAutoRepairEnabled": null,
+    "request": {
+      "port": 443,
+      "assertions": [
+        {
+          "regex": "",
+          "source": "RESPONSE_TIME",
+          "target": "2000",
+          "property": "",
+          "comparison": "LESS_THAN"
+        }
+      ],
+      "ipFamily": "IPv4",
+      "hostname": "example.com",
+      "url": "example.com",
+      "body": null,
+      "data": null
+    },
+    "alertChannelSubscriptions": [],
+    "privateLocations": [],
+    "projectBindings": {
+      "owner": null,
+      "references": []
+    },
+    "project": null,
+    "logicalId": null,
+    "member": null,
+    "pending": null
+  },
+  {
+    "id": "c0000000-0000-4000-8000-000000000007",
+    "checkType": "DNS",
+    "name": "dns",
+    "frequency": 10,
+    "frequencyOffset": 62,
+    "activated": false,
+    "muted": true,
+    "shouldFail": false,
+    "locations": [
+      "us-east-1",
+      "eu-central-1"
+    ],
+    "script": null,
+    "created_at": "2026-01-02T03:04:05.000Z",
+    "updated_at": null,
+    "environmentVariables": null,
+    "doubleCheck": true,
+    "tags": [],
+    "sslCheckDomain": "example.com",
+    "setupSnippetId": null,
+    "tearDownSnippetId": null,
+    "localSetupScript": null,
+    "localTearDownScript": null,
+    "alertSettings": {
+      "reminders": {
+        "amount": 0,
+        "interval": 5
+      },
+      "escalationType": "RUN_BASED",
+      "runBasedEscalation": {
+        "failedRunThreshold": 1
+      },
+      "parallelRunFailureThreshold": {
+        "enabled": false,
+        "percentage": 10
+      }
+    },
+    "useGlobalAlertSettings": true,
+    "degradedResponseTime": 500,
+    "maxResponseTime": 1000,
+    "groupId": null,
+    "groupOrder": null,
+    "runtimeId": null,
+    "scriptPath": null,
+    "retryStrategy": {
+      "type": "FIXED",
+      "maxRetries": 1,
+      "baseBackoffSeconds": 0,
+      "maxDurationSeconds": 600,
+      "sameRegion": false
+    },
+    "runParallel": false,
+    "triggerIncident": null,
+    "description": null,
+    "intent": null,
+    "aiAutoRepairEnabled": null,
+    "request": {
+      "query": "example.com",
+      "recordType": "A",
+      "assertions": [
+        {
+          "regex": "",
+          "source": "RESPONSE_CODE",
+          "target": "NOERROR",
+          "property": "",
+          "comparison": "EQUALS"
+        },
+        {
+          "regex": "",
+          "source": "TEXT_ANSWER",
+          "target": "192.0.2.1",
+          "property": "",
+          "comparison": "CONTAINS"
+        }
+      ],
+      "protocol": "UDP"
+    },
+    "alertChannelSubscriptions": [],
+    "privateLocations": [],
+    "projectBindings": {
+      "owner": null,
+      "references": []
+    },
+    "project": null,
+    "logicalId": null,
+    "member": null,
+    "pending": null
+  },
+  {
+    "id": "c0000000-0000-4000-8000-000000000008",
+    "checkType": "SSL",
+    "name": "ssl",
+    "frequency": 60,
+    "frequencyOffset": 55,
+    "activated": false,
+    "muted": true,
+    "shouldFail": false,
+    "locations": [
+      "us-east-1",
+      "eu-central-1"
+    ],
+    "script": null,
+    "created_at": "2026-01-02T03:04:05.000Z",
+    "updated_at": null,
+    "environmentVariables": null,
+    "doubleCheck": true,
+    "tags": [],
+    "sslCheckDomain": "example.com",
+    "setupSnippetId": null,
+    "tearDownSnippetId": null,
+    "localSetupScript": null,
+    "localTearDownScript": null,
+    "alertSettings": {
+      "reminders": {
+        "amount": 0,
+        "interval": 5
+      },
+      "escalationType": "RUN_BASED",
+      "runBasedEscalation": {
+        "failedRunThreshold": 1
+      },
+      "parallelRunFailureThreshold": {
+        "enabled": false,
+        "percentage": 10
+      }
+    },
+    "useGlobalAlertSettings": true,
+    "degradedResponseTime": 3000,
+    "maxResponseTime": 10000,
+    "groupId": null,
+    "groupOrder": null,
+    "runtimeId": null,
+    "scriptPath": null,
+    "retryStrategy": {
+      "type": "FIXED",
+      "maxRetries": 1,
+      "baseBackoffSeconds": 0,
+      "maxDurationSeconds": 600,
+      "sameRegion": false
+    },
+    "runParallel": false,
+    "triggerIncident": null,
+    "description": null,
+    "intent": null,
+    "aiAutoRepairEnabled": null,
+    "request": {
+      "sslConfig": {
+        "hostname": "example.com",
+        "port": 443,
+        "ipFamily": "IPv4",
+        "skipChainValidation": false,
+        "handshakeTimeoutMs": 10000,
+        "alertDaysBeforeExpiry": 20,
+        "securityBaseline": {
+          "enabled": true,
+          "knownBadCA": {
+            "severity": "fail"
+          },
+          "sctPresent": {
+            "severity": "ignore"
+          },
+          "minTLSVersion": {
+            "value": "TLS1.2",
+            "severity": "fail"
+          },
+          "minKeySizeBits": {
+            "value": 2048,
+            "severity": "fail"
+          },
+          "weakCipherSuite": {
+            "severity": "fail"
+          },
+          "recommendedTLSVersion": {
+            "value": "TLS1.3",
+            "severity": "ignore"
+          },
+          "recommendedKeySizeBits": {
+            "value": 3072,
+            "severity": "ignore"
+          },
+          "weakSignatureAlgorithm": {
+            "severity": "fail"
+          },
+          "ocspMustStapleRespected": {
+            "severity": "ignore"
+          }
+        }
+      },
+      "assertions": []
+    },
+    "alertChannelSubscriptions": [],
+    "privateLocations": [],
+    "projectBindings": {
+      "owner": null,
+      "references": []
+    },
+    "project": null,
+    "logicalId": null,
+    "member": null,
+    "pending": null
+  },
+  {
+    "id": "c0000000-0000-4000-8000-000000000009",
+    "checkType": "ICMP",
+    "name": "icmp",
+    "frequency": 10,
+    "frequencyOffset": 16,
+    "activated": false,
+    "muted": true,
+    "shouldFail": false,
+    "locations": [
+      "us-east-1",
+      "eu-central-1"
+    ],
+    "created_at": "2026-01-02T03:04:05.000Z",
+    "updated_at": null,
+    "doubleCheck": true,
+    "tags": [],
+    "alertSettings": {
+      "reminders": {
+        "amount": 0,
+        "interval": 5
+      },
+      "escalationType": "RUN_BASED",
+      "runBasedEscalation": {
+        "failedRunThreshold": 1
+      },
+      "parallelRunFailureThreshold": {
+        "enabled": false,
+        "percentage": 10
+      }
+    },
+    "useGlobalAlertSettings": true,
+    "groupId": null,
+    "groupOrder": null,
+    "runtimeId": null,
+    "retryStrategy": {
+      "type": "FIXED",
+      "maxRetries": 1,
+      "baseBackoffSeconds": 0,
+      "maxDurationSeconds": 600,
+      "sameRegion": false
+    },
+    "runParallel": false,
+    "triggerIncident": null,
+    "degradedPacketLossThreshold": 10,
+    "maxPacketLossThreshold": 20,
+    "description": null,
+    "intent": null,
+    "aiAutoRepairEnabled": null,
+    "request": {
+      "hostname": "example.com",
+      "ipFamily": "IPv4",
+      "pingCount": 5,
+      "assertions": []
+    },
+    "alertChannelSubscriptions": [],
+    "privateLocations": [],
+    "projectBindings": {
+      "owner": null,
+      "references": []
+    },
+    "project": null,
+    "logicalId": null,
+    "member": null,
+    "pending": null
+  },
+  {
+    "id": "c0000000-0000-4000-8000-000000000010",
+    "checkType": "HEARTBEAT",
+    "name": "heartbeat",
+    "activated": false,
+    "muted": true,
+    "created_at": "2026-01-02T03:04:05.000Z",
+    "updated_at": null,
+    "tags": [],
+    "alertSettings": {
+      "reminders": {
+        "amount": 0,
+        "interval": 5
+      },
+      "escalationType": "RUN_BASED",
+      "runBasedEscalation": {
+        "failedRunThreshold": 1
+      },
+      "parallelRunFailureThreshold": {
+        "enabled": false,
+        "percentage": 10
+      }
+    },
+    "useGlobalAlertSettings": true,
+    "runParallel": false,
+    "triggerIncident": null,
+    "description": null,
+    "intent": null,
+    "aiAutoRepairEnabled": null,
+    "heartbeat": {
+      "period": 1,
+      "periodUnit": "days",
+      "grace": 2,
+      "graceUnit": "hours",
+      "pingToken": "00000000-0000-4000-8000-000000000009",
+      "pingUrl": "https://ping.checklyhq.com/00000000-0000-4000-8000-000000000009"
+    },
+    "alertChannelSubscriptions": [],
+    "projectBindings": {
+      "owner": null,
+      "references": []
+    },
+    "project": null,
+    "logicalId": null,
+    "member": null,
+    "pending": null
+  },
+  {
+    "id": "c0000000-0000-4000-8000-000000000011",
+    "checkType": "HEARTBEAT",
+    "name": "heartbeat cron",
+    "activated": false,
+    "muted": true,
+    "created_at": "2026-01-02T03:04:05.000Z",
+    "updated_at": null,
+    "tags": [],
+    "alertSettings": {
+      "reminders": {
+        "amount": 0,
+        "interval": 5
+      },
+      "escalationType": "RUN_BASED",
+      "runBasedEscalation": {
+        "failedRunThreshold": 1
+      },
+      "parallelRunFailureThreshold": {
+        "enabled": false,
+        "percentage": 10
+      }
+    },
+    "useGlobalAlertSettings": true,
+    "runParallel": false,
+    "triggerIncident": null,
+    "description": null,
+    "intent": null,
+    "aiAutoRepairEnabled": null,
+    "heartbeat": {
+      "expression": "0 3 * * *",
+      "grace": 30,
+      "graceUnit": "minutes",
+      "pingToken": "00000000-0000-4000-8000-000000000000",
+      "timezone": "America/New_York",
+      "pingUrl": "https://ping.checklyhq.com/00000000-0000-4000-8000-000000000000"
+    },
+    "alertChannelSubscriptions": [],
+    "projectBindings": {
+      "owner": null,
+      "references": []
+    },
+    "project": null,
+    "logicalId": null,
+    "member": null,
+    "pending": null
+  },
+  {
+    "id": "c0000000-0000-4000-8000-000000000012",
+    "checkType": "BROWSER",
+    "name": "browser",
+    "frequency": 60,
+    "frequencyOffset": 458,
+    "activated": false,
+    "muted": true,
+    "shouldFail": false,
+    "locations": [
+      "us-east-1",
+      "eu-central-1"
+    ],
+    "script": "const { test } = require('@playwright/test')\ntest('fake', async ({ page }) => { await page.goto('https://example.com') })",
+    "created_at": "2026-01-02T03:04:05.000Z",
+    "updated_at": null,
+    "environmentVariables": null,
+    "doubleCheck": true,
+    "tags": [],
+    "sslCheckDomain": "",
+    "setupSnippetId": null,
+    "tearDownSnippetId": null,
+    "localSetupScript": null,
+    "localTearDownScript": null,
+    "alertSettings": {
+      "reminders": {
+        "amount": 0,
+        "interval": 5
+      },
+      "escalationType": "RUN_BASED",
+      "runBasedEscalation": {
+        "failedRunThreshold": 1
+      },
+      "parallelRunFailureThreshold": {
+        "enabled": false,
+        "percentage": 10
+      }
+    },
+    "useGlobalAlertSettings": true,
+    "degradedResponseTime": 15000,
+    "maxResponseTime": 30000,
+    "groupId": null,
+    "groupOrder": null,
+    "runtimeId": null,
+    "scriptPath": null,
+    "retryStrategy": {
+      "type": "FIXED",
+      "maxRetries": 1,
+      "baseBackoffSeconds": 0,
+      "maxDurationSeconds": 600,
+      "sameRegion": false
+    },
+    "runParallel": false,
+    "triggerIncident": null,
+    "description": null,
+    "intent": null,
+    "aiAutoRepairEnabled": null,
+    "alertChannelSubscriptions": [],
+    "privateLocations": [],
+    "projectBindings": {
+      "owner": null,
+      "references": []
+    },
+    "project": null,
+    "logicalId": null,
+    "member": null,
+    "pending": null
+  },
+  {
+    "id": "c0000000-0000-4000-8000-000000000013",
+    "checkType": "MULTI_STEP",
+    "name": "multistep",
+    "frequency": 60,
+    "frequencyOffset": 463,
+    "activated": false,
+    "muted": true,
+    "shouldFail": false,
+    "locations": [
+      "us-east-1",
+      "eu-central-1"
+    ],
+    "script": "const { test } = require('@playwright/test')\ntest('fake', async ({ page }) => { await page.goto('https://example.com') })",
+    "created_at": "2026-01-02T03:04:05.000Z",
+    "updated_at": null,
+    "environmentVariables": null,
+    "doubleCheck": true,
+    "tags": [],
+    "setupSnippetId": null,
+    "tearDownSnippetId": null,
+    "localSetupScript": null,
+    "localTearDownScript": null,
+    "alertSettings": {
+      "reminders": {
+        "amount": 0,
+        "interval": 5
+      },
+      "escalationType": "RUN_BASED",
+      "runBasedEscalation": {
+        "failedRunThreshold": 1
+      },
+      "parallelRunFailureThreshold": {
+        "enabled": false,
+        "percentage": 10
+      }
+    },
+    "useGlobalAlertSettings": true,
+    "degradedResponseTime": 15000,
+    "maxResponseTime": 30000,
+    "groupId": null,
+    "groupOrder": null,
+    "runtimeId": null,
+    "scriptPath": null,
+    "retryStrategy": {
+      "type": "FIXED",
+      "maxRetries": 1,
+      "baseBackoffSeconds": 0,
+      "maxDurationSeconds": 600,
+      "sameRegion": false
+    },
+    "runParallel": false,
+    "triggerIncident": null,
+    "description": null,
+    "intent": null,
+    "aiAutoRepairEnabled": null,
+    "alertChannelSubscriptions": [],
+    "privateLocations": [],
+    "projectBindings": {
+      "owner": null,
+      "references": []
+    },
+    "project": null,
+    "logicalId": null,
+    "member": null,
+    "pending": null
+  },
+  {
+    "id": "c0000000-0000-4000-8000-000000000014",
+    "checkType": "URL",
+    "name": "url 14",
+    "frequency": 10,
+    "frequencyOffset": 58,
+    "activated": true,
+    "muted": false,
+    "shouldFail": false,
+    "locations": [
+      "us-east-1",
+      "us-west-1"
+    ],
+    "script": null,
+    "created_at": "2026-01-02T03:04:05.000Z",
+    "updated_at": "2026-01-02T03:04:05.000Z",
+    "environmentVariables": [],
+    "doubleCheck": false,
+    "tags": [],
+    "sslCheckDomain": "example.com",
+    "setupSnippetId": null,
+    "tearDownSnippetId": null,
+    "localSetupScript": null,
+    "localTearDownScript": null,
+    "alertSettings": {
+      "reminders": {
+        "amount": 0,
+        "interval": 5
+      },
+      "escalationType": "RUN_BASED",
+      "runBasedEscalation": {
+        "failedRunThreshold": 1
+      },
+      "timeBasedEscalation": {
+        "minutesFailingThreshold": 5
+      },
+      "parallelRunFailureThreshold": {
+        "enabled": false,
+        "percentage": 10
+      }
+    },
+    "useGlobalAlertSettings": true,
+    "degradedResponseTime": 3000,
+    "maxResponseTime": 5000,
+    "groupId": null,
+    "groupOrder": null,
+    "runtimeId": null,
+    "scriptPath": null,
+    "retryStrategy": {
+      "type": "SINGLE_RETRY",
+      "sameRegion": true,
+      "baseBackoffSeconds": 60
+    },
+    "runParallel": false,
+    "triggerIncident": null,
+    "description": null,
+    "intent": null,
+    "aiAutoRepairEnabled": null,
+    "request": {
+      "method": "GET",
+      "url": "https://example.com/url-14",
+      "followRedirects": true,
+      "skipSSL": false,
+      "ipFamily": "IPv4",
+      "assertions": []
+    },
+    "alertChannelSubscriptions": [],
+    "privateLocations": [],
+    "projectBindings": {
+      "owner": null,
+      "references": []
+    },
+    "project": null,
+    "logicalId": null,
+    "member": null,
+    "pending": null
+  },
+  {
+    "id": "c0000000-0000-4000-8000-000000000015",
+    "checkType": "API",
+    "name": "in group inherits",
+    "frequency": 60,
+    "frequencyOffset": 408,
+    "activated": false,
+    "muted": true,
+    "shouldFail": false,
+    "locations": [
+      "us-west-1"
+    ],
+    "script": null,
+    "created_at": "2026-01-02T03:04:05.000Z",
+    "updated_at": null,
+    "environmentVariables": [
+      {
+        "key": "HAWKEYE_TEST_HOST",
+        "value": "group.example.com",
+        "locked": false,
+        "secret": false
+      },
+      {
+        "key": "HAWKEYE_TEST_GSECRET",
+        "value": null,
+        "locked": false,
+        "secret": true
+      }
+    ],
+    "doubleCheck": true,
+    "tags": [
+      "group-tag"
+    ],
+    "sslCheckDomain": "example.com",
+    "setupSnippetId": null,
+    "tearDownSnippetId": null,
+    "localSetupScript": null,
+    "localTearDownScript": null,
+    "alertSettings": {
+      "reminders": {
+        "amount": 0,
+        "interval": 5
+      },
+      "escalationType": "RUN_BASED",
+      "runBasedEscalation": {
+        "failedRunThreshold": 1
+      },
+      "parallelRunFailureThreshold": {
+        "enabled": false,
+        "percentage": 10
+      }
+    },
+    "useGlobalAlertSettings": true,
+    "degradedResponseTime": 5000,
+    "maxResponseTime": 20000,
+    "groupId": 7001,
+    "groupOrder": null,
+    "runtimeId": null,
+    "scriptPath": null,
+    "retryStrategy": {
+      "type": "FIXED",
+      "maxRetries": 1,
+      "baseBackoffSeconds": 0,
+      "maxDurationSeconds": 600,
+      "sameRegion": false
+    },
+    "runParallel": true,
+    "triggerIncident": null,
+    "description": null,
+    "intent": null,
+    "aiAutoRepairEnabled": null,
+    "request": {
+      "method": "GET",
+      "url": "https://example.com/base/me",
+      "body": "",
+      "bodyType": "NONE",
+      "headers": [
+        {
+          "key": "X-Group",
+          "value": "from-group",
+          "locked": false
+        }
+      ],
+      "queryParameters": [
+        {
+          "key": "gq",
+          "value": "1",
+          "locked": false
+        }
+      ],
+      "assertions": [
+        {
+          "regex": "",
+          "source": "STATUS_CODE",
+          "target": "200",
+          "property": "",
+          "comparison": "EQUALS"
+        }
+      ],
+      "basicAuth": {
+        "password": "fake-group-password",
+        "username": "group-user"
+      },
+      "followRedirects": true,
+      "skipSSL": false,
+      "ipFamily": "IPv4"
+    },
+    "alertChannelSubscriptions": [],
+    "privateLocations": [],
+    "projectBindings": {
+      "owner": null,
+      "references": []
+    },
+    "project": null,
+    "logicalId": null,
+    "member": null,
+    "pending": null
+  },
+  {
+    "id": "c0000000-0000-4000-8000-000000000016",
+    "checkType": "API",
+    "name": "in group own",
+    "frequency": 60,
+    "frequencyOffset": 76,
+    "activated": false,
+    "muted": true,
+    "shouldFail": false,
+    "locations": [
+      "us-west-1"
+    ],
+    "script": null,
+    "created_at": "2026-01-02T03:04:05.000Z",
+    "updated_at": null,
+    "environmentVariables": [
+      {
+        "key": "HAWKEYE_TEST_HOST",
+        "value": "group.example.com",
+        "locked": false,
+        "secret": false
+      },
+      {
+        "key": "HAWKEYE_TEST_GSECRET",
+        "value": null,
+        "locked": false,
+        "secret": true
+      }
+    ],
+    "doubleCheck": true,
+    "tags": [
+      "own-tag",
+      "group-tag"
+    ],
+    "sslCheckDomain": "example.com",
+    "setupSnippetId": null,
+    "tearDownSnippetId": null,
+    "localSetupScript": null,
+    "localTearDownScript": null,
+    "alertSettings": {
+      "reminders": {
+        "amount": 0,
+        "interval": 5
+      },
+      "escalationType": "RUN_BASED",
+      "runBasedEscalation": {
+        "failedRunThreshold": 1
+      },
+      "parallelRunFailureThreshold": {
+        "enabled": false,
+        "percentage": 10
+      }
+    },
+    "useGlobalAlertSettings": true,
+    "degradedResponseTime": 5000,
+    "maxResponseTime": 20000,
+    "groupId": 7001,
+    "groupOrder": null,
+    "runtimeId": null,
+    "scriptPath": null,
+    "retryStrategy": {
+      "type": "FIXED",
+      "maxRetries": 1,
+      "baseBackoffSeconds": 0,
+      "maxDurationSeconds": 600,
+      "sameRegion": false
+    },
+    "runParallel": true,
+    "triggerIncident": null,
+    "description": null,
+    "intent": null,
+    "aiAutoRepairEnabled": null,
+    "request": {
+      "method": "GET",
+      "url": "https://example.com/own",
+      "body": "",
+      "bodyType": "NONE",
+      "headers": [
+        {
+          "key": "X-Group",
+          "value": "from-check",
+          "locked": false
+        }
+      ],
+      "queryParameters": [
+        {
+          "key": "gq",
+          "value": "1",
+          "locked": false
+        }
+      ],
+      "assertions": [
+        {
+          "regex": "",
+          "source": "STATUS_CODE",
+          "target": "201",
+          "property": "",
+          "comparison": "EQUALS"
+        },
+        {
+          "regex": "",
+          "source": "STATUS_CODE",
+          "target": "200",
+          "property": "",
+          "comparison": "EQUALS"
+        }
+      ],
+      "basicAuth": {
+        "password": "fake-own-password",
+        "username": "own-user"
+      },
+      "followRedirects": true,
+      "skipSSL": false,
+      "ipFamily": "IPv4"
+    },
+    "alertChannelSubscriptions": [],
+    "privateLocations": [],
+    "projectBindings": {
+      "owner": null,
+      "references": []
+    },
+    "project": null,
+    "logicalId": null,
+    "member": null,
+    "pending": null
+  }
+]
