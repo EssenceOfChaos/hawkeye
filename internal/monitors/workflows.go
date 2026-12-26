@@ -486,7 +486,7 @@ func attachWorkflowsTx(ctx context.Context, tx pgx.Tx, ms []Monitor) error {
 	return nil
 }
 
-// usesWriteMethod reports whether any step changes state on its target (such workflows need a verified address and run at most every 5 minutes).
+// usesWriteMethod reports whether any step changes state on its target (such workflows need a verified address and run at most every 5 minutes, or 1 when safe to repeat).
 func (d workflowDraft) usesWriteMethod() bool {
 	for _, st := range d.steps {
 		if st.writes() {

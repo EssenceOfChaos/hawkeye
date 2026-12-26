@@ -29,7 +29,7 @@ and treats a query like any other read-only request. The form also adds the chec
   **Query** box, a **Variables** box (JSON, optional) and, when the query holds more than one operation, an **Operation** choice.
 - **A query is a read.** It gets the plan's shortest interval (Free 5 minutes, Pro 1 minute, Agency 30 seconds), needs no verified email,
   and is re-checked before alerting like a GET.
-- **A mutation is a write**, exactly as a POST is today: verified email, at most every 5 minutes, re-checked only with `recheck: always`.
+- **A mutation is a write**, exactly as a POST is today: verified email, at most every 5 minutes (1 with `repeat_safe`, since 2026-12-26), re-checked only with `recheck: always`.
 - **Subscriptions are refused** with a field error: HawkEye sends one request and reads one response.
 - Switching to GraphQL adds the JSON check **`errors[0]` does not exist**, unless the monitor already checks `errors`. It fails when the
   answer has at least one error and passes when `errors` is missing, `null` or empty (`lookup` in `internal/checks/request.go` finds nothing

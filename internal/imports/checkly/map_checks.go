@@ -123,7 +123,7 @@ func (m *mapper) draft(c Check) imports.Item {
 func (m *mapper) base(c Check, writes bool, ask *[]func()) imports.Item {
 	m.checked = true
 	it := m.draft(c)
-	least, interval := m.t.Plan.MinimumCheckIntervalSeconds, c.interval()
+	least, interval := max(m.t.Plan.MinimumCheckIntervalSeconds, monitors.MinIntervalSeconds), c.interval()
 	switch {
 	case interval == 0:
 		interval = max(monitors.DefaultIntervalSeconds, least)
@@ -135,16 +135,23 @@ func (m *mapper) base(c Check, writes bool, ask *[]func()) imports.Item {
 	case interval > monitors.MaxIntervalSeconds:
 		interval = monitors.MaxIntervalSeconds
 		it.Changes = append(it.Changes, imports.Change{Text: "Checked once a day, HawkEye's longest interval."})
-	case writes && interval < monitors.MinWriteIntervalSeconds:
-		// HawkEye's limit on every plan, so a faster plan wouldn't help and the plan isn't asked about too.
-		interval = monitors.MinWriteIntervalSeconds
+	case writes && interval < monitors.MinWriteIntervalSeconds && least < monitors.MinWriteIntervalSeconds:
+		// The plan allows it, so what is left to ask is whether the request is safe to repeat that often.
+		safe := true
+		it.Monitor.Input.RepeatSafe = &safe
+		if fastest := max(least, monitors.MinRepeatSafeIntervalSeconds); interval < fastest {
+			interval = fastest
+			it.Changes = append(it.Changes, imports.Change{Reason: imports.ReasonWriteInterval,
+				Text: fmt.Sprintf("Checked every %s at most, because its request changes data.", seconds(fastest))})
+		}
 		*ask = append(*ask, func() {
 			m.p.Ask(imports.ReasonWriteInterval, it.Ref,
-				"Some checks change data (POST, PUT, PATCH or DELETE) more often than every 5 minutes, HawkEye's fastest for those.",
-				"Check them every 5 minutes")
+				"Some checks change data (POST, PUT, PATCH or DELETE) more often than every 5 minutes. Are their requests safe to repeat that often?",
+				"They're safe to repeat: keep their speed, up to every minute",
+				imports.Option{Value: imports.OptionSlow, Label: "Check them every 5 minutes"})
 		})
 	}
-	if least = max(least, monitors.MinIntervalSeconds); interval < least {
+	if interval < least {
 		interval = least
 		*ask = append(*ask, func() {
 			m.p.Ask(imports.ReasonIntervalBelowPlan, it.Ref, "Some monitors check more often than your plan allows.",

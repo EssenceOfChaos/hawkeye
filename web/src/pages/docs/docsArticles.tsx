@@ -416,7 +416,8 @@ export function JaegerMonitoring() {
           <strong>Trace intake.</strong> If you publish an OTLP/HTTP receiver over HTTPS, for example for browser or mobile apps, add an API monitor that
           sends <code>POST</code> to <code>https://otlp.example.com/v1/traces</code> with the body <code>{'{}'}</code>. The OTLP specification asks
           receivers to answer an empty request with 200, so the check confirms the receiver accepts data without adding a trace. Add the receiver’s
-          token as a header if it needs one. Checks that send <code>POST</code> need a verified email address and run at most every 5 minutes.
+          token as a header if it needs one. Checks that send <code>POST</code> need a verified email address and run every 5 minutes; this one is
+          safe to repeat, so on a paid plan you can say so and check it every minute.
         </li>
       </ul>
       <p>
@@ -516,8 +517,8 @@ export function GraphQLMonitoring() {
           re-checked at once before an alert.
         </li>
         <li>
-          <strong>A mutation</strong> changes data on every check. Like a POST, PUT, PATCH or DELETE request, it needs a verified email address, runs at
-          most every 5 minutes, and isn’t re-checked before alerting unless you turn that on. Only use one on an endpoint that is safe to call again and again.
+          <strong>A mutation</strong> changes data on every check. Like a POST, PUT, PATCH or DELETE request, it needs a verified email address, runs
+          every 5 minutes (on a paid plan, as often as every minute once you turn on <strong>This request is safe to repeat every minute</strong>), and isn’t re-checked before alerting unless you turn that on. Only use one on an endpoint that is safe to call again and again.
         </li>
         <li><strong>Subscriptions</strong> can’t be checked: HawkEye sends one request and reads one response.</li>
       </ul>
@@ -1005,8 +1006,8 @@ export function ApiWorkflows() {
         <li>HawkEye keeps only each step’s name, status code, time and failure reason, never the responses.</li>
         <li>Use a test account made for monitoring, not a real person’s, and give it as little access as it needs.</li>
         <li>
-          Steps that use POST, PUT, PATCH or DELETE are repeated on every check. They need a verified email address, the check runs at most every 5 minutes,
-          and they should only reach endpoints that are safe to call again and again. A <Link to="/docs/graphql-monitoring">GraphQL</Link> query is the
+          Steps that use POST, PUT, PATCH or DELETE are repeated on every check. They need a verified email address, the check runs every 5 minutes (on a
+          paid plan, as often as every minute once you turn on <strong>These steps are safe to repeat every minute</strong>), and they should only reach endpoints that are safe to call again and again. A <Link to="/docs/graphql-monitoring">GraphQL</Link> query is the
           exception: it only reads.
         </li>
         <li>A run may take up to 60 seconds in total; <strong>Run test</strong> stops after 25.</li>
@@ -1542,7 +1543,8 @@ export function MoveFromCheckly() {
       <ul>
         <li><strong>Ping and SSL checks:</strong> HawkEye offers a website check of the same host, which includes certificate warnings.</li>
         <li><strong>Checks faster than your plan allows:</strong> check at your plan’s fastest interval, or leave them out.</li>
-        <li><strong>Requests that change data (POST, PUT, PATCH and DELETE):</strong> HawkEye sends these at most every 5 minutes.</li>
+        <li><strong>Requests that change data (POST, PUT, PATCH and DELETE):</strong> if they run more often than every 5 minutes, say whether they’re safe to repeat that often. If so,
+          they keep their speed, up to every minute; if not, they run every 5 minutes. On HawkEye Free, every 5 minutes is the fastest.</li>
         <li><strong>Checks whose assertions can’t move:</strong> import them to check only that the address answers, or leave them out.</li>
       </ul>
 

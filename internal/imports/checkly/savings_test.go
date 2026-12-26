@@ -211,8 +211,8 @@ func TestNoSavings(t *testing.T) {
 		"a check every 10 seconds": base(add(plain(func(c *Check) {
 			c.Frequency, c.FrequencyOffset = ptr(0), 10
 		}))),
-		"a POST every minute": base(add(plain(func(c *Check) { // HawkEye sends one every 5 minutes at most, on any plan
-			c.Frequency, c.Request = ptr(1), &Request{Method: "POST", URL: "https://example.com/orders"}
+		"a POST every 30 seconds": base(add(plain(func(c *Check) { // HawkEye sends one every minute at most, on any plan
+			c.Frequency, c.FrequencyOffset, c.Request = ptr(0), 30, &Request{Method: "POST", URL: "https://example.com/orders"}
 		}))),
 		"SMS in use": base(func(a *Account) {
 			a.Channels = []Channel{{Type: "SMS", Subscriptions: []Subscription{{CheckID: ptr("API0"), Activated: true}}}}
@@ -304,9 +304,20 @@ func TestAPortCheckNeedsAPaidPlan(t *testing.T) {
 	}
 }
 
+func TestAWriteEveryMinuteKeepsItsSavings(t *testing.T) {
+	a := starter(copies(10, "API", func(c *Check) { c.Request = &Request{Method: "POST", URL: "https://example.com/orders"} })...)
+	if s := compare(t, a); s == nil || s.HawkEyePlan != "pro" || s.TheirMonthlyCents != 11100 {
+		t.Errorf("%+v", s)
+	}
+	// One is few enough for Free, which can't check it that often.
+	if s := compare(t, starter(a.Checks[0])); s == nil || s.HawkEyePlan != "pro" {
+		t.Errorf("one check: %+v", s)
+	}
+}
+
 func TestAFastWriteThatIsOffDoesNotHideSavings(t *testing.T) {
 	write := plain(func(c *Check) {
-		c.ID, c.Activated, c.Frequency, c.Request = "w", false, ptr(1), &Request{Method: "POST", URL: "https://example.com/orders"}
+		c.ID, c.Activated, c.Frequency, c.FrequencyOffset, c.Request = "w", false, ptr(0), 30, &Request{Method: "POST", URL: "https://example.com/orders"}
 	})
 	if compare(t, starter(append(copies(10, "API", nil), write)...)) == nil {
 		t.Error("a POST check that is off hid the savings")

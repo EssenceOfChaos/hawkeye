@@ -26,9 +26,11 @@ const (
 	OutcomeCantMove = "cant_move" // not at all; Changes says why
 )
 
-// The two answers to every question: take the alternative the preview prepared, or leave the items out.
+// The answers to a question: take the alternative the preview prepared, or leave the items out. A question about requests that change data
+// (ReasonWriteInterval) also offers OptionSlow: move them, checked at the usual 5 minutes instead of the speed prepared.
 const (
 	OptionMove = "move"
+	OptionSlow = "slow"
 	OptionSkip = "skip"
 )
 
@@ -142,8 +144,8 @@ type StatusPageDraft struct {
 }
 
 // Ask puts the item ref under the question for reason (one question per reason, numbered in order of first use) and makes the item an ask.
-// text is the question; moveLabel names the prepared alternative.
-func (p *Preview) Ask(reason Reason, ref, text, moveLabel string) {
+// text is the question; moveLabel names the prepared alternative; more are the options between it and leaving the items out.
+func (p *Preview) Ask(reason Reason, ref, text, moveLabel string, more ...Option) {
 	for i := range p.Items {
 		if p.Items[i].Ref == ref {
 			p.Items[i].Outcome = OutcomeAsk
@@ -154,13 +156,14 @@ func (p *Preview) Ask(reason Reason, ref, text, moveLabel string) {
 			q.About = append(q.About, ref)
 			q.Text = text
 			q.Options[0].Label = moveLabel
-			q.Options[1].Label = leaveOut(len(q.About))
+			q.Options[len(q.Options)-1].Label = leaveOut(len(q.About))
 			return
 		}
 	}
+	options := append([]Option{{Value: OptionMove, Label: moveLabel, Recommended: true}}, more...)
 	p.Questions = append(p.Questions, Question{
 		ID: fmt.Sprintf("q%d", len(p.Questions)+1), Reason: reason, About: []string{ref}, Text: text,
-		Options: []Option{{Value: OptionMove, Label: moveLabel, Recommended: true}, {Value: OptionSkip, Label: leaveOut(1)}},
+		Options: append(options, Option{Value: OptionSkip, Label: leaveOut(1)}),
 	})
 }
 

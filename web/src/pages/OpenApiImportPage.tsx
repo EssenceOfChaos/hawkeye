@@ -281,7 +281,7 @@ export function OpenApiImportPage() {
                       <span className="oa-name">{op.name}</span>
                     </label>
                     <small className="hint">{describeChecks(op)}</small>
-                    {op.write && <small className="hint oa-flag">Changes data: it would run on every check, at most every 5 minutes. Only tick it for an endpoint that’s safe to call again and again.</small>}
+                    {op.write && <small className="hint oa-flag">Changes data: it would run on every check, every 5 minutes. Only tick it for an endpoint that’s safe to call again and again.</small>}
                     {op.deprecated && <small className="hint oa-flag">Marked deprecated in the spec.</small>}
                     {op.blocked && <small className="hint oa-flag">{op.blocked}</small>}
                     {!op.blocked && cred?.kind === 'unsupported' && <small className="hint oa-flag">{cred.label}: {cred.why}</small>}

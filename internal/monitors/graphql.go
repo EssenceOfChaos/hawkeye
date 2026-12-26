@@ -57,7 +57,7 @@ func WithGraphQLErrorsCheck(as []checks.Assertion) []checks.Assertion {
 }
 
 // SendsWrite reports whether a request may change state on its target: a POST, PUT, PATCH or DELETE, except a GraphQL query, which only
-// reads. Such requests need a verified email address, run at most every MinWriteIntervalSeconds, and are re-checked only when asked.
+// reads. Such requests need a verified email address, run at most every MinWriteIntervalSeconds (or MinRepeatSafeIntervalSeconds), and are re-checked only when asked.
 func SendsWrite(method, graphqlOperation string) bool {
 	return checks.WriteMethod(method) && graphqlOperation != GraphQLQuery
 }

@@ -112,13 +112,10 @@ func (t Target) fits(a *Account, p plans.Plan) (n int, ok bool) {
 		active[ref("monitor", c.ID)] = true
 	}
 	for _, it := range prev.Items {
-		if it.Outcome == imports.OutcomeCantMove && active[it.Ref] {
-			return 0, false
-		}
-	}
-	for _, q := range prev.Questions {
-		// Slowed on every plan, so not the same checks for less. Fits already refuses a plan too slow for the others.
-		if q.Reason == imports.ReasonWriteInterval && slices.ContainsFunc(q.About, func(r string) bool { return active[r] }) {
+		// A change for ReasonWriteInterval is a check slowed on every plan, so not the same checks for less. Fits already refuses a plan too
+		// slow for the others.
+		slowed := slices.ContainsFunc(it.Changes, func(ch imports.Change) bool { return ch.Reason == imports.ReasonWriteInterval })
+		if active[it.Ref] && (slowed || it.Outcome == imports.OutcomeCantMove) {
 			return 0, false
 		}
 	}

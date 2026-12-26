@@ -71,7 +71,7 @@ func (g Gaps) WithChoices(p Preview, a Answers) Gaps {
 	for _, q := range p.Questions {
 		gap := out[q.Reason]
 		switch a[q.ID] {
-		case OptionMove:
+		case OptionMove, OptionSlow:
 			gap.Moved += len(q.About)
 		case OptionSkip:
 			gap.Left += len(q.About)

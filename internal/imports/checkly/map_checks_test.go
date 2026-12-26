@@ -427,18 +427,22 @@ func TestIntervals(t *testing.T) {
 		minutes, offset int
 		change          func(c *Check)
 		want            int
+		safe, slowed    bool // marked safe to repeat; listed as checked less often than in Checkly
 		asks            []imports.Reason
 	}{
 		{name: "10 minutes, with its offset ignored", plan: proPlan, minutes: 10, offset: 34, want: 600},
 		{name: "30 seconds on Pro", plan: proPlan, offset: 30, want: 60, asks: []imports.Reason{imports.ReasonIntervalBelowPlan}},
 		{name: "30 seconds on Agency", plan: agencyPlan, offset: 30, want: 30},
 		{name: "10 seconds fits no plan", plan: agencyPlan, offset: 10, want: 30, asks: []imports.Reason{imports.ReasonIntervalBelowPlan}},
-		{name: "a POST every minute on Free", plan: freePlan, minutes: 1, change: post, want: 300, asks: []imports.Reason{imports.ReasonWriteInterval}},
-		{name: "a POST every minute on Pro", plan: proPlan, minutes: 1, change: post, want: 300, asks: []imports.Reason{imports.ReasonWriteInterval}},
-		{name: "a POST every minute on Agency", plan: agencyPlan, minutes: 1, change: post, want: 300, asks: []imports.Reason{imports.ReasonWriteInterval}},
+		{name: "a POST every minute on Free", plan: freePlan, minutes: 1, change: post, want: 300, asks: []imports.Reason{imports.ReasonIntervalBelowPlan}},
+		{name: "a POST every minute on Pro", plan: proPlan, minutes: 1, change: post, want: 60, safe: true, asks: []imports.Reason{imports.ReasonWriteInterval}},
+		{name: "a POST every minute on Agency", plan: agencyPlan, minutes: 1, change: post, want: 60, safe: true, asks: []imports.Reason{imports.ReasonWriteInterval}},
+		{name: "a POST every 2 minutes", plan: proPlan, minutes: 2, change: post, want: 120, safe: true, asks: []imports.Reason{imports.ReasonWriteInterval}},
+		{name: "a POST every 30 seconds", plan: agencyPlan, offset: 30, change: post, want: 60, safe: true, slowed: true,
+			asks: []imports.Reason{imports.ReasonWriteInterval}},
 		{name: "a POST every 5 minutes", plan: proPlan, minutes: 5, change: post, want: 300},
 		{name: "a GraphQL query", plan: proPlan, minutes: 1, change: graphql("query { me { id } }"), want: 60},
-		{name: "a GraphQL mutation", plan: proPlan, minutes: 1, change: graphql("mutation { go }"), want: 300, asks: []imports.Reason{imports.ReasonWriteInterval}},
+		{name: "a GraphQL mutation", plan: proPlan, minutes: 1, change: graphql("mutation { go }"), want: 60, safe: true, asks: []imports.Reason{imports.ReasonWriteInterval}},
 		{name: "every two days", plan: proPlan, minutes: 2880, want: 86400},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -451,11 +455,19 @@ func TestIntervals(t *testing.T) {
 			if got := *it.Monitor.Input.CheckIntervalSeconds; got != tc.want || !slices.Equal(asked(p), tc.asks) {
 				t.Errorf("every %d seconds, asks %v", got, asked(p))
 			}
+			if safe := it.Monitor.Input.RepeatSafe; (safe != nil && *safe) != tc.safe {
+				t.Errorf("safe to repeat: %v", safe)
+			}
+			if slices.Contains(reasons(it), imports.ReasonWriteInterval) != tc.slowed {
+				t.Errorf("changes %+v", it.Changes)
+			}
 		})
 	}
 	_, p, _ := mapOne(t, proPlan, plain(func(c *Check) { c.Frequency = ptr(1); c.Request.Method = "DELETE" }))
-	if q := p.Questions[0]; q.Text != "Some checks change data (POST, PUT, PATCH or DELETE) more often than every 5 minutes, HawkEye's fastest for those." ||
-		q.Options[0].Label != "Check them every 5 minutes" {
+	want := []imports.Option{{Value: imports.OptionMove, Label: "They're safe to repeat: keep their speed, up to every minute", Recommended: true},
+		{Value: imports.OptionSlow, Label: "Check them every 5 minutes"}, {Value: imports.OptionSkip, Label: "Leave it out"}}
+	if q := p.Questions[0]; q.Text != "Some checks change data (POST, PUT, PATCH or DELETE) more often than every 5 minutes. Are their requests safe to repeat that often?" ||
+		!slices.Equal(q.Options, want) {
 		t.Errorf("question %+v", q)
 	}
 	if it, _, _ := mapOne(t, proPlan, plain(func(c *Check) { c.Frequency = nil })); *it.Monitor.Input.CheckIntervalSeconds != 60 || len(it.Changes) != 1 {

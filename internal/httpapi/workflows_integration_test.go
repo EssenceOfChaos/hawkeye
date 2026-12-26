@@ -136,6 +136,12 @@ func TestWorkflowValidation(t *testing.T) {
 	if r.Status != 201 || r.Body["monitor"].(map[string]any)["check_interval_seconds"].(float64) != 300 {
 		t.Fatalf("%d %v", r.Status, r.Body)
 	}
+	// Said to be safe to repeat, it may run every minute, and the answer is returned.
+	safe := workflowBody(map[string]any{"name": "x", "method": "POST", "url": "https://api.example.com/"})
+	safe["check_interval_seconds"], safe["repeat_safe"] = 60, true
+	if r := c.call("POST", "/api/v1/monitors", safe); r.Status != 201 || r.Body["monitor"].(map[string]any)["repeat_safe"] != true {
+		t.Fatalf("safe to repeat: %d %v", r.Status, r.Body)
+	}
 	// A step's host can't be a type of monitor it isn't: the steps field belongs to workflows only.
 	if r := c.call("POST", "/api/v1/monitors", map[string]any{"name": "w", "url": "https://example.com/", "steps": []any{}}); r.Status != 400 {
 		t.Fatalf("steps on a website monitor: %d", r.Status)

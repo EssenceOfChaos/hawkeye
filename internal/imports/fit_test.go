@@ -41,7 +41,7 @@ func TestFits(t *testing.T) {
 		{name: "can't-move items aren't counted", p: imports.Preview{Items: append(monitorItems(50, imports.OutcomeAsIs),
 			monitorItems(5, imports.OutcomeCantMove)...)}, n: 50, ok: true},
 		{name: "faster than the plan", p: ask(imports.ReasonIntervalBelowPlan)},
-		{name: "a write no plan runs that often", p: ask(imports.ReasonWriteInterval), n: 1, ok: true},
+		{name: "a write that may be repeated that often", p: ask(imports.ReasonWriteInterval), n: 1, ok: true},
 		{name: "a port check", p: change(imports.KindMonitor, "x:monitor:1", imports.ReasonPortNeedsPlan)},
 		{name: "a maintenance window", p: change(imports.KindMaintenance, "x:maintenance:1", imports.ReasonMaintenanceNeedsPlan)},
 		{name: "a paused maintenance window", p: change(imports.KindMaintenance, "x:maintenance:1", imports.ReasonMaintenanceNeedsPlan),

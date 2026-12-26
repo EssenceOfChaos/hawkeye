@@ -79,11 +79,23 @@ const (
 var Methods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 
 // A request that may change state on its target (SendsWrite, in graphql.go) is repeated on every check, so it needs a verified email address
-// (enforced by the API layer) and a slower minimum interval. It is also never re-checked (after a failure or a recovery) unless the customer asks
+// (enforced by the API layer) and a slower minimum interval, unless the customer says it is safe to repeat (repeat_safe). It is also never re-checked (after a failure or a recovery) unless the customer asks
 // for it (checks.RecheckAlways).
 
-// MinWriteIntervalSeconds is the fastest a monitor using a write method may run, whatever the plan allows.
-const MinWriteIntervalSeconds = 300
+// MinWriteIntervalSeconds is the fastest a monitor using a write method may run, whatever the plan allows, and its default.
+// MinRepeatSafeIntervalSeconds is the fastest once the customer says the request is safe to repeat (repeat_safe).
+const (
+	MinWriteIntervalSeconds      = 300
+	MinRepeatSafeIntervalSeconds = 60
+)
+
+// minWriteInterval is the fastest a request that may change data may be repeated.
+func minWriteInterval(repeatSafe bool) int {
+	if repeatSafe {
+		return MinRepeatSafeIntervalSeconds
+	}
+	return MinWriteIntervalSeconds
+}
 
 func bodyAllowed(method string) bool {
 	return method == "POST" || method == "PUT" || method == "PATCH" || method == "DELETE"
@@ -161,6 +173,9 @@ type Monitor struct {
 	// "auto" (the default) does so only when every request is read-only (GET, HEAD, OPTIONS; DNS lookups), "always" whatever the methods,
 	// "off" never. Not used by heartbeat monitors.
 	Recheck string `json:"recheck"`
+	// RepeatSafe: the customer says the request, which may change data, is safe to repeat every minute, so it may run that often
+	// (MinRepeatSafeIntervalSeconds). Always false for a monitor that only reads.
+	RepeatSafe bool `json:"repeat_safe"`
 	// BadgeToken addresses the monitor's public uptime badge (/badge/<token>.svg); nil while the badge is off.
 	BadgeToken *string `json:"badge_token"`
 	Tags       []Tag   `json:"tags"` // sorted by name
@@ -341,6 +356,7 @@ type CreateInput struct {
 	AlertDelayMinutes    *int               `json:"alert_delay_minutes"`
 	QuietHours           *QuietHours        `json:"quiet_hours"`
 	FlapSuppression      *bool              `json:"flap_suppression"` // default true
+	RepeatSafe           *bool              `json:"repeat_safe"`      // default false
 	// Multi-step API checks (type workflow) only: the steps, the secrets they use (name -> value), and whether cookies carry from step to step.
 	Steps   []StepInput        `json:"steps"`
 	Secrets map[string]*string `json:"secrets"`
@@ -380,6 +396,7 @@ type UpdateInput struct {
 	AlertDelayMinutes  *int                 `json:"alert_delay_minutes"`
 	QuietHours         Nullable[QuietHours] `json:"quiet_hours"` // null turns quiet hours off
 	FlapSuppression    *bool                `json:"flap_suppression"`
+	RepeatSafe         *bool                `json:"repeat_safe"`
 	GraceSeconds       *int                 `json:"grace_seconds"`
 	Schedule           Nullable[string]     `json:"schedule"`        // heartbeats: a cron expression; null goes back to check_interval_seconds
 	Timezone           Nullable[string]     `json:"timezone"`        // heartbeats with a schedule: an IANA time zone; null is UTC
@@ -503,7 +520,7 @@ const cols = `id, organization_id, name, url, method, expected_status_code, expe
 	flap_suppression, (SELECT started_at FROM flap_episodes WHERE monitor_id = monitors.id AND status = 'open'), capture_failure_body,
 	COALESCE(tcp_port, 0), plan_paused, heartbeat_schedule, heartbeat_timezone, heartbeat_max_run_seconds, run_started_at,
 	stats_since, monitor_maintenance_until(organization_id, id, now()), monitor_maintenance_endable(organization_id, id, now()), trace_url,
-	private_location_ids, locations_offline, body_format, COALESCE(graphql_operation, '')`
+	private_location_ids, locations_offline, body_format, COALESCE(graphql_operation, ''), repeat_safe`
 
 func scan(row pgx.Row, minInterval int) (Monitor, error) {
 	var m Monitor
@@ -522,7 +539,7 @@ func scan(row pgx.Row, minInterval int) (Monitor, error) {
 		&m.SlowThresholdMs, &m.SlowChecks, &m.SlowUsual, &m.SlowSince, &m.SlowCause, &m.BadgeToken, &m.Tags, &m.AlertDelayMinutes, &quietStart, &quietEnd, &quietTZ,
 		&m.Type, &hb.PingToken, &hb.GraceSeconds, &hb.LastPingAt, &hb.DueBy, &dns.RecordType, &dns.Expected, &m.TraceContext, &m.Recheck, &dns.ChangeAlerts, &dns.ChangeStrict, &dns.ChangedSince,
 		&m.FlapSuppression, &m.FlappingSince, &m.CaptureFailureBody, &tcp.Port, &tcp.PausedForPlan, &hb.Schedule, &hb.Timezone, &hb.MaxRunSeconds, &hb.RunningSince,
-		&m.StatsSince, &m.MaintenanceUntil, &m.MaintenanceEndable, &m.TraceURL, &m.PrivateLocationIDs, &m.LocationsOffline, &m.BodyFormat, &graphqlOp)
+		&m.StatsSince, &m.MaintenanceUntil, &m.MaintenanceEndable, &m.TraceURL, &m.PrivateLocationIDs, &m.LocationsOffline, &m.BodyFormat, &graphqlOp, &m.RepeatSafe)
 	if m.BodyFormat == BodyGraphQL {
 		m.GraphQL = graphqlFromBody(m.Body, graphqlOp)
 	}
@@ -594,6 +611,7 @@ type fields struct {
 	traceURL          string // a link to the trace, with {trace_id}; "" for none
 	captureBody       bool   // website, API and multi-step monitors: keep the start of a failed response's body
 	recheck           string // checks.RecheckAuto, RecheckAlways or RecheckOff
+	repeatSafe        bool   // the request may change data and is safe to repeat every minute
 	flapSuppression   bool   // one "flapping" alert instead of one per outage
 	alertDelay        int
 	quiet             *QuietHours // nil: no quiet hours
@@ -828,6 +846,9 @@ func (f *fields) validate() error {
 	if f.kind == TypeHeartbeat && f.recheck != checks.RecheckAuto {
 		bad["recheck"] = "is not used by heartbeat monitors: HawkEye waits for their pings instead of checking them"
 	}
+	if f.kind != TypeHTTP && f.kind != TypeWorkflow {
+		f.repeatSafe = false
+	}
 	f.validatePrivate(bad)
 	switch f.kind {
 	case TypeHeartbeat:
@@ -987,9 +1008,7 @@ func (f *fields) validateWorkflowMonitor(bad map[string]string) {
 		bad["slow_checks"] = fmt.Sprintf("must be between %d and %d", MinSlowChecks, MaxSlowChecks)
 	}
 	f.validateSlowMode(bad)
-	if f.draft.usesWriteMethod() && f.interval < MinWriteIntervalSeconds {
-		bad["check_interval_seconds"] = fmt.Sprintf("must be at least %d minutes when a step uses POST, PUT, PATCH or DELETE, because the requests are repeated on every check", MinWriteIntervalSeconds/60)
-	}
+	f.validateWriteInterval(f.draft.usesWriteMethod(), "when a step uses POST, PUT, PATCH or DELETE, because the requests are repeated on every check", bad)
 	f.url = ""
 	if len(f.draft.steps) > 0 {
 		f.url = f.draft.steps[0].URL
@@ -1142,12 +1161,23 @@ func (f *fields) validateHTTP(bad map[string]string) {
 		bad["trace_context"] = "can't be used with a traceparent header of your own: remove the header, or leave trace context off"
 	}
 	f.validateRequest(bad)
-	if SendsWrite(f.method, f.graphqlOp) && f.interval < MinWriteIntervalSeconds {
-		what := f.method
-		if f.graphqlOp == GraphQLMutation {
-			what = "a GraphQL mutation"
-		}
-		bad["check_interval_seconds"] = fmt.Sprintf("must be at least %d minutes for %s, because the request is repeated on every check", MinWriteIntervalSeconds/60, what)
+	what := f.method
+	if f.graphqlOp == GraphQLMutation {
+		what = "a GraphQL mutation"
+	}
+	f.validateWriteInterval(SendsWrite(f.method, f.graphqlOp), "for "+what+", because the request is repeated on every check", bad)
+}
+
+// validateWriteInterval holds a monitor whose request may change data to its slower minimum interval; why ends the message. One that only
+// reads has nothing to be safe to repeat, so the setting is dropped: a different request later must be agreed to again.
+func (f *fields) validateWriteInterval(writes bool, why string, bad map[string]string) {
+	f.repeatSafe = f.repeatSafe && writes
+	switch {
+	case !writes || f.interval >= minWriteInterval(f.repeatSafe):
+	case f.repeatSafe:
+		bad["check_interval_seconds"] = "must be at least 1 minute " + why
+	default:
+		bad["check_interval_seconds"] = fmt.Sprintf("must be at least %d minutes %s (1 minute if you confirm it is safe to repeat)", MinWriteIntervalSeconds/60, why)
 	}
 }
 
@@ -1280,6 +1310,9 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 		if in.Recheck != nil {
 			f.recheck = *in.Recheck
 		}
+		if in.RepeatSafe != nil {
+			f.repeatSafe = *in.RepeatSafe
+		}
 		if in.SlowChecks != nil {
 			f.slowChecks = *in.SlowChecks
 		}
@@ -1353,14 +1386,14 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 			(id, organization_id, name, url, method, expected_status_code, check_interval_seconds, timeout_seconds,
 			 request_headers, request_body, auth_type, auth_username, auth_header_name, auth_secret, assertions, regions, slow_threshold_ms, slow_checks, slow_usual,
 			 alert_delay_minutes, quiet_start, quiet_end, quiet_timezone, kind, ping_token, heartbeat_grace_seconds, dns_record_type, dns_expected, trace_context, recheck, dns_change_alerts, dns_change_strict, flap_suppression, capture_failure_body, tcp_port, next_check_at,
-			 heartbeat_schedule, heartbeat_timezone, heartbeat_max_run_seconds, expected_status_codes, trace_url, body_format, graphql_operation)
+			 heartbeat_schedule, heartbeat_timezone, heartbeat_max_run_seconds, expected_status_codes, trace_url, body_format, graphql_operation, repeat_safe)
 			VALUES ($15,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),NULLIF($12,''),NULLIF($13,''),$14,$16,$17,$18,$39,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,
-				CASE WHEN $23 = 'heartbeat' THEN 'infinity'::timestamptz ELSE now() END, $35, $36, $37, $38, NULLIF($40,''), $41, NULLIF($42,'')) RETURNING `+cols,
+				CASE WHEN $23 = 'heartbeat' THEN 'infinity'::timestamptz ELSE now() END, $35, $36, $37, $38, NULLIF($40,''), $41, NULLIF($42,''), $43) RETURNING `+cols,
 			orgID, f.name, f.url, f.method, f.expected.Single(), f.interval, f.timeout,
 			f.headers, f.body, f.auth.Type, f.auth.Username, f.auth.HeaderName, sealed, f.assertions, id, f.regions, f.slowThreshold, f.slowChecks,
 			f.alertDelay, f.quietStart, f.quietEnd, f.quietTZ, f.kind, pingToken, grace, dnsType, dnsExpected, f.traceContext, f.recheck,
 			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.schedule, f.timezone, f.maxRun, f.expectedColumn(), f.slowUsual, f.traceURL,
-			f.bodyFormat, f.graphqlOp), minInterval)
+			f.bodyFormat, f.graphqlOp, f.repeatSafe), minInterval)
 		if err != nil {
 			return err
 		}
@@ -1518,7 +1551,7 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 		f := fields{kind: cur.Type, name: cur.Name, url: cur.URL, method: cur.Method, expected: cur.ExpectedStatusCodes,
 			interval: cur.CheckIntervalSeconds, timeout: cur.TimeoutSeconds, headers: slices.Clone(cur.Headers),
 			body: cur.Body, assertions: slices.Clone(cur.Assertions), regions: slices.Clone(cur.Regions),
-			slowThreshold: cur.SlowThresholdMs, slowChecks: cur.SlowChecks, slowUsual: cur.SlowUsual, alertDelay: cur.AlertDelayMinutes, quiet: cur.QuietHours, traceContext: cur.TraceContext, captureBody: cur.CaptureFailureBody, recheck: cur.Recheck, flapSuppression: cur.FlapSuppression,
+			slowThreshold: cur.SlowThresholdMs, slowChecks: cur.SlowChecks, slowUsual: cur.SlowUsual, alertDelay: cur.AlertDelayMinutes, quiet: cur.QuietHours, traceContext: cur.TraceContext, captureBody: cur.CaptureFailureBody, recheck: cur.Recheck, repeatSafe: cur.RepeatSafe, flapSuppression: cur.FlapSuppression,
 			auth: checks.Auth{Type: cur.Auth.Type, Username: cur.Auth.Username, HeaderName: cur.Auth.HeaderName}}
 		f.setAuth(in.Auth, cur.Auth.Type, cur.Auth.SecretSet)
 		if in.Headers != nil {
@@ -1541,6 +1574,9 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 		}
 		if in.Recheck != nil {
 			f.recheck = *in.Recheck
+		}
+		if in.RepeatSafe != nil {
+			f.repeatSafe = *in.RepeatSafe
 		}
 		if in.FlapSuppression != nil {
 			f.flapSuppression = *in.FlapSuppression
@@ -1793,7 +1829,7 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 			assertions=$17, regions=$19, slow_threshold_ms=$20, slow_checks=$21, slow_usual=$40,
 			alert_delay_minutes=$22, quiet_start=$23, quiet_end=$24, quiet_timezone=$25, heartbeat_grace_seconds=$26,
 			dns_record_type=$28, dns_expected=$29, trace_context=$30, recheck=$31, dns_change_alerts=$32, dns_change_strict=$33, flap_suppression=$34, capture_failure_body=$35, tcp_port=$36,
-			heartbeat_schedule=$27, heartbeat_timezone=$37, heartbeat_max_run_seconds=$38, trace_url=NULLIF($41,''), body_format=$42, graphql_operation=NULLIF($43,''),
+			heartbeat_schedule=$27, heartbeat_timezone=$37, heartbeat_max_run_seconds=$38, trace_url=NULLIF($41,''), body_format=$42, graphql_operation=NULLIF($43,''), repeat_safe=$44,
 			ssl_expires_at = CASE WHEN $18 THEN NULL ELSE ssl_expires_at END, ssl_checked_at = CASE WHEN $18 THEN NULL ELSE ssl_checked_at END,
 			ssl_notified_bucket = CASE WHEN $18 THEN NULL ELSE ssl_notified_bucket END, ssl_notified_for = CASE WHEN $18 THEN NULL ELSE ssl_notified_for END
 			WHERE id = $1 AND organization_id = $2 RETURNING `+cols,
@@ -1801,7 +1837,7 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 			f.headers, f.body, f.auth.Type, f.auth.Username, f.auth.HeaderName, f.keepSecret, sealed, f.assertions, f.url != cur.URL, f.regions,
 			f.slowThreshold, f.slowChecks, f.alertDelay, f.quietStart, f.quietEnd, f.quietTZ, grace, f.schedule, dnsType, dnsExpected, f.traceContext, f.recheck,
 			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.timezone, f.maxRun, f.expectedColumn(), f.slowUsual, f.traceURL,
-			f.bodyFormat, f.graphqlOp), minInterval)
+			f.bodyFormat, f.graphqlOp, f.repeatSafe), minInterval)
 		if err != nil {
 			return err
 		}

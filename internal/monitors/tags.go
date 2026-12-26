@@ -297,23 +297,29 @@ func (s *Service) Bulk(ctx context.Context, orgID uuid.UUID, in BulkInput) (int,
 
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// Monitor rows first, then (for deletes) the organization row: the same order as single edits and deletes, so they cannot deadlock.
-		rows, err := tx.Query(ctx, `SELECT method, kind, timeout_seconds, COALESCE(graphql_operation, '') FROM monitors
+		rows, err := tx.Query(ctx, `SELECT method, kind, timeout_seconds, COALESCE(graphql_operation, ''), repeat_safe,
+			EXISTS (SELECT 1 FROM monitor_steps s WHERE s.monitor_id = monitors.id AND s.method IN ('POST', 'PUT', 'PATCH', 'DELETE')
+				AND s.graphql_operation IS DISTINCT FROM 'query') FROM monitors
 			WHERE organization_id = $1 AND id = ANY($2) AND deleted_at IS NULL FOR UPDATE`, orgID, ids)
 		if err != nil {
 			return err
 		}
-		writes, workflows, tcps, maxTimeout := 0, 0, 0, 0
+		writes, safeWrites, workflows, tcps, maxTimeout := 0, 0, 0, 0, 0 // safeWrites: of writes, those marked safe to repeat
 		found := 0
 		for rows.Next() {
 			var method, kind, graphqlOp string
 			var timeout int
-			if err := rows.Scan(&method, &kind, &timeout, &graphqlOp); err != nil {
+			var repeatSafe, stepWrites bool
+			if err := rows.Scan(&method, &kind, &timeout, &graphqlOp, &repeatSafe, &stepWrites); err != nil {
 				rows.Close()
 				return err
 			}
 			found++
-			if SendsWrite(method, graphqlOp) {
+			if stepWrites || SendsWrite(method, graphqlOp) {
 				writes++
+				if repeatSafe {
+					safeWrites++
+				}
 			}
 			if kind == TypeTCP {
 				tcps++
@@ -368,10 +374,14 @@ func (s *Service) Bulk(ctx context.Context, orgID uuid.UUID, in BulkInput) (int,
 			err = s.lockedDomainSync(ctx, tx, orgID)
 		case BulkSetInterval:
 			v := *in.CheckIntervalSeconds
-			if writes > 0 && v < MinWriteIntervalSeconds {
+			if n := writes - safeWrites; n > 0 && v < MinWriteIntervalSeconds {
 				return validation.New("check_interval_seconds", fmt.Sprintf(
-					"must be at least %d minutes: %d of the selected monitors use POST, PUT, PATCH or DELETE, which repeat the request on every check",
-					MinWriteIntervalSeconds/60, writes))
+					"must be at least %d minutes: %d of the selected monitors use POST, PUT, PATCH or DELETE, which repeat the request on every check, and aren't marked safe to repeat",
+					MinWriteIntervalSeconds/60, n))
+			}
+			if safeWrites > 0 && v < MinRepeatSafeIntervalSeconds {
+				return validation.New("check_interval_seconds", fmt.Sprintf(
+					"must be at least 1 minute: %d of the selected monitors use POST, PUT, PATCH or DELETE, which repeat the request on every check", safeWrites))
 			}
 			if workflows > 0 && v < MinPeriodSeconds {
 				return validation.New("check_interval_seconds", fmt.Sprintf(

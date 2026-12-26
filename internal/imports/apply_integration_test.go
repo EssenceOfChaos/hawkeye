@@ -418,3 +418,35 @@ func TestApplyAChecklyMonitorWithoutItsSecret(t *testing.T) {
 		t.Error("the monitor wasn't created paused, without a credential")
 	}
 }
+
+// A check that changes data every minute keeps its speed, slows to 5 minutes or stays behind, as the person answers.
+func TestApplyAFastWriteAsAnswered(t *testing.T) {
+	for _, tc := range []struct {
+		answer            string
+		interval, created int
+		safe              bool
+	}{
+		{imports.OptionMove, 60, 1, true},
+		{imports.OptionSlow, 300, 1, false},
+		{imports.OptionSkip, 0, 0, false},
+	} {
+		t.Run(tc.answer, func(t *testing.T) {
+			e := newApplyEnv(t, "pro")
+			every := 1
+			p, sec := checkly.Map(&checkly.Account{Checks: []checkly.Check{{ID: "c1", Name: "Orders", Type: "API", Frequency: &every, Activated: true,
+				Request: &checkly.Request{Method: "POST", URL: "https://example.com/orders"}}}}, checkly.Target{Plan: proLike})
+			st, err := e.svc.Save(t.Context(), e.org, e.owner.ID, p, sec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := e.svc.Apply(t.Context(), e.org, e.owner, st.ID, imports.ApplyInput{Answers: imports.Answers{p.Questions[0].ID: tc.answer}})
+			if err != nil || len(res.Created) != tc.created || len(res.Failed) != 0 {
+				t.Fatalf("%+v %v", res, err)
+			}
+			if n := e.count(t, `SELECT count(*) FROM monitors WHERE organization_id = $1 AND check_interval_seconds = $2 AND repeat_safe = $3`,
+				e.org, tc.interval, tc.safe); n != tc.created {
+				t.Errorf("%d monitors every %d seconds, safe to repeat %v", n, tc.interval, tc.safe)
+			}
+		})
+	}
+}
