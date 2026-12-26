@@ -40,8 +40,8 @@ func (m *mapper) check(c Check) {
 		c.Type != "HEARTBEAT" && c.Request == nil,
 		c.Type == "SSL" && c.Request.SSLConfig == nil:
 		m.cantMove(c, "", "Checkly didn't say what it checks.")
-	case c.ShouldFail:
-		m.cantMove(c, imports.ReasonShouldFail, "It passes when the request fails, which HawkEye can't check for.")
+	case c.ShouldFail && c.Type != "API" && c.Type != "URL": // on those two it only lets error statuses pass (statusCodes)
+		m.cantMove(c, imports.ReasonShouldFail, "It is set to pass when the check fails, which HawkEye can't do.")
 	case c.HasScript() || g.HasScript():
 		m.cantMove(c, imports.ReasonCheckScript, "It runs a script before or after its request, which HawkEye doesn't do.")
 	case len(c.PrivateLocations) > 0:

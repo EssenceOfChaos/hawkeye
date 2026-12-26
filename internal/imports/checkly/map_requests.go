@@ -65,7 +65,7 @@ func (m *mapper) website(c Check) {
 	}
 	it.Changes = append(it.Changes, ipv6(c)...)
 
-	codes, statusKept := statusCodes(req.Assertions, noRedirects)
+	codes, statusKept := statusCodes(req.Assertions, c.ShouldFail, noRedirects)
 	in.ExpectedStatusCodes = codes
 	kept := 0
 	for i, a := range req.Assertions {

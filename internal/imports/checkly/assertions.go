@@ -3,6 +3,7 @@ package checkly
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -45,7 +46,11 @@ func dropAll(as []Assertion) []imports.Change {
 // statusCodes turns the status assertions into the list of codes that meet all of them, and says which assertions it stands for. HawkEye's
 // list accepts any of its codes, so it can't hold the assertions one by one. When no code meets them all, or the ones that do are too many to
 // list, none move.
-func statusCodes(as []Assertion, noRedirects bool) (codes []string, kept map[int]bool) {
+//
+// Checkly fails a status of 400 or above whatever the assertions say, unless the check is set to fail (errorsPass): then every status passes
+// that its assertions allow. A check that asserts only an error status without that setting can't pass in Checkly; what it asserts is what
+// its owner means, so that moves.
+func statusCodes(as []Assertion, errorsPass, noRedirects bool) (codes []string, kept map[int]bool) {
 	kept = map[int]bool{}
 	var tests []func(code int) bool
 	for i, a := range as {
@@ -70,37 +75,51 @@ func statusCodes(as []Assertion, noRedirects bool) (codes []string, kept map[int
 		}
 		kept[i] = true
 	}
+	var fallback []string // nil is HawkEye's default, any status below 400
+	if errorsPass {
+		fallback = []string{"1xx", "2xx", "3xx", "4xx", "5xx"}
+	}
 	if len(tests) == 0 {
-		return nil, nil
+		return fallback, nil
 	}
-	var classes, singles []string
-	onlyRedirects := true
-	for class := 1; class <= 5; class++ {
-		var in []string
-		for code := class * 100; code < class*100+100; code++ {
-			ok := true
-			for _, t := range tests {
-				ok = ok && t(code)
-			}
-			if ok {
-				in = append(in, strconv.Itoa(code))
-			}
+	var met, belowError []int
+	for code := 100; code <= 599; code++ {
+		if slices.ContainsFunc(tests, func(t func(int) bool) bool { return !t(code) }) {
+			continue
 		}
-		if len(in) > 0 && class != 3 {
-			onlyRedirects = false
-		}
-		if len(in) == 100 {
-			classes = append(classes, fmt.Sprintf("%dxx", class))
-		} else {
-			singles = append(singles, in...)
+		met = append(met, code)
+		if code < 400 {
+			belowError = append(belowError, code)
 		}
 	}
-	codes = append(classes, singles...)
+	if !errorsPass && len(belowError) > 0 {
+		met = belowError
+	}
 	// HawkEye follows redirects, so a monitor accepting only a redirect's status would always fail.
+	onlyRedirects := !slices.ContainsFunc(met, func(code int) bool { return code/100 != 3 })
+	codes = codeList(met)
 	if len(codes) == 0 || len(codes) > checks.MaxStatusCodes || noRedirects && onlyRedirects {
-		return nil, nil
+		return fallback, nil
 	}
 	return codes, kept
+}
+
+// codeList writes statuses as HawkEye's list does: whole classes first, then single codes.
+func codeList(codes []int) []string {
+	perClass := map[int]int{}
+	for _, c := range codes {
+		perClass[c/100]++
+	}
+	var classes, singles []string
+	for _, c := range codes {
+		switch {
+		case perClass[c/100] < 100:
+			singles = append(singles, strconv.Itoa(c))
+		case c%100 == 0:
+			classes = append(classes, fmt.Sprintf("%dxx", c/100))
+		}
+	}
+	return append(classes, singles...)
 }
 
 // jsonOperators are the Checkly comparisons with an exact HawkEye match. NOT_NULL is apart: HawkEye's "exists" passes on null, so it becomes

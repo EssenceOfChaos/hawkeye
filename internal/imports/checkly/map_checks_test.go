@@ -143,7 +143,10 @@ func TestMapCheckTypes(t *testing.T) {
 			reasons: []imports.Reason{imports.ReasonMonitorTypeOther}},
 		{name: "a type that doesn't exist yet", check: "url 1", change: func(c *Check) { c.Type = "QUANTUM" }, outcome: imports.OutcomeCantMove,
 			reasons: []imports.Reason{imports.ReasonMonitorTypeOther}},
-		{name: "should fail", check: "url 1", change: func(c *Check) { c.ShouldFail = true }, outcome: imports.OutcomeCantMove,
+		{name: "error statuses pass", check: "url 1", change: func(c *Check) { c.ShouldFail = true }, url: "https://example.com/url-1", outcome: imports.OutcomeAsIs},
+		{name: "a port that should be closed", check: "tcp", change: func(c *Check) { c.ShouldFail = true }, outcome: imports.OutcomeCantMove,
+			reasons: []imports.Reason{imports.ReasonShouldFail}},
+		{name: "a lookup that should fail", check: "dns", change: func(c *Check) { c.ShouldFail = true }, outcome: imports.OutcomeCantMove,
 			reasons: []imports.Reason{imports.ReasonShouldFail}},
 		{name: "a setup script", check: "api setup", outcome: imports.OutcomeCantMove, reasons: []imports.Reason{imports.ReasonCheckScript}},
 		{name: "a teardown snippet", check: "url 1", change: func(c *Check) { c.TearDownSnippet = true }, outcome: imports.OutcomeCantMove,
@@ -237,6 +240,7 @@ func TestMapAssertions(t *testing.T) {
 	path := func(p, op, v string) []checks.Assertion {
 		return []checks.Assertion{{Type: checks.AssertJSONPath, Path: p, Operator: op, Value: v}}
 	}
+	errorsPass := func(c *Check) { c.ShouldFail = true }
 	const secret = "sentinel-value-5d1c"
 	cases := []struct {
 		name    string
@@ -252,10 +256,19 @@ func TestMapAssertions(t *testing.T) {
 		{name: "the same status twice", in: []Assertion{status("EQUALS", "200"), status("EQUALS", "200")}, codes: []string{"200"}},
 		{name: "a range that is a class", in: []Assertion{status("GREATER_THAN", "199"), status("LESS_THAN", "300")}, codes: []string{"2xx"}},
 		{name: "below 400", in: []Assertion{status("LESS_THAN", "400")}, codes: []string{"1xx", "2xx", "3xx"}},
+		{name: "Checkly fails 400 and above on its own", in: []Assertion{status("LESS_THAN", "500")}, codes: []string{"1xx", "2xx", "3xx"}},
+		{name: "not equals an error status", in: []Assertion{status("NOT_EQUALS", "500")}, codes: []string{"1xx", "2xx", "3xx"}},
+		{name: "only an error status", in: []Assertion{status("EQUALS", "404")}, codes: []string{"404"}},
+		{name: "error statuses pass, no assertion", change: errorsPass, codes: []string{"1xx", "2xx", "3xx", "4xx", "5xx"}},
+		{name: "error statuses pass, below 500", in: []Assertion{status("LESS_THAN", "500")}, change: errorsPass, codes: []string{"1xx", "2xx", "3xx", "4xx"}},
+		{name: "error statuses pass, one asserted", in: []Assertion{status("EQUALS", "404")}, change: errorsPass, codes: []string{"404"}},
+		// HawkEye's default would fail the error statuses this check allows.
+		{name: "error statuses pass, too many codes to list", in: []Assertion{status("NOT_EQUALS", "500")}, change: errorsPass,
+			codes: []string{"1xx", "2xx", "3xx", "4xx", "5xx"}, dropped: []string{"status code"}, asks: true},
 		{name: "a class and a few codes", in: []Assertion{status("GREATER_THAN", "199"), status("LESS_THAN", "302")}, codes: []string{"2xx", "300", "301"}},
 		{name: "one meets the other", in: []Assertion{status("EQUALS", "204"), status("LESS_THAN", "300"), status("NOT_EQUALS", "200")}, codes: []string{"204"}},
 		{name: "contradictory statuses", in: []Assertion{status("EQUALS", "201"), status("EQUALS", "200")}, dropped: []string{"status code", "status code"}, asks: true},
-		{name: "too many codes to list", in: []Assertion{status("NOT_EQUALS", "500"), textBody("CONTAINS", "ok")}, dropped: []string{"status code"},
+		{name: "too many codes to list", in: []Assertion{status("NOT_EQUALS", "204"), textBody("CONTAINS", "ok")}, dropped: []string{"status code"},
 			out: []checks.Assertion{{Type: checks.AssertBodyContains, Value: "ok"}}},
 		{name: "a status that isn't a number leaves the other", in: []Assertion{status("EQUALS", "ok"), status("EQUALS", "200")}, codes: []string{"200"},
 			dropped: []string{"status code"}},
