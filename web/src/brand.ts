@@ -39,6 +39,7 @@ import scoutWave from './assets/brand/scout-wave.webp'
 import scoutCheck from './assets/brand/scout-check.webp'
 import scoutAlert from './assets/brand/scout-alert.webp'
 import scoutStand from './assets/brand/scout-stand.webp'
+import blogScene from './assets/brand/blog-scene.webp'
 import scoutRest from './assets/brand/scout-rest.webp'
 import scoutFrames from './assets/brand/scout-frames.webp'
 import logo from './assets/brand/logo.png'
@@ -59,6 +60,8 @@ export const brand = {
    * gesturing with one wing; alert: holding a red warning beacon (use sparingly, never in a real outage alert).
    */
   scout: { wave: scoutWave, check: scoutCheck, stand: scoutStand, alert: scoutAlert },
+  /** The blog's hero: Scout writing at a desk in a navy and gold office (1672x941, the whole scene in one picture, not a cut-out). */
+  blogScene,
   /**
    * Scout in motion, for the AnimatedScout component. rest: him standing, wings folded (400x400, shown first and to people who prefer
    * reduced motion). frames: eleven 400x400 frames side by side, his body lined up across all of them: rest, blink, three steps of a wave,

@@ -26,6 +26,9 @@ with ChatGPT and then cut out, cropped and resized outside the repository. **The
   moments (empty states, first-run screens, errors, marketing) and the emails below. Where he doesn't: dense working screens, customers' public status pages
   (their brand, not ours), and chat and webhook alerts. Keep the red **alert** pose off the 404 page and anything that could be read as a claim about system
   health. He is too detailed to read below about 64 px, so favicons and small icons stay with the logo badge.
+- **Blog scene** (`blog-scene.webp`): the hero of `/blog`, Scout writing at a desk. Two pictures kept by the product owner, joined into one so he stays put at
+  every screen size: a 1672x941 navy and gold office, and a transparent Scout with a pen, scaled to 55% with the pen's tip on the notebook at (712, 730)
+  and a soft shadow under his wings. Lossy WebP. A full scene, not a cut-out, so it isn't used with `components/Scout.tsx`.
 - **Scout in motion** (`scout-rest.webp`, `scout-frames.webp`): beside the home page's closing invitation, after the FAQ (until
   2026-12-18 he stood in the hero). Rendered with `components/AnimatedScout.tsx`. He waves hello once he is scrolled into view and gives a thumbs-up with a green check, then blinks every few seconds (every
   fourth time, a thumbs-up instead), and flaps his wings with a small hop when pointed at or tapped. The frames come from eleven 1254x1254 originals of

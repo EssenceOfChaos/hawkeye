@@ -66,6 +66,7 @@ const UptimeRobotImportPage = lazyNamed(() => import('./pages/UptimeRobotImportP
 const StatusPage = lazyNamed(() => import('./pages/StatusPage'), 'StatusPage')
 const ClientLinkPage = lazyNamed(() => import('./pages/ClientLinkPage'), 'ClientLinkPage')
 // Lazy: long pages of copy that only visitors who open them need.
+const BlogPage = lazyNamed(() => import('./pages/BlogPage'), 'BlogPage')
 const AboutPage = lazyNamed(() => import('./pages/AboutPage'), 'AboutPage')
 const ElixirPage = lazyNamed(() => import('./pages/ElixirPage'), 'ElixirPage')
 const CronMonitoringPage = lazyNamed(() => import('./pages/CronMonitoringPage'), 'CronMonitoringPage')
@@ -167,6 +168,7 @@ export function AppRoutes() {
       <Route path="/docs/codex" element={<DocPage path="/docs/codex" />} />
       <Route path="/docs/n8n" element={<DocPage path="/docs/n8n" />} />
       <Route path="/docs/deploys" element={<DocPage path="/docs/deploys" />} />
+      <Route path="/blog" element={<Lazy><BlogPage /></Lazy>} />
       <Route path="/about" element={<Lazy><AboutPage /></Lazy>} />
       <Route path="/compare" element={<Lazy><CompareIndexPage /></Lazy>} />
       <Route path="/compare/checkly" element={<Lazy><CompareChecklyPage /></Lazy>} />

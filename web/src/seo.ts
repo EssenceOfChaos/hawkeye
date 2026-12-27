@@ -557,6 +557,8 @@ export const PAGES: readonly PageMeta[] = [
   { path: '/terms', title: 'Terms of Service | HawkEye', description: 'The terms that apply when you use HawkEye website and API monitoring, including plans, acceptable use and your authority to monitor sites.', index: true },
 
   // Public, but not meant for search results.
+  // Not indexed while it only says "coming soon": switch it on, with its own preview image, when the first posts are published.
+  { path: '/blog', title: 'Blog: Coming Soon | HawkEye', description: 'The HawkEye blog is coming soon: stories about quiet backup failures, cron jobs, alerts and what we learn running HawkEye.', index: false },
   { path: '/monitoring', title: 'HawkEye: Know Before Your Customers Do', description: 'Know when your website goes down before your customers do. HawkEye’s free plan is a real plan, not a trial.', index: false },
   { path: '/login', title: 'Sign in | HawkEye', description: 'Sign in to your HawkEye account.', index: false },
   { path: '/register', title: 'Create your free account | HawkEye', description: 'Create a free HawkEye account and start monitoring your websites and APIs.', index: false },

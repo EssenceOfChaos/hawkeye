@@ -70,6 +70,7 @@ export function SiteFooter({ onHome = false }: { onHome?: boolean }) {
         <nav aria-label="Company">
           <h6 className="d-footer-title">Company</h6>
           <Link className="d-link d-link-hover" to="/about">About us</Link>
+          <Link className="d-link d-link-hover" to="/blog">Blog</Link>
           <Link className="d-link d-link-hover" to="/contact">Contact us</Link>
           <a className="d-link d-link-hover" href={STATUS_URL}>HawkEye status</a>
           <Link className="d-link d-link-hover" to="/privacy">Privacy policy</Link>
