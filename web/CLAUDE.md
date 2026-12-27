@@ -70,6 +70,11 @@ Public pages pick signed-in wording ("Open dashboard") with `useSignedIn()` from
 An indexed page that loads something from the API needs an `Allow` line for it in `public/robots.txt`: Google renders the page without what is blocked, and
 the contact form's error message got it reported as a soft 404.
 
+## The blog
+
+- `/blog` says "coming soon" until the first posts go out as one batch. Drafts live in `blog-drafts/` at the root, which git ignores: the repository is
+  public, so never commit an unpublished post or put its text in the app. Publishing turns on `index` in `src/seo.ts` and adds the header link.
+
 ## daisyUI components
 
 - Tailwind's reset isn't loaded (`src/daisy.css`), so a daisyUI component that relies on it needs the missing bits in `index.css` (the OTP input
