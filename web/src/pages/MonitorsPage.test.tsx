@@ -161,6 +161,7 @@ describe('MonitorsPage', () => {
     const link = await screen.findByRole('link', { name: /^Import from UptimeRobot\s*\(new\)$/ })
     expect(link).toHaveAttribute('href', '/monitors/import/uptimerobot')
     expect(link.closest('.d-indicator')?.querySelector('.d-indicator-item')).toHaveTextContent('New')
+    expect(screen.getByRole('link', { name: 'Import from Checkly' })).toHaveAttribute('href', '/monitors/import/checkly')
   })
 
   it('drops the mark afterwards', async () => {

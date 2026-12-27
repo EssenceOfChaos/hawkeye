@@ -1,6 +1,6 @@
 # Plan: import from Checkly
 
-Status: **approved** (2026-12-26), not built. Build plans: `docs/superpowers/plans/2026-12-26-pro-seats.md`, then `2026-12-26-checkly-import.md`. Builds on the UptimeRobot import
+Status: **built** (2026-12-26), not released: still to do is the check by hand on the owner's account and on a paid one (*Tests*, last line). Build plans: `docs/superpowers/plans/2026-12-26-pro-seats.md`, then `2026-12-26-checkly-import.md`. Builds on the UptimeRobot import
 (`docs/plan-uptimerobot-import.md`) and its price comparison (`docs/plan-uptimerobot-savings.md`), which must be merged first.
 
 A Checkly customer pastes an API key on a HawkEye page. HawkEye reads the account, shows what will move, asks about what doesn't move exactly, and
@@ -60,6 +60,32 @@ secrets replaced, become the test data.
 
 If the account doesn't contain a check type, make one of each in it by hand first. A changed answer updates this document.
 
+### Step 0 findings (2026-12-26)
+
+Read from a Hobby account, with switched-off test items made for it and then deleted. The responses are in `internal/imports/checkly/testdata`.
+
+1. **Plan and add-ons:** `GET /v1/accounts/me` returns `plan` (`hobby`; Checkly's format also names `team`) and `addons` (`{}` on Hobby; otherwise
+   `communicate` and `resolve`, each with a `tier` of `hobby`, `starter` or `team`). **Not seen yet:** a paid account's values, and what a Read Only
+   service key is refused, because Hobby has no service keys.
+2. **Accounts:** `GET /v1/accounts` lists the key's accounts and works without `x-checkly-account`. Other requests need that header: without it,
+   `/v1/accounts/me` answers 404. So the import lists accounts first, uses the only one, and asks when there are several.
+3. **Fields:** `frequency` is minutes (0 means seconds, in `frequencyOffset`); response-time limits are milliseconds. Heartbeats have no `frequency`:
+   they have `period` and `periodUnit`, or `expression` and `timezone`, with `grace` and `graceUnit`.
+4. **Groups:** `applyGroupSettings=true` merges a group's locations, parallel setting, tags, base address, headers, query parameters, basic auth
+   and variables into each check, and adds its assertions to the check's own. **It does not merge the group's setup and teardown scripts**, so these are
+   looked up on the group, or a check that depends on one would look movable. Whether a switched-off group shows on its checks wasn't tested, so
+   that is read from the group too. A group's alert channels name the group, not its checks.
+5. **Variables** are written `{{NAME}}`. A secret's value is `null`, on the account and on a group. **Locked variables and basic auth passwords come
+   back in plain text**, so both are treated as credentials. A check's merged `environmentVariables` already hold its group's.
+6. **Alert channels** match the design. **Maintenance windows** have a start, an end, a repeat unit and a time zone, and apply to checks by tag
+   or to all of them. **Status pages list services, which have no link to checks**, so there is nothing to put on a HawkEye page: they are listed as
+   can't move in the first version.
+7. **Assertions are all required.** HawkEye's accepted status codes are alternatives, so two status assertions must not become a list that
+   accepts either.
+8. **Paging and limits:** 100 a page, `Content-Range: 0-1/2` gives the total, and a page past the end is `[]`. No rate-limit headers were seen, so a
+   429 without `Retry-After` waits 10 seconds.
+9. **Checks that don't run in parallel** use one location at a time in turn, so they count one run per interval.
+
 ## What maps to what
 
 "Ask" is a question in the preview. "Can't move" is always listed with its reason.
@@ -82,15 +108,15 @@ If the account doesn't contain a check type, make one of each in it by hand firs
 
 | Checkly | HawkEye | Notes |
 |---|---|---|
-| Interval | `check_interval_seconds` | Faster than the plan allows: ask, as today. **POST, PUT, PATCH and DELETE run at most every 5 minutes in HawkEye** (except GraphQL reads): ask, with its own reason |
-| Status code assertions | `expected_status_codes` | Equals and simple ranges that match a class such as `2xx`; others are listed as not moved |
+| Interval | `check_interval_seconds` | Faster than the plan allows: ask, as today. POST, PUT, PATCH and DELETE (except GraphQL reads) faster than every 5 minutes: **ask whether they are safe to repeat that often**. Yes keeps their speed, up to every minute (`repeat_safe`); no moves them at 5 minutes, and is picked in advance, since only the person can say yes; or leave them out. On Free, whose fastest is 5 minutes, only the plan question is asked (changed 2026-12-26; they used to be slowed to 5 minutes on every plan) |
+| Status code assertions | `expected_status_codes` | Equals and simple ranges that match a class such as `2xx`; others are listed as not moved. Several status assertions must all hold, so they move only as the codes that meet every one |
 | JSON body assertions | `json_path` | Only paths and comparisons HawkEye has |
 | Text body assertions | `body_contains`, `body_not_contains` | No regular expressions |
 | Header and response time assertions | none | Listed on the monitor as not moved |
 | Degraded response time | `slow_threshold_ms` | When below the timeout; otherwise dropped with a note |
 | Maximum response time | `timeout_seconds` | Rounded up to a second and capped at HawkEye's limit (30 seconds and half the interval), with a note |
-| `shouldFail` (the check passes when the request fails) | none | Can't move |
-| Setup and teardown scripts, on the check or its group | none | Can't move: without them the request is usually not signed in |
+| `shouldFail` | `expected_status_codes` | On API and URL checks it lets 4xx and 5xx answers pass while assertions still apply (Checkly's docs, corrected 2026-12-26), so it moves as the accepted statuses. Without it a status of 400 or above fails, whatever the assertions say. On other checks: can't move |
+| Setup and teardown scripts, on the check or its group (read from the group: they aren't merged) | none | Can't move: without them the request is usually not signed in |
 | `followRedirects: false`, `skipSSL: true`, IPv6 only | none | Moves with a note, as for UptimeRobot |
 | Locations | HawkEye's regions | The nearest of New York, Amsterdam and Los Angeles, up to the plan's number. A note names locations with nothing nearby, such as Singapore and Sydney |
 | Private locations | none | Can't move: the address is usually reachable only from inside. The note links to HawkEye's private locations |
@@ -116,8 +142,9 @@ otherwise only check that the address answers.
 
 - **Alert channels:** email, Slack and webhook move under the existing rules (webhooks with the note that HawkEye's payload differs). SMS and phone
   can't. Other types move only if step 0 shows the value HawkEye needs. Channels keep their link to each check.
-- **Maintenance windows and status pages:** the UptimeRobot rules, with status pages saved unpublished. If step 0 shows a shape we can't map, they are
-  listed as can't move in the first version.
+- **Maintenance windows:** the UptimeRobot rules, on the checks whose tags the window names.
+- **Status pages:** listed as can't move in the first version, because Checkly's list services with no link to checks. They still count toward the HawkEye
+  plan that fits, so the savings figure stays honest.
 
 ## Browser checks: what the person sees, and what we learn
 
@@ -146,6 +173,10 @@ Shown only when **all** of these hold:
 - extra uptime monitors past the plan's number, at $10 per 25;
 - extra API runs past the plan's number, at $2.00 per 10,000, part blocks rounded up. A check that runs from its locations in parallel counts one
   run per location; otherwise one run per interval.
+
+Only locations HawkEye would check from are counted for a parallel check, and an active POST, PUT, PATCH or DELETE check that runs faster than
+every minute means no savings, because HawkEye would slow it on any plan: neither is the same checks for less (added while building, 2026-12-26).
+One that runs every minute to every 5 counts at its own speed, and the footnote says the figure assumes that, because the answer picked in advance is 5 minutes.
 
 Paused checks don't count toward Checkly's price, but do count toward HawkEye's monitor limit. Both choices keep the savings low. Checkly's total and
 the savings are each rounded down to whole dollars.

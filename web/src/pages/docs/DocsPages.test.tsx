@@ -104,9 +104,19 @@ describe('docs', () => {
     for (const t of [/ping address/, /unpublished/, /subscribers/, /uptime history/i, /24 hours/]) expect(screen.getAllByText(t).length).toBeGreaterThan(0)
   })
 
+  it('explains moving from Checkly: which key, what is left to do, and what does not move', () => {
+    page(<DocPage path="/docs/move-from-checkly" />)
+    expect(screen.getByRole('heading', { level: 1, name: 'Move from Checkly' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Import from Checkly' })).toHaveAttribute('href', '/monitors/import/checkly')
+    expect(screen.getByText(/Delete the key in Checkly when you’re done/)).toBeInTheDocument()
+    expect(screen.getByText(/Checkly doesn’t share the value of a secret, so a monitor that uses one arrives paused/)).toBeInTheDocument()
+    for (const t of [/ping address/, /Browser, Playwright and multi-step checks/, /never in the chat/, /check history/, /24 hours/]) expect(screen.getAllByText(t).length).toBeGreaterThan(0)
+  })
+
   it('tells Claude users they can move from UptimeRobot, with the key pasted on HawkEye’s page', () => {
     page(<DocPage path="/docs/claude" />)
     expect(screen.getAllByRole('link', { name: 'move from UptimeRobot' })[0]).toHaveAttribute('href', '/docs/move-from-uptimerobot')
+    expect(screen.getAllByRole('link', { name: 'Checkly' })[0]).toHaveAttribute('href', '/docs/move-from-checkly')
   })
 
   it('explains asking Claude to move from UptimeRobot', () => {

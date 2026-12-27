@@ -154,7 +154,7 @@ export function graphqlOperation(doc: string, name = ''): { operation?: 'query' 
   return { operation: chosen.kind }
 }
 
-/** Whether the request is a mutation, and so a write (verified email, at most every 5 minutes). Unknown counts as a read; saving says why. */
+/** Whether the request is a mutation, and so a write (verified email, at most every 5 minutes unless it is safe to repeat). Unknown counts as a read; saving says why. */
 export const isMutation = (g: GraphQLDraft) => graphqlOperation(g.query, g.operationName).operation === 'mutation'
 
 /** The request as the API takes it. Variables that aren't valid JSON are sent as typed, so the server's message says what is wrong. */

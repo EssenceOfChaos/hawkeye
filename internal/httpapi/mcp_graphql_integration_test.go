@@ -38,6 +38,12 @@ func TestMCPCreateGraphQLMonitor(t *testing.T) {
 	}
 	mustOK(t, callTool(t, s, "create_monitor", map[string]any{"type": "website", "name": "Restart", "url": "https://api.example.com/graphql",
 		"graphql_query": "mutation { restart }", "check_interval_minutes": 10}), "mutation every 10 minutes")
+	// Unless the person says it is safe to repeat.
+	safe := mustOK(t, callTool(t, s, "create_monitor", map[string]any{"type": "website", "name": "Restart", "url": "https://api.example.com/graphql",
+		"graphql_query": "mutation { restart }", "check_interval_minutes": 1, "repeat_safe": true}), "safe mutation every minute")
+	if safe["repeat_safe"] != true || safe["check_interval_seconds"].(float64) != 60 {
+		t.Fatalf("safe mutation: %v", safe)
+	}
 	// GraphQL fields belong to website monitors.
 	if r := callTool(t, s, "create_monitor", map[string]any{"type": "dns", "name": "x", "host": "example.com", "graphql_query": "{ a }"}); !r.IsError {
 		t.Fatalf("dns with a query: %+v", r)

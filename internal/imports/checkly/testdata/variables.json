@@ -1,0 +1,20 @@
+[
+  {
+    "key": "HAWKEYE_TEST_HOST",
+    "value": "example.com",
+    "locked": false,
+    "secret": false
+  },
+  {
+    "key": "HAWKEYE_TEST_LOCKED",
+    "value": "fake-locked-value",
+    "locked": true,
+    "secret": false
+  },
+  {
+    "key": "HAWKEYE_TEST_SECRET",
+    "value": null,
+    "locked": false,
+    "secret": true
+  }
+]

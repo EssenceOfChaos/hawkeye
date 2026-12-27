@@ -170,10 +170,12 @@ export const BODY_METHODS: readonly HttpMethod[] = ['POST', 'PUT', 'PATCH', 'DEL
 
 /**
  * Methods that change state on the target. The request is repeated on every check, so the server requires a verified email address and a
- * slower interval for them (monitors.MinWriteIntervalSeconds = 300 s).
+ * slower interval for them (monitors.MinWriteIntervalSeconds = 300 s), or a minute once the person says the request is safe to repeat
+ * (repeat_safe, monitors.MinRepeatSafeIntervalSeconds = 60 s).
  */
 export const WRITE_METHODS: readonly HttpMethod[] = BODY_METHODS
 export const WRITE_MIN_MINUTES = 5
+export const REPEAT_SAFE_MIN_MINUTES = 1
 
 export interface RequestHeader {
   name: string
@@ -333,6 +335,8 @@ export interface Monitor {
    * read-only (GET, HEAD, OPTIONS; DNS lookups), `always` whatever the methods, `off` never. Not used by heartbeats.
    */
   recheck?: RecheckSetting
+  /** Its request changes data and is safe to repeat every minute, so it may run faster than every 5 minutes. */
+  repeat_safe?: boolean
   /** The public uptime badge's token (/badge/<token>.svg); null while the badge is off. */
   badge_token: string | null
   /** Sorted by name. */
@@ -1091,6 +1095,8 @@ export interface MonitorInput {
   /** Keep the first 4 KB of a failed response with the incident, encrypted, shown in the app only. Off by default. */
   capture_failure_body?: boolean
   recheck?: RecheckSetting
+  /** Its request changes data and is safe to repeat every minute, so it may run faster than every 5 minutes. */
+  repeat_safe?: boolean
   /** Replaces the monitor's tags. */
   tag_ids?: string[]
   alert_delay_minutes?: number
@@ -1132,6 +1138,8 @@ export interface WorkflowInput {
   flap_suppression?: boolean
   capture_failure_body?: boolean
   recheck?: RecheckSetting
+  /** Its request changes data and is safe to repeat every minute, so it may run faster than every 5 minutes. */
+  repeat_safe?: boolean
   /** One trace per run: every step sends the run's trace ID with its own span ID. */
   trace_context?: boolean
   trace_url?: string | null
@@ -1498,5 +1506,6 @@ export interface AdminOverview {
 export interface AdminImportPeriod {
   previewed: number
   applied: number
-  reasons: { reason: string; imports: number; items: number; moved: number; left: number }[]
+  /** runs is how often those items ran in a month, for the reasons that count it (browser checks). */
+  reasons: { source: string; reason: string; imports: number; items: number; moved: number; left: number; runs: number }[]
 }

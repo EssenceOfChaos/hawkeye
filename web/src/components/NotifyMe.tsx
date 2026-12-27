@@ -5,9 +5,9 @@ import type { WaitlistFeature } from '../comingSoon'
 
 /**
  * "Get notified": joins a coming-soon feature's waitlist, in one click for someone signed in with a verified address. `onStart` is called once, when
- * the button is first pressed.
+ * the button is first pressed. `label` replaces "Get notified", where the words around the button say what it is about.
  */
-export function NotifyMe({ feature, title, onStart }: { feature: WaitlistFeature; title: string; onStart?: () => void }) {
+export function NotifyMe({ feature, title, label, onStart }: { feature: WaitlistFeature; title: string; label?: string; onStart?: () => void }) {
   const { user } = useAuth()
   const id = useId()
   const verified = Boolean(user?.email_verified_at)
@@ -17,6 +17,8 @@ export function NotifyMe({ feature, title, onStart }: { feature: WaitlistFeature
   const [state, setState] = useState<'idle' | 'busy' | 'added' | 'already' | 'check_email'>('idle')
   const [error, setError] = useState<string | null>(null)
   const started = useRef(false)
+  const text = label ?? 'Get notified'
+  const name = label ? undefined : `Get notified about ${title}` // a label is its own accessible name
 
   function start() {
     if (started.current) return
@@ -45,10 +47,10 @@ export function NotifyMe({ feature, title, onStart }: { feature: WaitlistFeature
   }
   // Signed in with a verified address: one click, no form.
   if (verified) {
-    return <button type="button" disabled={state === 'busy'} onClick={() => { start(); void join() }} aria-label={`Get notified about ${title}`}>Get notified</button>
+    return <button type="button" disabled={state === 'busy'} onClick={() => { start(); void join() }} aria-label={name}>{text}</button>
   }
   if (!open) {
-    return <button type="button" onClick={() => { start(); setOpen(true) }} aria-label={`Get notified about ${title}`}>Get notified</button>
+    return <button type="button" onClick={() => { start(); setOpen(true) }} aria-label={name}>{text}</button>
   }
   return (
     <form className="notify-form" onSubmit={join}>

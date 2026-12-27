@@ -71,6 +71,7 @@ type MonitorDetail struct {
 	WorkflowSteps         []string       `json:"workflow_steps,omitempty" jsonschema:"for a multi-step API check: its steps' names, in the order they run"`
 	AlertDelayMinutes     int            `json:"alert_delay_minutes"`
 	Recheck               string         `json:"recheck,omitempty" jsonschema:"auto, always or off: whether a first failure is checked again right away before alerting; absent for heartbeats"`
+	RepeatSafe            bool           `json:"repeat_safe,omitempty" jsonschema:"its request may change data and a person said it is safe to repeat every minute, so it may run faster than every 5 minutes"`
 	FlapSuppression       bool           `json:"flap_suppression" jsonschema:"when it keeps going down and coming back (3 outages in an hour), one flapping alert instead of one per outage; it is still alerted if it stays down"`
 	FlappingSince         *time.Time     `json:"flapping_since,omitempty" jsonschema:"set while it is flapping: its outage and recovery alerts are held back"`
 	PrivateLocationIDs    []string       `json:"private_location_ids,omitempty" jsonschema:"the organization's private locations it runs from (list_private_locations names them), instead of HawkEye's regions; absent when it runs from HawkEye's regions"`
@@ -163,7 +164,7 @@ func summarize(m monitors.Monitor) MonitorSummary {
 func (s *tools) detail(m monitors.Monitor) MonitorDetail {
 	d := MonitorDetail{MonitorSummary: summarize(m), CheckIntervalSeconds: m.EffectiveCheckIntervalSeconds, LastSuccessAt: m.LastSuccessAt,
 		ConsecutiveFailures: m.ConsecutiveFailures, SlowThresholdMs: m.SlowThresholdMs, SlowSince: m.SlowSince, AlertDelayMinutes: m.AlertDelayMinutes,
-		FlapSuppression: m.FlapSuppression, FlappingSince: m.FlappingSince, CreatedAt: m.CreatedAt, SlowUsual: m.SlowUsual,
+		FlapSuppression: m.FlapSuppression, FlappingSince: m.FlappingSince, CreatedAt: m.CreatedAt, SlowUsual: m.SlowUsual, RepeatSafe: m.RepeatSafe,
 		LocationsOffline: m.LocationsOffline}
 	for _, id := range m.PrivateLocationIDs {
 		d.PrivateLocationIDs = append(d.PrivateLocationIDs, id.String())
@@ -290,7 +291,7 @@ type CreateMonitorInput struct {
 	Type                 string         `json:"type" jsonschema:"website (checks an http or https address), heartbeat (a cron job or scheduled task pings HawkEye), dns (looks up a DNS record) or tcp (checks a port accepts connections)"`
 	Name                 string         `json:"name" jsonschema:"a name people will recognize, 1 to 100 characters"`
 	URL                  string         `json:"url,omitempty" jsonschema:"website only: the address to check, such as https://example.com"`
-	GraphQLQuery         string         `json:"graphql_query,omitempty" jsonschema:"website only, for a GraphQL API at url: the query to POST instead of a GET, such as { __typename }. A query only reads, so it runs as often as the plan allows; a mutation counts as a write (verified email, at most every 5 minutes). HawkEye also checks that the answer has no errors."`
+	GraphQLQuery         string         `json:"graphql_query,omitempty" jsonschema:"website only, for a GraphQL API at url: the query to POST instead of a GET, such as { __typename }. A query only reads, so it runs as often as the plan allows; a mutation counts as a write (verified email, at most every 5 minutes unless repeat_safe). HawkEye also checks that the answer has no errors."`
 	GraphQLVariables     map[string]any `json:"graphql_variables,omitempty" jsonschema:"with graphql_query: the variables, as a JSON object; never a password or token"`
 	GraphQLOperationName string         `json:"graphql_operation_name,omitempty" jsonschema:"with graphql_query, when it holds several operations: the one to run"`
 	Host                 string         `json:"host,omitempty" jsonschema:"dns and tcp: the host name (tcp also accepts a public IPv4 address)"`
@@ -304,6 +305,7 @@ type CreateMonitorInput struct {
 	Timezone             string         `json:"timezone,omitempty" jsonschema:"heartbeat with a schedule: the IANA time zone the job's scheduler uses, such as America/New_York (default UTC)"`
 	MaxRunMinutes        int            `json:"max_run_minutes,omitempty" jsonschema:"heartbeat only: when the job pings /start as it begins, how long a run may take before it counts as failed (default: the grace time)"`
 	Recheck              string         `json:"recheck,omitempty" jsonschema:"website, dns and tcp only: after a first failure, check again 15 seconds later before alerting: auto (the default; for a website, only when every request is GET, HEAD or OPTIONS, so nothing that may change data is sent twice); always; or off"`
+	RepeatSafe           bool           `json:"repeat_safe,omitempty" jsonschema:"with a GraphQL mutation only: it is safe to repeat every minute, so check_interval_minutes may be 1 to 4 where the plan allows; set it only when the person confirms that"`
 	SlowUsual            *bool          `json:"slow_usual,omitempty" jsonschema:"website and tcp: alert when responses stay slower than usual for this monitor at that hour; HawkEye learns what's usual over about 3 days, so there's no threshold to choose. Don't combine with a threshold."`
 	FlapSuppression      *bool          `json:"flap_suppression,omitempty" jsonschema:"default true: when the monitor keeps going down and coming back, send one flapping alert instead of one per outage (it is still alerted if it stays down); false alerts on every outage"`
 	PrivateLocationIDs   []string       `json:"private_location_ids,omitempty" jsonschema:"website, dns and tcp: run it from these private locations (IDs from list_private_locations, at most 5) instead of HawkEye's regions. It may then check private addresses, internal host names and any TCP port inside that network."`
@@ -971,6 +973,9 @@ func (s *tools) createMonitor(ctx context.Context, c Caller, in CreateMonitorInp
 			}
 			// GraphQL reports most failures with HTTP 200 and an errors list, as the app's form also checks.
 			ci.GraphQL, ci.Assertions = g, []checks.Assertion{monitors.GraphQLErrorsCheck()}
+			if in.RepeatSafe {
+				ci.RepeatSafe = &in.RepeatSafe
+			}
 		}
 	case "heartbeat":
 		if in.URL != "" || in.Host != "" || in.Port != 0 || in.RecordType != "" || in.Expected != "" {

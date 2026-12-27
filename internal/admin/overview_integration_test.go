@@ -2,6 +2,7 @@ package admin_test
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -180,16 +181,37 @@ func TestOverviewImportCounts(t *testing.T) {
 	if l.Previewed != 3 || l.Applied != 2 {
 		t.Fatalf("last 30 days: previewed %d applied %d", l.Previewed, l.Applied)
 	}
-	want := []admin.ReasonCount{{Reason: "ping", Imports: 2, Items: 4, Moved: 1, Left: 3}, {Reason: "keyword_case", Imports: 1, Items: 1}}
+	want := []admin.ReasonCount{{Source: "uptimerobot", Reason: "ping", Imports: 2, Items: 4, Moved: 1, Left: 3},
+		{Source: "uptimerobot", Reason: "keyword_case", Imports: 1, Items: 1}}
 	if len(l.Reasons) != 2 || l.Reasons[0] != want[0] || l.Reasons[1] != want[1] {
 		t.Fatalf("last 30 days reasons %+v", l.Reasons)
 	}
 	n := o.Imports.Last90
-	if n.Previewed != 4 || n.Applied != 3 || len(n.Reasons) != 3 || n.Reasons[2] != (admin.ReasonCount{Reason: "sms", Imports: 1, Items: 2}) {
+	if n.Previewed != 4 || n.Applied != 3 || len(n.Reasons) != 3 || n.Reasons[2] != (admin.ReasonCount{Source: "uptimerobot", Reason: "sms", Imports: 1, Items: 2}) {
 		t.Fatalf("last 90 days %+v", n)
 	}
 	raw, _ := json.Marshal(o)
 	if !strings.Contains(string(raw), `"imports":{"last_30_days":{"previewed":3`) {
 		t.Fatalf("JSON shape: %s", raw)
+	}
+}
+
+// The same reason from two services is counted apart, and the runs of what couldn't move are added up.
+func TestOverviewImportGapsBySource(t *testing.T) {
+	f := setup(t)
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO imports (organization_id, source, expires_at, created_at, gaps) VALUES
+		($1, 'uptimerobot', now(), now(), '{"ping": {"items": 1}}'),
+		($1, 'checkly', now(), now(), '{"ping": {"items": 2}, "monitor_type_browser": {"items": 2, "runs": 5040}}'),
+		($1, 'checkly', now(), now(), '{"monitor_type_browser": {"items": 1, "runs": 3000000000}}')`, f.org); err != nil {
+		t.Fatal(err)
+	}
+	o, err := admin.Load(t.Context(), f.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []admin.ReasonCount{{Source: "checkly", Reason: "monitor_type_browser", Imports: 2, Items: 3, Runs: 3000005040},
+		{Source: "checkly", Reason: "ping", Imports: 1, Items: 2}, {Source: "uptimerobot", Reason: "ping", Imports: 1, Items: 1}}
+	if !slices.Equal(o.Imports.Last30.Reasons, want) {
+		t.Errorf("reasons %+v, want %+v", o.Imports.Last30.Reasons, want)
 	}
 }

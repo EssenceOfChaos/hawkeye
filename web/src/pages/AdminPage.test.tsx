@@ -21,8 +21,12 @@ const shadow = {
 }
 
 const imports = {
-  last_30_days: { previewed: 5, applied: 3, reasons: [{ reason: 'ping', imports: 2, items: 4, moved: 1, left: 3 }] },
-  last_90_days: { previewed: 9, applied: 6, reasons: [{ reason: 'ping', imports: 4, items: 7, moved: 2, left: 5 }, { reason: 'sms', imports: 1, items: 2, moved: 0, left: 2 }] },
+  last_30_days: { previewed: 5, applied: 3, reasons: [{ source: 'uptimerobot', reason: 'ping', imports: 2, items: 4, moved: 1, left: 3, runs: 0 }] },
+  last_90_days: { previewed: 9, applied: 6, reasons: [
+    { source: 'uptimerobot', reason: 'ping', imports: 4, items: 7, moved: 2, left: 5, runs: 0 },
+    { source: 'checkly', reason: 'monitor_type_browser', imports: 1, items: 2, moved: 0, left: 0, runs: 5040 },
+    { source: 'checkly', reason: 'ping', imports: 1, items: 1, moved: 0, left: 1, runs: 0 },
+  ] },
 }
 const noImports = { last_30_days: { previewed: 0, applied: 0, reasons: [] }, last_90_days: { previewed: 0, applied: 0, reasons: [] } }
 
@@ -99,8 +103,17 @@ describe('the staff page', () => {
     renderPage()
     expect(await screen.findByRole('heading', { name: 'Import gaps' })).toBeInTheDocument()
     expect(screen.getByText(/5 previewed, 3 applied in the last 30 days; 9 previewed, 6 applied in the last 90/)).toBeInTheDocument()
-    expect(screen.getByRole('row', { name: /^ping 2 4 1 3 4 7 2 5$/ })).toBeInTheDocument()
-    expect(screen.getByRole('row', { name: /^sms 0 0 0 0 1 2 0 2$/ })).toBeInTheDocument()
+    // The same reason from two services is two rows: each is counted on its own.
+    expect(screen.getByRole('row', { name: /^ping UptimeRobot 2 4 1 3 0 4 7 2 5 0$/ })).toBeInTheDocument()
+    expect(screen.getByRole('row', { name: /^ping Checkly 0 0 0 0 0 1 1 0 1 0$/ })).toBeInTheDocument()
+    expect(screen.getByRole('row', { name: /^monitor_type_browser Checkly 0 0 0 0 0 1 2 0 0 5,040$/ })).toBeInTheDocument()
+  })
+
+  it('filters import gaps by service', async () => {
+    renderPage()
+    await userEvent.selectOptions(await screen.findByLabelText('Moved from'), 'Checkly')
+    expect(screen.getByRole('row', { name: /^monitor_type_browser Checkly/ })).toBeInTheDocument()
+    expect(screen.queryByRole('row', { name: /UptimeRobot/ })).not.toBeInTheDocument()
   })
 
   it('says when there are no imports yet', async () => {

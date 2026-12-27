@@ -38,16 +38,36 @@ const (
 	ReasonOverStatusPageLimit  Reason = "over_status_page_limit"
 	ReasonOverDestinationLimit Reason = "over_destination_limit"
 	ReasonURLRefused           Reason = "url_refused"
+
+	// Added for Checkly (docs/plan-checkly-import.md).
+	ReasonWriteInterval        Reason = "write_interval"
+	ReasonMonitorTypeBrowser   Reason = "monitor_type_browser"
+	ReasonMonitorTypeMultistep Reason = "monitor_type_multistep"
+	ReasonMonitorTypeOther     Reason = "monitor_type_other"
+	ReasonSSLCheck             Reason = "ssl_check"
+	ReasonCheckScript          Reason = "check_script"
+	ReasonShouldFail           Reason = "should_fail"
+	ReasonAssertionDropped     Reason = "assertion_dropped"
+	ReasonAssertionsAllDropped Reason = "assertions_all_dropped"
+	ReasonSecretVariable       Reason = "secret_variable"
+	ReasonUnknownVariable      Reason = "unknown_variable"
+	ReasonPrivateLocation      Reason = "private_location"
+	ReasonLocationFar          Reason = "location_far"
+	ReasonContactSMSPhone      Reason = "contact_sms_phone"
+	ReasonStatusPageServices   Reason = "status_page_services"
 )
 
-// Reasons is every reason, in the order the plan lists them.
+// Reasons is every reason, in the order the plans list them.
 var Reasons = []Reason{ReasonPing, ReasonPortNotSupported, ReasonPortNeedsPlan, ReasonPortAlertWhenOpen, ReasonDNSRecordType,
 	ReasonMonitorTypeUDP, ReasonMonitorTypeVisual, ReasonMonitorTypeThirdPty, ReasonAPIAssertions, ReasonDigestAuth, ReasonMethodQuery,
 	ReasonStatusCodeList, ReasonKeywordCase, ReasonIntervalBelowPlan, ReasonTimeoutCapped, ReasonRedirectsOff, ReasonSSLErrorsIgnored,
 	ReasonSSLReminderDays, ReasonAlertRecurrence, ReasonContactSMSVoiceApp, ReasonContactTelegram, ReasonContactIntegration,
 	ReasonWebhookPayload, ReasonMaintenanceMonthly, ReasonMaintenanceNeedsPlan, ReasonStatusPagePassword, ReasonStatusPageSubs,
 	ReasonStatusPageLogo, ReasonOverMonitorLimit, ReasonOverStatusPageLimit, ReasonURLRefused,
-	ReasonOverDestinationLimit}
+	ReasonOverDestinationLimit,
+	ReasonWriteInterval, ReasonMonitorTypeBrowser, ReasonMonitorTypeMultistep, ReasonMonitorTypeOther, ReasonSSLCheck,
+	ReasonCheckScript, ReasonShouldFail, ReasonAssertionDropped, ReasonAssertionsAllDropped, ReasonSecretVariable,
+	ReasonUnknownVariable, ReasonPrivateLocation, ReasonLocationFar, ReasonContactSMSPhone, ReasonStatusPageServices}
 
 // Valid reports whether r is one of Reasons. The empty reason, used on changes and notes that aren't gaps, is not.
 func (r Reason) Valid() bool {

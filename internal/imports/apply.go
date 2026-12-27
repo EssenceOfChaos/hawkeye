@@ -76,8 +76,9 @@ func (s *Service) Apply(ctx context.Context, orgID uuid.UUID, actor Actor, id uu
 	sec, err := s.openSecrets(sealed, id)
 	if err != nil {
 		// Nothing is made without its credentials: the import ends here, saying how to start again, and the unreadable value is dropped.
+		src, _ := SourceByID(st.Source)
 		res := Result{Created: []ResultItem{}, Existing: []ResultItem{}, Skipped: []ResultItem{}, Failed: []ResultItem{},
-			ToDo: []string{"The passwords and addresses read from UptimeRobot couldn't be opened, so nothing was imported. Read your UptimeRobot account again and apply the new preview."}}
+			ToDo: []string{UnreadableText(src) + " Read your " + src.Name + " account again and apply the new preview."}}
 		if _, uerr := s.pool.Exec(ctx, `UPDATE imports SET result = $2, secrets = NULL WHERE id = $1`, id, res); uerr != nil {
 			return Result{}, uerr
 		}
@@ -177,6 +178,13 @@ func (r *run) decideLeft() {
 	}
 }
 
+// slowed reports whether the person chose the usual interval for an item whose request changes data, instead of the faster one prepared.
+func (r *run) slowed(ref string) bool {
+	return slices.ContainsFunc(r.p.Questions, func(q Question) bool {
+		return r.in.Answers[q.ID] == OptionSlow && slices.Contains(q.About, ref)
+	})
+}
+
 // skipped reports an item as left out, if it is; the steps call it first.
 func (r *run) skipped(it Item) bool {
 	ri, ok := r.left[it.Ref]
@@ -273,7 +281,7 @@ func (r *run) finish(ctx context.Context, id uuid.UUID) error {
 	_, err := r.s.pool.Exec(ctx, `UPDATE imports SET result = $2, secrets = NULL, gaps = $3 WHERE id = $1`, id, stored, gaps)
 	if r.s.m != nil {
 		for _, q := range r.p.Questions {
-			choice := map[string]string{OptionMove: "moved", OptionSkip: "left"}[r.in.Answers[q.ID]]
+			choice := map[string]string{OptionMove: "moved", OptionSlow: "moved", OptionSkip: "left"}[r.in.Answers[q.ID]]
 			if choice != "" {
 				r.s.m.ImportGaps.WithLabelValues(r.p.Source, string(q.Reason), choice).Add(float64(len(q.About)))
 			}

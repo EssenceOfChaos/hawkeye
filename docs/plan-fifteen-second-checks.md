@@ -95,7 +95,7 @@ What it says:
 - **Not DNS.** Resolvers cache answers for their TTL, usually minutes, so checking a record every 15 seconds mostly sees the same cached answer,
   and DNS change alerts are confirmed across locations anyway. DNS stays at 30 seconds on Enterprise.
 - **Not multi-step API checks** (60 s: a run may take 60 s), **heartbeats** (unchanged; a heartbeat's period is how often the customer's job
-  runs), or **requests that change data** (5 minutes, `MinWriteIntervalSeconds`, whatever the plan).
+  runs), or **requests that change data** (5 minutes, `MinWriteIntervalSeconds`, or 1 minute with `repeat_safe`, whatever the plan).
 
 ## What changes
 

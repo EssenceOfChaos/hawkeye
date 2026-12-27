@@ -33,6 +33,7 @@ import (
 	"hawkeye/internal/headercheck"
 	"hawkeye/internal/heartbeats"
 	"hawkeye/internal/imports"
+	"hawkeye/internal/imports/checkly"
 	"hawkeye/internal/imports/uptimerobot"
 	"hawkeye/internal/incidentdraft"
 	"hawkeye/internal/incidents"
@@ -65,6 +66,7 @@ type handlers struct {
 	otlpExport       *otlpexport.Service
 	otlpClient       *http.Client
 	uptimeRobot      func(key string) *uptimerobot.Client
+	checkly          func(key string) *checkly.Client
 	perOrg           func(scope string, n int, window time.Duration) echo.MiddlewareFunc
 	admins           []string // staff email addresses (ADMINS)
 	telegramBot      *notifications.TelegramBot

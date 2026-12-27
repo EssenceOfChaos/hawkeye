@@ -1,5 +1,7 @@
 # Plan: import from UptimeRobot (in the app, and by asking Claude)
 
+Later: a second source, Checkly, uses the same preview, questions, apply step, page and Claude tools (`docs/plan-checkly-import.md`, 2026-12-26).
+
 Later: the preview compares UptimeRobot's list price for the person's plan with the cheapest HawkEye plan that holds the import, when HawkEye costs
 less (`docs/plan-uptimerobot-savings.md`, 2026-12-26).
 

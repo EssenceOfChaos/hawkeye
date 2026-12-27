@@ -185,7 +185,7 @@ export function OpenApiImportPage() {
         ticked: health endpoints first, then endpoints that read data. Each check tests the status code, and for OpenAPI that the fields your spec marks as
         required are in the response. The file is read here in your browser; only the checks you add are sent to HawkEye.
       </p>
-      <p className="hint">Moving from UptimeRobot? <Link to="/monitors/import/uptimerobot">Import your account</Link>.</p>
+      <p className="hint">Moving from another service? Import from <Link to="/monitors/import/uptimerobot">UptimeRobot</Link> or <Link to="/monitors/import/checkly">Checkly</Link>.</p>
 
       <section className="card narrow-left" aria-labelledby="spec-h">
         <h2 id="spec-h" className="sr-only">Your spec</h2>
@@ -281,7 +281,7 @@ export function OpenApiImportPage() {
                       <span className="oa-name">{op.name}</span>
                     </label>
                     <small className="hint">{describeChecks(op)}</small>
-                    {op.write && <small className="hint oa-flag">Changes data: it would run on every check, at most every 5 minutes. Only tick it for an endpoint that’s safe to call again and again.</small>}
+                    {op.write && <small className="hint oa-flag">Changes data: it would run on every check, every 5 minutes. Only tick it for an endpoint that’s safe to call again and again.</small>}
                     {op.deprecated && <small className="hint oa-flag">Marked deprecated in the spec.</small>}
                     {op.blocked && <small className="hint oa-flag">{op.blocked}</small>}
                     {!op.blocked && cred?.kind === 'unsupported' && <small className="hint oa-flag">{cred.label}: {cred.why}</small>}

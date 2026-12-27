@@ -105,6 +105,7 @@ type envOpts struct {
 	admins     []string                   // ADMINS: staff email addresses
 	logw       io.Writer                  // where the server logs (nil: discarded)
 	uptimeURL  string                     // a stand-in for UptimeRobot's API (empty: the real one)
+	checklyURL string                     // a stand-in for Checkly's API (empty: the real one)
 	otlp       *http.Client               // sends OTLP test spans (nil: the real client, public addresses only)
 }
 
@@ -187,7 +188,7 @@ func buildApp(t *testing.T, pool *pgxpool.Pool, mail *email.Memory, rateLimit in
 	if o.social != nil {
 		opts.SocialProviders = o.social.providers()
 	}
-	opts.UptimeRobotBaseURL = o.uptimeURL
+	opts.UptimeRobotBaseURL, opts.ChecklyBaseURL = o.uptimeURL, o.checklyURL
 	opts.OTLPClient = o.otlp
 	opts.AdConversions = adconversions.NewRecorder(pool, o.adConv)
 	if !o.noAPIKeys {

@@ -1,0 +1,25 @@
+{
+  "length": 1,
+  "entries": [
+    {
+      "id": "b0000000-0000-4000-8000-000000000001",
+      "name": "Example status",
+      "url": "example-status",
+      "customDomain": "status.example.com",
+      "isPrivate": false,
+      "cards": [
+        {
+          "id": "d0000000-0000-4000-8000-000000000001",
+          "name": "Services",
+          "services": [
+            {
+              "id": "e0000000-0000-4000-8000-000000000001",
+              "name": "API"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "nextId": null
+}

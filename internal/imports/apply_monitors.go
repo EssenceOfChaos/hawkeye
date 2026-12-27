@@ -30,6 +30,10 @@ func (r *run) monitors(ctx context.Context) {
 		}
 		in := it.Monitor.Input
 		in.Paused = it.Paused // CreateInput.Paused isn't in JSON, so the stored preview carries it on the item
+		if r.slowed(it.Ref) {
+			usual := monitors.MinWriteIntervalSeconds
+			in.CheckIntervalSeconds, in.RepeatSafe = &usual, nil
+		}
 		in.TagIDs = r.monitorTags(ctx, it)
 		if it.Monitor.HasSecret && in.Auth != nil {
 			if v, ok := r.secrets[it.Ref]; ok {
@@ -53,6 +57,9 @@ func (r *run) monitors(ctx context.Context) {
 			continue
 		}
 		r.add(&r.res.Created, it, &m.ID, "", "")
+		if it.Monitor.ToDo != "" {
+			r.res.ToDo = append(r.res.ToDo, it.Name+": "+it.Monitor.ToDo)
+		}
 		if m.Heartbeat != nil && m.Heartbeat.PingToken != "" {
 			r.res.ToDo = append(r.res.ToDo, fmt.Sprintf("%s: point the job at %s/ping/%s, then resume the monitor (it was made paused so it wouldn't alert first).", m.Name,
 				strings.TrimSuffix(r.s.deps.AppBaseURL, "/"), m.Heartbeat.PingToken))

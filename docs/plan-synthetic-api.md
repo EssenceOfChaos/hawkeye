@@ -46,7 +46,7 @@ would cost almost nothing and would make the browser decision much easier.
 |---|---|
 | Which plans get workflows | Free: 1 workflow of up to 3 steps (a taste that sells the upgrade). Pro: 5 workflows, 10 steps. Agency: 50 workflows, 10 steps |
 | Do workflows count toward the monitor limit | Yes: each workflow is one monitor, and the workflow limit applies on top |
-| Fastest interval | The plan's usual minimum, raised to 5 minutes when any step uses POST, PUT, PATCH or DELETE (the existing rule for API checks) |
+| Fastest interval | The plan's usual minimum, raised to 5 minutes when any step uses POST, PUT, PATCH or DELETE (the existing rule for API checks). Since 2026-12-26 it may be 1 minute with `repeat_safe` |
 | Price changes | None now. Revisit with browser checks |
 
 ## What a workflow is

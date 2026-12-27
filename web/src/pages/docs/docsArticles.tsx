@@ -416,7 +416,8 @@ export function JaegerMonitoring() {
           <strong>Trace intake.</strong> If you publish an OTLP/HTTP receiver over HTTPS, for example for browser or mobile apps, add an API monitor that
           sends <code>POST</code> to <code>https://otlp.example.com/v1/traces</code> with the body <code>{'{}'}</code>. The OTLP specification asks
           receivers to answer an empty request with 200, so the check confirms the receiver accepts data without adding a trace. Add the receiver’s
-          token as a header if it needs one. Checks that send <code>POST</code> need a verified email address and run at most every 5 minutes.
+          token as a header if it needs one. Checks that send <code>POST</code> need a verified email address and run every 5 minutes; this one is
+          safe to repeat, so on a paid plan you can say so and check it every minute.
         </li>
       </ul>
       <p>
@@ -516,8 +517,8 @@ export function GraphQLMonitoring() {
           re-checked at once before an alert.
         </li>
         <li>
-          <strong>A mutation</strong> changes data on every check. Like a POST, PUT, PATCH or DELETE request, it needs a verified email address, runs at
-          most every 5 minutes, and isn’t re-checked before alerting unless you turn that on. Only use one on an endpoint that is safe to call again and again.
+          <strong>A mutation</strong> changes data on every check. Like a POST, PUT, PATCH or DELETE request, it needs a verified email address, runs
+          every 5 minutes (on a paid plan, as often as every minute once you turn on <strong>This request is safe to repeat every minute</strong>), and isn’t re-checked before alerting unless you turn that on. Only use one on an endpoint that is safe to call again and again.
         </li>
         <li><strong>Subscriptions</strong> can’t be checked: HawkEye sends one request and reads one response.</li>
       </ul>
@@ -1005,8 +1006,8 @@ export function ApiWorkflows() {
         <li>HawkEye keeps only each step’s name, status code, time and failure reason, never the responses.</li>
         <li>Use a test account made for monitoring, not a real person’s, and give it as little access as it needs.</li>
         <li>
-          Steps that use POST, PUT, PATCH or DELETE are repeated on every check. They need a verified email address, the check runs at most every 5 minutes,
-          and they should only reach endpoints that are safe to call again and again. A <Link to="/docs/graphql-monitoring">GraphQL</Link> query is the
+          Steps that use POST, PUT, PATCH or DELETE are repeated on every check. They need a verified email address, the check runs every 5 minutes (on a
+          paid plan, as often as every minute once you turn on <strong>These steps are safe to repeat every minute</strong>), and they should only reach endpoints that are safe to call again and again. A <Link to="/docs/graphql-monitoring">GraphQL</Link> query is the
           exception: it only reads.
         </li>
         <li>A run may take up to 60 seconds in total; <strong>Run test</strong> stops after 25.</li>
@@ -1177,8 +1178,8 @@ export function ClaudeDocs() {
         </li>
         <li><strong>Post updates on incidents</strong> and <strong>schedule maintenance</strong> (the organization’s owner only, as in the app), and delete them again.</li>
         <li>
-          <strong>Help you <Link to="/docs/move-from-uptimerobot">move from UptimeRobot</Link></strong>: Claude gives you the import page, where you paste your
-          read-only UptimeRobot key (never in the chat), then reads the preview with you, asks you each question, and applies your answers with a read and write key.
+          <strong>Help you <Link to="/docs/move-from-uptimerobot">move from UptimeRobot</Link> or <Link to="/docs/move-from-checkly">Checkly</Link></strong>: Claude gives you the import page, where you paste your
+          key for that service (never in the chat), then reads the preview with you, asks you each question, and applies your answers with a read and write key.
         </li>
         <li>
           <strong>Set up and test <Link to="/docs/api-workflows">multi-step API checks</Link></strong>. Claude never sees passwords or keys: it names the
@@ -1188,7 +1189,7 @@ export function ClaudeDocs() {
       </ul>
       <p>
         Claude acts as you, in the organization the key belongs to, with your permissions, and no more. It can’t see or change your password, billing, team,
-        alert destinations or API keys; applying an UptimeRobot import adds the destinations it brings, as the import page does. It never sees monitor credentials, custom headers or request bodies. Every change Claude makes is in the
+        alert destinations or API keys; applying an import adds the destinations it brings, as the import page does. It never sees monitor credentials, custom headers or request bodies. Every change Claude makes is in the
         organization’s security log, with the key or connected app it used.
       </p>
 
@@ -1255,7 +1256,7 @@ bearer_token_env_var = "HAWKEYE_API_KEY"`}</Code>
       <p>
         The same as Claude: read your monitors, uptime, incidents, status pages and maintenance windows, suggest monitors for a domain, add monitors, and
         with the right plan and role pause monitors, set up multi-step API checks, post incident updates, schedule maintenance and move your account
-        from UptimeRobot. See{' '}
+        from UptimeRobot or Checkly. See{' '}
         <Link to="/docs/claude#tools">what an assistant can do</Link> for the details.
       </p>
       <p>
@@ -1500,6 +1501,96 @@ export function MoveFromUptimeRobot() {
       <p>
         HawkEye reads your UptimeRobot account only when you ask, with a key it does not keep, and reads your plan’s name only to compare prices. Passwords and webhook addresses being moved are held
         encrypted until you import (for up to about two days), and afterwards HawkEye keeps only counts of what couldn’t move, for 13 months.
+      </p>
+    </>
+  )
+}
+
+export function MoveFromCheckly() {
+  return (
+    <>
+      <p>
+        HawkEye reads your Checkly account and brings across your API and URL checks, heartbeats, TCP, DNS and SSL checks, alert channels and maintenance
+        windows. You see what will move and answer a few questions first; nothing is created until you press Import, and nothing changes in Checkly. It
+        works on every plan.
+      </p>
+      <p>
+        Checks that run a script (browser, Playwright and multi-step checks) can’t move. Keep those in Checkly for now: the preview counts them, and can
+        tell you when HawkEye’s browser checks launch.
+      </p>
+
+      <h2 id="key">1. Make an API key</h2>
+      <p>
+        On a paid Checkly plan, open <strong>Account settings</strong>, then <strong>API keys</strong>, and make a service key with the{' '}
+        <strong>Read Only</strong> role. The free Hobby plan has only personal keys, which can also make changes. HawkEye accepts either, only ever reads
+        with it, uses it once and doesn’t keep it. Delete the key in Checkly when you’re done.
+      </p>
+
+      <h2 id="read">2. Read your account</h2>
+      <p>
+        On the <strong>Monitors</strong> page choose <Link to="/monitors/import/checkly">Import from Checkly</Link>, paste the key and choose{' '}
+        <strong>Read my account</strong>. If the key can see several accounts, HawkEye asks which one. The preview lists what moves as is, what moves with
+        a change (and what the change is), and what can’t move and why. Untick anything you don’t want. The preview is kept for 24 hours.
+      </p>
+      <p>
+        If you’re on a paid Checkly plan, HawkEye can take every active check and would cost less, the preview also compares prices: Checkly’s monthly list
+        price for your plan, add-ons and check runs beside the cheapest HawkEye plan that holds everything. If you pay yearly or have a discount, you may
+        pay Checkly less than that.
+      </p>
+
+      <h2 id="questions">3. Answer the questions</h2>
+      <p>Where something doesn’t move exactly, HawkEye asks, with the choice it recommends already picked. For example:</p>
+      <ul>
+        <li><strong>Ping and SSL checks:</strong> HawkEye offers a website check of the same host, which includes certificate warnings.</li>
+        <li><strong>Checks faster than your plan allows:</strong> check at your plan’s fastest interval, or leave them out.</li>
+        <li><strong>Requests that change data (POST, PUT, PATCH and DELETE):</strong> if they run more often than every 5 minutes, say whether they’re safe to repeat that often. If so,
+          they keep their speed, up to every minute; if not, they run every 5 minutes. On HawkEye Free, every 5 minutes is the fastest.</li>
+        <li><strong>Checks whose assertions can’t move:</strong> import them to check only that the address answers, or leave them out.</li>
+      </ul>
+
+      <h2 id="settings">What happens to each check’s settings</h2>
+      <ul>
+        <li><strong>Assertions:</strong> status codes, JSON values and text in the body move where HawkEye has the same rule. Every one that doesn’t move is listed on its monitor.</li>
+        <li><strong>Groups:</strong> each check keeps the address, headers, sign-in and assertions it gets from its group, and the group’s name becomes a tag.</li>
+        <li><strong>Variables:</strong> replaced by their values. Checkly doesn’t share the value of a secret, so a monitor that uses one arrives paused, and the summary says what to enter. A locked value is kept only as the monitor’s credential; used anywhere else, it is left out for you to add.</li>
+        <li><strong>Locations:</strong> the nearest HawkEye locations, up to your plan’s number. HawkEye has fewer than Checkly, so several can become one; the preview says when.</li>
+      </ul>
+
+      <h2 id="after">4. Import, then finish the switch</h2>
+      <p>The summary lists what was created, what was already in HawkEye, what was left out, and what’s left for you to do:</p>
+      <ul>
+        <li><strong>Heartbeats</strong> get a new ping address and arrive paused. Point each job at it, then resume the monitor.</li>
+        <li><strong>Monitors that need a secret</strong> arrive paused. Edit each one, enter the value, then resume it.</li>
+        <li><strong>Webhooks</strong> now receive HawkEye’s signed JSON. Each signing secret is shown once in the summary: store it where your receiver can read it.</li>
+      </ul>
+      <p>
+        TCP monitors and maintenance windows need the Pro or Agency plan. HawkEye repeats windows daily or weekly, and offers a monthly one as weekly. Only the organization’s owner can add alert destinations and maintenance windows;
+        a member’s import lists them as not imported, and the owner can import again later. Importing again never duplicates what is already in HawkEye.
+      </p>
+
+      <h2 id="claude">Or ask Claude</h2>
+      <p>
+        With HawkEye <Link to="/docs/claude">connected to Claude</Link>, ask “move my checks from Checkly”. Claude gives you the import page: you paste the key
+        there, never in the chat. Claude then reads the preview with you, asks you each question, and asks before applying your answers. It needs a read and
+        write connection and a verified email address, and it never sees passwords, webhook addresses or signing secrets.
+      </p>
+
+      <h2 id="not-yet">What doesn’t move yet</h2>
+      <ul>
+        <li>Browser, Playwright and multi-step checks, and any check with a setup or teardown script. You can rebuild a multi-step check as a <Link to="/docs/api-workflows">multi-step API check</Link>.</li>
+        <li>Checks that run from a private location. HawkEye has its own <Link to="/docs/private-locations">private locations</Link>.</li>
+        <li>gRPC and traceroute checks, port and DNS checks that expect to fail, and DNS records other than A, AAAA, MX, NS and TXT.</li>
+        <li>Status pages: Checkly’s list services that aren’t linked to checks. Make a new one in HawkEye and choose its monitors.</li>
+        <li>SMS, phone, PagerDuty and Opsgenie channels, and Slack through Checkly’s own app. HawkEye alerts Slack and PagerDuty too: add those on the <strong>Alerts</strong> page.</li>
+        <li>Your check history, which stays in Checkly.</li>
+      </ul>
+      <p>Checkly keeps checking until you turn its checks off. Run both for a day if you like, then switch them off in Checkly.</p>
+
+      <h2 id="privacy">Privacy</h2>
+      <p>
+        HawkEye reads your Checkly account only when you ask, with a key it does not keep, and reads your plan and add-ons only to compare prices. Scripts are
+        never kept. Passwords, tokens and webhook addresses being moved are held encrypted until you import (for up to about two days), and afterwards
+        HawkEye keeps only counts of what couldn’t move and how often those checks ran, for 13 months.
       </p>
     </>
   )

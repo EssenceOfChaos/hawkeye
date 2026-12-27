@@ -34,6 +34,7 @@ import (
 	"hawkeye/internal/headercheck"
 	"hawkeye/internal/heartbeats"
 	"hawkeye/internal/imports"
+	"hawkeye/internal/imports/checkly"
 	"hawkeye/internal/imports/uptimerobot"
 	"hawkeye/internal/incidentdraft"
 	"hawkeye/internal/invitations"
@@ -121,6 +122,8 @@ type Options struct {
 	// UptimeRobotBaseURL and UptimeRobotHTTP point the UptimeRobot import elsewhere: for tests only. Empty: the real API.
 	UptimeRobotBaseURL string
 	UptimeRobotHTTP    *http.Client
+	// ChecklyBaseURL is the same for the Checkly import.
+	ChecklyBaseURL string
 	// OTLPClient sends test spans (POST /otlp-export/test): for tests only. nil: otlpexport.NewClient.
 	OTLPClient *http.Client
 	// SocialProviders are the sign-in providers offered (google, github), by name; empty offers none. Email and password work either way.
@@ -287,6 +290,12 @@ func registerAPI(e *echo.Echo, o Options) {
 		if h.otlpClient == nil {
 			h.otlpClient = otlpexport.NewClient()
 		}
+	}
+	h.checkly = func(key string) *checkly.Client {
+		if o.ChecklyBaseURL != "" {
+			return checkly.NewAt(o.ChecklyBaseURL, key, &http.Client{Timeout: 30 * time.Second})
+		}
+		return checkly.New(key)
 	}
 	h.uptimeRobot = func(key string) *uptimerobot.Client {
 		if o.UptimeRobotBaseURL != "" {
@@ -651,7 +660,9 @@ func registerAPI(e *echo.Echo, o Options) {
 	api.DELETE("/domains/:domainID", h.deleteDomain, requireOwner)
 	// Imports from other services: session-only, so a third-party key is only ever typed on a HawkEye page (docs/plan-uptimerobot-import.md).
 	if h.imports != nil {
-		scoped.POST("/imports/uptimerobot", h.previewUptimeRobot, h.perOrg("import-preview", importPreviewsPerHour, time.Hour))
+		perHour := h.perOrg("import-preview", importPreviewsPerHour, time.Hour) // one count for every service
+		scoped.POST("/imports/uptimerobot", h.previewUptimeRobot, perHour)
+		scoped.POST("/imports/checkly", h.previewCheckly, perHour)
 		scoped.GET("/imports/:importID", h.getImport)
 		scoped.POST("/imports/:importID/apply", h.applyImport, requireVerifiedEmail)
 	}

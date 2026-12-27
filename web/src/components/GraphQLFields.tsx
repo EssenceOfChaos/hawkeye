@@ -55,7 +55,7 @@ export function GraphQLFields({ id, showFormat, format, onFormat, draft, onDraft
               placeholder={'query Health {\n  status\n}'} aria-invalid={e.query ? true : undefined} aria-describedby={`${id}-query-hint`} />
             <small id={`${id}-query-hint`} className="hint">
               {operation === 'mutation'
-                ? 'A mutation changes data on every check, so it runs at most every 5 minutes and needs a verified email address.'
+                ? 'A mutation changes data on every check, so it runs every 5 minutes unless you say it is safe to repeat, and needs a verified email address.'
                 : operation === 'query'
                   ? 'A query only reads, so it can run as often as your plan allows.'
                   : error

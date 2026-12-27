@@ -1645,7 +1645,7 @@ fieldset.heartbeat-timing legend { padding: 0; margin-bottom: .35rem; }
 .client-links td.actions { white-space: nowrap; }
 .client-links td.actions .linklike + .linklike { margin-left: .75rem; }
 
-/* Import from UptimeRobot (UptimeRobotImportPage, components/imports). */
+/* Importing from another service (pages/ImportPage, components/imports). */
 .import-counts { margin: 1rem 0 .5rem; }
 .import-notes { margin: 0 0 1rem; padding-left: 1.2rem; color: var(--muted); }
 /* The import preview's price comparison (SavingsBanner): a green-lit card whose headline figure counts up once on arrival. */
@@ -1668,6 +1668,9 @@ fieldset.heartbeat-timing legend { padding: 0; margin-bottom: .35rem; }
 .import-question legend + * { clear: both; }
 .import-question .hint { margin: 0 0 .5rem; overflow-wrap: anywhere; }
 .import-option { display: block; padding: .2rem 0; }
+.import-accounts { border: 0; padding: 0; overflow-wrap: anywhere; }
+.import-browser { max-width: 48rem; }
+.import-browser h2 { font-size: 1.1rem; }
 .import-items { list-style: none; padding: 0; margin: 0; }
 .import-item { padding: .45rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .import-item:last-child { border-bottom: 0; }

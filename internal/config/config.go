@@ -154,7 +154,9 @@ type Config struct {
 	StatusHeartbeatURL string
 	// UptimeRobotAPIURL points UptimeRobot imports at a recorded account for local runs (UPTIMEROBOT_API_URL). Refused in production, where
 	// imports only ever read https://api.uptimerobot.com/v3.
-	UptimeRobotAPIURL    string
+	UptimeRobotAPIURL string
+	// ChecklyAPIURL is the same for Checkly imports (CHECKLY_API_URL): production ones only ever read https://api.checklyhq.com.
+	ChecklyAPIURL        string
 	StatusHeartbeatToken string
 	RunRetention         bool
 	RetentionInterval    time.Duration
@@ -426,6 +428,7 @@ func load(get func(string) string) (Config, error) {
 		CanaryInterval:       duration("CANARY_INTERVAL", time.Minute),
 		StatusHeartbeatURL:   str("STATUS_HEARTBEAT_URL", ""),
 		UptimeRobotAPIURL:    str("UPTIMEROBOT_API_URL", ""),
+		ChecklyAPIURL:        str("CHECKLY_API_URL", ""),
 		StatusHeartbeatToken: str("STATUS_HEARTBEAT_TOKEN", ""),
 		WorkerRegion:         str("WORKER_REGION", ""),
 		WorkerConcurrency:    integer("WORKER_CONCURRENCY", 30),
@@ -661,6 +664,9 @@ func load(get func(string) string) (Config, error) {
 
 	// Production must never fall back to a development secret.
 	if c.IsProduction() {
+		if c.ChecklyAPIURL != "" {
+			errs = append(errs, errors.New("CHECKLY_API_URL: development only; production imports read Checkly's own API"))
+		}
 		if c.UptimeRobotAPIURL != "" {
 			errs = append(errs, errors.New("UPTIMEROBOT_API_URL: development only; production imports read UptimeRobot's own API"))
 		}

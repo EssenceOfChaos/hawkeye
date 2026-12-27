@@ -5,6 +5,7 @@ package imports
 
 import (
 	"fmt"
+	"slices"
 
 	"hawkeye/internal/maintenance"
 	"hawkeye/internal/monitors"
@@ -26,9 +27,11 @@ const (
 	OutcomeCantMove = "cant_move" // not at all; Changes says why
 )
 
-// The two answers to every question: take the alternative the preview prepared, or leave the items out.
+// The answers to a question: take the alternative the preview prepared, or leave the items out. A question about requests that change data
+// (ReasonWriteInterval) also offers OptionSlow: move them, checked at the usual 5 minutes instead of the speed prepared.
 const (
 	OptionMove = "move"
+	OptionSlow = "slow"
 	OptionSkip = "skip"
 )
 
@@ -71,6 +74,7 @@ type Item struct {
 	Outcome     string            `json:"outcome"`
 	Changes     []Change          `json:"changes"`
 	Paused      bool              `json:"paused"`
+	MonthlyRuns int               `json:"monthly_runs,omitempty"` // how often it ran in a month, for items counted by it (CountGaps)
 	Monitor     *MonitorDraft     `json:"monitor,omitempty"`
 	Destination *DestinationDraft `json:"destination,omitempty"`
 	Maintenance *MaintenanceDraft `json:"maintenance_window,omitempty"`
@@ -107,12 +111,14 @@ type Note struct {
 }
 
 // MonitorDraft is the monitor to create. Input.Auth.Secret is always nil here: HasSecret says one is held in Secrets. Tags are names (created
-// if missing); Destinations are refs of destination items.
+// if missing); Destinations are refs of destination items. ToDo is what the person must do once the monitor is made ("enter its password, then
+// resume the monitor."); the result says it after the monitor's name.
 type MonitorDraft struct {
 	Input        monitors.CreateInput `json:"input"`
 	Tags         []string             `json:"tags"`
 	Destinations []string             `json:"destinations"`
 	HasSecret    bool                 `json:"has_secret"`
+	ToDo         string               `json:"to_do,omitempty"`
 }
 
 // DestinationDraft is an alert destination. Email shows the address; for any other channel the target (a webhook address, a routing key) is
@@ -139,8 +145,9 @@ type StatusPageDraft struct {
 }
 
 // Ask puts the item ref under the question for reason (one question per reason, numbered in order of first use) and makes the item an ask.
-// text is the question; moveLabel names the prepared alternative.
-func (p *Preview) Ask(reason Reason, ref, text, moveLabel string) {
+// text is the question; moveLabel names the prepared alternative, recommended unless one of more is;
+// more are the options between it and leaving the items out.
+func (p *Preview) Ask(reason Reason, ref, text, moveLabel string, more ...Option) {
 	for i := range p.Items {
 		if p.Items[i].Ref == ref {
 			p.Items[i].Outcome = OutcomeAsk
@@ -151,13 +158,15 @@ func (p *Preview) Ask(reason Reason, ref, text, moveLabel string) {
 			q.About = append(q.About, ref)
 			q.Text = text
 			q.Options[0].Label = moveLabel
-			q.Options[1].Label = leaveOut(len(q.About))
+			q.Options[len(q.Options)-1].Label = leaveOut(len(q.About))
 			return
 		}
 	}
+	other := slices.ContainsFunc(more, func(o Option) bool { return o.Recommended })
+	options := append([]Option{{Value: OptionMove, Label: moveLabel, Recommended: !other}}, more...)
 	p.Questions = append(p.Questions, Question{
 		ID: fmt.Sprintf("q%d", len(p.Questions)+1), Reason: reason, About: []string{ref}, Text: text,
-		Options: []Option{{Value: OptionMove, Label: moveLabel, Recommended: true}, {Value: OptionSkip, Label: leaveOut(1)}},
+		Options: append(options, Option{Value: OptionSkip, Label: leaveOut(1)}),
 	})
 }
 

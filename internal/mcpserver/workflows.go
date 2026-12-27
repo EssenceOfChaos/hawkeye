@@ -24,7 +24,7 @@ import (
 //     placeholder ({{token}} or {{secret.name}}), never a literal password or key.
 //   - An assistant can't make HawkEye send state-changing requests on demand: test_workflow refuses drafts with POST, PUT, PATCH or DELETE steps (a
 //     saved workflow, which a person approved by saving it, may be run). create_workflow is marked destructive, so Claude asks before saving one,
-//     and steps that write need a verified address and run at most every 5 minutes, as in the app.
+//     and steps that write need a verified address and run at most every 5 minutes (1 when repeat_safe), as in the app.
 
 // testTimeout matches the app's test runs (POST /monitors/test-workflow).
 const testTimeout = 25 * time.Second
@@ -59,6 +59,7 @@ type CreateWorkflowInput struct {
 	Secrets              []string       `json:"secrets,omitempty" jsonschema:"names of the secrets the steps use as {{secret.name}}; a person enters their values in HawkEye, never here"`
 	Cookies              bool           `json:"cookies,omitempty" jsonschema:"carry cookies from step to step, for sites that sign in with a session cookie"`
 	CheckIntervalMinutes int            `json:"check_interval_minutes,omitempty" jsonschema:"how often to run it; default 1 minute, or the plan's fastest when slower (5 minutes when a step writes)"`
+	RepeatSafe           bool           `json:"repeat_safe,omitempty" jsonschema:"when a step writes: the steps are safe to repeat every minute, so check_interval_minutes may be 1 to 4 where the plan allows; set it only when the person confirms that"`
 	Recheck              string         `json:"recheck,omitempty" jsonschema:"after a first failure, check again 15 seconds later before alerting: auto (the default) only when every request is GET, HEAD or OPTIONS, so nothing that may change data is sent twice; always; or off; choose always only when the person confirms the steps are safe to repeat"`
 	PrivateLocationIDs   []string       `json:"private_location_ids,omitempty" jsonschema:"run it from these private locations (IDs from list_private_locations, at most 5) instead of HawkEye's regions, so its steps may call private addresses and internal host names"`
 }
@@ -163,6 +164,9 @@ func (s *tools) createWorkflow(ctx context.Context, c Caller, in CreateWorkflowI
 	if in.CheckIntervalMinutes > 0 {
 		secs := in.CheckIntervalMinutes * 60
 		ci.CheckIntervalSeconds = &secs
+	}
+	if in.RepeatSafe {
+		ci.RepeatSafe = &in.RepeatSafe
 	}
 	m, err := s.d.Monitors.Create(ctx, c.OrganizationID, ci)
 	if err != nil {

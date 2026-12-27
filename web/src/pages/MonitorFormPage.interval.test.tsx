@@ -72,6 +72,53 @@ describe('MonitorFormPage check interval', () => {
     expect(screen.queryByLabelText('Check every 30 seconds')).not.toBeInTheDocument()
   })
 
+  it('checks a request that changes data every minute once it is said to be safe to repeat', async () => {
+    const user = userEvent.setup()
+    const fetchMock = setup(60)
+    await screen.findByText(/every 1 minute or slower/)
+    expect(screen.queryByLabelText('This request is safe to repeat every minute')).not.toBeInTheDocument() // a GET
+    await fill(user, 'Name', 'Orders')
+    await fill(user, 'URL', 'https://example.com/orders')
+    await user.selectOptions(screen.getByLabelText('Request method'), 'POST')
+    const every = screen.getByLabelText('Check every (minutes)')
+    expect(every).toHaveAttribute('min', '5')
+    await user.click(screen.getByLabelText('This request is safe to repeat every minute'))
+    expect(every).toHaveAttribute('min', '1')
+    expect(screen.getByText('POST monitors run at most every minute. Leave empty for the default (5 minutes).')).toBeInTheDocument()
+    await fill(user, 'Check every (minutes)', '1')
+    await user.click(screen.getByText('Add monitor', { selector: 'button' }))
+    await screen.findByText('Monitor list', { selector: 'h1' })
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
+    expect(JSON.parse(post[1]!.body as string)).toMatchObject({ check_interval_seconds: 60, repeat_safe: true })
+  })
+
+  it('asks again when the request changes to another one that changes data', async () => {
+    const user = userEvent.setup()
+    setup(60)
+    await screen.findByText(/every 1 minute or slower/)
+    await user.selectOptions(screen.getByLabelText('Request method'), 'POST')
+    const safe = () => screen.getByLabelText('This request is safe to repeat every minute')
+    await user.click(safe())
+    expect(safe()).toBeChecked()
+    await user.selectOptions(screen.getByLabelText('Request method'), 'DELETE')
+    expect(safe()).not.toBeChecked()
+    expect(screen.getByLabelText('Check every (minutes)')).toHaveAttribute('min', '5')
+    await user.click(safe())
+    await fill(user, 'URL', 'example.com/items/1')
+    expect(safe()).not.toBeChecked()
+    await user.click(safe())
+    await fill(user, 'Request body (optional)', 'all')
+    expect(safe()).not.toBeChecked()
+  })
+
+  it('does not offer it on a plan that checks every 5 minutes', async () => {
+    const user = userEvent.setup()
+    setup(300)
+    await screen.findByText(/every 5 minutes or slower/)
+    await user.selectOptions(screen.getByLabelText('Request method'), 'POST')
+    expect(screen.queryByLabelText('This request is safe to repeat every minute')).not.toBeInTheDocument()
+  })
+
   it('has no 30-second switch for a request that changes data', async () => {
     const user = userEvent.setup()
     setup(30)

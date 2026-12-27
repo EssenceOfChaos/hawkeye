@@ -4,9 +4,10 @@ import caddy from '../../deploy/Caddyfile?raw'
 import indexHtml from '../index.html?raw'
 import robots from '../public/robots.txt?raw'
 import footer from './components/SiteFooter.tsx?raw'
+import checklyPrices from './checklyPrices.json'
 import plans from './plans.json'
 import uptimeRobotPrices from './uptimerobotPrices.json'
-import { COMPARE_PAGES, CRONITOR_FAQ, cronitorBreakEven, cronitorBusiness, DEFAULT_SHARE_IMAGE, HOME_DESCRIPTION, HOME_TITLE, PAGES, PLAN_PRICES, SOCIAL_PROFILES, STATIC_PAGES, STATUSCAKE_FAQ, UPTIMEROBOT } from './seo'
+import { CHECKLY, COMPARE_PAGES, CRONITOR_FAQ, cronitorBreakEven, cronitorBusiness, DEFAULT_SHARE_IMAGE, HOME_DESCRIPTION, HOME_TITLE, PAGES, PLAN_PRICES, SOCIAL_PROFILES, STATIC_PAGES, STATUSCAKE_FAQ, UPTIMEROBOT } from './seo'
 
 // The preview images in public/share. Vite lists the files that exist; a missing one is a link preview with a broken picture.
 const shareImages = Object.keys(import.meta.glob('../public/share/*.jpg')).map((f) => f.replace('../public', ''))
@@ -41,7 +42,7 @@ describe('page map', () => {
     for (const p of PAGES.filter((p) => p.index)) {
       expect(disallowed.some((d) => p.path.startsWith(d)), `${p.path} is indexable but robots.txt blocks it`).toBe(false)
     }
-    expect(PAGES.filter((p) => p.index).map((p) => p.path)).toEqual(['/', '/tools', '/tools/website-audit', '/tools/security-report', '/tools/is-website-down', '/tools/ssl-certificate-checker', '/tools/dns-lookup', '/tools/domain-expiry-checker', '/tools/security-headers-checker', '/tools/cron-expression-explainer', '/tools/uptime-sla-calculator', '/tools/downtime-cost-calculator', '/docs', '/docs/move-from-uptimerobot', '/docs/getting-started', '/docs/cron-job-monitoring', '/docs/api-workflows', '/docs/graphql-monitoring', '/docs/dns-monitoring', '/docs/tcp-monitoring', '/docs/private-locations', '/docs/jaeger-monitoring', '/docs/client-links', '/docs/status-page-domains', '/docs/alerts', '/docs/claude', '/docs/codex', '/docs/n8n', '/docs/deploys', '/docs/webhooks', '/docs/api', '/about', '/compare', '/compare/checkly', '/compare/uptimerobot', '/compare/statuscake', '/compare/cronitor', '/compare/betterstack', '/cron-job-monitoring', '/elixir', '/contact', '/privacy', '/terms'])
+    expect(PAGES.filter((p) => p.index).map((p) => p.path)).toEqual(['/', '/tools', '/tools/website-audit', '/tools/security-report', '/tools/is-website-down', '/tools/ssl-certificate-checker', '/tools/dns-lookup', '/tools/domain-expiry-checker', '/tools/security-headers-checker', '/tools/cron-expression-explainer', '/tools/uptime-sla-calculator', '/tools/downtime-cost-calculator', '/docs', '/docs/move-from-uptimerobot', '/docs/move-from-checkly', '/docs/getting-started', '/docs/cron-job-monitoring', '/docs/api-workflows', '/docs/graphql-monitoring', '/docs/dns-monitoring', '/docs/tcp-monitoring', '/docs/private-locations', '/docs/jaeger-monitoring', '/docs/client-links', '/docs/status-page-domains', '/docs/alerts', '/docs/claude', '/docs/codex', '/docs/n8n', '/docs/deploys', '/docs/webhooks', '/docs/api', '/about', '/compare', '/compare/checkly', '/compare/uptimerobot', '/compare/statuscake', '/compare/cronitor', '/compare/betterstack', '/cron-job-monitoring', '/elixir', '/contact', '/privacy', '/terms'])
   })
 
   it('reaches every prerendered page through the web server (a page the Caddyfile calls unknown would 404)', () => {
@@ -118,6 +119,19 @@ describe('comparison pages', () => {
     expect(UPTIMEROBOT.solo.price10 * 100).toBe(cents('Solo', 10))
     expect(UPTIMEROBOT.solo.price50 * 100).toBe(cents('Solo', 50))
     expect(UPTIMEROBOT.team.price * 100).toBe(cents('Team', UPTIMEROBOT.team.monitors))
+  })
+
+  it('quotes Checkly’s prices as checklyPrices.json gives them (which the import’s price comparison reads, kept equal by a Go test)', () => {
+    const starter = checklyPrices.plans.find((p) => p.plan === 'Starter')!
+    const addon = (name: string) => checklyPrices.addons.find((a) => a.addon === name && a.tier === 'starter')?.monthly_cents
+    expect(CHECKLY.checkedOn).toBe(checklyPrices.checked_on)
+    expect(CHECKLY.sources.pricing).toBe(checklyPrices.source)
+    expect(CHECKLY.starter.detect * 100).toBe(starter.monthly_cents)
+    expect(CHECKLY.starter.uptimeMonitors).toBe(starter.uptime_monitors)
+    expect(CHECKLY.starter.apiRuns).toBe(starter.api_runs)
+    expect(CHECKLY.starter.communicate * 100).toBe(addon('communicate'))
+    expect(CHECKLY.starter.resolve * 100).toBe(addon('resolve'))
+    expect(CHECKLY.starter.prepaidPer10k * 100).toBe(checklyPrices.prepaid_per_10k_cents)
   })
 
   it('quotes HawkEye Pro’s monitor count from plans.json in the StatusCake answers', () => {

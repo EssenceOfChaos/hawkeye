@@ -101,6 +101,10 @@ export const sendsGraphQL = (s: StepDraft) => s.method === 'POST' && s.bodyForma
 /** Whether a step changes data: POST, PUT, PATCH or DELETE, except a GraphQL query, which only reads. */
 export const stepWrites = (s: StepDraft) => WRITE_METHODS.includes(s.method) && !(sendsGraphQL(s) && !isMutation(s.gql))
 
+/** The steps that change data, as "safe to repeat" is said about them: their methods, addresses and bodies, in any order. */
+export const writeStepsKey = (steps: StepDraft[]) =>
+  JSON.stringify(steps.filter(stepWrites).map((s) => JSON.stringify([s.method, s.url.trim(), sendsGraphQL(s) ? s.gql : s.body])).sort())
+
 export const usesWriteMethod = (steps: StepDraft[]) => steps.some(stepWrites)
 
 /**

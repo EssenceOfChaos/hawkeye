@@ -3,6 +3,8 @@
  * actions the server records (internal/audit/actions.go).
  */
 
+import { serviceName } from './imports'
+
 export interface LogEvent {
   id: number
   occurred_at: string
@@ -167,7 +169,7 @@ export const sentences: Record<string, (e: LogEvent) => string> = {
   'domain.added': (e) => `Added the domain ${plain(e)}`,
   'domain.removed': (e) => `Removed the domain ${plain(e)}`,
   'import.applied': (e) =>
-    `Imported from UptimeRobot: ${plural(Number(e.details.created ?? 0), 'item')} created, ${String(e.details.existing ?? 0)} already here, ${String(e.details.skipped ?? 0)} skipped, ${String(e.details.failed ?? 0)} failed`,
+    `Imported from ${serviceName(String(e.details.source ?? 'uptimerobot'))}: ${plural(Number(e.details.created ?? 0), 'item')} created, ${String(e.details.existing ?? 0)} already here, ${String(e.details.skipped ?? 0)} skipped, ${String(e.details.failed ?? 0)} failed`,
   'private_location.created': (e) => `Added the private location ${name(e)}`,
   'private_location.renamed': (e) => `Renamed the private location ${quoted(String(e.details.from ?? ''))} to ${quoted(String(e.details.to ?? ''))}`,
   'private_location.deleted': (e) => `Deleted the private location ${name(e)}`,

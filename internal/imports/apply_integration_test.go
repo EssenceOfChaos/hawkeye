@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hawkeye/internal/imports"
+	"hawkeye/internal/imports/checkly"
 	"hawkeye/internal/imports/uptimerobot"
 	"hawkeye/internal/metrics"
 	"hawkeye/internal/monitors"
@@ -368,5 +369,84 @@ func TestHeartbeatToDoSaysToResume(t *testing.T) {
 	todo := strings.Join(res.ToDo, "\n")
 	if !strings.Contains(todo, "/ping/") || !strings.Contains(todo, "then resume the monitor") {
 		t.Errorf("the heartbeat to do doesn't say to resume the paused monitor: %q", res.ToDo)
+	}
+}
+
+func TestAToDoComesWithItsMonitor(t *testing.T) {
+	e := newApplyEnv(t, "pro")
+	item := func(ref, name string) imports.Item {
+		return imports.Item{Ref: ref, Kind: imports.KindMonitor, Name: name, Outcome: imports.OutcomeAsIs, Paused: true,
+			Monitor: &imports.MonitorDraft{Input: monitors.CreateInput{Name: name, URL: "https://example.com/"}, ToDo: "enter its password, then resume the monitor."}}
+	}
+	p := imports.Preview{Source: "uptimerobot", Items: []imports.Item{item("ur:monitor:1", "Shop"), item("ur:monitor:2", "Blog")}}
+	st, err := e.svc.Save(t.Context(), e.org, e.owner.ID, p, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.svc.Apply(t.Context(), e.org, e.owner, st.ID, imports.ApplyInput{Leave: []string{"ur:monitor:2"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Created) != 1 || len(res.ToDo) != 1 || res.ToDo[0] != "Shop: enter its password, then resume the monitor." {
+		t.Errorf("created %v, to do %q, failed %+v", refs(res.Created), res.ToDo, res.Failed)
+	}
+}
+
+// A Checkly secret's value isn't in its API: the monitor is still made, paused, and the result says which value to enter.
+func TestApplyAChecklyMonitorWithoutItsSecret(t *testing.T) {
+	e := newApplyEnv(t, "pro")
+	every := 10
+	p, sec := checkly.Map(&checkly.Account{Variables: []checkly.Variable{{Key: "TOKEN", Secret: true}}, Checks: []checkly.Check{{
+		ID: "c1", Name: "Orders", Type: "API", Frequency: &every, Activated: true, Request: &checkly.Request{Method: "GET", URL: "https://example.com/",
+			Headers: []checkly.KeyValue{{Key: "Authorization", Value: "Bearer {{TOKEN}}"}}}}}}, checkly.Target{Plan: proLike})
+	st, err := e.svc.Save(t.Context(), e.org, e.owner.ID, p, sec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.svc.Apply(t.Context(), e.org, e.owner, st.ID, imports.ApplyInput{Answers: imports.Answers{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Created) != 1 || len(res.Failed) != 0 {
+		t.Fatalf("created %v, failed %+v", refs(res.Created), res.Failed)
+	}
+	if want := "Orders: enter the value of TOKEN as its bearer token, then resume the monitor."; len(res.ToDo) != 1 || res.ToDo[0] != want {
+		t.Errorf("to do %q", res.ToDo)
+	}
+	if n := e.count(t, `SELECT count(*) FROM monitors WHERE organization_id = $1 AND NOT enabled AND auth_type = 'none' AND import_source_id = 'ck:monitor:c1'`,
+		e.org); n != 1 {
+		t.Error("the monitor wasn't created paused, without a credential")
+	}
+}
+
+// A check that changes data every minute keeps its speed, slows to 5 minutes or stays behind, as the person answers.
+func TestApplyAFastWriteAsAnswered(t *testing.T) {
+	for _, tc := range []struct {
+		answer            string
+		interval, created int
+		safe              bool
+	}{
+		{imports.OptionMove, 60, 1, true},
+		{imports.OptionSlow, 300, 1, false},
+		{imports.OptionSkip, 0, 0, false},
+	} {
+		t.Run(tc.answer, func(t *testing.T) {
+			e := newApplyEnv(t, "pro")
+			every := 1
+			p, sec := checkly.Map(&checkly.Account{Checks: []checkly.Check{{ID: "c1", Name: "Orders", Type: "API", Frequency: &every, Activated: true,
+				Request: &checkly.Request{Method: "POST", URL: "https://example.com/orders"}}}}, checkly.Target{Plan: proLike})
+			st, err := e.svc.Save(t.Context(), e.org, e.owner.ID, p, sec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := e.svc.Apply(t.Context(), e.org, e.owner, st.ID, imports.ApplyInput{Answers: imports.Answers{p.Questions[0].ID: tc.answer}})
+			if err != nil || len(res.Created) != tc.created || len(res.Failed) != 0 {
+				t.Fatalf("%+v %v", res, err)
+			}
+			if n := e.count(t, `SELECT count(*) FROM monitors WHERE organization_id = $1 AND check_interval_seconds = $2 AND repeat_safe = $3`,
+				e.org, tc.interval, tc.safe); n != tc.created {
+				t.Errorf("%d monitors every %d seconds, safe to repeat %v", n, tc.interval, tc.safe)
+			}
+		})
 	}
 }
