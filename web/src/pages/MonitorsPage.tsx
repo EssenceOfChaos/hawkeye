@@ -11,6 +11,7 @@ import { PageIcon } from '../components/Brand'
 import { Scout } from '../components/Scout'
 import { CertBadge } from '../components/Certificate'
 import { StatusBadge } from '../components/StatusBadge'
+import { QuickSetupMenu } from '../components/QuickSetupMenu'
 import { TagList } from '../components/Tags'
 import { BulkAlertTiming, type AlertTimingChange } from '../components/AlertTiming'
 import { useConfirm } from '../components/useConfirm'
@@ -19,9 +20,6 @@ import { maintenanceAllowed } from '../monitorActions'
 import { useAuth } from '../auth'
 import { formatPeriod, shortInterval } from '../format'
 import { zoneName } from '../heartbeatSchedule'
-
-/** The UptimeRobot import shipped on 2026-12-14; its link is marked New for about two months. */
-const UPTIMEROBOT_NEW_UNTIL = Date.parse('2027-02-15T00:00:00Z')
 
 const PAGE_SIZE = 25
 
@@ -206,7 +204,6 @@ export function MonitorsPage() {
   const { confirm, dialog } = useConfirm()
   const { organization } = useAuth()
   // Read once: whether the UptimeRobot import is still new enough to be marked so.
-  const [uptimeRobotNew] = useState(() => Date.now() < UPTIMEROBOT_NEW_UNTIL)
 
   // A new filter starts from the first page with nothing selected; these updates are batched, so the list loads once.
   const restart = () => {
@@ -311,28 +308,12 @@ export function MonitorsPage() {
             {/* The quickest way to add monitors is the one offered first: HawkEye looks at the site and proposes them. */}
             <Link className="button primary" to="/monitors/setup">Set up from your domain</Link>
             <Link className="button" to="/monitors/new">Add a monitor yourself</Link>
+            <QuickSetupMenu />
           </>
         ) : (
           <button disabled aria-describedby="limit-reason">Add monitor</button>
         )}
       </div>
-      {canAdd && (
-        <nav className="add-more hint" aria-label="Other ways to add monitors">
-          {uptimeRobotNew ? (
-            <span className="d-indicator new-indicator">
-              <span className="d-indicator-item d-badge new-badge" aria-hidden="true">New</span>
-              <Link to="/monitors/import/uptimerobot">Import from UptimeRobot<span className="sr-only"> (new)</span></Link>
-            </span>
-          ) : (
-            <Link to="/monitors/import/uptimerobot">Import from UptimeRobot</Link>
-          )}
-          <span aria-hidden="true"> · </span><Link to="/monitors/import/checkly">Import from Checkly</Link>
-          <span aria-hidden="true"> · </span><Link to="/monitors/import">Import from OpenAPI or Postman</Link>
-          <span aria-hidden="true"> · </span><Link to="/monitors/new?type=heartbeat">Monitor a cron job</Link>
-          <span aria-hidden="true"> · </span><Link to="/monitors/new?type=dns">Monitor a DNS record</Link>
-          <span aria-hidden="true"> · </span><Link to="/monitors/new?type=workflow">Add a multi-step API check</Link>
-        </nav>
-      )}
       {!canAdd && <p id="limit-reason" className="hint">Plan limit reached — see the usage box below.</p>}
       {error && <Alert>{error}</Alert>}
       {notice && <p role="status">{notice}</p>}

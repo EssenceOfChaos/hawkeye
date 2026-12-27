@@ -39,7 +39,7 @@ export function GettingStarted() {
           accept several status codes (such as 200 and 401, or any 2xx), check for words on the page (exactly, or with “Ignore case” ticked, in any capitals), check JSON values (see <a href="#json-checks">Checking what an API returns</a>), send headers or authentication, get warned about slow responses, and send a trace context header so each check shows up in your tracing tool. For an API, choose <strong>Paste a cURL command</strong>: paste one
           from your API docs, a terminal or your browser’s developer tools (Copy as cURL), and HawkEye fills in the address, method, headers, body and
           authentication. It is read in your browser, and a token it finds goes into the encrypted authentication field rather than a plain header. Have an
-          OpenAPI (3.x) or Swagger (2.0) file, or a Postman collection (v2.1)? Choose <strong>Import from OpenAPI or Postman</strong> on the{' '}
+          OpenAPI (3.x) or Swagger (2.0) file, or a Postman collection (v2.1)? Choose <strong>Quick Setup</strong>, then <strong>Import from OpenAPI or Postman</strong>, on the{' '}
           <strong>Monitors</strong> page: HawkEye lists a check for each endpoint, with health endpoints and endpoints that read data ticked. Each checks the
           status code, and from an OpenAPI spec also the fields it marks as required. From a collection, its variables, auth and saved example responses
           are used, and you type the value of any variable the collection leaves empty, such as <code>{'{{baseUrl}}'}</code>. Endpoints that change data are listed but not ticked. Enter credentials once, fill in any values a path needs (such as a real ID), and
@@ -159,7 +159,7 @@ export function HeartbeatMonitoring() {
 
       <h2 id="create">Create a heartbeat monitor</h2>
       <ol>
-        <li>On the <strong>Monitors</strong> page choose <strong>Monitor a cron job</strong> (or <strong>Add monitor</strong>, then <strong>Cron job</strong>).</li>
+        <li>On the <strong>Monitors</strong> page choose <strong>Quick Setup</strong>, then <strong>Monitor a cron job</strong> (or <strong>Add monitor</strong>, then <strong>Cron job</strong>).</li>
         <li>Name it after the job, for example “Nightly database backup”.</li>
         <li>
           Choose how the job runs. <strong>On a schedule</strong> takes the job’s cron expression, such as <code>0 9 * * 1-5</code>, and the time zone
@@ -583,7 +583,7 @@ export function DnsMonitoring() {
 
       <h2 id="create">Create a DNS monitor</h2>
       <ol>
-        <li>On the <strong>Monitors</strong> page choose <strong>Monitor a DNS record</strong>.</li>
+        <li>On the <strong>Monitors</strong> page choose <strong>Quick Setup</strong>, then <strong>Monitor a DNS record</strong>.</li>
         <li>Enter a public host name, such as <code>example.com</code> or <code>_dmarc.example.com</code>.</li>
         <li>Choose the record type.</li>
         <li>
@@ -1440,7 +1440,7 @@ export function MoveFromUptimeRobot() {
 
       <h2 id="read">2. Read your account</h2>
       <p>
-        On the <strong>Monitors</strong> page choose <Link to="/monitors/import/uptimerobot">Import from UptimeRobot</Link>, paste the read-only API key and
+        On the <strong>Monitors</strong> page choose <strong>Quick Setup</strong>, then <Link to="/monitors/import/uptimerobot">Import from UptimeRobot</Link>, paste the read-only API key and
         choose <strong>Read my account</strong>. The preview lists what moves as is, what moves with a change (and what the change is), and what can’t
         move and why. Untick anything you don’t want. The preview is kept for 24 hours, and its address reopens it in another tab.
       </p>
@@ -1528,7 +1528,7 @@ export function MoveFromCheckly() {
 
       <h2 id="read">2. Read your account</h2>
       <p>
-        On the <strong>Monitors</strong> page choose <Link to="/monitors/import/checkly">Import from Checkly</Link>, paste the key and choose{' '}
+        On the <strong>Monitors</strong> page choose <strong>Quick Setup</strong>, then <Link to="/monitors/import/checkly">Import from Checkly</Link>, paste the key and choose{' '}
         <strong>Read my account</strong>. If the key can see several accounts, HawkEye asks which one. The preview lists what moves as is, what moves with
         a change (and what the change is), and what can’t move and why. Untick anything you don’t want. The preview is kept for 24 hours.
       </p>

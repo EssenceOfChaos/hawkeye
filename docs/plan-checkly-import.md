@@ -212,7 +212,7 @@ than one, so Agency's 5 would disappear from its card and needs a rule), the Ter
 - **`internal/imports/checkly`**: client (read requests only, 100 per page, waits when rate limited), account types, mapping, prices and savings.
 - **API:** `POST /api/v1/imports/checkly`, session only, sharing the 10-an-hour limit. A key that sees several accounts gets the list back to choose from.
   `CHECKLY_API_URL` points at a recorded account in development and is refused in production.
-- **Web:** `/monitors/import/checkly`, sharing the UptimeRobot page's parts, and a link on the Monitors page.
+- **Web:** `/monitors/import/checkly`, sharing the UptimeRobot page's parts, and a link in Quick Setup on the Monitors page.
 - **Claude:** `start_import` accepts `checkly`. The other two tools need only their wording changed.
 - **Database:** nothing new. `imports.source` is free text and `gaps` is JSON.
 
