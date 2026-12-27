@@ -277,7 +277,7 @@ export function MonitorFormPage() {
         setTraceURL(m.trace_url ?? '')
         setRecheck(m.recheck ?? 'auto')
         if (m.repeat_safe) {
-          setSafeFor(m.workflow ? writeStepsKey(draftsFrom(m.workflow).steps) : requestKey(m.method, m.url, m.graphql ? graphqlDraft(m.graphql) : null))
+          setSafeFor(m.workflow ? writeStepsKey(draftsFrom(m.workflow).steps) : requestKey(m.method, m.url, m.graphql ? graphqlDraft(m.graphql) : m.body ?? ''))
         }
         setFlap(m.flap_suppression ?? true)
         setCaptureBody(Boolean(m.capture_failure_body))
@@ -299,7 +299,7 @@ export function MonitorFormPage() {
   const graphqlOn = method === 'POST' && bodyFormat === 'graphql'
   // POST, PUT, PATCH and DELETE change things on the target, and the request is repeated on every check. A GraphQL query only reads.
   const writeMethod = kind === 'workflow' ? usesWriteMethod(steps) : WRITE_METHODS.includes(method) && !(graphqlOn && !isMutation(gql))
-  const writeKey = !writeMethod ? null : kind === 'workflow' ? writeStepsKey(steps) : requestKey(method, url, graphqlOn ? gql : null)
+  const writeKey = !writeMethod ? null : kind === 'workflow' ? writeStepsKey(steps) : requestKey(method, url, graphqlOn ? gql : body)
   const repeatSafe = writeKey !== null && safeFor === writeKey
   const writeMinutes = repeatSafe ? REPEAT_SAFE_MIN_MINUTES : WRITE_MIN_MINUTES
   const minIntervalMin = writeMethod ? Math.max(minAllowed, writeMinutes) : minAllowed
@@ -1128,8 +1128,8 @@ function planHint(minMinutes: number, canFast: boolean): string {
   return `Your plan allows checks every ${minMinutes} minute${minMinutes === 1 ? '' : 's'} or slower. Leave empty for the default.`
 }
 
-/** A request as "safe to repeat" is said about it: its method, address and GraphQL request. */
-const requestKey = (method: string, url: string, gql: GraphQLDraft | null) => JSON.stringify([method, url.trim(), gql])
+/** A request as "safe to repeat" is said about it: its method, address and body (text, or a GraphQL request). */
+const requestKey = (method: string, url: string, body: string | GraphQLDraft) => JSON.stringify([method, url.trim(), body])
 
 /**
  * How often HawkEye checks, in minutes, and on plans that allow it a switch for every 30 seconds. Thirty-second checks keep each check's

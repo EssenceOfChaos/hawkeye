@@ -136,7 +136,7 @@ func TestBulkIntervalFollowsRepeatSafe(t *testing.T) {
 
 // A yes covers the request it was given for: another request that changes data needs its own.
 func TestRepeatSafeCoversOnlyTheRequestItWasGivenFor(t *testing.T) {
-	svc, _, org := setup(t, "pro", "active")
+	svc, _, org := setup(t, "agency", "active") // room for a multi-step check per case
 	ctx, yes := t.Context(), true
 	step := func(name, method, path string) monitors.StepInput {
 		return monitors.StepInput{Name: name, Method: method, URL: "https://example.com/" + path}
@@ -148,6 +148,19 @@ func TestRepeatSafeCoversOnlyTheRequestItWasGivenFor(t *testing.T) {
 		in.Type, in.URL = monitors.TypeWorkflow, ""
 		in.Steps = []monitors.StepInput{step("Read", "GET", "a"), step("Order", "POST", "orders")}
 	}
+	body := func(s string) monitors.UpdateInput {
+		return monitors.UpdateInput{Body: monitors.Nullable[string]{Set: true, Value: &s}}
+	}
+	withBody := func(in *monitors.CreateInput) { post(in); in.Body = strp(`{"dry_run":true}`) }
+	stepBody := func(s string) monitors.StepInput { st := step("Order", "POST", "orders"); st.Body = &s; return st }
+	workflowBody := func(in *monitors.CreateInput) { workflow(in); in.Steps = []monitors.StepInput{stepBody("a")} }
+	mutate := func(q string) monitors.StepInput {
+		return monitors.StepInput{Name: "Go", URL: "https://example.com/graphql", GraphQL: &monitors.GraphQLInput{Query: q}}
+	}
+	mutationStep := func(in *monitors.CreateInput) {
+		workflow(in)
+		in.Steps = []monitors.StepInput{mutate("mutation { go }")}
+	}
 	headers := []checks.Header{{Name: "X-Test", Value: "1"}}
 	for name, tc := range map[string]struct {
 		create func(*monitors.CreateInput)
@@ -158,6 +171,14 @@ func TestRepeatSafeCoversOnlyTheRequestItWasGivenFor(t *testing.T) {
 		"another address":          {post, monitors.UpdateInput{URL: strp("https://example.com/items/1")}, false},
 		"the same address":         {post, monitors.UpdateInput{URL: strp(" https://example.com/search "), Method: strp("post")}, true},
 		"a header":                 {post, monitors.UpdateInput{Headers: &headers}, true},
+		"another body":             {withBody, body(`{"dry_run":false}`), false},
+		"a body where none was":    {post, body("x"), false},
+		"the same body":            {withBody, body(`{"dry_run":true}`), true},
+		"an empty body for none":   {post, body(""), true},
+		"a step's body":            {workflowBody, steps(stepBody("b")), false},
+		"a step's same body":       {workflowBody, steps(stepBody("a")), true},
+		"a step's mutation":        {mutationStep, steps(mutate("mutation { stop }")), false},
+		"a step's same mutation":   {mutationStep, steps(mutate("mutation { go }")), true},
 		"text to a mutation":       {post, monitors.UpdateInput{GraphQL: &monitors.GraphQLInput{Query: "mutation { go }"}}, false},
 		"another mutation":         {mutation, monitors.UpdateInput{GraphQL: &monitors.GraphQLInput{Query: "mutation { stop }"}}, false},
 		"the same mutation":        {mutation, monitors.UpdateInput{GraphQL: &monitors.GraphQLInput{Query: "mutation { go }"}}, true},

@@ -1172,15 +1172,16 @@ func (f *fields) validateHTTP(bad map[string]string) {
 	}
 	var writes []string
 	if SendsWrite(f.method, f.graphqlOp) {
-		writes = []string{writeRequest(f.method, f.url, f.graphqlOp, f.body)}
+		writes = []string{writeRequest(f.method, f.url, f.body)}
 	}
 	f.validateWriteInterval(writes, "for "+what+", because the request is repeated on every check", bad)
 }
 
-// writeRequest identifies a request that may change data by what "safe to repeat" was said about: its method, address and GraphQL request.
-func writeRequest(method, url, graphqlOp string, body *string) string {
+// writeRequest identifies a request that may change data by what "safe to repeat" was said about: its method, address and body (which for
+// GraphQL holds the query and variables). No body and an empty one are the same.
+func writeRequest(method, url string, body *string) string {
 	id := method + " " + url
-	if graphqlOp != "" && body != nil {
+	if body != nil && *body != "" {
 		id += " " + *body
 	}
 	return id
@@ -1190,18 +1191,9 @@ func writeRequest(method, url, graphqlOp string, body *string) string {
 func writeSteps(steps []Step) []string {
 	out := []string{}
 	for _, st := range steps {
-		if !st.writes() {
-			continue
+		if st.writes() {
+			out = append(out, writeRequest(st.Method, st.URL, st.Body))
 		}
-		var body *string
-		op := ""
-		if st.GraphQL != nil {
-			op = st.GraphQL.Operation
-			if b, _, reason := buildGraphQL(*st.GraphQL.input()); reason == "" {
-				body = &b
-			}
-		}
-		out = append(out, writeRequest(st.Method, st.URL, op, body))
 	}
 	return out
 }
@@ -1635,11 +1627,7 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 		}
 		f.bodyFormat = cur.BodyFormat
 		if in.RepeatSafe == nil && cur.RepeatSafe && cur.Type == TypeHTTP {
-			op := ""
-			if cur.GraphQL != nil {
-				op = cur.GraphQL.Operation
-			}
-			f.agreedFor = []string{writeRequest(cur.Method, cur.URL, op, cur.Body)}
+			f.agreedFor = []string{writeRequest(cur.Method, cur.URL, cur.Body)}
 		}
 		if in.Body.Set {
 			if in.GraphQL != nil && in.Body.Value != nil {

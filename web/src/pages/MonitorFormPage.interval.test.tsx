@@ -106,6 +106,9 @@ describe('MonitorFormPage check interval', () => {
     await user.click(safe())
     await fill(user, 'URL', 'example.com/items/1')
     expect(safe()).not.toBeChecked()
+    await user.click(safe())
+    await fill(user, 'Request body (optional)', 'all')
+    expect(safe()).not.toBeChecked()
   })
 
   it('does not offer it on a plan that checks every 5 minutes', async () => {
