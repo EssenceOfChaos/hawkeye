@@ -1419,13 +1419,16 @@ button.value-chip { font: .85rem/1.4 var(--font-mono); padding: .1rem .55rem; bo
 .oa-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0 .75rem; padding-left: 1.6rem; }
 .oa-op > .field, .oa-op > small { padding-left: 1.6rem; }
 .oa-tag { display: flex; gap: .5rem; align-items: baseline; margin: 1rem 0 .5rem; }
-/* Monitors page: the less common ways to add monitors, quieter than the two buttons above them. On wide screens it lines up under those buttons,
-   so it reads as more of the same choice; once the header wraps it sits at the left like everything else. */
-.add-more { margin: .75rem 0 1.5rem; text-align: right; }
-@media (max-width: 40rem) { .add-more { text-align: left; } }
-/* A "New" badge on a recently added way to add monitors (daisyUI indicator), raised above the link's end so it covers no text. */
-.add-more .new-indicator { margin-right: .75rem; vertical-align: baseline; }
-.add-more .d-indicator-item.new-badge { --d-indicator-x: 55%; --d-indicator-y: -70%; }
+/* Monitors page: the Quick Setup button and its list of other ways to add monitors (components/QuickSetupMenu.tsx, which picks the
+   side the panel opens from). */
+.quick-setup { position: relative; }
+.quick-setup-panel { position: absolute; right: 0; top: calc(100% + .5rem); z-index: 30; box-sizing: border-box; width: max-content; min-width: 100%; max-width: calc(100vw - 2rem); padding: .35rem; border: 1px solid var(--line); border-radius: .6rem; background: #0b1f38; box-shadow: 0 18px 40px -16px #000c; }
+.quick-setup-panel:focus { outline: none; }
+.quick-setup-panel p { margin: 0; padding: .45rem .7rem .2rem; font-size: .8rem; color: var(--muted); }
+.quick-setup-panel [role="group"] + [role="group"] { margin-top: .35rem; padding-top: .25rem; border-top: 1px solid var(--line); }
+.quick-setup-panel a { display: flex; align-items: center; gap: .6rem; padding: .5rem .7rem; border-radius: .4rem; color: var(--text); font-size: .95rem; text-decoration: none; }
+.quick-setup-panel a:hover, .quick-setup-panel a:focus-visible { background: #14305a; }
+.quick-setup-panel.from-left { right: auto; left: 0; }
 .new-badge.d-badge { background: var(--gold); border: 0; color: var(--ink-on-gold); height: 1rem; padding-inline: .35rem; border-radius: 999px;
   font-size: .6rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; line-height: 1; }
 .workflow-step details { margin: 0 0 1rem; }

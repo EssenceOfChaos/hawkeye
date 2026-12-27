@@ -155,19 +155,40 @@ describe('MonitorsPage', () => {
     render(<MemoryRouter><AuthProvider><MonitorsPage /></AuthProvider></MemoryRouter>)
   }
 
-  it('marks the UptimeRobot import as new for its first two months', async () => {
-    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-15T12:00:00Z'))
+  const openQuickSetup = async () => userEvent.click(await screen.findByRole('button', { name: 'Quick Setup' }))
+
+  it('keeps the other ways to add monitors behind Quick Setup, closed at first and closed again by Escape', async () => {
     renderEmpty()
-    const link = await screen.findByRole('link', { name: /^Import from UptimeRobot\s*\(new\)$/ })
-    expect(link).toHaveAttribute('href', '/monitors/import/uptimerobot')
-    expect(link.closest('.d-indicator')?.querySelector('.d-indicator-item')).toHaveTextContent('New')
-    expect(screen.getByRole('link', { name: 'Import from Checkly' })).toHaveAttribute('href', '/monitors/import/checkly')
+    const button = await screen.findByRole('button', { name: 'Quick Setup' })
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('link', { name: 'Monitor a DNS record' })).not.toBeInTheDocument()
+    await userEvent.click(button)
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    for (const [name, href] of [
+      [/^Import from UptimeRobot/, '/monitors/import/uptimerobot'], [/^Import from Checkly/, '/monitors/import/checkly'],
+      ['Import from OpenAPI or Postman', '/monitors/import'], ['Monitor a cron job', '/monitors/new?type=heartbeat'],
+      ['Monitor a DNS record', '/monitors/new?type=dns'], ['Add a multi-step API check', '/monitors/new?type=workflow'],
+    ] as const) expect(screen.getByRole('link', { name })).toHaveAttribute('href', href)
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('link', { name: 'Monitor a DNS record' })).not.toBeInTheDocument()
+    expect(button).toHaveFocus()
   })
 
-  it('drops the mark afterwards', async () => {
-    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-02-15T00:00:00Z'))
+  it('marks both account imports as new for their first two months', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-28T12:00:00Z'))
     renderEmpty()
-    expect(await screen.findByRole('link', { name: 'Import from UptimeRobot' })).toBeInTheDocument()
+    await openQuickSetup()
+    for (const name of [/^Import from UptimeRobot\s*\(new\)$/, /^Import from Checkly\s*\(new\)$/]) {
+      expect(screen.getByRole('link', { name }).querySelector('.new-badge')).toHaveTextContent('New')
+    }
+    expect(screen.getAllByText('New')).toHaveLength(2)
+  })
+
+  it('drops the marks afterwards', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-02-28T00:00:00Z'))
+    renderEmpty()
+    await openQuickSetup()
+    expect(screen.getByRole('link', { name: 'Import from Checkly' })).toBeInTheDocument()
     expect(screen.queryByText('New')).not.toBeInTheDocument()
   })
 })
