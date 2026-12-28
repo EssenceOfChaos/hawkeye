@@ -25,6 +25,28 @@ export interface BlogPost {
 
 export const BLOG_POSTS: readonly BlogPost[] = [
   {
+    path: '/blog/error-520',
+    title: 'Error 520: what it means and how to fix it',
+    searchTitle: 'Error Code 520: What It Means and How to Fix It | HawkEye',
+    description: 'Error 520 means your server answered Cloudflare with nothing, or with something it couldn’t read. Find the cause in three checks, then fix it.',
+    summary: 'Cloudflare reached your server but couldn’t use the answer. Three checks tell you where to look.',
+    topic: 'Website errors',
+    published: '2026-12-28',
+    minutes: 4,
+    image: '/share/blog-error-520.jpg',
+  },
+  {
+    path: '/blog/err-cert-date-invalid',
+    title: 'NET::ERR_CERT_DATE_INVALID: what it means and how to fix it',
+    searchTitle: 'NET::ERR_CERT_DATE_INVALID: How to Fix It | HawkEye',
+    description: 'This error means a website’s certificate has expired, or your device’s clock is wrong. How to tell which one it is, and how to fix each.',
+    summary: 'Either the site’s certificate has expired or your clock is wrong. Here’s how to tell, and how to fix each.',
+    topic: 'Website errors',
+    published: '2026-12-28',
+    minutes: 3,
+    image: '/share/blog-err-cert-date-invalid.jpg',
+  },
+  {
     path: '/blog/cron-job-not-running',
     title: 'Cron job not running? How to find out why',
     searchTitle: 'Cron Job Not Running? How to Find Out Why | HawkEye',

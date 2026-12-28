@@ -1,5 +1,6 @@
 import { expiredAgo } from '../../format'
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import { BuildingLibraryIcon, CalendarDaysIcon, CommandLineIcon, DocumentCheckIcon, GlobeAltIcon, IdentificationIcon, LinkIcon, ShieldCheckIcon } from '@heroicons/react/24/outline'
 import { api, ApiError, type SslReport } from '../../api'
 import { trackEvent } from '../../analytics'
@@ -266,7 +267,7 @@ export function SslCheckerPage() {
         <ul className="tool-points tool-points-pairs">
           <li className="audit-good"><span className="audit-icon" aria-hidden="true">✔</span><div><strong>Valid:</strong> more than 30 days remain and nothing is wrong.</div></li>
           <li className="audit-warn"><span className="audit-icon" aria-hidden="true">⚠</span><div><strong>Expires soon:</strong> 30 days or fewer remain. Renew it now.</div></li>
-          <li className="audit-bad"><span className="audit-icon" aria-hidden="true">✖</span><div><strong>Expired:</strong> browsers show a full-page warning to every visitor.</div></li>
+          <li className="audit-bad"><span className="audit-icon" aria-hidden="true">✖</span><div><strong>Expired:</strong> browsers show a full-page warning to every visitor. Chrome calls it <Link to="/blog/err-cert-date-invalid">NET::ERR_CERT_DATE_INVALID</Link>.</div></li>
           <li className="audit-bad">
             <span className="audit-icon" aria-hidden="true">✖</span>
             <div>

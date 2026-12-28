@@ -286,7 +286,7 @@ export function WebsiteStatusPage() {
             <span className="code-chip code-bad" aria-hidden="true">503</span>
             <div>
               <strong>5xx:</strong> the server itself failed. 500 is a general error, 502 and 504 mean a gateway could not get an answer from the server behind it, and 503
-              means it is overloaded or in maintenance.
+              means it is overloaded or in maintenance. A <Link to="/blog/error-520">520</Link> comes from Cloudflare, when the server behind it sent an answer it could not use.
             </div>
           </li>
         </ul>

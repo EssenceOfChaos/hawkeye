@@ -37,6 +37,8 @@ DEFAULT_OUT = ROOT / "web/public/share"
 # name: (eyebrow, title with <em> for the gold part and <br> for line breaks, subtitle[, title size in px (default 56)])
 IMAGES = {
     "blog": ("Blog", "What Breaks<br><em>Quietly</em>", "Cron jobs, backups and monitoring, and what we learn running HawkEye."),
+    "blog-error-520": ("Blog", "Error 520:<br><em>How to Fix It</em>", "What it means, and three checks that find the cause."),
+    "blog-err-cert-date-invalid": ("Blog", "NET::ERR_CERT_<br>DATE_INVALID<br><em>How to Fix It</em>", "An expired certificate or a wrong clock: how to tell which.", 46),
     "blog-cron-job-not-running": ("Blog", "Cron Job<br><em>Not Running?</em>", "One look at the log rules out half the possible causes."),
     "blog-what-is-a-cron-expression": ("Blog", "What Is a<br><em>Cron Expression?</em>", "Every field, with a practical example and the common mistakes.", 50),
     "blog-the-backup-warning-nobody-saw": ("Blog", "The Backup Warning<br><em>Nobody Saw</em>", "How our own backup could fail quietly, and how to check yours.", 46),

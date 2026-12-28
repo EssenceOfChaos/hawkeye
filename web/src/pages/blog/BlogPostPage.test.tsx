@@ -54,6 +54,18 @@ describe.each(BLOG_POSTS.map((p) => [p.path, p] as const))('%s', (path, post) =>
     expect(screen.getByRole('link', { name: 'Create Your Free Account' })).toHaveAttribute('href', '/register')
   })
 
+  it('ends with a prompt that fits its topic', () => {
+    show(path)
+    const site = post.topic === 'Website errors'
+    const start = within(screen.getByRole('region', { name: site ? 'Know when your site breaks.' : 'Know when a job doesn’t run.' }))
+    expect(start.getByRole('link', { name: site ? 'See plans and pricing' : 'See cron job monitoring' })).toHaveAttribute('href', site ? '/pricing' : '/cron-job-monitoring')
+  })
+
+  it('lets a long error code in its title wrap after each underscore', () => {
+    show(path)
+    expect(document.querySelectorAll('h1 wbr')).toHaveLength(post.title.split('_').length - 1)
+  })
+
   it('states a reading time that matches its length (about 200 words a minute)', () => {
     expect(post.minutes).toBe(Math.max(1, Math.round(wordsIn(path) / 200)))
   })

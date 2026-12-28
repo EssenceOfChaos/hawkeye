@@ -286,6 +286,11 @@ const ok = (body: unknown, status = 200) => () => Promise.resolve(new Response(J
 const failure = (status: number, code: string, message: string) => ok({ error: { code, message } }, status)
 
 describe('SslCheckerPage', () => {
+  it('points an expired certificate to the guide that fixes it', () => {
+    renderPage(<SslCheckerPage />)
+    expect(screen.getByRole('link', { name: 'NET::ERR_CERT_DATE_INVALID' })).toHaveAttribute('href', '/blog/err-cert-date-invalid')
+  })
+
   it('asks for a domain and will not submit an empty one', () => {
     renderPage(<SslCheckerPage />)
     expect(screen.getByRole('heading', { level: 1, name: 'SSL Checker: Check Any Website’s SSL Certificate' })).toBeInTheDocument()
@@ -436,6 +441,11 @@ async function checkSite(text = 'example.com') {
 }
 
 describe('WebsiteStatusPage', () => {
+  it('points Cloudflare’s 520 to the guide that explains it', () => {
+    renderPage(<WebsiteStatusPage />)
+    expect(screen.getByRole('link', { name: '520' })).toHaveAttribute('href', '/blog/error-520')
+  })
+
   it('asks for a website and will not submit an empty one', () => {
     renderPage(<WebsiteStatusPage />)
     expect(screen.getByRole('heading', { level: 1, name: 'Is My Website Down for Everyone or Just Me?' })).toBeInTheDocument()

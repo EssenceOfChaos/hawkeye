@@ -7,6 +7,7 @@ import { SiteFooter } from '../components/SiteFooter'
 import { SiteHeader } from '../components/SiteHeader'
 import { PostCover } from './blog/PostCover'
 import { PostMeta } from './blog/PostMeta'
+import { PostTitle } from './blog/PostTitle'
 import { useHeroMotion } from './compare/compare'
 
 // The blog (/blog): Scout at his desk, then every post as a card. The posts are in src/blogPosts.ts and src/pages/blog.
@@ -38,7 +39,7 @@ export function BlogPage() {
                 Stories about <span className="scramble" ref={scrambleRef}>{PHRASES[0]}</span>
               </span>
             </p>
-            <p>Practical guides to scheduled jobs and monitoring, and honest accounts of what went wrong on our own servers.</p>
+            <p>Practical guides to website errors, scheduled jobs and monitoring, and honest accounts of what went wrong on our own servers.</p>
             <div className="row">
               <a className="button primary large" href="#posts-h">See the posts</a>
             </div>
@@ -63,7 +64,7 @@ export function BlogPage() {
                   <PostCover path={p.path} />
                   <div>
                     <p className="post-topic">{p.topic}</p>
-                    <h3><Link to={p.path}>{p.title}</Link></h3>
+                    <h3><Link to={p.path}><PostTitle title={p.title} /></Link></h3>
                     <p>{p.summary}</p>
                     <PostMeta post={p} />
                   </div>
