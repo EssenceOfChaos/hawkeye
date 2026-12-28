@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode, SVGProps } from 'react'
-import { BellAlertIcon, CalendarDaysIcon, ChatBubbleLeftRightIcon, ClockIcon, GlobeAltIcon, KeyIcon, RectangleStackIcon, SignalIcon, UserGroupIcon } from '@heroicons/react/24/outline'
+import { ArrowRightStartOnRectangleIcon, BellAlertIcon, CalendarDaysIcon, ChatBubbleLeftRightIcon, ClockIcon, CommandLineIcon, DevicePhoneMobileIcon, EnvelopeIcon, GlobeAltIcon, KeyIcon, RectangleStackIcon, SignalIcon, UserGroupIcon } from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
 import { STATUS_URL } from '../brand'
 import { formatPeriod } from '../format'
@@ -53,6 +53,27 @@ export function SignInAside() {
       { icon: KeyIcon, title: 'Never set a password?', text: 'Use the same “Continue with” button you signed up with.' },
       { icon: SignalIcon, title: 'Is it us?', text: <>See whether HawkEye is up on <a href={STATUS_URL}>HawkEye status</a>.</> },
       { icon: ChatBubbleLeftRightIcon, title: 'Still stuck?', text: <><Link to="/contact">Contact us</Link> and we’ll take a look.</> },
+    ]} />
+  )
+}
+
+export function ForgotPasswordAside() {
+  return (
+    <Aside title="What happens next" pose="stand" points={[
+      { icon: EnvelopeIcon, title: 'We email you a link', text: 'Its subject is “Reset your HawkEye password”.' },
+      { icon: ClockIcon, title: 'It works for 1 hour', text: 'Each link works once. If you ask for another, only the newest works.' },
+      { icon: KeyIcon, title: 'You choose a new password', text: 'This also works if you signed up with a “Continue with” button and never set one.' },
+    ]} />
+  )
+}
+
+/** What saving a new password does (ResetPassword in internal/auth/service.go), said before people press the button. */
+export function ResetPasswordAside() {
+  return (
+    <Aside title="When you save it" pose="check" points={[
+      { icon: ArrowRightStartOnRectangleIcon, title: 'You’re signed out everywhere', text: 'Sign in again with the new password on each device.' },
+      { icon: CommandLineIcon, title: 'Your API keys stop working', text: 'In case someone else made them. Create new ones for any scripts that use them.' },
+      { icon: DevicePhoneMobileIcon, title: 'Two-factor sign-in stays on', text: 'If you use it, you still need your code or a recovery code.' },
     ]} />
   )
 }

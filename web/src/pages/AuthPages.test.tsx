@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../AuthProvider'
 import { STATUS_URL } from '../brand'
 import plans from '../plans.json'
-import { ConfirmAlertAddressPage, LoginPage, RegisterPage, ResetPasswordPage, UnsubscribePage, VerifyEmailPage } from './AuthPages'
+import { ConfirmAlertAddressPage, ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage, UnsubscribePage, VerifyEmailPage } from './AuthPages'
 import { forgetPlanChoice, rememberPlanChoice } from '../planChoice'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -201,6 +201,86 @@ describe('what the sign-up and sign-in pages say', () => {
     expect(field).toHaveValue('my-long-password')
     await userEvent.click(screen.getByRole('button', { name: 'Hide password' }))
     expect(field).toHaveAttribute('type', 'password')
+  })
+})
+
+describe('resetting a password', () => {
+  function show(path: string, reply: () => Promise<Response> = () => Promise.resolve(new Response(null, { status: 204 }))) {
+    const posts: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes('/auth/me')) return json(401, {})
+      if (init?.method !== 'POST') return json(200, { providers: [] })
+      posts.push(JSON.parse(init.body as string))
+      return reply()
+    }))
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <AuthProvider>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+          </Routes>
+        </AuthProvider>
+      </MemoryRouter>,
+    )
+    return posts
+  }
+  const save = async () => {
+    await userEvent.type(screen.getByLabelText('New password'), 'a-brand-new-password')
+    await userEvent.click(screen.getByRole('button', { name: 'Update password' }))
+  }
+
+  it('brings along the email already typed on the sign-in page', async () => {
+    show('/login')
+    await userEvent.type(screen.getByLabelText('Email'), 'ada@example.com')
+    await userEvent.click(screen.getByRole('link', { name: 'Forgot your password?' }))
+    expect(screen.getByLabelText('Email')).toHaveValue('ada@example.com')
+  })
+
+  it('says where the link went without saying whether an account exists, and lets people fix the address', async () => {
+    const posts = show('/forgot-password')
+    expect(screen.getByRole('complementary', { name: 'What happens next' })).toHaveTextContent('1 hour')
+    await userEvent.type(screen.getByLabelText('Email'), 'ada@exmple.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Send reset link' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Check your email' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('If an account exists for ada@exmple.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Send again or change the address' }))
+    expect(screen.getByLabelText('Email')).toHaveValue('ada@exmple.com')
+    expect(posts).toEqual([{ email: 'ada@exmple.com' }])
+  })
+
+  it('warns that a reset signs out every device and stops API keys, before it is saved', () => {
+    show('/reset-password?token=T')
+    const aside = screen.getByRole('complementary', { name: 'When you save it' })
+    expect(aside).toHaveTextContent('signed out everywhere')
+    expect(aside).toHaveTextContent('API keys stop working')
+  })
+
+  it('leads to signing in once the password is changed', async () => {
+    show('/reset-password?token=T')
+    await save()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Password updated' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
+  })
+
+  it('offers a new link, not a dead form, when the address has no token', () => {
+    show('/reset-password')
+    expect(screen.queryByLabelText('New password')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Get a new link' })).toHaveAttribute('href', '/forgot-password')
+  })
+
+  it('offers a new link when the server says the link has expired', async () => {
+    show('/reset-password?token=OLD', () => json(400, { error: { code: 'INVALID_TOKEN', message: 'This link is invalid or has expired.' } }))
+    await save()
+    expect(await screen.findByRole('link', { name: 'Get a new link' })).toHaveAttribute('href', '/forgot-password')
+  })
+
+  it('keeps the form when only the password was refused', async () => {
+    show('/reset-password?token=T', () => json(400, { error: { code: 'VALIDATION_ERROR', message: 'One or more fields are invalid.', details: { fields: { password: 'Choose a less common password.' } } } }))
+    await save()
+    expect(await screen.findByText('Choose a less common password.')).toBeInTheDocument()
+    expect(screen.getByLabelText('New password')).toHaveValue('a-brand-new-password')
   })
 })
 

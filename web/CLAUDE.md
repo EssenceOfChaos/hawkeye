@@ -102,6 +102,8 @@ the contact form's error message got it reported as a soft 404.
 - Tailwind's reset isn't loaded (`src/daisy.css`), so a daisyUI component that relies on it needs the missing bits in `index.css` (the OTP input
   needs `font: inherit`), and broad page rules (`main.auth input`, `main.auth label`) must exclude it or be outranked. Check it in a browser on
   each page it appears: `src/components/CodeInput.tsx` looked right on the account page and broken on the sign-in page.
+- `main.auth` hides its overflow, so a card wider than a phone is cut off without any sideways scrolling. Measure the card's right edge at 320 px,
+  not the page's scroll width (found 2026-12-28).
 
 ## Shared form parts
 

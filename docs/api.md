@@ -207,7 +207,7 @@ role and plan and fails if the two ever disagree.
 | `POST /auth/login` | – | `{email, password}` → `{user}` |
 | `POST /auth/logout` | – | 204; idempotent |
 | `POST /auth/forgot-password` | – | `{email}` → always 202 (no account enumeration). Newest link only; valid 1h. |
-| `POST /auth/reset-password` | – | `{token, password}` → 204; revokes all sessions; also verifies the email |
+| `POST /auth/reset-password` | – | `{token, password}` → 204; revokes all sessions and API keys; also verifies the email |
 | `POST /auth/verify-email` | – | `{token}` → 204; links valid 48h, single use |
 | `POST /auth/resend-verification` | session | 202; invalidates older links |
 | `POST /auth/change-password` | session | `{current_password, new_password}` → 204; signs out other sessions, emails a notice |
