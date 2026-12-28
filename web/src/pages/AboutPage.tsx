@@ -263,7 +263,7 @@ export function AboutPage() {
             </p>
             <div className="row">
               <Link className="button primary large" to={ctaTo}>{cta}</Link>
-              <Link className="button large" to="/#pricing-h">Explore Pricing</Link>
+              <Link className="button large" to="/pricing">Explore Pricing</Link>
             </div>
             <p className="hint">No complicated setup. No unnecessary complexity. Just smarter monitoring.</p>
           </div>

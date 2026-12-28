@@ -18,8 +18,8 @@ const SOCIALS = [
 ]
 
 /**
- * The footer of the public marketing pages (home and About). On the home page the Features and Pricing links jump within the page; elsewhere they
- * open the home page at that section.
+ * The footer of the public marketing pages (home and About). On the home page the Features link jumps within the page; elsewhere it
+ * opens the home page at that section.
  */
 export function SiteFooter({ onHome = false }: { onHome?: boolean }) {
   const signedIn = useSignedIn()
@@ -37,16 +37,11 @@ export function SiteFooter({ onHome = false }: { onHome?: boolean }) {
         <nav aria-label="Product">
           <h6 className="d-footer-title">Product</h6>
           {onHome ? (
-            <>
-              <a className="d-link d-link-hover" href="#features-h">Features</a>
-              <a className="d-link d-link-hover" href="#pricing-h">Pricing</a>
-            </>
+            <a className="d-link d-link-hover" href="#features-h">Features</a>
           ) : (
-            <>
-              <Link className="d-link d-link-hover" to="/#features-h">Features</Link>
-              <Link className="d-link d-link-hover" to="/#pricing-h">Pricing</Link>
-            </>
+            <Link className="d-link d-link-hover" to="/#features-h">Features</Link>
           )}
+          <Link className="d-link d-link-hover" to="/pricing">Pricing</Link>
           <Link className="d-link d-link-hover" to="/docs">Docs</Link>
           <Link className="d-link d-link-hover" to="/tools">Free tools</Link>
           <Link className="d-link d-link-hover" to="/cron-job-monitoring">Cron job monitoring</Link>

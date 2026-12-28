@@ -39,13 +39,13 @@ describe('AboutPage', () => {
     ])
   })
 
-  it('sends visitors to sign up, and to the features and pricing on the home page', () => {
+  it('sends visitors to sign up, to the features on the home page, and to the pricing page', () => {
     renderPage(anonymous)
     const signUp = screen.getAllByRole('link', { name: 'Create Your Free Account' })
     expect(signUp).toHaveLength(2)
     for (const link of signUp) expect(link).toHaveAttribute('href', '/register')
     expect(screen.getByRole('link', { name: 'Explore Features' })).toHaveAttribute('href', '/#features-h')
-    expect(screen.getByRole('link', { name: 'Explore Pricing' })).toHaveAttribute('href', '/#pricing-h')
+    expect(screen.getByRole('link', { name: 'Explore Pricing' })).toHaveAttribute('href', '/pricing')
   })
 
   it('sends a signed-in visitor to the dashboard instead', async () => {
@@ -92,6 +92,6 @@ describe('AboutPage', () => {
     const company = within(screen.getByRole('contentinfo')).getByRole('navigation', { name: 'Company' })
     expect(within(company).getByRole('link', { name: 'About us' })).toHaveAttribute('href', '/about')
     const product = within(screen.getByRole('contentinfo')).getByRole('navigation', { name: 'Product' })
-    expect(within(product).getByRole('link', { name: 'Pricing' })).toHaveAttribute('href', '/#pricing-h')
+    expect(within(product).getByRole('link', { name: 'Pricing' })).toHaveAttribute('href', '/pricing')
   })
 })

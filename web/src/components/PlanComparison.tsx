@@ -83,9 +83,51 @@ function show(v: Cell): ReactNode {
   return v
 }
 
+/** What every plan includes, always shown: the cards name only what differs. */
+export function PlanIncluded() {
+  return (
+    <div className="plan-included">
+      <h3>Every plan includes</h3>
+      <ul>{INCLUDED.map(({ icon: Icon, text }) => <li key={text}><Icon aria-hidden="true" /><span>{text}</span></li>)}</ul>
+    </div>
+  )
+}
+
+/** The rows that differ between these plans, by group. */
+const differing = (plans: Plan[]) =>
+  GROUPS.map((g) => ({ ...g, rows: g.rows.filter((r) => new Set(plans.map((p) => String(r.value(p)))).size > 1) })).filter((g) => g.rows.length > 0)
+
+/** The full comparison table, open on the pricing page and behind "Compare plans" elsewhere (PlanComparison). */
+export function PlanTable({ plans }: { plans: Plan[] }) {
+  return (
+    <div className="table-wrap plan-compare-wrap">
+      <table className="plan-compare">
+        <caption className="sr-only">Plan comparison</caption>
+        <thead>
+          <tr>
+            <td />
+            {plans.map((p) => <th key={p.code} scope="col" className={featured(p)}>{p.name}</th>)}
+          </tr>
+        </thead>
+        {differing(plans).map((g) => (
+          <tbody key={g.title}>
+            <tr className="plan-compare-group"><th scope="colgroup" colSpan={plans.length + 1}>{g.title}</th></tr>
+            {g.rows.map((r) => (
+              <tr key={r.label}>
+                <th scope="row">{r.label}</th>
+                {plans.map((p) => <td key={p.code} className={featured(p)}>{show(r.value(p))}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
+    </div>
+  )
+}
+
 /**
- * Under the pricing cards: what every plan includes, always shown (the cards name only what differs), then the full comparison table behind a
- * "Compare plans" disclosure for the visitors who want every detail. The same on the landing pages and the billing page.
+ * Under the pricing cards on the monitoring landing page and the billing page: what every plan includes, then the full comparison table behind a
+ * "Compare plans" disclosure for the visitors who want every detail. The home page links to /pricing for the table instead.
  */
 export function PlanComparison({ plans }: { plans: Plan[] }) {
   const details = useRef<HTMLDetailsElement>(null)
@@ -95,38 +137,13 @@ export function PlanComparison({ plans }: { plans: Plan[] }) {
     details.current.open = false
     details.current.querySelector('summary')?.focus()
   }
-  const groups = GROUPS.map((g) => ({ ...g, rows: g.rows.filter((r) => new Set(plans.map((p) => String(r.value(p)))).size > 1) })).filter((g) => g.rows.length > 0)
   return (
     <div className="plan-compare-section">
-      <div className="plan-included">
-        <h3>Every plan includes</h3>
-        <ul>{INCLUDED.map(({ icon: Icon, text }) => <li key={text}><Icon aria-hidden="true" /><span>{text}</span></li>)}</ul>
-      </div>
-      {groups.length > 0 && (
+      <PlanIncluded />
+      {differing(plans).length > 0 && (
         <details className="plan-compare-details" ref={details}>
           <summary><span>Compare plans</span><ChevronDownIcon aria-hidden="true" /></summary>
-          <div className="table-wrap plan-compare-wrap">
-            <table className="plan-compare">
-              <caption className="sr-only">Plan comparison</caption>
-              <thead>
-                <tr>
-                  <td />
-                  {plans.map((p) => <th key={p.code} scope="col" className={featured(p)}>{p.name}</th>)}
-                </tr>
-              </thead>
-              {groups.map((g) => (
-                <tbody key={g.title}>
-                  <tr className="plan-compare-group"><th scope="colgroup" colSpan={plans.length + 1}>{g.title}</th></tr>
-                  {g.rows.map((r) => (
-                    <tr key={r.label}>
-                      <th scope="row">{r.label}</th>
-                      {plans.map((p) => <td key={p.code} className={featured(p)}>{show(r.value(p))}</td>)}
-                    </tr>
-                  ))}
-                </tbody>
-              ))}
-            </table>
-          </div>
+          <PlanTable plans={plans} />
           <button type="button" className="plan-compare-close" onClick={close}>Close the comparison</button>
         </details>
       )}

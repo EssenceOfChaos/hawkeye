@@ -30,7 +30,10 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
 
 ## Pricing
 
-- The cards (`src/components/PlanDetails.tsx`) and the table (`src/components/PlanComparison.tsx`) are shared by the home, monitoring and billing pages.
+- `/pricing` (`src/pages/PricingPage.tsx`) has the full table, what the free plan includes and what other tools cost. The home page keeps the cards and links
+  there. Hardly anyone searches for "website monitoring pricing", so its headings answer what people do search for: free website monitoring and
+  status page pricing. Its billing answers follow the Terms and `docs/billing.md`; its competitor prices come from `seo.ts`.
+- The cards (`src/components/PlanDetails.tsx`) and the table (`src/components/PlanComparison.tsx`) are shared by the pricing, home, monitoring and billing pages.
   A page passes its button as `action`, which sits right under the price. A line's words vary in length: check at 1024 and 1440 px, monthly and yearly,
   that the buttons stay in a row, and look at the billing page too, where the cards are narrower.
 

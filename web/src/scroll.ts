@@ -6,7 +6,7 @@ import { useLocation, useNavigationType } from 'react-router'
  * of a long page would open the next page already scrolled to its bottom, below its heading. Going back or forward is left to the browser,
  * which restores where the visitor was.
  *
- * A link to a #section of another page (the About page's "Explore Pricing" opens /#pricing-h) changes the address without the browser scrolling,
+ * A link to a #section of another page (the header's "Features" opens /#features-h) changes the address without the browser scrolling,
  * so the section is scrolled into view here. A plain <a href="#section"> on the same page never reaches the router and scrolls by itself.
  */
 export function useScrollToTopOnNavigation() {

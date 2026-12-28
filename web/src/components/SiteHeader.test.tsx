@@ -30,20 +30,19 @@ describe('SiteHeader', () => {
     show(<SiteHeader />)
     expect(href('HawkEye home')).toBe('/')
     expect(href('Features')).toBe('/#features-h')
-    expect(href('Pricing')).toBe('/#pricing-h')
+    expect(href('Pricing')).toBe('/pricing')
     expect(href('Docs')).toBe('/docs')
     expect(href('Compare')).toBe('/compare')
     expect(href('Sign in')).toBe('/login')
     expect(href('Sign up free')).toBe('/register')
   })
 
-  it('jumps within the page on the home page, to sections that exist', () => {
+  it('jumps to the features within the home page, and to the pricing page from everywhere', () => {
     const { container } = show(<LandingPage />, { at: '/' })
-    for (const name of ['Features', 'Pricing']) {
-      const to = href(name)!
-      expect(to).toMatch(/^#/)
-      expect(container.querySelector(to)).not.toBeNull()
-    }
+    const to = href('Features')!
+    expect(to).toMatch(/^#/)
+    expect(container.querySelector(to)).not.toBeNull()
+    expect(href('Pricing')).toBe('/pricing')
   })
 
   it('marks the page the visitor is on', () => {

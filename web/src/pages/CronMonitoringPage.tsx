@@ -196,7 +196,7 @@ export function CronMonitoringPage() {
             <p>The same account monitors your websites, APIs and DNS records, with status pages for your users.</p>
             <div className="row">
               <Link className="button primary large" to={ctaTo}>{cta}</Link>
-              <Link className="button large" to="/#pricing-h">Explore Pricing</Link>
+              <Link className="button large" to="/pricing">Explore Pricing</Link>
             </div>
             <p className="hint">No credit card required · Set up in minutes</p>
           </div>

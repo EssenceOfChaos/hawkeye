@@ -33,16 +33,11 @@ export function SiteHeader({ onHome = false }: { onHome?: boolean }) {
         <div id="site-menu" className={open ? 'site-menu open' : 'site-menu'}>
           <nav aria-label="Main">
             {onHome ? (
-              <>
-                <a href="#features-h" onClick={chosen}>Features</a>
-                <a href="#pricing-h" onClick={chosen}>Pricing</a>
-              </>
+              <a href="#features-h" onClick={chosen}>Features</a>
             ) : (
-              <>
-                <Link to="/#features-h" onClick={chosen}>Features</Link>
-                <Link to="/#pricing-h" onClick={chosen}>Pricing</Link>
-              </>
+              <Link to="/#features-h" onClick={chosen}>Features</Link>
             )}
+            <NavLink to="/pricing" onClick={chosen}>Pricing</NavLink>
             <NavLink to="/docs" onClick={chosen}>Docs</NavLink>
             <NavLink to="/compare" onClick={chosen}>Compare</NavLink>
           </nav>

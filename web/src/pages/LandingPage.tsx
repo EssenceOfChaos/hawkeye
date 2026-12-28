@@ -6,7 +6,7 @@ import { billingPath } from '../planChoice'
 import { useSignedIn } from '../auth'
 import { brand } from '../brand'
 import { AnimatedScout } from '../components/AnimatedScout'
-import { PlanComparison } from '../components/PlanComparison'
+import { PlanIncluded } from '../components/PlanComparison'
 import { IntervalToggle, PlanDetails } from '../components/PlanDetails'
 import { ComingSoon } from '../components/ComingSoon'
 import { LandingHero } from '../components/LandingHero'
@@ -252,7 +252,10 @@ export function LandingPage() {
             <PlanCard key={p.code} plan={p} previous={plans[i - 1]} featured={p.code === 'pro'} billingEnabled={billingEnabled} signedIn={signedIn} interval={period} />
           ))}
         </Reveal>
-        <PlanComparison plans={plans} />
+        <div className="plan-compare-section">
+          <PlanIncluded />
+          <p className="plan-more"><Link className="button large" to="/pricing">Compare the plans in full</Link></p>
+        </div>
       </section>
 
       <ComingSoon />

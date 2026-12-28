@@ -110,6 +110,13 @@ describe('LandingPage', () => {
     expect(screen.queryByRole('status', { name: 'Loading plans' })).not.toBeInTheDocument()
   })
 
+  it('leaves the full comparison to the pricing page, and links there', () => {
+    renderLanding(() => json(200, { plans: [] }))
+    const pricing = within(document.querySelector('#pricing-h')!.closest('section')!)
+    expect(pricing.queryByRole('table')).not.toBeInTheDocument()
+    expect(pricing.getByRole('link', { name: 'Compare the plans in full' })).toHaveAttribute('href', '/pricing')
+  })
+
   it('keeps the built-in plans when pricing cannot be loaded', async () => {
     renderLanding(() => Promise.reject(new Error('offline')))
     await new Promise((r) => setTimeout(r, 0))
@@ -240,13 +247,11 @@ describe('LandingPage', () => {
     expect(screen.getByText(/Can I monitor an API\?/)).toBeInTheDocument()
   })
 
-  it('advertises domain expiry warnings, with each plan’s limit, and is honest that not every registry shares the date', async () => {
+  it('advertises domain expiry warnings, and is honest that not every registry shares the date', async () => {
     renderLanding((url) =>
       url.includes('/plans') ? json(200, { plans }) : json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } }),
     )
     await screen.findByText('50 monitors')
-    const row = screen.getByRole('rowheader', { name: 'Domains watched for expiry' }).closest('tr')!
-    expect([...row.querySelectorAll('td')].map((td) => td.textContent)).toEqual(plans.map((p) => String(p.max_domains)))
     expect(screen.getByText(/Not every registry shares this date/)).toBeInTheDocument()
     expect(screen.getByText('SSL certificate and domain expiry warnings')).toBeInTheDocument()
   })

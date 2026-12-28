@@ -2,7 +2,7 @@
 
 > HawkEye is a website, API, cron job, DNS and TCP port monitoring service. It checks your websites and APIs on a schedule, checks a failure again 15 seconds later and opens an incident only when that fails too, notices when a scheduled job stops pinging or reports a failure, notices when a DNS record disappears or changes, and alerts you by email, Slack, Microsoft Teams, Discord, Telegram, ntfy, PagerDuty or webhook. It also warns you before SSL certificates and domain registrations expire. On Pro and Agency, a small agent inside your own network checks what the internet can't reach.
 
-HawkEye is for freelancers, web agencies, small businesses and small development teams. There is a free plan (not a trial) and paid plans; the home page shows current prices and limits.
+HawkEye is for freelancers, web agencies, small businesses and small development teams. There is a free plan (not a trial) and paid plans; the pricing page (https://hawkeye.observer/pricing) shows current prices and limits.
 
 ## What it does
 
@@ -47,7 +47,8 @@ HawkEye is for freelancers, web agencies, small businesses and small development
 
 ## Pages
 
-- [Home, features and pricing](https://hawkeye.observer/)
+- [Home and features](https://hawkeye.observer/)
+- [Pricing](https://hawkeye.observer/pricing): the Free, Pro and Agency plans with every limit side by side, what the free plan includes, what 50 monitors cost with HawkEye, StatusCake, UptimeRobot, Checkly, Better Stack and Cronitor (dated), status pages per plan, and how upgrades, cancellation and refunds work
 - [About HawkEye](https://hawkeye.observer/about): who builds HawkEye and why, its principles (simple, effective, secure) and the technology it runs on (Go, PostgreSQL, React)
 - [Sign up](https://hawkeye.observer/register)
 - [All comparisons](https://hawkeye.observer/compare): one table of HawkEye against UptimeRobot, StatusCake, Checkly, Cronitor and Better Stack (cheapest paid plan, how the price grows, free plan, cron jobs, JSON and multi-step API checks, DNS, domain expiry, status pages, AI incident analysis, browser checks, SMS), with a link to each full comparison
