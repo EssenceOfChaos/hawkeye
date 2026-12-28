@@ -17,7 +17,7 @@ const TOOLS: { to: string; Icon: typeof SignalIcon; title: string; text: string;
   { to: '/tools/dns-lookup', Icon: GlobeAltIcon, title: 'DNS Lookup', text: 'See a domain’s A, AAAA, CNAME, MX, NS, TXT, SOA and CAA records, with their TTLs, as a public resolver sees them.' },
   { to: '/tools/domain-expiry-checker', Icon: CalendarDaysIcon, title: 'Domain Expiry Checker', text: 'See when a domain’s registration expires, who it is registered with and its registry status, from the registry itself.' },
   { to: '/tools/security-headers-checker', Icon: ShieldCheckIcon, title: 'Security Headers Checker', text: 'Grade a website’s security headers (HSTS, Content Security Policy, clickjacking protection and more) and see what to add.' },
-  { to: '/tools/cron-expression-explainer', Icon: ClockIcon, title: 'Cron Expression Explainer', text: 'Paste a cron expression to read it in plain English and see its next run times in your time zone.' },
+  { to: '/tools/cron-expression-explainer', Icon: ClockIcon, title: 'Cron Expression Generator and Explainer', text: 'Pick a schedule to build a cron expression, or paste one to read it in plain English and see its next runs.' },
   { to: '/tools/uptime-sla-calculator', Icon: CalculatorIcon, title: 'Uptime SLA Calculator', text: 'Turn 99%, 99.9% or 99.99% into the downtime it allows per day, week, month, quarter and year, or work out the uptime you delivered.' },
   { to: '/tools/downtime-cost-calculator', Icon: BanknotesIcon, title: 'Downtime Cost Calculator', text: 'Estimate the revenue a website outage puts at risk from your daily revenue, trading hours and outage length.' },
 ]

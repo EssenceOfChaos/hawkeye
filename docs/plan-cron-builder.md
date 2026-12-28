@@ -1,6 +1,6 @@
 # Plan: a cron expression builder
 
-Status: **approved** (2026-12-27). Not built yet. Build plan: `docs/superpowers/plans/2026-12-27-cron-builder.md`.
+Status: **approved and built** (2026-12-27). Build plan: `docs/superpowers/plans/2026-12-27-cron-builder.md`.
 
 ## Why
 

@@ -46,7 +46,7 @@ describe('ToolsIndexPage', () => {
     expect(screen.getByRole('link', { name: 'Domain Expiry Checker' })).toHaveAttribute('href', '/tools/domain-expiry-checker')
     expect(screen.getByRole('link', { name: 'Security Headers Checker' })).toHaveAttribute('href', '/tools/security-headers-checker')
     expect(screen.getByRole('link', { name: 'Website Audit' })).toHaveAttribute('href', '/tools/website-audit')
-    expect(screen.getByRole('link', { name: 'Cron Expression Explainer' })).toHaveAttribute('href', '/tools/cron-expression-explainer')
+    expect(screen.getByRole('link', { name: 'Cron Expression Generator and Explainer' })).toHaveAttribute('href', '/tools/cron-expression-explainer')
   })
 
   it('marks the website audit and the security report as new, until the date the marker ends', () => {
