@@ -2,6 +2,7 @@ package heartbeats_test
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"strings"
@@ -440,20 +441,22 @@ func TestScheduledHeartbeats(t *testing.T) {
 		t.Fatalf("created: %+v %+v", m, hb)
 	}
 	ny, _ := time.LoadLocation("America/New_York")
-	weekday9 := func(what string, at *time.Time) {
+	// The next run is a weekday's 9:00, after the given time. Callers read the clock before the step they check, so a run that comes up meanwhile counts.
+	weekday9 := func(what string, at *time.Time, after time.Time) {
 		t.Helper()
 		if at == nil {
 			t.Fatalf("%s: no next run", what)
 		}
 		l := at.In(ny)
-		if l.Weekday() == time.Saturday || l.Weekday() == time.Sunday || l.Hour() != 9 || l.Minute() != 0 || !at.After(time.Now().Add(-time.Minute)) {
-			t.Fatalf("%s: next run %v", what, l)
+		if l.Weekday() == time.Saturday || l.Weekday() == time.Sunday || l.Hour() != 9 || l.Minute() != 0 || !at.After(after) {
+			t.Fatalf("%s: next run %v, want a weekday's 9:00 after %v", what, l, after.In(ny))
 		}
 	}
 
+	before := time.Now()
 	e.ping(hb.PingToken, heartbeats.Ping{})
 	got := e.get(m.ID).Heartbeat
-	weekday9("after a ping", got.NextExpectedAt)
+	weekday9("after a ping", got.NextExpectedAt, before)
 	if got.DueBy.Sub(*got.NextExpectedAt) != 30*time.Minute {
 		t.Fatalf("due %v, next run %v", got.DueBy, got.NextExpectedAt)
 	}
@@ -466,11 +469,28 @@ func TestScheduledHeartbeats(t *testing.T) {
 	// The last ping is 10 minutes past an hour, about 12 hours ago. Never "exactly 12 hours ago": in the last 30 seconds of an hour that would be an
 	// early ping for the next hour (cronschedule's earlyPing), and the hourly check below would then fairly expect the run after that.
 	exec(`UPDATE monitors SET last_ping_at = date_trunc('hour', now()) - interval '11 hours 50 minutes', ping_deadline = now() - interval '1 minute' WHERE id = $1`, m.ID)
+	before = time.Now()
 	if st := e.sweep(); st.Missed != 1 {
 		t.Fatalf("sweep %+v", st)
 	}
 	got = e.get(m.ID).Heartbeat
-	weekday9("after a miss", got.NextExpectedAt)
+	// The deadline is ahead, but its run can be up to the grace time ago: between 9:00 and 9:30 on a weekday, that is today's.
+	weekday9("after a miss", got.NextExpectedAt, before.Add(-30*time.Minute))
+
+	// The same at any time of day: a daily run 10 minutes ago, with 30 minutes' grace, is still the one expected after an earlier miss.
+	run := time.Now().UTC().Truncate(time.Minute).Add(-10 * time.Minute)
+	inGrace, err := e.monitors.Create(ctx, e.org, monitors.CreateInput{Type: "heartbeat", Name: "In its grace time",
+		Schedule: str(fmt.Sprintf("%d %d * * *", run.Minute(), run.Hour())), GraceSeconds: intPtr(1800)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(`UPDATE monitors SET last_ping_at = now() - interval '12 hours', ping_deadline = now() - interval '1 minute' WHERE id = $1`, inGrace.ID)
+	if st := e.sweep(); st.Missed != 1 {
+		t.Fatalf("sweep %+v", st)
+	}
+	if n := e.get(inGrace.ID).Heartbeat.NextExpectedAt; n == nil || !n.Equal(run) {
+		t.Fatalf("a run in its grace time: next run %v, want %v", n, run)
+	}
 
 	// Edits: another schedule, then back to a period, each counted from the last ping.
 	upd, err := e.monitors.Update(ctx, e.org, m.ID, monitors.UpdateInput{Schedule: monitors.Nullable[string]{Set: true, Value: str("@hourly")}})
@@ -499,6 +519,7 @@ func TestScheduledHeartbeats(t *testing.T) {
 			t.Fatal(err)
 		}
 		exec(`UPDATE monitors SET ping_deadline = now() - interval '3 days' WHERE id = $1`, m.ID)
+		before = time.Now()
 		if bulk {
 			if _, err := e.monitors.Bulk(ctx, e.org, monitors.BulkInput{MonitorIDs: []uuid.UUID{m.ID}, Action: monitors.BulkResume}); err != nil {
 				t.Fatal(err)
@@ -507,10 +528,7 @@ func TestScheduledHeartbeats(t *testing.T) {
 			t.Fatal(err)
 		}
 		got = e.get(m.ID).Heartbeat
-		weekday9("after resuming", got.NextExpectedAt)
-		if !got.NextExpectedAt.After(time.Now()) {
-			t.Fatalf("resumed (bulk %v): next run %v is not after now", bulk, got.NextExpectedAt)
-		}
+		weekday9(fmt.Sprintf("after resuming (bulk %v)", bulk), got.NextExpectedAt, before)
 	}
 }
 
