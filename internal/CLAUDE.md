@@ -34,6 +34,8 @@ Read with the root `CLAUDE.md`.
   rate limiter's windows start on the minute too: a test that fills one must start early in a minute (`TestAPIKeyRateLimits`).
 - A test that a secret isn't stored in plain text uses a long secret (20+ characters): random ciphertext contains a short one by chance
   (`otlpexport` checked for "k1" and failed about one run in a hundred).
+- A test that a struct doesn't contain some text searches its JSON, not `%+v`: `%+v` prints pointer fields as memory addresses, which match
+  short digits by chance (the RDAP contact test looked for "555" and failed now and then).
 - Test time-zone code with times in UTC as well as in the zone: callers pass UTC (the server's clock, the database), and robfig/cron's `Next`
   returns its answer in the caller's zone, so a wall-clock check on it needs `.In(zone)` first (the repeated-hour check in `cronschedule` didn't).
 - A migration that fills in data for existing rows gets a test that migrates down to the version before it (by number, not one step: later

@@ -3,6 +3,7 @@ package domains
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -408,8 +409,17 @@ func TestRDAPRegistrationKeepsRegistrationFactsAndNoContacts(t *testing.T) {
 		reg.DNSSEC == nil || !*reg.DNSSEC {
 		t.Errorf("%+v", reg)
 	}
-	if got := fmt.Sprintf("%+v", reg); strings.Contains(got, "Jane") || strings.Contains(got, "jane@") || strings.Contains(got, "555") {
-		t.Errorf("a contact detail was kept: %s", got)
+	// JSON follows pointers; %+v prints DNSSEC as a memory address, which can contain the digits of a phone number. Lowercased because
+	// statuses and nameservers are.
+	raw, err := json.Marshal(reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.ToLower(string(raw))
+	for _, contact := range []string{"jane", "jane@", "+1.555"} {
+		if strings.Contains(got, contact) {
+			t.Errorf("a contact detail (%s) was kept: %s", contact, raw)
+		}
 	}
 }
 
