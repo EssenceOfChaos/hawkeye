@@ -1189,16 +1189,43 @@ h1, h2 { letter-spacing: -.02em; line-height: 1.2; }
 .scramble-line { font-family: var(--font-display); font-size: clamp(1.25rem, 2.6vw, 1.5rem); line-height: 1.3; font-weight: 600; margin: 0 0 1rem; min-height: 1.4em; }
 .scramble { color: var(--accent); font-family: var(--font-mono); font-size: .92em; white-space: normal; }
 .step-no.d-badge { margin-right: .4rem; }
-.faq { display: grid; gap: .75rem; max-width: 46rem; margin: 1.5rem auto 0; text-align: center; }
-#faq-h, #faq-h + .faq { text-align: center; }
-.faq .d-collapse-title { text-align: center; padding-inline-start: 3rem; padding-inline-end: 3rem; white-space: normal; overflow-wrap: anywhere; width: 100%; box-sizing: border-box; }
+.faq { display: grid; gap: .75rem; max-width: 46rem; margin: 1.5rem auto 0; }
+#faq-h { text-align: center; }
+.faq .d-collapse-title { padding-inline-start: 1.25rem; padding-inline-end: 3rem; white-space: normal; overflow-wrap: anywhere; width: 100%; box-sizing: border-box; }
 .faq .d-collapse { border-radius: .75rem; }
-.faq .d-collapse-content p { margin: 0; font-size: .92rem; font-weight: 300; }
+.faq .d-collapse-content { padding-inline: 1.25rem; }
+.faq .d-collapse-content p { margin: 0; line-height: 1.6; }
+.faq .d-collapse-content p + p { margin-top: .75rem; }
 @media (prefers-reduced-motion: reduce) { .reveal-armed [data-reveal] { opacity: 1; } }
 .section .features { grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); }
 .section .features.feature-groups { grid-template-columns: repeat(auto-fit, minmax(max(min(18rem, 100%), 33.33% - 1rem), 1fr)); } /* three across at most: there are six */
 .feature-points { display: grid; gap: .45rem; margin: .75rem 0 0; padding-left: 1.1rem; }
 .feature-points li::marker { color: var(--gold); }
+.section .feature-groups > .feature { display: flex; flex-direction: column; align-items: flex-start; }
+.feature .feature-more { margin-top: auto; padding-top: 1rem; } /* the links line up along the bottom of a row of cards */
+.home-next h2 { margin: 0 0 .5rem; font-size: 1.35rem; }
+.home-next p { margin: 0; }
+.home-next .feature-more { margin-top: 1.25rem; }
+.alert-col .home-links, .home-links { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: .75rem 1.25rem; margin: 1.1rem 0 0; padding: 0; }
+.alert-col .home-switch { grid-template-columns: minmax(0, 1fr); }
+.home-links li { display: flex; gap: .65rem; align-items: flex-start; }
+.home-links svg { flex: none; width: 1.4rem; height: 1.4rem; color: var(--gold); }
+.home-next .alert-trust-cols { margin-top: 0; }
+.home-links.home-safety { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 40rem) { /* the home page is long: icons sit beside their headings, and the shield is no longer the size of a card */
+  .section .feature-groups > .feature { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .85rem; align-items: center; }
+  .feature-groups > .feature > img { width: 48px; height: 48px; }
+  .feature-groups > .feature > h3 { margin: 0; }
+  .feature-groups > .feature > :not(img, h3) { grid-column: 1 / -1; }
+  .feature-groups > .feature > p:first-of-type { margin-top: .75rem; }
+  .landing .split.trust { text-align: left; align-items: flex-start; gap: 1rem; }
+  .split.trust > img { width: 72px; height: 72px; }
+  .home-links.home-safety { grid-template-columns: minmax(0, 1fr); }
+  .landing:not(.mon) .section:not(.split) { padding-top: 1.5rem; padding-bottom: 1.5rem; }
+  .alert-trust .alert-col { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .85rem; align-items: center; }
+  .alert-trust .alert-col > h3 { margin: 0; }
+  .alert-trust .alert-col > ul { grid-column: 1 / -1; margin-top: .85rem; }
+}
 .section .faq-more { max-width: none; margin: 1.5rem 0 0; text-align: center; }
 .section .features.audiences { grid-template-columns: repeat(auto-fit, minmax(max(24rem, 50% - 1rem), 1fr)); } /* two across at most: there are four */
 @media (max-width: 30rem) { .section .features.audiences { grid-template-columns: 1fr; } }
