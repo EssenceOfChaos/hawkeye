@@ -3,11 +3,28 @@ import { Link } from 'react-router'
 import { api, ApiError, type HeaderFinding, type HeaderReport } from '../../api'
 import { trackEvent } from '../../analytics'
 import { Alert } from '../../components/Alert'
+import { CodeBlock } from '../../components/CodeBlock'
+import { CodeTab, CodeTabs } from '../../components/CodeTabs'
 import { Field } from '../../components/Field'
 import { ToolShell } from '../../components/ToolShell'
 import { HEADER_ADVICE } from '../../tools/headerAdvice'
 import { useHostParam } from '../../tools/useHostParam'
 import { useToolUse } from '../../tools/useToolTracking'
+
+// Both were run on a real server, and the checker gave the answers an A. The policy is report-only, so that adding it can't break a site.
+const NGINX = `add_header Strict-Transport-Security "max-age=31536000" always;
+add_header X-Content-Type-Options "nosniff" always;
+add_header X-Frame-Options "SAMEORIGIN" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+add_header Content-Security-Policy-Report-Only "default-src 'self'" always;`
+
+const APACHE = `Header always set Strict-Transport-Security "max-age=31536000"
+Header always set X-Content-Type-Options "nosniff"
+Header always set X-Frame-Options "SAMEORIGIN"
+Header always set Referrer-Policy "strict-origin-when-cross-origin"
+Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+Header always set Content-Security-Policy-Report-Only "default-src 'self'"`
 
 const ICON: Record<HeaderFinding['result'], string> = { pass: '✔', warn: '⚠', fail: '✖', info: 'ℹ' }
 const LABEL: Record<HeaderFinding['result'], string> = { pass: 'Good', warn: 'Could be better', fail: 'Missing or ineffective', info: 'Note' }
@@ -133,15 +150,15 @@ export function SecurityHeadersPage() {
   return (
     <ToolShell
       tool="security-headers-checker"
-      title="Security Headers Checker"
-      intro="Grade a website’s HTTP security headers (HSTS, Content Security Policy, clickjacking protection and more), and see what to add."
+      title="Security Headers Checker: Check Any Website’s HTTP Headers"
+      intro="Check a website’s HTTP security headers (HSTS, Content Security Policy, X-Frame-Options and more), get a grade, and see what to add."
       cta={{
         heading: 'Keep watching your site, not just its headers',
-        text: 'HawkEye checks your website every minute from several locations, alerts you when it goes down, and warns you before its certificate expires.',
+        text: 'HawkEye checks your website around the clock, alerts you when it goes down, and warns you before its certificate expires.',
       }}
     >
       <form className="card" onSubmit={onSubmit} noValidate aria-labelledby="headers-form-h">
-        <h2 id="headers-form-h">Check a website</h2>
+        <h2 id="headers-form-h">Check a website’s security headers</h2>
         <Field
           label="Website"
           type="text"
@@ -164,7 +181,7 @@ export function SecurityHeadersPage() {
       </div>
 
       <section aria-labelledby="headers-help-h">
-        <h2 id="headers-help-h">What are security headers?</h2>
+        <h2 id="headers-help-h">What are HTTP security headers?</h2>
         <p>
           They are lines a web server adds to every response that tell the browser how to protect visitors: to always use HTTPS, which scripts may run,
           whether other sites may show the page in a frame, and how much to reveal when a visitor follows a link elsewhere. They cost nothing to add, and
@@ -187,6 +204,63 @@ export function SecurityHeadersPage() {
             return or keep cookie values, and we don’t save a record of the sites people check. Answers are reused for up to 30 seconds.
           </p>
         </details>
+      </section>
+
+      <section aria-labelledby="headers-each-h">
+        <h2 id="headers-each-h">What each security header does</h2>
+        <h3>HSTS (Strict-Transport-Security)</h3>
+        <p>
+          HSTS stands for HTTP Strict Transport Security. It tells the browser to use only HTTPS for your site, for as long as{' '}
+          <span className="mono">max-age</span> says. Set it once HTTPS works on every page, because browsers that saw it won’t go back to plain http.
+        </p>
+        <h3>Content-Security-Policy (CSP)</h3>
+        <p>
+          A list of the places scripts, styles and images may load from. It is the main defense against cross-site scripting, where an attacker gets their own
+          script to run on your page.
+        </p>
+        <h3>X-Frame-Options</h3>
+        <p>
+          Stops other sites from showing your page inside a frame, where visitors can be tricked into clicking something they can’t see (clickjacking). Use{' '}
+          <span className="mono">DENY</span> to block every frame, or <span className="mono">SAMEORIGIN</span> to allow your own site. The newer way is{' '}
+          <span className="mono">frame-ancestors</span> in a Content-Security-Policy, and we accept either.
+        </p>
+        <h3>X-Content-Type-Options</h3>
+        <p>
+          Its only value is <span className="mono">nosniff</span>. It stops the browser from guessing what kind of file it received, so that an uploaded text file
+          can’t run as a script.
+        </p>
+        <h3>Referrer-Policy</h3>
+        <p>
+          Decides how much of your page’s address other sites see when a visitor follows a link to them. With{' '}
+          <span className="mono">strict-origin-when-cross-origin</span>, they see your domain but not the page.
+        </p>
+        <h3>Permissions-Policy</h3>
+        <p>Turns off browser features your site doesn’t use, such as the camera, microphone and location, for your pages and anything embedded in them.</p>
+      </section>
+
+      <section aria-labelledby="headers-add-h">
+        <h2 id="headers-add-h">How to add missing security headers</h2>
+        <p>Add them to your web server’s configuration, reload it, and check your site again. Many hosting providers and CDNs have a setting for this too.</p>
+        <CodeTabs label="Web server">
+          <CodeTab label="nginx">
+            <CodeBlock>{NGINX}</CodeBlock>
+            <p>
+              Put these in the <span className="mono">server</span> block. If a <span className="mono">location</span> block has an{' '}
+              <span className="mono">add_header</span> of its own, nginx leaves these out there, so repeat them in it.
+            </p>
+          </CodeTab>
+          <CodeTab label="Apache">
+            <CodeBlock>{APACHE}</CodeBlock>
+            <p>
+              Put these in the site’s configuration or its <span className="mono">.htaccess</span> file. They need the{' '}
+              <span className="mono">mod_headers</span> module.
+            </p>
+          </CodeTab>
+        </CodeTabs>
+        <p>
+          The last line only reports what a Content-Security-Policy would block: look for its messages in your browser’s console. Once it lists every source your
+          site uses, remove <span className="mono">-Report-Only</span> from the name to enforce it.
+        </p>
         <p>
           Checking a certificate? Use the <Link to="/tools/ssl-certificate-checker">SSL Certificate Checker</Link>. Wondering whether a site is up at all?
           Try <Link to="/tools/is-website-down">Is My Website Down?</Link>

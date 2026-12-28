@@ -29,7 +29,7 @@ export function WebsiteAuditPage() {
       intro="Check a website’s uptime, SSL certificate, domain registration, DNS and security headers in one go, and see what needs fixing."
       cta={{
         heading: 'Get told when any of this changes',
-        text: 'HawkEye checks your site every minute, warns you before its certificate or domain expires, and alerts you when its DNS records change.',
+        text: 'HawkEye checks your site around the clock, warns you before its certificate or domain expires, and alerts you when its DNS records change.',
       }}
     >
       <form className="card" onSubmit={onSubmit} noValidate aria-labelledby="audit-form-h">
