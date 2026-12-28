@@ -10,6 +10,7 @@ import { CodeBlock } from '../../components/CodeBlock'
 import { Field } from '../../components/Field'
 import { NotifyMe } from '../../components/NotifyMe'
 import { ToolCta } from '../../components/ToolCta'
+import { ToolResult, ToolSample } from '../../components/ToolResult'
 import { ToolShell } from '../../components/ToolShell'
 import { pop } from '../../motion'
 import { SAMPLE_GOOD, SAMPLE_HOST, SAMPLE_PROBLEMS } from '../../tools/sampleReport'
@@ -69,7 +70,7 @@ const list = (items: Item[]) => <Appear as="ul" className="audit-parts">{items.m
 /** The report for a made-up site, so the page shows what a check gives you before you run one. */
 function Sample() {
   return (
-    <figure className="tool-sample" aria-labelledby="report-sample-h">
+    <ToolSample caption="Sample report for a made-up site. Yours also shows how to fix each problem.">
       <div className="card tool-report">
         <p className="tool-sample-title">{SAMPLE_HOST}: {SAMPLE_PROBLEMS.length} things to fix</p>
         <ul className="audit-parts">
@@ -85,8 +86,7 @@ function Sample() {
         </ul>
         <p className="tool-sample-good">Looks good ({SAMPLE_GOOD})</p>
       </div>
-      <figcaption id="report-sample-h">Sample report for a made-up site. Yours also shows how to fix each problem.</figcaption>
-    </figure>
+    </ToolSample>
   )
 }
 
@@ -163,11 +163,6 @@ export function SecurityReportPage() {
   const busy = run !== null && !run.answers
   const failure = run?.answers ? singleFailure(run.answers, reportHost(run.answers, run.typed)) : null
   const runs = useRef(0)
-  const result = useRef<HTMLDivElement>(null)
-  // On a phone the report is below the form: bring it into view when a check starts. Nothing moves when it is already visible.
-  useEffect(() => {
-    if (busy) result.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [busy])
   let announcement = ''
   if (busy) announcement = `Checking ${run.typed}…`
   else if (run?.answers && !failure) announcement = reportHeading(reportHost(run.answers, run.typed), reportItems(run.answers))
@@ -220,29 +215,25 @@ export function SecurityReportPage() {
         </form>
       )}
       result={(
-        <>
-          {/* Only this line is read out as it changes (a failure's Alert announces itself), not the whole report or a fix someone opens. */}
-          <p role="status" className="sr-only">{announcement}</p>
-          <div ref={result}>
-            {!run && <Sample />}
-            {failure && <Alert>{failure}</Alert>}
-            {run && !failure && (
-              <section className="card tool-report" aria-labelledby="report-result-h">
-                {run.answers
-                  ? <Report key={run.id} answers={run.answers} typed={run.typed} />
-                  : (
-                    <>
-                      <h2 id="report-result-h">Checking {run.typed}…</h2>
-                      <p className="hint">{run.done.length} of {CHECKS.length} checks done.</p>
-                      <ul className="scan-steps" aria-label="Checks">
-                        {CHECKS.map(({ key, name }) => <Step key={key} name={name} done={run.done.includes(key)} />)}
-                      </ul>
-                    </>
-                  )}
-              </section>
-            )}
-          </div>
-        </>
+        <ToolResult busy={busy} announcement={announcement}>
+          {!run && <Sample />}
+          {failure && <Alert>{failure}</Alert>}
+          {run && !failure && (
+            <section className="card tool-report" aria-labelledby="report-result-h">
+              {run.answers
+                ? <Report key={run.id} answers={run.answers} typed={run.typed} />
+                : (
+                  <>
+                    <h2 id="report-result-h">Checking {run.typed}…</h2>
+                    <p className="hint">{run.done.length} of {CHECKS.length} checks done.</p>
+                    <ul className="scan-steps" aria-label="Checks">
+                      {CHECKS.map(({ key, name }) => <Step key={key} name={name} done={run.done.includes(key)} />)}
+                    </ul>
+                  </>
+                )}
+            </section>
+          )}
+        </ToolResult>
       )}
       offer={<Offer />}
     >

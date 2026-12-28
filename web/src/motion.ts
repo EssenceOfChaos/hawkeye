@@ -53,6 +53,12 @@ export function pop(el: HTMLElement) {
   animate(el, { scale: [0.4, 1], duration: 380, ease: 'outBack(2)' })
 }
 
+/** Draws a bar from its left edge to its full width. */
+export function grow(el: HTMLElement) {
+  if (prefersReducedMotion()) return
+  animate(el, { scaleX: [0, 1], duration: 500, ease: 'outCubic' })
+}
+
 /** Moves `el` slightly slower than the page while `trigger` is on screen. */
 export function parallax(el: HTMLElement, trigger: HTMLElement) {
   animate(el, {

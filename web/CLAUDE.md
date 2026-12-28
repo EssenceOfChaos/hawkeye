@@ -18,7 +18,8 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
   the sample incident.
 - Free tools (`src/components/ToolShell.tsx`) are the other exception: people come for an answer, so there is no rotating line and nothing fades in on scroll.
   Motion goes on the result (`Appear`, `pop`), about half a second at most. Scout is on the sign-up card (`ToolCta`), never beside a result. A tool with a
-  report passes `form` and `result`: they stand side by side, and a labeled sample fills the result's place until a check starts.
+  report passes `form` and `result`: they stand side by side, and a labeled sample fills the result's place until a check starts. Build it with `src/components/ToolResult.tsx`, and draw the
+  sample with the report's own code, without headings.
 - Never leave the phrases empty, and check in a browser with motion on that it animates.
 - Reduced motion: `useHeroMotion` and `Reveal` skip it themselves. If you call `rotateScramble` or `parallax` directly, guard with
   `prefersReducedMotion()` and run them inside `inScope`, as `src/pages/CronMonitoringPage.tsx` does. `Reveal` animates only children marked
