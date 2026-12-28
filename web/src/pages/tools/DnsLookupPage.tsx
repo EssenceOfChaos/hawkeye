@@ -103,7 +103,7 @@ export function DnsLookupPage() {
   return (
     <ToolShell
       tool="dns-lookup"
-      title="DNS Lookup"
+      title="DNS Lookup: Check Any Domain’s DNS Records"
       intro="Look up the DNS records of any domain: A, AAAA, CNAME, MX, NS, TXT, SOA and CAA, with their TTLs, as a public resolver sees them."
       cta={{
         heading: 'Get an alert when a record changes',
@@ -111,7 +111,7 @@ export function DnsLookupPage() {
       }}
     >
       <form className="card" onSubmit={onSubmit} noValidate aria-labelledby="dns-form-h">
-        <h2 id="dns-form-h">Look up a domain</h2>
+        <h2 id="dns-form-h">Look up DNS records</h2>
         <Field
           label="Domain"
           type="text"
@@ -133,8 +133,17 @@ export function DnsLookupPage() {
         {report && !busy && <Result r={report} />}
       </div>
 
+      <section aria-labelledby="dns-what-h">
+        <h2 id="dns-what-h">What is a DNS lookup?</h2>
+        <p>
+          A DNS lookup asks the Domain Name System, often called the domain name service, what a name points to. Your browser does one before it opens a
+          website, to turn a name such as example.com into an IP address. Looking up the records yourself shows where a domain’s website and email go, and
+          whether a change you made can be seen yet.
+        </p>
+      </section>
+
       <section aria-labelledby="dns-help-h">
-        <h2 id="dns-help-h">What the record types mean</h2>
+        <h2 id="dns-help-h">DNS record types and what they mean</h2>
         <dl className="dns-types">
           {TYPES.map((t) => (
             <div key={t.type}>
@@ -143,6 +152,30 @@ export function DnsLookupPage() {
             </div>
           ))}
         </dl>
+        <h3>CNAME lookup</h3>
+        <p>
+          Enter the full name that has the alias, such as <span className="mono">www.example.com</span>. A CNAME is normally on a subdomain, so looking up
+          the main domain won’t show the one on <span className="mono">www</span>.
+        </p>
+        <h3>TXT record lookup</h3>
+        <p>
+          Enter the domain to see its SPF record and most domain verification codes. Two email records have names of their own: DMARC is at{' '}
+          <span className="mono">_dmarc.example.com</span>, and DKIM is at <span className="mono">selector._domainkey.example.com</span>, where your email
+          provider tells you the selector.
+        </p>
+        <h3>MX record lookup</h3>
+        <p>
+          Enter the part of an email address after the @. Mail goes to the server with the lowest number first, and the others are backups. If you
+          just moved to a new email provider and still see the old servers, check that the change was saved, then allow time for the old record’s TTL to run out.
+        </p>
+      </section>
+
+      <section aria-labelledby="dns-whois-h">
+        <h2 id="dns-whois-h">DNS lookup or domain registration lookup?</h2>
+        <p>
+          DNS records say where a domain leads. Its registration says which company it is registered with and when it expires, which people often call a WHOIS
+          lookup. To see that, use the <Link to="/tools/domain-expiry-checker">domain registration lookup</Link>.
+        </p>
         <details className="explain">
           <summary>I changed a record. Why does it still show the old value?</summary>
           <p>

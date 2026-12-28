@@ -428,7 +428,12 @@ async function lookUp(text = 'www.example.com') {
 describe('DnsLookupPage', () => {
   it('asks for a domain and will not submit an empty one', () => {
     renderPage(<DnsLookupPage />)
-    expect(screen.getByRole('heading', { level: 1, name: 'DNS Lookup' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'DNS Lookup: Check Any Domain’s DNS Records' })).toBeInTheDocument()
+    for (const name of ['What is a DNS lookup?', 'DNS record types and what they mean', 'DNS lookup or domain registration lookup?']) {
+      expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument()
+    }
+    for (const name of ['CNAME lookup', 'TXT record lookup', 'MX record lookup']) expect(screen.getByRole('heading', { level: 3, name })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'domain registration lookup' })).toHaveAttribute('href', '/tools/domain-expiry-checker')
     expect(screen.getByRole('button', { name: 'Look up records' })).toBeDisabled()
     expect(screen.getByRole('heading', { name: 'Get an alert when a record changes' })).toBeInTheDocument()
   })
@@ -509,7 +514,10 @@ async function checkDomain(text = 'www.example.co.uk') {
 describe('DomainExpiryPage', () => {
   it('asks for a domain and will not submit an empty one', () => {
     renderPage(<DomainExpiryPage />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Domain Expiry Checker' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Domain Expiry Checker and Registration Lookup' })).toBeInTheDocument()
+    for (const name of ['Look up a domain’s expiration date', 'What a domain registration lookup shows', 'What happens when a domain expires?']) {
+      expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument()
+    }
     expect(screen.getByRole('button', { name: 'Check domain' })).toBeDisabled()
     expect(screen.getByRole('heading', { name: 'Get warned before a domain expires' })).toBeInTheDocument()
   })
