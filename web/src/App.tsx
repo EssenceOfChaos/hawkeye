@@ -72,6 +72,7 @@ const BlogPage = lazyNamed(() => import('./pages/BlogPage'), 'BlogPage')
 const AboutPage = lazyNamed(() => import('./pages/AboutPage'), 'AboutPage')
 const ElixirPage = lazyNamed(() => import('./pages/ElixirPage'), 'ElixirPage')
 const CronMonitoringPage = lazyNamed(() => import('./pages/CronMonitoringPage'), 'CronMonitoringPage')
+const PricingPage = lazyNamed(() => import('./pages/PricingPage'), 'PricingPage')
 const CompareIndexPage = lazyNamed(() => import('./pages/compare/CompareIndexPage'), 'CompareIndexPage')
 const CompareUptimeRobotPage = lazyNamed(() => import('./pages/compare/CompareUptimeRobotPage'), 'CompareUptimeRobotPage')
 const CompareStatusCakePage = lazyNamed(() => import('./pages/compare/CompareStatusCakePage'), 'CompareStatusCakePage')
@@ -180,6 +181,7 @@ export function AppRoutes() {
       <Route path="/compare/statuscake" element={<Lazy><CompareStatusCakePage /></Lazy>} />
       <Route path="/compare/cronitor" element={<Lazy><CompareCronitorPage /></Lazy>} />
       <Route path="/compare/betterstack" element={<Lazy><CompareBetterStackPage /></Lazy>} />
+      <Route path="/pricing" element={<Lazy><PricingPage /></Lazy>} />
       <Route path="/cron-job-monitoring" element={<Lazy><CronMonitoringPage /></Lazy>} />
       <Route path="/elixir" element={<Lazy><ElixirPage /></Lazy>} />
       <Route path="/contact" element={<ContactPage />} />

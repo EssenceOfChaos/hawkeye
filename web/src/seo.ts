@@ -87,6 +87,45 @@ function planOffer(plan: (typeof PLAN_PRICES)[number]) {
 }
 
 /**
+ * The questions on the pricing page (/pricing), which its structured data repeats. The billing answers follow the Terms (sections 6 and 7) and the
+ * Stripe portal's settings (docs/billing.md): keep them in step.
+ */
+export const PRICING_FAQ: readonly { q: string; a: string }[] = [
+  {
+    q: 'How much does website monitoring cost?',
+    a: `With HawkEye, nothing for up to 5 monitors. ${PLAN_PRICES.filter((p) => p.monthlyCents > 0).map((p) => `${p.name} is $${p.monthlyCents / 100} a month`).join(' and ')}, or two months less if you pay for a year at once. Each plan is one flat price, with no fees per check, per alert or per user.`,
+  },
+  {
+    q: 'Is the free plan really free?',
+    a: 'Yes. It isn’t a trial, it has no end date, and it doesn’t ask for a credit card. You can use it for business as well as personal sites.',
+  },
+  {
+    q: 'What counts as a monitor?',
+    a: 'One website, API address, cron job, DNS record, TCP port or multi-step API check. Checking it more often or from more regions doesn’t use up more monitors, and SSL certificate warnings come with each HTTPS website.',
+  },
+  {
+    q: 'What happens when I reach my plan’s limit?',
+    a: 'Your monitors keep running, and you’re asked to upgrade before adding more. HawkEye never moves you to a dearer plan or charges you extra on its own.',
+  },
+  {
+    q: 'Can I change plans later?',
+    a: 'Yes. An upgrade starts at once, with the unused time on your old plan counted toward it. A move to a smaller plan, or from yearly to monthly billing, takes effect at the end of the time you’ve paid for.',
+  },
+  {
+    q: 'Can I get a refund?',
+    a: 'If you’re new to a yearly plan, yes: ask within 14 days of buying it for a full refund. Monthly payments are generally not refunded, but you can cancel any time and keep the plan until the month ends.',
+  },
+  {
+    q: 'Do I pay extra for status pages or alerts?',
+    a: 'No. Every plan includes at least one status page, and every alert channel: email, Slack, Microsoft Teams, Discord, Telegram, ntfy, PagerDuty and webhooks. SMS is not available yet.',
+  },
+  {
+    q: 'What if I need more than the Agency plan?',
+    a: 'Tell us what you want to monitor through the contact page. Agency is the largest plan we sell today, and we’d like to hear what you need.',
+  },
+]
+
+/**
  * The questions on the cron job monitoring page (/cron-job-monitoring). The page shows them and its structured data repeats them, so both read from here.
  * Only state what works today: keep in step with /docs/cron-job-monitoring and /docs/claude#setup.
  */
@@ -380,6 +419,31 @@ export const PAGES: readonly PageMeta[] = [
           operatingSystem: 'Web',
           offers: PLAN_PRICES.map(planOffer),
           publisher: { '@id': ORGANIZATION_ID },
+        },
+      ],
+    },
+  },
+  {
+    path: '/pricing',
+    title: 'Website Monitoring Pricing: Free, Pro and Agency | HawkEye',
+    description: 'Free website monitoring for 5 sites, APIs or cron jobs, with no end date. Pro is $19 a month for 50. Status pages and every alert channel included.',
+    index: true,
+    image: '/share/pricing.jpg',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'SoftwareApplication',
+          name: SITE_NAME,
+          url: SITE_URL,
+          applicationCategory: 'BusinessApplication',
+          operatingSystem: 'Any',
+          offers: PLAN_PRICES.map(planOffer),
+        },
+        {
+          '@type': 'FAQPage',
+          url: `${SITE_URL}/pricing`,
+          mainEntity: PRICING_FAQ.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
         },
       ],
     },

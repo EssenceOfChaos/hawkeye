@@ -26,7 +26,8 @@ export function CompareFaq({ id, title, faq }: { id: string; title: string; faq:
   )
 }
 
-export function CompareFinal({ id }: { id: string }) {
+/** The closing call to action. `second` replaces the pricing link, for the pricing page itself. */
+export function CompareFinal({ id, second = { to: '/pricing', text: 'Explore Pricing' } }: { id: string; second?: { to: string; text: string } }) {
   const { cta, ctaTo } = useCta()
   return (
     <section className="mon-final" aria-labelledby={id}>
@@ -39,7 +40,7 @@ export function CompareFinal({ id }: { id: string }) {
         <p>Enter your domain and HawkEye suggests the monitors. Upgrade only when you need more.</p>
         <div className="row">
           <Link className="button primary large" to={ctaTo}>{cta}</Link>
-          <Link className="button large" to="/#pricing-h">Explore Pricing</Link>
+          <Link className="button large" to={second.to}>{second.text}</Link>
         </div>
         <p className="hint">No credit card required · Set up in seconds</p>
       </div>
