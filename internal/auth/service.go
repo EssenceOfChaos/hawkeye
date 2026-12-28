@@ -433,8 +433,8 @@ func (s *Service) ForgotPassword(ctx context.Context, emailAddr string) error {
 	return nil
 }
 
-// ResetPassword consumes a reset token, sets the new password and revokes every session.
-func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) error {
+// ResetPassword consumes a reset token, sets the new password, ends every session and, unless keepAPIAccess, revokes API keys and connected apps.
+func (s *Service) ResetPassword(ctx context.Context, token, newPassword string, keepAPIAccess bool) error {
 	if err := ValidatePassword(newPassword); err != nil {
 		return err
 	}
@@ -443,8 +443,8 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 		return err
 	}
 	var (
-		u       User
-		revoked int64
+		u          User
+		keys, apps int64
 	)
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		userID, err := consumeToken(ctx, tx, "password_reset_tokens", token)
@@ -459,13 +459,14 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 		if err := activateOwnAlertAddress(ctx, tx, userID); err != nil {
 			return err
 		}
-		// A reset is how people get back into an account they may have lost control of, so it also revokes their API keys (someone else may have
-		// made them). Changing the password while signed in leaves keys alone: the person can see and revoke them on the API keys page.
-		tag, err := tx.Exec(ctx, `UPDATE api_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`, userID)
-		if err != nil {
-			return err
+		// A reset is how people get back into an account they may have lost control of, so unless they say to keep them it also revokes their
+		// API keys and connected apps (someone else may have made them). Changing the password while signed in leaves both alone: the person
+		// can see and revoke them on the API keys page. Sessions always end.
+		if !keepAPIAccess {
+			if keys, apps, err = revokeAPIAccess(ctx, tx, userID); err != nil {
+				return err
+			}
 		}
-		revoked = tag.RowsAffected()
 		_, err = tx.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, userID)
 		return err
 	})
@@ -473,8 +474,29 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 		return err
 	}
 	// The person proved they hold the address by following the emailed link, so the reset is theirs.
-	s.record(ctx, audit.PasswordReset, audit.User(u.ID, u.Email), u.ID, map[string]any{"api_keys_revoked": revoked})
+	details := map[string]any{"api_keys_revoked": keys, "connected_apps_revoked": apps}
+	if keepAPIAccess {
+		details["api_access_kept"] = true
+	}
+	s.record(ctx, audit.PasswordReset, audit.User(u.ID, u.Email), u.ID, details)
 	return nil
+}
+
+// revokeAPIAccess revokes a person's API keys and connected apps, and returns how many of each. The order matters: codes, then grants, then
+// tokens, so each statement waits for a code exchange or refresh already under way and the next one catches what it issued.
+func revokeAPIAccess(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (keys, apps int64, err error) {
+	// A connection approved but not finished would otherwise make a new grant after this.
+	if _, err := tx.Exec(ctx, `DELETE FROM oauth_codes WHERE user_id = $1 AND used_at IS NULL`, userID); err != nil {
+		return 0, 0, err
+	}
+	tag, err := tx.Exec(ctx, `UPDATE oauth_grants SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`, userID)
+	if err != nil {
+		return 0, 0, err
+	}
+	// This revokes the apps' access tokens too, but only keys are counted as keys.
+	err = tx.QueryRow(ctx, `WITH revoked AS (UPDATE api_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL RETURNING kind)
+		SELECT count(*) FILTER (WHERE kind = 'key') FROM revoked`, userID).Scan(&keys)
+	return keys, tag.RowsAffected(), err
 }
 
 // VerifyEmail consumes a verification token and marks the address verified.

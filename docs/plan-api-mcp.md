@@ -105,7 +105,7 @@ groups with the cookie-only middleware, not with a deny list, so new routes are 
   reusing the weekly summary's once-only email pattern. An expired key answers `401 TOKEN_EXPIRED`, not the generic
   `UNAUTHENTICATED`, so a broken script says why it broke. Expiry can't be extended; make a new key instead.
 - Creating a key emails its owner ("A new API key, *name*, was created"), in the style of the change-password notice.
-- A password **reset** and deleting the account revoke that person's keys; leaving or being removed from the organization deletes them (a
+- A password **reset** (unless the person chooses to keep them) and deleting the account revoke that person's keys and connected apps; leaving or being removed from the organization deletes them (a
   foreign key to the membership). Changing the password while signed in leaves keys working, the way most services treat personal tokens:
   the person can see and revoke them on the API keys page.
 - UI: an **API keys** section in Settings (a new page next to `TeamPage.tsx`), with name, scope, prefix, created and last used.

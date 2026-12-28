@@ -1563,6 +1563,8 @@ main.auth .hint { color: var(--a-muted); }
 main.auth .card p { color: var(--a-muted); }
 main.auth .card p a { font-weight: 600; }
 main.auth .auth-forgot { margin: -.5rem 0 1rem; font-size: .9rem; }
+main.auth .auth-check label { display: flex; align-items: flex-start; gap: .6rem; }
+main.auth .auth-check input[type='checkbox'] { flex: none; width: 1.1rem; height: 1.1rem; margin: .15rem 0 0; padding: 0; accent-color: var(--a-gold); }
 main.auth .auth-email { color: #f4f7fb; overflow-wrap: anywhere; }
 main.auth .card a.auth-action { display: block; padding: .7rem 1rem; text-align: center; font-weight: 700; color: #132139; }
 .password-box { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }

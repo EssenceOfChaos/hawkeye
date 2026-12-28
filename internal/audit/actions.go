@@ -14,7 +14,7 @@ const (
 	PasswordChanged          = "account.password_changed"            // details: other_sessions_ended, first_password (set on an account that had none)
 	IdentityConnected        = "account.sign_in_method_connected"    // details: provider (google, github), unverified_account_reset
 	IdentityDisconnected     = "account.sign_in_method_disconnected" // details: provider
-	PasswordReset            = "account.password_reset"              // details: api_keys_revoked
+	PasswordReset            = "account.password_reset"              // details: api_keys_revoked, connected_apps_revoked, api_access_kept
 	EmailVerified            = "account.email_verified"
 	TwoFactorEnabled         = "account.two_factor_enabled"
 	TwoFactorDisabled        = "account.two_factor_disabled"

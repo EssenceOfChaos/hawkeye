@@ -356,11 +356,13 @@ func (h *handlers) resetPassword(c *echo.Context) error {
 	var in struct {
 		Token    string `json:"token"`
 		Password string `json:"password"`
+		// Left out, the reset revokes API keys and connected apps: the safe choice is the default.
+		KeepAPIAccess bool `json:"keep_api_access"`
 	}
 	if err := bind(c, &in); err != nil {
 		return err
 	}
-	if err := h.auth.ResetPassword(c.Request().Context(), in.Token, in.Password); err != nil {
+	if err := h.auth.ResetPassword(c.Request().Context(), in.Token, in.Password, in.KeepAPIAccess); err != nil {
 		return mapError(err)
 	}
 	return c.NoContent(http.StatusNoContent)
