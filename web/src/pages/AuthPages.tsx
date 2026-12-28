@@ -8,7 +8,7 @@ import { useAuth } from '../auth'
 import { BrandMark } from '../components/Brand'
 import { Field } from '../components/Field'
 import { PasswordField } from '../components/PasswordField'
-import { SignInAside, SignUpAside } from '../components/AuthAside'
+import { ForgotPasswordAside, ResetPasswordAside, SignInAside, SignUpAside } from '../components/AuthAside'
 import { CodeInput } from '../components/CodeInput'
 import { Toggle } from '../components/Toggle'
 import { LastUsedBadge, SocialButtons } from '../components/SocialButtons'
@@ -157,7 +157,7 @@ export function LoginPage() {
         <form onSubmit={onSubmit}>
           <Field label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           <PasswordField label="Password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-          <p className="auth-forgot"><Link to="/forgot-password">Forgot your password?</Link></p>
+          <p className="auth-forgot"><Link to="/forgot-password" state={{ ...(location.state as object | null), email }}>Forgot your password?</Link></p>
           <FormError error={error} />
           <div className="row">
             <button type="submit" disabled={busy}>Sign in</button>
@@ -216,8 +216,10 @@ export function RegisterPage() {
 }
 
 export function ForgotPasswordPage() {
+  const location = useLocation()
   const { error, busy, run } = useSubmit()
-  const [email, setEmail] = useState('')
+  // Whatever was typed on the sign-in page comes along, so nobody types it twice.
+  const [email, setEmail] = useState(() => (location.state as { email?: string } | null)?.email ?? '')
   const [sent, setSent] = useState(false)
 
   function onSubmit(e: SubmitEvent) {
@@ -228,20 +230,30 @@ export function ForgotPasswordPage() {
     })
   }
   return (
-    <section className="card narrow">
-      <BrandMark linkHome />
-      <h1>Reset your password</h1>
-      {sent ? (
-        <p role="status">If an account exists for that address, a reset link is on its way.</p>
-      ) : (
-        <form onSubmit={onSubmit}>
-          <Field label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-          <FormError error={error} />
-          <button type="submit" disabled={busy}>Send reset link</button>
-        </form>
-      )}
-      <p><Link to="/login">Back to sign in</Link></p>
-    </section>
+    <div className="auth-split">
+      <section className="card narrow">
+        <BrandMark linkHome />
+        <h1>{sent ? 'Check your email' : 'Reset your password'}</h1>
+        {sent ? (
+          <>
+            <p role="status">If an account exists for <strong className="auth-email">{email}</strong>, a reset link is on its way.</p>
+            <p>Nothing after a few minutes? Check your spam folder and the address above. We send only a few links an hour to each address.</p>
+            <p><button type="button" className="linklike" onClick={() => setSent(false)}>Send again or change the address</button></p>
+          </>
+        ) : (
+          <>
+            <p>Enter your account’s email address and we’ll send you a link to choose a new password.</p>
+            <form onSubmit={onSubmit}>
+              <Field label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+              <FormError error={error} />
+              <button type="submit" disabled={busy}>Send reset link</button>
+            </form>
+          </>
+        )}
+        <p><Link to="/login" state={location.state}>Back to sign in</Link></p>
+      </section>
+      <ForgotPasswordAside />
+    </div>
   )
 }
 
@@ -250,6 +262,8 @@ export function ResetPasswordPage() {
   const { error, busy, run } = useSubmit()
   const [password, setPassword] = useState('')
   const [done, setDone] = useState(false)
+  // No token (the page was reloaded, or the address was cut short) or one the server refused: a form here could never work.
+  const deadLink = !token || error?.code === 'INVALID_TOKEN'
 
   function onSubmit(e: SubmitEvent) {
     e.preventDefault()
@@ -258,21 +272,32 @@ export function ResetPasswordPage() {
       setDone(true)
     })
   }
+  if (done || deadLink) {
+    return (
+      <section className="card narrow">
+        <BrandMark linkHome />
+        <h1>{done ? 'Password updated' : 'This link doesn’t work'}</h1>
+        {done
+          ? <p role="status">Sign in with your new password. You’ve been signed out everywhere else.</p>
+          : <p role="alert">A reset link works once, for 1 hour, and only the newest one works. If you reloaded this page, open the link in the email again.</p>}
+        <p>{done ? <Link className="button primary auth-action" to="/login">Sign in</Link> : <Link className="button primary auth-action" to="/forgot-password">Get a new link</Link>}</p>
+      </section>
+    )
+  }
   return (
-    <section className="card narrow">
-      <BrandMark linkHome />
-      <h1>Choose a new password</h1>
-      {done ? (
-        <p role="status">Password updated. <Link to="/login">Sign in</Link></p>
-      ) : (
+    <div className="auth-split">
+      <section className="card narrow">
+        <BrandMark linkHome />
+        <h1>Choose a new password</h1>
         <form onSubmit={onSubmit}>
           <PasswordField label="New password" autoComplete="new-password" required minLength={10} maxLength={128}
             hint="At least 10 characters." value={password} onChange={(e) => setPassword(e.target.value)} error={error?.fields.password} />
           <FormError error={error} />
-          <button type="submit" disabled={busy || !token}>Update password</button>
+          <button type="submit" disabled={busy}>Update password</button>
         </form>
-      )}
-    </section>
+      </section>
+      <ResetPasswordAside />
+    </div>
   )
 }
 

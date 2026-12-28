@@ -7,7 +7,7 @@ Living document; extended each phase.
 - **Passwords:** Argon2id (64 MiB, t=3, p=2), PHC-encoded so parameters can be raised later. Max 128 chars bounds per-request cost.
 - **Login timing:** unknown accounts verify against a dummy hash; unknown, disabled and wrong-password cases return the same error.
 - **Tokens** (sessions, reset, verification): 256-bit random, stored only as SHA-256 hashes, single-use where applicable, with expiry. Reset/verification consumption is one atomic `UPDATE … RETURNING`, so concurrent redemption cannot succeed twice.
-- **Reset:** newest link only, revokes all sessions, response never reveals whether an account exists.
+- **Reset:** newest link only, revokes all sessions and API keys, response never reveals whether an account exists.
 - **Cookies/CSRF:** HTTP-only, SameSite=Lax, Secure in production, plus double-submit CSRF token on unsafe methods.
 - **Rate limiting:** per-IP on register/login/forgot/reset/verify/resend. `X-Forwarded-For` is ignored unless `TRUST_FORWARDED_FOR=true` (set only behind a trusted proxy), otherwise clients could spoof their IP.
 - **No per-account lockout** yet (it would enable lockout abuse); IP limits only.
