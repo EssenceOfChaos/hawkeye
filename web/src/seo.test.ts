@@ -26,6 +26,12 @@ describe('page map', () => {
     expect(PAGES.map((p) => p.path).sort()).toEqual(appRoutes.filter((r) => !selfTitled.includes(r)).sort())
   })
 
+  it('names the cron tool for what it does, at its old address', () => {
+    const page = PAGES.find((p) => p.path === '/tools/cron-expression-explainer')
+    expect(page?.title).toBe('Cron Expression Generator & Explainer | HawkEye')
+    expect(page?.jsonLd).toMatchObject({ name: 'Cron Expression Generator and Explainer' })
+  })
+
   it('gives every page its own title and a description of a sensible length', () => {
     const titles = PAGES.map((p) => p.title)
     expect(new Set(titles).size, 'titles must be unique').toBe(titles.length)

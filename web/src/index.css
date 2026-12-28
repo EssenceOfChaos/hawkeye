@@ -739,6 +739,23 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .header-fail .header-icon { color: var(--down); }
 .header-info .header-icon { color: var(--muted); }
 .cron-input { font-size: 1.15rem; }
+.cron-expr-row { display: flex; gap: .5rem; }
+.cron-expr-row .cron-input { flex: 1; min-width: 0; }
+.cron-expr-row button { min-width: 5.5rem; }
+.cron-builder .filters { margin: .25rem 0 0; }
+.cron-builder .chip.selected:has(input:disabled) { opacity: 1; cursor: default; } /* Custom, and the only day left: chosen, not unavailable */
+.cron-builder fieldset { border: 0; padding: 0; margin: 0 0 1rem; }
+.cron-builder legend { padding: 0; }
+.cron-builder .chip input:disabled { opacity: 0; } /* or the hidden control shows through the label */
+.cron-choices { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 1.5rem; min-height: 5.4rem; } /* the expression below stays put as it is typed */
+@media (max-width: 480px) {
+  .cron-choices { min-height: 10rem; }
+  .cron-choices fieldset { width: 100%; }
+  .cron-choices .filters { gap: .25rem; flex-wrap: nowrap; }
+  .cron-choices .chip { padding: .35rem 0; flex: 1; justify-content: center; font-size: .82rem; }
+  .cron-input { font-size: 1rem; }
+  .cron-expr-row button { min-width: 0; padding-inline: .8rem; }
+}
 .cron-answer { margin-top: 1rem; }
 .cron-sentence { font-size: 1.25rem; color: var(--gold-hi); margin: 0 0 .5rem; }
 .cron-fields td.mono { white-space: nowrap; }

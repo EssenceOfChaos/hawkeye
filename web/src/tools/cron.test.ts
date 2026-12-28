@@ -88,12 +88,28 @@ describe('explain', () => {
     ['*/15 9,17 * * *', 'Every 15 minutes, in the 9 AM and 5 PM hours'],
     ['23 0-20/2 * * *', 'At 23 minutes past the hour, every 2 hours from midnight through 8 PM'],
     ['0 12 13 * 5', 'At noon, on the 13th of the month, and on Fridays'],
+    ['*/45 * * * *', 'At 0 and 45 minutes past the hour'],
+    ['*/45 9-17 * * *', 'At 0 and 45 minutes past the hour, from 9:00 AM through 5:45 PM'],
+    ['0 */5 * * *', 'On the hour, every 5 hours from midnight through 8 PM'],
+    ['*/10 */30 * * *', 'Every 10 minutes, in the midnight hour'],
+    ['*/10 */24 * * *', 'Every 10 minutes, in the midnight hour'],
+    ['*/60 * * * *', 'Every hour, on the hour'],
     ['0 9 ? * 1', 'At 9:00 AM, on Mondays'],
     ['0 9 1-31/1 * 1', 'At 9:00 AM, every day'],
     ['0 0 */2 * *', 'At midnight, on every 2nd day of the month (the 1st, 3rd and 5th and so on)'],
     ['@monthly', 'At midnight, on the 1st of the month'],
   ])('%s → %s', (expr, sentence) => {
     expect(explain(read(expr)).sentence).toBe(sentence)
+  })
+
+  it('says that an uneven step counts from the start of the hour or day, whichever hours and days run', () => {
+    const minutes = 'Steps count from the start of each hour, so this isn’t a steady every 45 minutes.'
+    const hours = 'Steps count from midnight each day, so this isn’t a steady every 5 hours.'
+    // After the last run in an hour or day the gap can be shorter, longer or days long, so the note says nothing about it.
+    for (const expr of ['*/45 * * * *', '*/45 9 * * *', '*/45 */2 * * *']) expect(explain(read(expr)).notes, expr).toEqual([minutes])
+    for (const expr of ['0 */5 * * *', '0 */5 * * 1', '0 */5 1 * *']) expect(explain(read(expr)).notes, expr).toEqual([hours])
+    for (const even of ['*/15 * * * *', '0 */6 * * *', '*/60 * * * *', '0 0 */2 * *']) expect(explain(read(even)).notes.join()).not.toContain('Steps count')
+    expect(fieldText('minute', read('*/45 * * * *').fields.minute)).toBe('0 and 45')
   })
 
   it('warns that either day field matches, and that short months skip late days', () => {

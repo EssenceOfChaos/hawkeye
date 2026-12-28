@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -46,7 +46,7 @@ describe('ToolsIndexPage', () => {
     expect(screen.getByRole('link', { name: 'Domain Expiry Checker' })).toHaveAttribute('href', '/tools/domain-expiry-checker')
     expect(screen.getByRole('link', { name: 'Security Headers Checker' })).toHaveAttribute('href', '/tools/security-headers-checker')
     expect(screen.getByRole('link', { name: 'Website Audit' })).toHaveAttribute('href', '/tools/website-audit')
-    expect(screen.getByRole('link', { name: 'Cron Expression Explainer' })).toHaveAttribute('href', '/tools/cron-expression-explainer')
+    expect(screen.getByRole('link', { name: 'Cron Expression Generator and Explainer' })).toHaveAttribute('href', '/tools/cron-expression-explainer')
   })
 
   it('marks the website audit and the security report as new, until the date the marker ends', () => {
@@ -741,7 +741,7 @@ describe('WebsiteAuditPage', () => {
 describe('CronExplainerPage', () => {
   it('explains the example straight away, field by field, and lists the next runs once in a browser', async () => {
     renderPage(<CronExplainerPage />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Cron Expression Explainer' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Cron Expression Generator and Explainer' })).toBeInTheDocument()
     expect(screen.getByText('At 9:00 AM, on weekdays')).toBeInTheDocument()
     const fields = screen.getByRole('table', { name: 'Each field of the expression' })
     expect(within(within(fields).getByRole('row', { name: /Day of week/ })).getByText('Monday through Friday')).toBeInTheDocument()
@@ -778,6 +778,64 @@ describe('CronExplainerPage', () => {
     await user.click(screen.getByRole('button', { name: 'Every 5 minutes' }))
     expect(screen.getByLabelText('Cron expression')).toHaveValue('*/5 * * * *')
     expect(screen.getByText('Every 5 minutes', { selector: '.cron-sentence' })).toBeInTheDocument()
+  })
+
+  it('builds an expression from choices', async () => {
+    const user = userEvent.setup()
+    renderPage(<CronExplainerPage />)
+    const input = screen.getByLabelText('Cron expression')
+    expect(screen.getByRole('radio', { name: 'Weekly' })).toBeChecked() // the example, 0 9 * * 1-5
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '08:30' } })
+    expect(input).toHaveValue('30 8 * * 1-5')
+    await user.click(screen.getByRole('checkbox', { name: 'Friday' }))
+    expect(input).toHaveValue('30 8 * * 1-4')
+    await user.click(screen.getByRole('radio', { name: 'Monthly' }))
+    await user.selectOptions(screen.getByLabelText('Day of the month'), '31')
+    expect(input).toHaveValue('30 8 31 * *')
+    expect(screen.getByText(/Months without the 31st skip that run/)).toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: 'Minutes' }))
+    await user.selectOptions(screen.getByLabelText('Every'), '15')
+    expect(input).toHaveValue('*/15 * * * *')
+    await user.click(screen.getByRole('radio', { name: 'Hourly' }))
+    await user.selectOptions(screen.getByLabelText('Minutes past the hour'), '20')
+    expect(input).toHaveValue('20 * * * *')
+    expect(trackEvent).toHaveBeenCalledWith('tool_use', { tool: 'cron-expression-explainer' })
+  })
+
+  it('follows what is typed, and leaves an expression it can’t show alone', async () => {
+    const user = userEvent.setup()
+    renderPage(<CronExplainerPage />, '/tools/cron-expression-explainer?cron=*/15%209-17%20*%20*%201-5')
+    const input = screen.getByLabelText('Cron expression')
+    expect(input).toHaveValue('*/15 9-17 * * 1-5')
+    expect(screen.getByRole('radio', { name: 'Custom' })).toBeChecked()
+    await user.clear(input)
+    await user.type(input, '0 9 *')
+    expect(screen.queryByRole('radio', { checked: true })).toBeNull()
+    await user.type(input, ' * *')
+    expect(screen.getByRole('radio', { name: 'Daily' })).toBeChecked()
+    expect(screen.queryByRole('radio', { name: 'Custom' })).toBeNull()
+  })
+
+  it('keeps a day and a time a weekly schedule needs', () => {
+    renderPage(<CronExplainerPage />, '/tools/cron-expression-explainer?cron=0%209%20*%20*%201')
+    expect(screen.getByRole('checkbox', { name: 'Monday' })).toBeDisabled() // the only day ticked
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '' } })
+    expect(screen.getByLabelText('Cron expression')).toHaveValue('0 9 * * 1')
+  })
+
+  it('copies the expression, and doesn’t say so when it can’t', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.fn().mockRejectedValueOnce(new Error('denied')).mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    renderPage(<CronExplainerPage />)
+    const copy = screen.getByRole('button', { name: 'Copy expression' })
+    await user.click(copy)
+    expect(screen.queryByText('Copied to the clipboard')).toBeNull()
+    await user.click(copy)
+    expect(writeText).toHaveBeenLastCalledWith('0 9 * * 1-5')
+    expect(await screen.findByText('Copied to the clipboard')).toBeInTheDocument()
+    await user.clear(screen.getByLabelText('Cron expression'))
+    expect(screen.getByRole('button', { name: /Cop(y|ied)/ })).toBeDisabled()
   })
 
   it('shows a shortcut’s five fields', () => {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { trackEvent } from '../../analytics'
+import { CronBuilder } from '../../components/CronBuilder'
 import { ToolShell } from '../../components/ToolShell'
 import { allZones, browserZone, formatInZone, zoneName } from '../../heartbeatSchedule'
 import { explain, FIELDS, fieldText, firstRunWithin, MAX_LENGTH, nextRuns, parseCron } from '../../tools/cron'
@@ -63,30 +64,34 @@ export function CronExplainerPage() {
   return (
     <ToolShell
       tool="cron-expression-explainer"
-      title="Cron Expression Explainer"
-      intro="Paste a cron expression to see what it means in plain English and when it runs next, in your time zone."
+      title="Cron Expression Generator and Explainer"
+      intro="Pick a schedule to build its cron expression, or paste one to see what it means in plain English and when it runs next."
       cta={{
         heading: 'Know when a cron job doesn’t run',
         text: 'Paste the same expression into a HawkEye heartbeat monitor. Your job pings us when it runs, and we alert you when a run is missed or late, on every plan.',
       }}
     >
       <section className="card" aria-labelledby="cron-form-h">
-        <h2 id="cron-form-h">Explain an expression</h2>
+        <h2 id="cron-form-h">Cron expression builder</h2>
+        <CronBuilder cron={parsed.ok ? parsed.cron : null} onChange={change} />
         <div className="field">
           <label htmlFor="cron-expr">Cron expression</label>
-          <input
-            id="cron-expr"
-            className="mono cron-input"
-            value={expr}
-            maxLength={MAX_LENGTH * 2}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoComplete="off"
-            placeholder={DEFAULT}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? 'cron-error cron-hint' : 'cron-hint'}
-            onChange={(e) => change(e.target.value)}
-          />
+          <div className="cron-expr-row">
+            <input
+              id="cron-expr"
+              className="mono cron-input"
+              value={expr}
+              maxLength={MAX_LENGTH * 2}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoComplete="off"
+              placeholder={DEFAULT}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? 'cron-error cron-hint' : 'cron-hint'}
+              onChange={(e) => change(e.target.value)}
+            />
+            <CopyExpression text={expr.trim()} disabled={error !== null} />
+          </div>
           <div className="schedule-presets" aria-label="Examples">
             {EXAMPLES.map((p) => (
               <button key={p.expr} type="button" className="linklike" onClick={() => change(p.expr)}>{p.label}</button>
@@ -195,6 +200,25 @@ export function CronExplainerPage() {
         </p>
       </section>
     </ToolShell>
+  )
+}
+
+/** Copies the expression, and says so until it changes or two seconds pass. */
+function CopyExpression({ text, disabled }: { text: string; disabled: boolean }) {
+  const [copiedText, setCopiedText] = useState<string | null>(null)
+  useEffect(() => {
+    if (copiedText === null) return
+    const t = setTimeout(() => setCopiedText(null), 2000)
+    return () => clearTimeout(t)
+  }, [copiedText])
+  const copied = copiedText === text
+  // The clipboard is missing on plain http and in some embedded browsers: then the button does nothing, and the expression can still be selected.
+  const copy = () => void navigator.clipboard?.writeText(text).then(() => setCopiedText(text), () => undefined)
+  return (
+    <>
+      <button type="button" disabled={disabled} onClick={copy} aria-label={copied ? 'Copied' : 'Copy expression'}>{copied ? 'Copied' : 'Copy'}</button>
+      <span className="sr-only" aria-live="polite">{copied ? 'Copied to the clipboard' : ''}</span>
+    </>
   )
 }
 
