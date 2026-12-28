@@ -102,7 +102,9 @@ describe('AboutPage', () => {
     const cards = within(commitments).getAllByRole('listitem')
     expect(cards).toHaveLength(6)
     const links = cards.map((c) => within(c).getByRole('link').getAttribute('href'))
-    expect(links).toEqual([STATUS_URL, 'https://github.com/EssenceOfChaos/hawkeye', '/compare', '/pricing', '/privacy', '/contact'])
+    expect(links).toEqual(['/pricing', '/pricing#bill-h', '/compare', STATUS_URL, '/privacy', '/contact'])
+    // The repository is public, but the owner chose not to promote it here.
+    expect(commitments.innerHTML).not.toContain('github.com')
   })
 
   it('shows what each principle means in the product, not only what we believe', () => {

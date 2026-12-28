@@ -1,6 +1,6 @@
 import { CheckIcon, XMarkIcon } from '@heroicons/react/20/solid'
 import {
-  ChatBubbleLeftRightIcon, CodeBracketIcon, EnvelopeIcon, GiftIcon, GlobeAltIcon, HeartIcon, LockClosedIcon, ScaleIcon, ShieldCheckIcon, SignalIcon,
+  BanknotesIcon, ChatBubbleLeftRightIcon, CodeBracketIcon, EnvelopeIcon, GiftIcon, GlobeAltIcon, HeartIcon, LockClosedIcon, ScaleIcon, ShieldCheckIcon, SignalIcon,
 } from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
 import { brand, STATUS_URL } from '../brand'
@@ -67,10 +67,10 @@ const STACK = [
 
 // Each one links to where a visitor can check it.
 const COMMITMENTS = [
-  { icon: SignalIcon, title: 'Open about our own uptime', text: 'HawkEye has a public status page too, and its incidents are posted there.', href: STATUS_URL, link: 'See our status page' },
-  { icon: CodeBracketIcon, title: 'Code you can read', text: 'HawkEye’s source code is public, so you can see how your data is handled.', href: 'https://github.com/EssenceOfChaos/hawkeye', link: 'Read it on GitHub' },
-  { icon: ScaleIcon, title: 'Fair comparisons', text: 'We say when another tool suits you better, with dated prices from its own pages.', to: '/compare', link: 'Compare HawkEye' },
   { icon: GiftIcon, title: 'A free plan that stays free', text: 'It isn’t a trial, it asks for no card, and you can use it for business.', to: '/pricing', link: 'See the plans' },
+  { icon: BanknotesIcon, title: 'No surprise bills', text: 'Each plan has one flat price. We never charge per check, re-check or location.', to: '/pricing#bill-h', link: 'See how billing works' },
+  { icon: ScaleIcon, title: 'Fair comparisons', text: 'We say when another tool suits you better, with dated prices from its own pages.', to: '/compare', link: 'Compare HawkEye' },
+  { icon: SignalIcon, title: 'Open about our own uptime', text: 'HawkEye has a public status page too, and its incidents are posted there.', href: STATUS_URL, link: 'See our status page' },
   { icon: HeartIcon, title: 'Your data isn’t for sale', text: 'We don’t sell your personal information. The policy says what we collect and why.', to: '/privacy', link: 'Read the Privacy Policy' },
   { icon: ChatBubbleLeftRightIcon, title: 'We want to hear from you', text: 'Have an idea or a problem? Your message goes to the people who build HawkEye.', to: '/contact', link: 'Send us a message' },
 ]
