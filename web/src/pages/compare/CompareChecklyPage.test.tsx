@@ -29,6 +29,7 @@ describe('CompareChecklyPage', () => {
     renderPage()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('HawkEye vs Checkly: monitoring without a meter.')
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'HawkEye or Checkly: which one fits you?',
       'No meter on your checks.',
       'Status pages and AI, included.',
       'More analyses on every plan.',
@@ -56,6 +57,11 @@ describe('CompareChecklyPage', () => {
     expect(document.body.textContent).not.toMatch(/requires|must buy|forced/i)
   })
 
+  it('says “Not listed” for what Checkly’s pages don’t mention, never “Not offered”', () => {
+    renderPage()
+    for (const r of screen.getAllByRole('row')) expect(r.querySelectorAll('td')[1]?.textContent ?? '').not.toBe('Not offered')
+  })
+
   it('takes HawkEye’s figures from plans.json', () => {
     renderPage()
     const row = screen.getAllByRole('row').find((r) => r.textContent?.startsWith('AI incident analyses'))!
@@ -78,5 +84,12 @@ describe('CompareChecklyPage', () => {
     expect(screen.getAllByText((_, el) => el?.tagName === 'SUMMARY').map((s) => s.textContent)).toEqual(CHECKLY_FAQ.map((f) => f.q))
     const ld = PAGES.find((p) => p.path === '/compare/checkly')!.jsonLd!
     expect((ld.mainEntity as { name: string }[]).map((q) => q.name)).toEqual(CHECKLY_FAQ.map((f) => f.q))
+  })
+
+  it('links from the top to sections that are on the page', () => {
+    renderPage()
+    const links = [...screen.getByRole('navigation', { name: 'On this page' }).querySelectorAll('a')]
+    expect(links.length).toBeGreaterThan(3)
+    for (const a of links) expect(document.querySelector(a.getAttribute('href')!), a.textContent!).not.toBeNull()
   })
 })

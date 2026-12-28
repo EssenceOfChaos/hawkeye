@@ -1627,13 +1627,60 @@ main.auth .card p a { font-weight: 600; }
 .about-hero .mon-earth-copy p.hint { font-size: .875rem; max-width: none; }
 @media (max-width: 52rem) { .compare-cost { grid-template-columns: 1fr; } .compare-table th[scope="row"] { white-space: normal; } }
 /* The table on /compare: a column per competitor, so it scrolls sideways on small screens with the row labels kept in view; HawkEye's column in gold. */
-.compare-overview { min-width: 56rem; }
+.compare-overview { min-width: 60rem; }
 .compare-overview th, .compare-overview td { vertical-align: top; }
 .compare-overview th[scope="row"] { position: sticky; left: 0; z-index: 1; background: #0d2340; white-space: normal; min-width: 10rem; }
 .compare-overview thead th a { color: inherit; }
 .compare-overview .compare-us-col { color: var(--gold-hi); font-weight: 600; }
-.about .features.compare-pages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (max-width: 40rem) { .about .features.compare-pages { grid-template-columns: 1fr; } }
+.compare-pages h3 { margin-top: 0; }
+.compare-us-col { background: #e8b95e0f; }
+.compare-table tbody th[scope="row"] { text-transform: none; letter-spacing: normal; font-size: 1rem; font-weight: 500; color: var(--text); border-bottom-color: #ffffff17; }
+.compare-table thead th { font-size: 1rem; text-transform: none; letter-spacing: normal; color: var(--text); }
+.compare-table thead .compare-us-col { color: var(--gold-hi); }
+.compare-table .compare-group th { padding-top: 1.4rem; text-transform: none; letter-spacing: normal; font-family: var(--font-display); font-size: 1.05rem; color: var(--gold-hi); }
+.compare-two { table-layout: fixed; }
+/* A cell's mark: included, costs more, or not there. The words say the same, so nothing rests on the color. */
+.cmp-mark { display: flex; gap: .5rem; align-items: flex-start; }
+.cmp-mark svg { flex: none; width: 1.05rem; height: 1.05rem; margin-top: .22em; }
+.cmp-yes svg { color: var(--up); }
+.cmp-extra svg { color: var(--gold); }
+.cmp-no { color: var(--muted); font-weight: 400; }
+.compare-key { list-style: none; display: flex; flex-wrap: wrap; gap: .3rem 1.5rem; margin: 1rem 0 0; padding: 0; font-size: .92rem; color: var(--muted); }
+/* The short answer under the hero, and its links to the sections. */
+.compare-picks { list-style: none; display: grid; gap: .65rem; margin: 0; padding: 0; }
+.compare-picks li { display: flex; gap: .7rem; align-items: flex-start; }
+.compare-picks svg { flex: none; width: 1.2rem; height: 1.2rem; margin-top: .15em; color: var(--muted); }
+.compare-us .compare-picks svg { color: var(--gold); }
+.compare-jump { margin-top: 1.5rem; }
+.compare-bar { height: .6rem; margin: 0 0 1rem; border-radius: 999px; background: #ffffff12; overflow: hidden; }
+.compare-bar > span { display: block; height: 100%; border-radius: inherit; background: #7f95b5; }
+.compare-us .compare-bar > span { background: var(--gold); }
+.compare-sum { margin: 0; }
+.compare-sum > div { display: flex; justify-content: space-between; gap: 1rem; padding: .55rem 0; border-bottom: 1px solid #ffffff17; }
+.compare-sum dd { margin: 0; }
+.compare-sum .compare-total { border-bottom: 0; padding-bottom: 0; font-weight: 700; font-size: 1.15rem; }
+.compare-us .compare-total dd { color: var(--gold-hi); }
+.compare-cards svg, .compare-points svg { flex: none; width: 1.6rem; height: 1.6rem; color: var(--gold); }
+.compare-points { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: 1.5rem 3rem; margin: 1.5rem 0 0; }
+.compare-points li { display: flex; gap: .9rem; align-items: flex-start; }
+.compare-points h3 { margin: 0 0 .25rem; font-size: 1.1rem; }
+.compare-points p { margin: 0; }
+.compare .tool-steps h3 { margin: 0 0 .3rem; font-size: 1.1rem; }
+.compare .tool-steps p { margin: 0; }
+.compare-picker { display: none; }
+@media (max-width: 40rem) { .compare-cards .feature { display: flex; gap: .9rem; padding: 1rem; } .compare-cards .feature h3 { margin-top: 0; } }
+/* On a phone a row's label sits above its two cells, and /compare shows one competitor at a time. */
+@media (max-width: 52rem) {
+  .compare-picker { display: grid; gap: .4rem; margin: 1rem 0 0; }
+  .compare-overview { min-width: 0; }
+  .compare-overview .unpicked { display: none; }
+  .compare-table, .compare-table thead, .compare-table tbody { display: block; }
+  .compare-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid #ffffff17; }
+  .compare-table th, .compare-table td { border-bottom: 0; padding: .5rem .6rem .7rem; overflow-wrap: anywhere; }
+  .compare-table thead th:first-child { display: none; }
+  .compare-table tbody th[scope="row"], .compare-table .compare-group th { position: static; grid-column: 1 / -1; background: none; padding-bottom: .15rem; }
+  .compare-table tbody th[scope="row"] { font-size: .92rem; color: var(--muted); }
+}
 .elixir .doc-code-wrap, .cron .doc-code-wrap { margin-top: .75rem; }
 @media (max-width: 60rem) { .about .features.about-three { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 52rem) { .about-panels, .setup-steps { grid-template-columns: 1fr; } }

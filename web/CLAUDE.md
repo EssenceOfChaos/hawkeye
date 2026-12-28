@@ -28,6 +28,11 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
   move, not just the ends: see-through lines and padding outside the measured size both looked wrong only on the way.
 - Load a script the page can do without through `loadOptional` (`src/chunkReload.ts`): a plain `import()` that fails after a deploy reloads the page.
 
+## Comparison pages
+
+- A comparison table's marks (included, costs more, not there) come from the cell's words (`marks` in `src/pages/compare/compare.ts`). Reword a cell and
+  check its mark is still fair to the competitor: credits a plan includes aren't an extra cost, and "not listed" is a dash, never a cross.
+
 ## Tests that keep copy in sync
 
 - `src/pages/PlanCardsInSync.test.tsx`: pricing cards match the plans and each other.

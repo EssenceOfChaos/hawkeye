@@ -30,6 +30,7 @@ describe('CompareCronitorPage', () => {
     renderPage()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('HawkEye vs Cronitor: one price, not per monitor.')
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'HawkEye or Cronitor: which one fits you?',
       'One price, however many monitors.',
       'Five monitors free, and more in each.',
       'More included for the price.',
@@ -83,5 +84,12 @@ describe('CompareCronitorPage', () => {
     expect(screen.getAllByText((_, el) => el?.tagName === 'SUMMARY').map((s) => s.textContent)).toEqual(CRONITOR_FAQ.map((f) => f.q))
     const ld = PAGES.find((p) => p.path === '/compare/cronitor')!.jsonLd!
     expect((ld.mainEntity as { name: string }[]).map((q) => q.name)).toEqual(CRONITOR_FAQ.map((f) => f.q))
+  })
+
+  it('links from the top to sections that are on the page', () => {
+    renderPage()
+    const links = [...screen.getByRole('navigation', { name: 'On this page' }).querySelectorAll('a')]
+    expect(links.length).toBeGreaterThan(3)
+    for (const a of links) expect(document.querySelector(a.getAttribute('href')!), a.textContent!).not.toBeNull()
   })
 })

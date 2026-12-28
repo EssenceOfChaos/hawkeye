@@ -31,6 +31,7 @@ describe('CompareUptimeRobotPage', () => {
     renderPage()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('HawkEye vs UptimeRobot: more from every monitor.')
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'HawkEye or UptimeRobot: which one fits you?',
       `${UPTIMEROBOT.free.monitors} simple monitors, or ${free.max_monitors} that check everything.`,
       'The same 50 monitors, for less.',
       'What HawkEye adds.',
@@ -95,5 +96,12 @@ describe('CompareUptimeRobotPage', () => {
     expect(screen.getAllByText((_, el) => el?.tagName === 'SUMMARY').map((s) => s.textContent)).toEqual(UPTIMEROBOT_FAQ.map((f) => f.q))
     const ld = PAGES.find((p) => p.path === '/compare/uptimerobot')!.jsonLd!
     expect((ld.mainEntity as { name: string }[]).map((q) => q.name)).toEqual(UPTIMEROBOT_FAQ.map((f) => f.q))
+  })
+
+  it('links from the top to sections that are on the page', () => {
+    renderPage()
+    const links = [...screen.getByRole('navigation', { name: 'On this page' }).querySelectorAll('a')]
+    expect(links.length).toBeGreaterThan(3)
+    for (const a of links) expect(document.querySelector(a.getAttribute('href')!), a.textContent!).not.toBeNull()
   })
 })

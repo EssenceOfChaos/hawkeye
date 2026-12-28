@@ -50,3 +50,19 @@ export function useHeroMotion(phrases: readonly string[]) {
   return { rootRef, heroRef, artRef, scrambleRef }
 }
 
+
+export type Mark = 'yes' | 'extra' | 'no'
+
+// "Not listed" and "Not offered" share a mark: a dash, not a cross, because "not listed" only means that company's pages don't mention it.
+const NO = /^(Not listed|Not offered|Not included|Coming soon)/
+const EXTRA = /^(Paid plan|From |Separate )| on Superior$|\bin the .*module\b|billed per|per [\d,]+ (checks|minutes)/i
+const YES = /^(Included|Every plan|Allowed|Unlimited)/
+
+/**
+ * The mark beside each cell of a comparison row: included, costs more, or not there. When any cell in the row has one, the row is about having the
+ * feature, so an amount beside it ("25 a month") counts as included. Rows of plain facts (prices, sizes) get none. The words always say the same.
+ */
+export function marks(cells: readonly string[]): (Mark | undefined)[] {
+  const own = cells.map((c): Mark | undefined => (NO.test(c) ? 'no' : EXTRA.test(c) ? 'extra' : YES.test(c) ? 'yes' : undefined))
+  return own.some(Boolean) ? own.map((m) => m ?? 'yes') : own
+}
