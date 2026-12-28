@@ -29,7 +29,7 @@ Unknown paths under `/api/v1/` return 404 `NOT_FOUND` for everyone, signed in or
 
 Browser sessions use an opaque random token in the HTTP-only, `SameSite=Lax` cookie `hawkeye_session`
 (`Secure` in production). Only its SHA-256 hash is stored. Default lifetime 14 days (`SESSION_TTL`), fixed (not sliding).
-Logout deletes the session; a password reset deletes all of the user's sessions.
+Logout deletes the session; a password reset deletes all of the user's sessions and, unless they choose to keep them, revokes their API keys and connected apps.
 
 **CSRF:** every unsafe request (POST/PATCH/DELETE) must send header `X-CSRF-Token` equal to the `csrf_token` cookie.
 The cookie is set on the first `/api/v1` response, so the SPA should call `GET /auth/me` on load.
@@ -116,8 +116,8 @@ Scripts and tools authenticate with an API key instead: `Authorization: Bearer h
   so it skips the CSRF check on routes open to keys (a browser never attaches that header on its own).
 - **Expiry.** 90 days by default; a person may choose a date up to a year ahead, or no expiry. `401 TOKEN_EXPIRED` after it. The worker emails the
   person 7 days before (skipped for keys made to last 8 days or less) and when it expires (`apitokens.ExpiryJob`).
-- **Revocation.** On the API keys page or `DELETE /api-keys/:id`; immediate. A password **reset** revokes all of the person's keys (someone who took
-  over the account may have made them); changing the password while signed in does not.
+- **Revocation.** On the API keys page or `DELETE /api-keys/:id`; immediate. A password **reset** revokes all of the person's keys and connected apps (someone
+  who took over the account may have made them) unless they choose to keep them; changing the password while signed in does not.
 - **Limits.** 25 live keys per organization. With the shared limiter, 120 requests and 30 writes a minute per key (`RATE_LIMITED`, `Retry-After`),
   on top of the per-IP limits. `last_used_at` is written at most once a minute.
 
@@ -207,7 +207,7 @@ role and plan and fails if the two ever disagree.
 | `POST /auth/login` | – | `{email, password}` → `{user}` |
 | `POST /auth/logout` | – | 204; idempotent |
 | `POST /auth/forgot-password` | – | `{email}` → always 202 (no account enumeration). Newest link only; valid 1h. |
-| `POST /auth/reset-password` | – | `{token, password}` → 204; revokes all sessions and API keys; also verifies the email |
+| `POST /auth/reset-password` | – | `{token, password, keep_api_access?}` → 204; ends all sessions; revokes API keys and connected apps unless `keep_api_access` is true; also verifies the email |
 | `POST /auth/verify-email` | – | `{token}` → 204; links valid 48h, single use |
 | `POST /auth/resend-verification` | session | 202; invalidates older links |
 | `POST /auth/change-password` | session | `{current_password, new_password}` → 204; signs out other sessions, emails a notice |

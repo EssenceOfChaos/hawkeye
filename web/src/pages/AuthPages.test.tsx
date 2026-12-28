@@ -55,7 +55,7 @@ describe('one-time tokens in links', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/reset-password')
     expect(screen.getByTestId('where')).not.toHaveTextContent('SECRET123')
     await userEvent.click(screen.getByRole('button', { name: 'Update password' }))
-    expect(posts[0]).toEqual({ url: '/api/v1/auth/reset-password', body: { token: 'SECRET123', password: 'a-brand-new-password' } })
+    expect(posts[0]).toEqual({ url: '/api/v1/auth/reset-password', body: { token: 'SECRET123', password: 'a-brand-new-password', keep_api_access: false } })
   })
 
   it('removes the token and verifies the email (verification link)', async () => {
@@ -254,7 +254,7 @@ describe('resetting a password', () => {
     show('/reset-password?token=T')
     const aside = screen.getByRole('complementary', { name: 'When you save it' })
     expect(aside).toHaveTextContent('signed out everywhere')
-    expect(aside).toHaveTextContent('API keys stop working')
+    expect(aside).toHaveTextContent('API keys and connected apps stop working')
   })
 
   it('leads to signing in once the password is changed', async () => {
@@ -262,6 +262,21 @@ describe('resetting a password', () => {
     await save()
     expect(await screen.findByRole('heading', { level: 1, name: 'Password updated' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
+  })
+
+  it('revokes API keys and connected apps unless people turn that off', async () => {
+    const posts = show('/reset-password?token=T')
+    const aside = screen.getByRole('complementary', { name: 'When you save it' })
+    const box = screen.getByRole('checkbox', { name: 'Revoke my API keys and disconnect my apps' })
+    expect(box).toBeChecked()
+    expect(box).toHaveAccessibleDescription(/someone else may have used your account/)
+    expect(aside).toHaveTextContent('API keys and connected apps stop working')
+    await userEvent.click(box)
+    expect(aside).toHaveTextContent('API keys and connected apps keep working')
+    expect(aside).toHaveTextContent('signed out everywhere')
+    await save()
+    expect(posts).toEqual([{ token: 'T', password: 'a-brand-new-password', keep_api_access: true }])
+    expect(await screen.findByRole('link', { name: 'API keys page' })).toHaveAttribute('href', '/api-keys')
   })
 
   it('offers a new link, not a dead form, when the address has no token', () => {

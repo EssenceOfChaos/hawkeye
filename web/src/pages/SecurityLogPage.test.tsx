@@ -112,3 +112,15 @@ describe('security log sentences', () => {
     expect(device(null)).toBeNull()
   })
 })
+
+describe('a password reset in the log', () => {
+  const reset = (details: LogEvent['details']) => sentence(ev({ action: 'account.password_reset', details }))
+
+  it('says which keys and connected apps it ended', () => {
+    expect(reset({ api_keys_revoked: 0, connected_apps_revoked: 0 })).toBe('Reset the password with an emailed link')
+    expect(reset({ api_keys_revoked: 2 })).toBe('Reset the password with an emailed link (and revoked 2 API keys)')
+    expect(reset({ api_keys_revoked: 0, connected_apps_revoked: 1 })).toBe('Reset the password with an emailed link (and revoked 1 connected app)')
+    expect(reset({ api_keys_revoked: 1, connected_apps_revoked: 2 })).toBe('Reset the password with an emailed link (and revoked 1 API key and 2 connected apps)')
+    expect(reset({ api_keys_revoked: 0, connected_apps_revoked: 0, api_access_kept: true })).toBe('Reset the password with an emailed link (and kept API keys and connected apps)')
+  })
+})

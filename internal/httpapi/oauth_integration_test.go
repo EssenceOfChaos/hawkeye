@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -237,6 +238,116 @@ func TestOAuthConnectUseRefreshAndDisconnect(t *testing.T) {
 	}
 	if status, body := tokenRequest(t, e, f, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {tok3["refresh_token"].(string)}}); status != 400 || body["error"] != "invalid_grant" {
 		t.Fatalf("%d %v", status, body)
+	}
+}
+
+// resetPassword resets a forgotten password through the emailed link, with any extra fields in the request.
+func resetPassword(t *testing.T, e *env, address string, extra map[string]any) {
+	t.Helper()
+	anon := e.newClient(t)
+	anon.call("POST", "/api/v1/auth/forgot-password", map[string]any{"email": address})
+	token := e.lastToken(t, address, "Reset")
+	body := map[string]any{"token": token, "password": "a-brand-new-password"}
+	maps.Copy(body, extra)
+	if r := anon.call("POST", "/api/v1/auth/reset-password", body); r.Status != 204 {
+		t.Fatalf("reset: %d %v", r.Status, r.Body)
+	}
+}
+
+func TestPasswordResetEndsConnectedApps(t *testing.T) {
+	e := newEnv(t, 1000)
+	f := newFlow(t, e, false, "read write")
+	connect := func(address string) (access, refresh string) {
+		c, org := e.register(t, address)
+		e.markVerified(t, address)
+		status, tok := exchange(t, e, f, codeFrom(t, consent(t, e, c, f, map[string]any{"organization_id": org, "access": "read"})))
+		if status != 200 {
+			t.Fatalf("connect: %d %v", status, tok)
+		}
+		if address == "owner@example.com" {
+			newKey(t, c, map[string]any{"name": "Script", "scope": "read"})
+		}
+		return tok["access_token"].(string), tok["refresh_token"].(string)
+	}
+	access, refresh := connect("owner@example.com")
+	otherAccess, otherRefresh := connect("other@example.com")
+
+	resetPassword(t, e, "owner@example.com", nil)
+
+	if status, body := tokenRequest(t, e, f, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}}); status != 400 || body["error"] != "invalid_grant" {
+		t.Errorf("refreshing after a reset: %d %v", status, body["error"])
+	}
+	if got := mcpStatus(t, e, access); got != 401 {
+		t.Errorf("the access token after a reset: %d", got)
+	}
+	// The log counts the key and the app separately: the app's access token is not an API key.
+	var keys, apps *int
+	if err := e.pool.QueryRow(t.Context(), `SELECT (details->>'api_keys_revoked')::int, (details->>'connected_apps_revoked')::int
+		FROM audit_events WHERE action = 'account.password_reset'`).Scan(&keys, &apps); err != nil {
+		t.Fatal(err)
+	}
+	if keys == nil || *keys != 1 || apps == nil || *apps != 1 {
+		t.Errorf("logged: %v keys, %v apps, want 1 and 1", deref(keys), deref(apps))
+	}
+	// Someone else's connection is untouched.
+	if got := mcpStatus(t, e, otherAccess); got != 200 {
+		t.Errorf("another person's access token: %d", got)
+	}
+	if status, body := tokenRequest(t, e, f, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {otherRefresh}}); status != 200 {
+		t.Errorf("another person's refresh: %d %v", status, body["error"])
+	}
+}
+
+func deref(n *int) any {
+	if n == nil {
+		return "no"
+	}
+	return *n
+}
+
+func TestPasswordResetCancelsAnApprovedConnection(t *testing.T) {
+	e := newEnv(t, 1000)
+	owner, org := e.register(t, "owner@example.com")
+	e.markVerified(t, "owner@example.com")
+	f := newFlow(t, e, false, "read")
+	// Approved, but the app hasn't exchanged its code yet when the password is reset.
+	code := codeFrom(t, consent(t, e, owner, f, map[string]any{"organization_id": org, "access": "read"}))
+	resetPassword(t, e, "owner@example.com", nil)
+	if status, body := exchange(t, e, f, code); status != 400 || body["error"] != "invalid_grant" {
+		t.Fatalf("exchanging a code approved before the reset: %d %v", status, body["error"])
+	}
+}
+
+func TestPasswordResetCanKeepKeysAndConnectedApps(t *testing.T) {
+	e := newEnv(t, 1000)
+	owner, org := e.register(t, "owner@example.com")
+	e.markVerified(t, "owner@example.com")
+	f := newFlow(t, e, false, "read")
+	_, tok := exchange(t, e, f, codeFrom(t, consent(t, e, owner, f, map[string]any{"organization_id": org, "access": "read"})))
+	_, key := newKey(t, owner, map[string]any{"name": "Script", "scope": "read"})
+
+	resetPassword(t, e, "owner@example.com", map[string]any{"keep_api_access": true})
+
+	if r := e.keyClient(t, key).call("GET", "/api/v1/monitors", nil); r.Status != 200 {
+		t.Errorf("the key: %d", r.Status)
+	}
+	if got := mcpStatus(t, e, tok["access_token"].(string)); got != 200 {
+		t.Errorf("the app's access token: %d", got)
+	}
+	if status, body := tokenRequest(t, e, f, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {tok["refresh_token"].(string)}}); status != 200 {
+		t.Errorf("the app's refresh: %d %v", status, body["error"])
+	}
+	// Sessions always end, whatever was chosen, and the log says what was kept.
+	if r := owner.call("GET", "/api/v1/auth/me", nil); r.Status != 401 {
+		t.Errorf("the old session: %d", r.Status)
+	}
+	var kept bool
+	if err := e.pool.QueryRow(t.Context(), `SELECT COALESCE((details->>'api_access_kept')::boolean, false) FROM audit_events
+		WHERE action = 'account.password_reset'`).Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	if !kept {
+		t.Error("the log doesn't say access was kept")
 	}
 }
 

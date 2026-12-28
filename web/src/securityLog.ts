@@ -84,8 +84,11 @@ export const sentences: Record<string, (e: LogEvent) => string> = {
     return n > 0 ? `Changed the password and signed out ${plural(n, 'other session')}` : 'Changed the password'
   },
   'account.password_reset': (e) => {
-    const n = Number(e.details.api_keys_revoked ?? 0)
-    return `Reset the password with an emailed link${n > 0 ? ` (and revoked ${plural(n, 'API key')})` : ''}`
+    if (e.details.api_access_kept) return 'Reset the password with an emailed link (and kept API keys and connected apps)'
+    const keys = Number(e.details.api_keys_revoked ?? 0)
+    const apps = Number(e.details.connected_apps_revoked ?? 0)
+    const revoked = [keys > 0 && plural(keys, 'API key'), apps > 0 && plural(apps, 'connected app')].filter(Boolean).join(' and ')
+    return `Reset the password with an emailed link${revoked && ` (and revoked ${revoked})`}`
   },
   'account.email_verified': () => 'Confirmed the email address',
   'account.two_factor_enabled': () => 'Turned on two-factor sign-in',

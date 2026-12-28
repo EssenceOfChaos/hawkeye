@@ -85,8 +85,8 @@ more only: a shorter secret could appear in a summary that quotes it.
     (`docs/operations.md`). There is no SMS option. Codes are checked with one 30-second step of tolerance either way, so a code stays valid for
     about 90 seconds unless it is used.
 21. **OAuth lets an app keep access for up to 30 days without the person present** (`docs/security.md#oauth`). Refresh tokens rotate and a
-    reused one ends the connection, but a stolen refresh token used before the real client uses it works until the person disconnects the app (the
-    API keys page lists connected apps, and every new connection is emailed). Clients are registered by hand: a leaked client secret lets someone
+    reused one ends the connection, but a stolen refresh token used before the real client uses it works until the person disconnects the app or resets their
+    password without choosing to keep connected apps (the API keys page lists connected apps, and every new connection is emailed). Clients are registered by hand: a leaked client secret lets someone
     exchange codes they also intercepted, which PKCE prevents, so the secret alone is not enough. There is no dynamic client registration yet, so
     only clients we register (Claude) can connect.
 22. **Sign in with Google, GitHub and X trusts the provider for the address** (`docs/security.md#sign-in-with-google-github-and-x`). A compromised

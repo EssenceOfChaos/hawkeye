@@ -7,7 +7,7 @@ Living document; extended each phase.
 - **Passwords:** Argon2id (64 MiB, t=3, p=2), PHC-encoded so parameters can be raised later. Max 128 chars bounds per-request cost.
 - **Login timing:** unknown accounts verify against a dummy hash; unknown, disabled and wrong-password cases return the same error.
 - **Tokens** (sessions, reset, verification): 256-bit random, stored only as SHA-256 hashes, single-use where applicable, with expiry. Reset/verification consumption is one atomic `UPDATE … RETURNING`, so concurrent redemption cannot succeed twice.
-- **Reset:** newest link only, revokes all sessions and API keys, response never reveals whether an account exists.
+- **Reset:** newest link only, always ends all sessions, and revokes API keys and connected apps (including a connection approved but not yet finished) unless the person chooses on the reset page to keep them (`keep_api_access`, recorded in the security log), response never reveals whether an account exists.
 - **Cookies/CSRF:** HTTP-only, SameSite=Lax, Secure in production, plus double-submit CSRF token on unsafe methods.
 - **Rate limiting:** per-IP on register/login/forgot/reset/verify/resend. `X-Forwarded-For` is ignored unless `TRUST_FORWARDED_FOR=true` (set only behind a trusted proxy), otherwise clients could spoof their IP.
 - **No per-account lockout** yet (it would enable lockout abuse); IP limits only.
@@ -209,7 +209,7 @@ An addition to email and password (`internal/socialauth`, `internal/auth/social.
 - **Requirement:** each member without it gets 7 days (from the later of the requirement and their joining); after that the organization refuses
   their session and their API keys (`apitokens.Authenticate`, so the MCP server too) until they set it up. Ownership can't be transferred to a
   member who would be shut out.
-- **Password reset doesn't bypass it:** a reset revokes sessions and keys, and the next sign-in still asks for a code.
+- **Password reset doesn't bypass it:** a reset ends sessions (and, by default, keys and connected apps), and the next sign-in still asks for a code.
 
 ## API keys
 
@@ -227,7 +227,7 @@ An addition to email and password (`internal/socialauth`, `internal/auth/social.
   (`SESSION_REQUIRED`) instead of falling back to any cookie that came along. That is why requests with a key can skip the CSRF check on routes
   open to keys: a browser never attaches that header across sites, and there is no CORS policy that would let a page set it.
 - **Lifetime:** 90 days by default, at most a year ahead, or no expiry when the person explicitly chooses it. A password reset revokes all of the
-  person's keys; a password change while signed in does not.
+  person's keys and connected apps unless they choose to keep them; a password change while signed in does not.
 - **Abuse:** 25 live keys per organization; 120 requests and 30 writes a minute per key (shared limiter), on top of per-IP limits; `DISABLE_API_KEYS`
   turns all keys off without affecting sessions (`docs/operations.md#api-key-abuse`).
 
@@ -243,7 +243,7 @@ An addition to email and password (`internal/socialauth`, `internal/auth/social.
   issued. **Refresh tokens** are hashed and rotate; reuse revokes the connection. Client secrets are hashed.
 - **Access tokens** are API tokens (hashed, an hour long) that only `/mcp` accepts, with the same per-person, per-organization authority,
   two-factor requirement and budgets as API keys, so an assistant's token can't be replayed against the wider REST API. Revoking a connection,
-  removing the member, or `DISABLE_API_KEYS` ends them at once.
+  resetting a forgotten password (unless the person keeps them), removing the member, or `DISABLE_API_KEYS` ends them at once.
 
 ## MCP server
 

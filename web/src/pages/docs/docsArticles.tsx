@@ -1127,7 +1127,8 @@ curl -X POST https://hawkeye.observer/api/v1/monitors/<monitor-id>/resume \\
       <p>
         Keys expire after 90 days unless you choose 30 days, a year, a date of your own, or no expiry. HawkEye emails you a week before a key expires and
         again when it does. An expired key can’t be extended: create a new one and replace it. Revoke a key on the API keys page at any time; it stops
-        working at once. Resetting a forgotten password also revokes your keys, in case someone else made them.
+        working at once. Resetting a forgotten password also revokes your keys and disconnects your connected apps (such as Claude),
+        in case someone else added them. If you only forgot it, you can choose to keep them on the reset page.
       </p>
 
       <h2 id="errors">Errors and limits</h2>

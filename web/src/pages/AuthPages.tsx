@@ -261,6 +261,7 @@ export function ResetPasswordPage() {
   const token = useTokenFromUrl()
   const { error, busy, run } = useSubmit()
   const [password, setPassword] = useState('')
+  const [revoke, setRevoke] = useState(true)
   const [done, setDone] = useState(false)
   // No token (the page was reloaded, or the address was cut short) or one the server refused: a form here could never work.
   const deadLink = !token || error?.code === 'INVALID_TOKEN'
@@ -268,7 +269,7 @@ export function ResetPasswordPage() {
   function onSubmit(e: SubmitEvent) {
     e.preventDefault()
     void run(async () => {
-      await api('POST', '/auth/reset-password', { token, password })
+      await api('POST', '/auth/reset-password', { token, password, keep_api_access: !revoke })
       setDone(true)
     })
   }
@@ -280,6 +281,7 @@ export function ResetPasswordPage() {
         {done
           ? <p role="status">Sign in with your new password. You’ve been signed out everywhere else.</p>
           : <p role="alert">A reset link works once, for 1 hour, and only the newest one works. If you reloaded this page, open the link in the email again.</p>}
+        {done && !revoke && <p>Your API keys and connected apps still work. Check that you know them all on the <Link to="/api-keys">API keys page</Link>.</p>}
         <p>{done ? <Link className="button primary auth-action" to="/login">Sign in</Link> : <Link className="button primary auth-action" to="/forgot-password">Get a new link</Link>}</p>
       </section>
     )
@@ -292,11 +294,18 @@ export function ResetPasswordPage() {
         <form onSubmit={onSubmit}>
           <PasswordField label="New password" autoComplete="new-password" required minLength={10} maxLength={128}
             hint="At least 10 characters." value={password} onChange={(e) => setPassword(e.target.value)} error={error?.fields.password} />
+          <div className="field auth-check">
+            <label>
+              <input type="checkbox" checked={revoke} aria-describedby="revoke-hint" onChange={(e) => setRevoke(e.target.checked)} />
+              Revoke my API keys and disconnect my apps
+            </label>
+            <span id="revoke-hint" className="hint">Leave this on if someone else may have used your account. If you only forgot your password, you can turn it off.</span>
+          </div>
           <FormError error={error} />
           <button type="submit" disabled={busy}>Update password</button>
         </form>
       </section>
-      <ResetPasswordAside />
+      <ResetPasswordAside keepAccess={!revoke} />
     </div>
   )
 }

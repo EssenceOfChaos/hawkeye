@@ -68,11 +68,13 @@ export function ForgotPasswordAside() {
 }
 
 /** What saving a new password does (ResetPassword in internal/auth/service.go), said before people press the button. */
-export function ResetPasswordAside() {
+export function ResetPasswordAside({ keepAccess }: { keepAccess: boolean }) {
   return (
     <Aside title="When you save it" pose="check" points={[
       { icon: ArrowRightStartOnRectangleIcon, title: 'You’re signed out everywhere', text: 'Sign in again with the new password on each device.' },
-      { icon: CommandLineIcon, title: 'Your API keys stop working', text: 'In case someone else made them. Create new ones for any scripts that use them.' },
+      keepAccess
+        ? { icon: CommandLineIcon, title: 'Your API keys and connected apps keep working', text: 'After you sign in, check on the API keys page that you know them all.' }
+        : { icon: CommandLineIcon, title: 'Your API keys and connected apps stop working', text: 'In case someone else added them. Create new keys for your scripts, and connect apps such as Claude again.' },
       { icon: DevicePhoneMobileIcon, title: 'Two-factor sign-in stays on', text: 'If you use it, you still need your code or a recovery code.' },
     ]} />
   )
