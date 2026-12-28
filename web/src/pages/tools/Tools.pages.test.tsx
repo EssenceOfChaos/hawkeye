@@ -237,6 +237,40 @@ describe('SslCheckerPage', () => {
     expect(trackEvent).toHaveBeenCalledWith('tool_result', { tool: 'ssl-certificate-checker', status: 'valid' }) // never the domain itself
   })
 
+  it('shows a report marked as a sample until a check answers', async () => {
+    const user = userEvent.setup()
+    stubChecker(ok(report))
+    renderPage(<SslCheckerPage />)
+    const sample = screen.getByRole('figure', { name: /^Sample/ })
+    expect(within(sample).getByText('Certificate is valid')).toBeInTheDocument()
+    expect(within(sample).queryByRole('heading')).not.toBeInTheDocument() // nothing in it is a result
+    await user.type(screen.getByLabelText('Domain name'), 'example.com')
+    await user.click(screen.getByRole('button', { name: 'Check certificate' }))
+    await screen.findByRole('heading', { name: 'Certificate is valid' })
+    expect(screen.queryByRole('figure')).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(/^example\.com: Certificate is valid$/)
+  })
+
+  it('says how each of the three things a browser checks turned out', async () => {
+    const user = userEvent.setup()
+    let answer = ok(report)
+    stubChecker(() => answer())
+    renderPage(<SslCheckerPage />)
+    await user.type(screen.getByLabelText('Domain name'), 'example.com')
+    const lines = async () => {
+      await user.click(screen.getByRole('button', { name: 'Check certificate' }))
+      const list = await screen.findByRole('list', { name: 'What browsers check' })
+      return within(list).getAllByRole('listitem').map((li) => li.querySelector('strong')!.textContent)
+    }
+    expect(await lines()).toEqual(['In date', 'Issued for this name', 'Trusted by browsers'])
+    answer = ok({ ...report, status: 'expiring', days_remaining: 9 })
+    expect(await lines()).toEqual(['Expires soon', 'Issued for this name', 'Trusted by browsers'])
+    answer = ok({ ...report, status: 'expired', days_remaining: -10, trusted: false })
+    expect(await lines()).toEqual(['Out of date', 'Issued for this name', 'Not trusted by browsers'])
+    answer = ok({ ...report, status: 'invalid', hostname_match: false, certificate: { ...report.certificate, not_before: '2026-06-09T00:00:00Z' } })
+    expect(await lines()).toEqual(['Not valid yet', 'Issued for another name', 'Trusted by browsers'])
+  })
+
   it('shows no connection details for a certificate that did not verify', async () => {
     const user = userEvent.setup()
     const { tls_version: _v, cipher_suite: _c, ...unverified } = report
@@ -663,6 +697,27 @@ describe('SecurityHeadersPage', () => {
     expect(JSON.parse(post.init?.body as string)).toEqual({ host: 'https://example.com/account' })
     expect(trackEvent).toHaveBeenCalledWith('tool_use', { tool: 'security-headers-checker' })
     expect(trackEvent).toHaveBeenCalledWith('tool_result', { tool: 'security-headers-checker', status: 'C' }) // never the site
+  })
+
+  it('shows a report marked as a sample until a check answers', async () => {
+    stubHeaders(ok(headerReport))
+    renderPage(<SecurityHeadersPage />)
+    const sample = screen.getByRole('figure', { name: /^Sample/ })
+    expect(within(sample).getByText('yoursite.example scores C')).toBeInTheDocument()
+    expect(within(sample).getByText('4 of 6 security headers set well.')).toBeInTheDocument() // four points: a C, as the page explains the grade
+    expect(within(sample).queryByRole('heading')).not.toBeInTheDocument()
+  })
+
+  it('lists the headers that need work first, and puts nothing but the outcome in the announcement', async () => {
+    stubHeaders(ok(headerReport))
+    await checkHeaders()
+    await screen.findByRole('heading', { name: 'example.com scores C' })
+    const results = [...document.querySelectorAll('[data-graded] li')].map((li) => /audit-(\w+)/.exec(li.className.replace('audit-part', ''))![1])
+    expect(results).toHaveLength(6)
+    const order = ['bad', 'warn', 'good']
+    expect(results).toEqual([...results].sort((a, b) => order.indexOf(a) - order.indexOf(b)))
+    expect(screen.getByRole('status')).toHaveTextContent(/^example\.com scores C$/)
+    expect(screen.queryByRole('figure')).not.toBeInTheDocument()
   })
 
   it('explains a site read over plain http, a redirect and an error page', async () => {

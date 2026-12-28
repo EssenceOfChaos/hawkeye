@@ -1,12 +1,19 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { BuildingLibraryIcon, CalendarDaysIcon, CommandLineIcon, DocumentCheckIcon, GlobeAltIcon, IdentificationIcon, LinkIcon, ShieldCheckIcon } from '@heroicons/react/24/outline'
 import { api, ApiError, type SslReport } from '../../api'
 import { trackEvent } from '../../analytics'
 import { Alert } from '../../components/Alert'
+import { Appear } from '../../components/Appear'
 import { CodeBlock } from '../../components/CodeBlock'
 import { Field } from '../../components/Field'
+import { ToolBusy, ToolResult, ToolSample } from '../../components/ToolResult'
 import { ToolShell } from '../../components/ToolShell'
+import { grow } from '../../motion'
+import { SAMPLE_CERTIFICATE } from '../../tools/sampleChecks'
+import { siteHost } from '../../tools/securityReport'
 import { useHostParam } from '../../tools/useHostParam'
 import { useToolUse } from '../../tools/useToolTracking'
+import { validityUsed } from '../../tools/validity'
 
 const HEADLINE: Record<SslReport['status'], string> = {
   valid: 'Certificate is valid',
@@ -27,12 +34,87 @@ function daysText(days: number): string {
   return `${days} day${days === 1 ? '' : 's'} left`
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Row({ label, wide, children }: { label: string; wide?: boolean; children: React.ReactNode }) {
   return (
-    <div>
+    <div className={wide ? 'is-wide' : undefined}>
       <dt>{label}</dt>
       <dd>{children}</dd>
     </div>
+  )
+}
+
+/** How much of the certificate's life is used up, between its two dates. */
+function Validity({ r }: { r: SslReport }) {
+  const used = useRef<HTMLSpanElement>(null)
+  const { not_before: from, not_after: until } = r.certificate
+  useEffect(() => {
+    if (used.current) grow(used.current)
+  }, [])
+  return (
+    <div className={`validity validity-${r.status}`}>
+      <div className="validity-bar" aria-hidden="true"><span ref={used} style={{ width: `${validityUsed(from, until, r.checked_at) * 100}%` }} /></div>
+      <dl>
+        <Row label="Valid from">{date(from)}</Row>
+        <Row label="Valid until">{date(until)}</Row>
+      </dl>
+    </div>
+  )
+}
+
+type Line = { tone: 'good' | 'warn' | 'bad'; title: string; detail: string }
+const MARK: Record<Line['tone'], string> = { good: '✔', warn: '⚠', bad: '✖' }
+
+function dates(r: SslReport): Line {
+  if (Date.parse(r.certificate.not_before) > Date.parse(r.checked_at)) return { tone: 'bad', title: 'Not valid yet', detail: 'Its start date is still to come.' }
+  if (r.status === 'expired') return { tone: 'bad', title: 'Out of date', detail: 'Browsers warn every visitor until it is renewed.' }
+  if (r.status === 'expiring') return { tone: 'warn', title: 'Expires soon', detail: 'Renew it now, before browsers start to warn visitors.' }
+  return { tone: 'good', title: 'In date', detail: 'It is between its start and end dates.' }
+}
+
+/** The three things a browser checks, in the order the page explains them. */
+const browserChecks = (r: SslReport): Line[] => [
+  dates(r),
+  r.hostname_match
+    ? { tone: 'good', title: 'Issued for this name', detail: `It covers ${r.host}.` }
+    : { tone: 'bad', title: 'Issued for another name', detail: `It doesn’t cover ${r.host}.` },
+  r.trusted
+    ? { tone: 'good', title: 'Trusted by browsers', detail: 'Its chain leads to an authority browsers know.' }
+    : { tone: 'bad', title: 'Not trusted by browsers', detail: 'Its chain doesn’t lead to an authority browsers know.' },
+]
+
+function Verdict({ r, heading: Heading }: { r: SslReport; heading: 'h2' | 'p' }) {
+  return (
+    <>
+      <div className={`tool-status ssl-${r.status}`}>
+        <span aria-hidden="true">{r.status === 'valid' ? '✔' : r.status === 'expiring' ? '⚠' : '✖'}</span>
+        <div>
+          <Heading className="tool-status-title" id={Heading === 'h2' ? 'ssl-result-h' : undefined}>{HEADLINE[r.status]}</Heading>
+          <p className="mono">{r.host} · {daysText(r.days_remaining)}</p>
+        </div>
+      </div>
+      <Validity r={r} />
+    </>
+  )
+}
+
+const checksOf = (r: SslReport) => browserChecks(r).map(({ tone, title, detail }) => (
+  <li key={title} className={`audit-part audit-${tone}`}>
+    <span className="audit-icon" aria-hidden="true">{MARK[tone]}</span>
+    <div>
+      <strong>{title}</strong>
+      <p>{detail}</p>
+    </div>
+  </li>
+))
+
+function Sample() {
+  return (
+    <ToolSample caption="Sample result for a made-up site.">
+      <div className="card tool-report">
+        <Verdict r={SAMPLE_CERTIFICATE} heading="p" />
+        <ul className="audit-parts">{checksOf(SAMPLE_CERTIFICATE)}</ul>
+      </div>
+    </ToolSample>
   )
 }
 
@@ -42,14 +124,7 @@ function Report({ r }: { r: SslReport }) {
   const warnings = r.problems.filter((p) => p.severity === 'warning')
   return (
     <section className="card tool-report" aria-labelledby="ssl-result-h">
-      <div className={`tool-status ssl-${r.status}`}>
-        <span aria-hidden="true">{r.status === 'valid' ? '✔' : r.status === 'expiring' ? '⚠' : '✖'}</span>
-        <div>
-          <h2 id="ssl-result-h">{HEADLINE[r.status]}</h2>
-          <p className="mono">{r.host} · {daysText(r.days_remaining)}</p>
-        </div>
-      </div>
-
+      <Verdict r={r} heading="h2" />
       {r.problems.length > 0 && (
         <ul className="ssl-problems">
           {[...errors, ...warnings].map((p) => (
@@ -61,22 +136,15 @@ function Report({ r }: { r: SslReport }) {
         </ul>
       )}
 
+      <Appear as="ul" className="audit-parts" label="What browsers check">{checksOf(r)}</Appear>
+
       <dl className="tool-details">
         <Row label="Issued to">{c.subject_name}{c.subject_org && <span className="hint"> · {c.subject_org}</span>}</Row>
         <Row label="Issued by">{c.issuer_name}{c.issuer_org && c.issuer_org !== c.issuer_name && <span className="hint"> · {c.issuer_org}</span>}</Row>
-        <Row label="Valid from">{date(c.not_before)}</Row>
-        <Row label="Valid until">{date(c.not_after)}</Row>
-        <Row label="Trusted by browsers">{r.trusted ? 'Yes' : 'No'}</Row>
-        <Row label="Name matches">{r.hostname_match ? 'Yes' : 'No'}</Row>
-        <Row label="Covers">
+        <Row label="Covers" wide>
           <span className="mono">{c.dns_names.join(', ') || '—'}</span>
           {c.dns_names_truncated && <span className="hint"> and more</span>}
         </Row>
-        <Row label="Public key">{c.key_algorithm}{c.key_bits ? ` ${c.key_bits}-bit` : ''}</Row>
-        <Row label="Signature">{c.signature_algorithm}</Row>
-        {r.tls_version && <Row label="Connection">{r.tls_version}, {r.cipher_suite}</Row>}
-        <Row label="SHA-256 fingerprint"><span className="mono ssl-fp">{c.sha256_fingerprint.match(/.{2}/g)?.join(':')}</span></Row>
-        <Row label="Serial number"><span className="mono ssl-fp">{c.serial_number}</span></Row>
       </dl>
 
       {r.chain.length > 0 && (
@@ -92,6 +160,16 @@ function Report({ r }: { r: SslReport }) {
           </ol>
         </details>
       )}
+      <details className="explain">
+        <summary>Technical details</summary>
+        <dl className="tool-details">
+          <Row label="Public key">{c.key_algorithm}{c.key_bits ? ` ${c.key_bits}-bit` : ''}</Row>
+          <Row label="Signature">{c.signature_algorithm}</Row>
+          {r.tls_version && <Row label="Connection">{r.tls_version}, {r.cipher_suite}</Row>}
+          <Row label="SHA-256 fingerprint" wide><span className="mono ssl-fp">{c.sha256_fingerprint.match(/.{2}/g)?.join(':')}</span></Row>
+          <Row label="Serial number"><span className="mono ssl-fp">{c.serial_number}</span></Row>
+        </dl>
+      </details>
       <p className="hint">Checked {new Date(r.checked_at).toLocaleString()}. Results may be up to a minute old.</p>
     </section>
   )
@@ -101,6 +179,7 @@ export function SslCheckerPage() {
   const used = useToolUse('ssl-certificate-checker')
   const [host, setHost] = useState(useHostParam())
   const [busy, setBusy] = useState(false)
+  const [asked, setAsked] = useState('')
   const [report, setReport] = useState<SslReport | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -108,6 +187,7 @@ export function SslCheckerPage() {
     e.preventDefault()
     if (busy) return
     used()
+    setAsked(siteHost(host))
     setBusy(true)
     setError(null)
     try {
@@ -122,6 +202,9 @@ export function SslCheckerPage() {
     }
   }
 
+  let announcement = ''
+  if (busy) announcement = `Checking ${asked}…`
+  else if (report) announcement = `${report.host}: ${HEADLINE[report.status]}`
   const needsAttention = report !== null && report.status !== 'valid'
   return (
     <ToolShell
@@ -132,52 +215,42 @@ export function SslCheckerPage() {
         heading: needsAttention ? 'Do not be caught out by the next expiry' : 'Get warned before it expires',
         text: 'HawkEye emails you 30, 14, 7 and 1 days before an HTTPS certificate expires, on every plan, and tells you if the site itself goes down. Add the address once and it keeps watching.',
       }}
+      form={(
+        <form className="card" onSubmit={onSubmit} noValidate aria-labelledby="ssl-form-h">
+          <h2 id="ssl-form-h">Check an SSL certificate</h2>
+          <Field
+            label="Domain name"
+            type="text"
+            inputMode="url"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="example.com"
+            value={host}
+            onChange={(e) => setHost(e.target.value)}
+            hint="A public website, for example example.com. We connect on the standard HTTPS port (443)."
+          />
+          <button type="submit" disabled={busy || host.trim() === ''}>{busy ? 'Checking…' : 'Check certificate'}</button>
+        </form>
+      )}
+      result={(
+        <ToolResult busy={busy} announcement={announcement}>
+          {!busy && !error && !report && <Sample />}
+          {busy && <ToolBusy host={asked} doing="Connecting to the server…" />}
+          {error && !busy && <Alert>{error}</Alert>}
+          {report && !busy && <Report r={report} />}
+        </ToolResult>
+      )}
     >
-      <form className="card" onSubmit={onSubmit} noValidate aria-labelledby="ssl-form-h">
-        <h2 id="ssl-form-h">Check an SSL certificate</h2>
-        <Field
-          label="Domain name"
-          type="text"
-          inputMode="url"
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          placeholder="example.com"
-          value={host}
-          onChange={(e) => setHost(e.target.value)}
-          hint="A public website, for example example.com. We connect on the standard HTTPS port (443)."
-        />
-        <button type="submit" disabled={busy || host.trim() === ''}>{busy ? 'Checking…' : 'Check certificate'}</button>
-      </form>
-
-      <div aria-live="polite">
-        {busy && <p role="status"><span className="d-loading d-loading-spinner d-loading-sm" aria-hidden="true" /> Connecting to the server…</p>}
-        {error && <Alert>{error}</Alert>}
-        {report && !busy && <Report r={report} />}
-      </div>
-
       <section aria-labelledby="ssl-what-h">
         <h2 id="ssl-what-h">What this SSL checker tests</h2>
-        <p>
-          The checker opens a secure connection to the domain on port 443, reads the certificate the server presents, and checks it the way a browser would:
-          that it is within its dates, that it was issued for this name, and that its chain leads to an authority browsers trust. It reads the certificate and
-          disconnects; it does not load the website or look at its pages.
-        </p>
-        <details className="explain">
-          <summary>What do the results mean?</summary>
-          <p>
-            <strong>Valid</strong> means more than 30 days remain and nothing is wrong. <strong>Expires soon</strong> means 30 days or fewer remain: renew it now.
-            <strong> Expired</strong> means browsers show a full-page warning to every visitor. <strong>Has a problem</strong> means the certificate is in date but
-            browsers would still object: it was issued for a different name, comes from an authority browsers do not trust, is self-signed, or is not valid yet.
-          </p>
-        </details>
-        <details className="explain">
-          <summary>Why do certificates expire so often now?</summary>
-          <p>
-            Publicly trusted certificates are being made shorter-lived. Since March 15, 2026 they can last at most 200 days, and the maximum falls to 47 days
-            in 2029. Most sites renew automatically, but automatic renewal can fail silently, so watching the expiry date is still worth doing.
-          </p>
-        </details>
+        <p>The checker opens a secure connection to the domain on port 443, reads the certificate the server presents, and checks it the way a browser would:</p>
+        <ul className="tool-points">
+          <li><CalendarDaysIcon aria-hidden="true" /><div><strong>Its dates:</strong> that it has started and hasn’t expired.</div></li>
+          <li><IdentificationIcon aria-hidden="true" /><div><strong>Its name:</strong> that it was issued for the domain you typed.</div></li>
+          <li><ShieldCheckIcon aria-hidden="true" /><div><strong>Its chain:</strong> that it leads to an authority browsers trust.</div></li>
+        </ul>
+        <p>It reads the certificate and disconnects; it does not load the website or look at its pages.</p>
         <details className="explain">
           <summary>The checker says it cannot connect or find the domain</summary>
           <p>
@@ -187,35 +260,76 @@ export function SslCheckerPage() {
         </details>
       </section>
 
-      <section aria-labelledby="ssl-about-h">
-        <h2 id="ssl-about-h">What is an SSL certificate?</h2>
-        <p>
-          An SSL certificate proves that a website is the one named in the address bar, and lets the browser and the site encrypt what they send each other. It is
-          issued for one or more names by a certificate authority, and works only until its expiration date. The modern version of SSL is called TLS, so an SSL
-          certificate and a TLS certificate are the same thing.
-        </p>
+      <section aria-labelledby="ssl-mean-h">
+        <h2 id="ssl-mean-h">What the results mean</h2>
+        <ul className="tool-points tool-points-pairs">
+          <li className="audit-good"><span className="audit-icon" aria-hidden="true">✔</span><div><strong>Valid:</strong> more than 30 days remain and nothing is wrong.</div></li>
+          <li className="audit-warn"><span className="audit-icon" aria-hidden="true">⚠</span><div><strong>Expires soon:</strong> 30 days or fewer remain. Renew it now.</div></li>
+          <li className="audit-bad"><span className="audit-icon" aria-hidden="true">✖</span><div><strong>Expired:</strong> browsers show a full-page warning to every visitor.</div></li>
+          <li className="audit-bad">
+            <span className="audit-icon" aria-hidden="true">✖</span>
+            <div>
+              <strong>Has a problem:</strong> it is in date but browsers would still object. It was issued for a different name, comes from an authority they do
+              not trust, is self-signed, or is not valid yet.
+            </div>
+          </li>
+        </ul>
       </section>
 
-      <section aria-labelledby="ssl-chain-h">
-        <h2 id="ssl-chain-h">What is an SSL certificate chain?</h2>
-        <p>
-          Browsers don’t know your certificate, but they do know a list of trusted authorities, called roots. The chain links the two: your certificate is signed by
-          an intermediate certificate, which is signed by a root. Your server has to send its own certificate and the intermediate.
-        </p>
-        <p>
-          When the intermediate is missing, some browsers find it themselves and others show a warning, so the site can work for you and fail for a visitor. To
-          fix it, install the full chain file from your certificate provider, often named <span className="mono">fullchain.pem</span>.
-        </p>
-      </section>
+      <div className="tool-pair">
+        <section aria-labelledby="ssl-about-h">
+          <h2 id="ssl-about-h">What is an SSL certificate?</h2>
+          <p>
+            An SSL certificate proves that a website is the one named in the address bar, and lets the browser and the site encrypt what they send each other. It
+            is issued for one or more names by a certificate authority, and works only until its expiration date.
+          </p>
+          <p>The modern version of SSL is called TLS, so an SSL certificate and a TLS certificate are the same thing.</p>
+          <details className="explain">
+            <summary>Why do certificates expire so often now?</summary>
+            <p>
+              Publicly trusted certificates are being made shorter-lived. Since March 15, 2026 they can last at most 200 days, and the maximum falls to 47 days
+              in 2029. Most sites renew automatically, but automatic renewal can fail silently, so watching the expiry date is still worth doing.
+            </p>
+          </details>
+        </section>
+
+        <section aria-labelledby="ssl-chain-h">
+          <h2 id="ssl-chain-h">What is an SSL certificate chain?</h2>
+          <p>Browsers don’t know your certificate, but they do know a list of trusted authorities, called roots. The chain links the two:</p>
+          <ol className="chain-steps">
+            <li><DocumentCheckIcon aria-hidden="true" /><div><strong>Your certificate</strong> is signed by the intermediate. Your server sends it.</div></li>
+            <li><LinkIcon aria-hidden="true" /><div><strong>The intermediate certificate</strong> is signed by the root. Your server has to send it too.</div></li>
+            <li><BuildingLibraryIcon aria-hidden="true" /><div><strong>The root</strong> is already in the browser.</div></li>
+          </ol>
+          <p>
+            When the intermediate is missing, some browsers find it themselves and others show a warning, so the site can work for you and fail for a visitor. To
+            fix it, install the full chain file from your certificate provider, often named <span className="mono">fullchain.pem</span>.
+          </p>
+        </section>
+      </div>
 
       <section aria-labelledby="ssl-manual-h">
         <h2 id="ssl-manual-h">How to check an SSL certificate yourself</h2>
-        <p>
-          In Chrome, open the site and click the icon to the left of the address, then <strong>Connection is secure</strong>, then{' '}
-          <strong>Certificate is valid</strong>. You see who issued the certificate and its expiration date.
-        </p>
-        <p>On the command line, OpenSSL shows the same. Replace both names with yours:</p>
-        <CodeBlock>{OPENSSL}</CodeBlock>
+        <ul className="tool-points tool-points-pairs">
+          <li>
+            <GlobeAltIcon aria-hidden="true" />
+            <div>
+              <h3>In Chrome</h3>
+              <p>
+                Open the site and click the icon to the left of the address, then <strong>Connection is secure</strong>, then{' '}
+                <strong>Certificate is valid</strong>. You see who issued the certificate and its expiration date.
+              </p>
+            </div>
+          </li>
+          <li>
+            <CommandLineIcon aria-hidden="true" />
+            <div>
+              <h3>On the command line</h3>
+              <p>OpenSSL shows the same. Replace both names with yours:</p>
+              <CodeBlock>{OPENSSL}</CodeBlock>
+            </div>
+          </li>
+        </ul>
       </section>
     </ToolShell>
   )

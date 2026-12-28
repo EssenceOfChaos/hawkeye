@@ -1,13 +1,19 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { CodeBracketIcon, DocumentMagnifyingGlassIcon, EyeSlashIcon, LockClosedIcon, VideoCameraIcon, WindowIcon } from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
 import { api, ApiError, type HeaderFinding, type HeaderReport } from '../../api'
 import { trackEvent } from '../../analytics'
 import { Alert } from '../../components/Alert'
+import { Appear } from '../../components/Appear'
 import { CodeBlock } from '../../components/CodeBlock'
 import { CodeTab, CodeTabs } from '../../components/CodeTabs'
 import { Field } from '../../components/Field'
+import { ToolBusy, ToolResult, ToolSample } from '../../components/ToolResult'
 import { ToolShell } from '../../components/ToolShell'
+import { pop } from '../../motion'
 import { HEADER_ADVICE } from '../../tools/headerAdvice'
+import { SAMPLE_HEADERS } from '../../tools/sampleChecks'
+import { siteHost } from '../../tools/securityReport'
 import { useHostParam } from '../../tools/useHostParam'
 import { useToolUse } from '../../tools/useToolTracking'
 
@@ -27,6 +33,11 @@ Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
 Header always set Content-Security-Policy-Report-Only "default-src 'self'"`
 
 const ICON: Record<HeaderFinding['result'], string> = { pass: '✔', warn: '⚠', fail: '✖', info: 'ℹ' }
+/** The website audit's colors for the same meanings (index.css). */
+const TONE: Record<HeaderFinding['result'], string> = { pass: 'good', warn: 'warn', fail: 'bad', info: 'none' }
+/** What needs work first. */
+const RANK: Record<HeaderFinding['result'], number> = { fail: 0, warn: 1, info: 2, pass: 3 }
+const worstFirst = (findings: HeaderFinding[]) => [...findings].sort((a, b) => RANK[a.result] - RANK[b.result])
 const LABEL: Record<HeaderFinding['result'], string> = { pass: 'Good', warn: 'Could be better', fail: 'Missing or ineffective', info: 'Note' }
 
 function gradeTone(g: HeaderReport['grade']): 'valid' | 'expiring' | 'expired' {
@@ -39,13 +50,13 @@ function Finding({ f }: { f: HeaderFinding }) {
   const advice = HEADER_ADVICE[f.id]
   const suggest = advice?.example && (f.result === 'fail' || f.result === 'warn' || (f.id === 'xss_protection' && f.result === 'info'))
   return (
-    <li className={`header-finding header-${f.result}`}>
-      <span className="header-icon" aria-hidden="true">{ICON[f.result]}</span>
+    <li className={`audit-part audit-${TONE[f.result]}`}>
+      <span className="audit-icon" aria-hidden="true">{ICON[f.result]}</span>
       <div>
         <h4>
-          {advice?.title ?? f.header} <span className="hint mono">{f.header}</span>
-          <span className="sr-only"> · {LABEL[f.result]}</span>
+          {advice?.title ?? f.header}<span className="sr-only"> · {LABEL[f.result]}</span>
         </h4>
+        <p className="header-name mono">{f.header}</p>
         <p>{f.detail}</p>
         {f.value && <p className="header-value mono">{f.value}</p>}
         {suggest && <p className="hint">For example: <span className="mono">{advice.example}</span></p>}
@@ -54,19 +65,52 @@ function Finding({ f }: { f: HeaderFinding }) {
   )
 }
 
-function Result({ r }: { r: HeaderReport }) {
-  const graded = r.findings.filter((f) => f.graded)
-  const others = r.findings.filter((f) => !f.graded)
+/** The grade, and a segment for each of the six headers it is made from. */
+function Score({ r, heading: Heading }: { r: HeaderReport; heading: 'h2' | 'p' }) {
+  const grade = useRef<HTMLSpanElement>(null)
+  const graded = worstFirst(r.findings.filter((f) => f.graded)).reverse()
   const good = graded.filter((f) => f.result === 'pass').length
+  useEffect(() => {
+    if (grade.current) pop(grade.current)
+  }, [])
   return (
-    <section className="card tool-report" aria-labelledby="headers-result-h">
+    <>
       <div className={`tool-status ssl-${gradeTone(r.grade)}`}>
-        <span className="header-grade" aria-hidden="true">{r.grade}</span>
+        <span className="header-grade" aria-hidden="true" ref={grade}>{r.grade}</span>
         <div>
-          <h2 id="headers-result-h">{r.host} scores {r.grade}</h2>
+          <Heading className="tool-status-title" id={Heading === 'h2' ? 'headers-result-h' : undefined}>{r.host} scores {r.grade}</Heading>
           <p>{good} of {graded.length} security headers set well.</p>
         </div>
       </div>
+      <div className="score-bar" aria-hidden="true">{graded.map((f) => <span key={f.id} className={`score-${TONE[f.result]}`} />)}</div>
+    </>
+  )
+}
+
+function Sample() {
+  return (
+    <ToolSample caption="Sample result for a made-up site. Yours also shows what each header is set to and what to add.">
+      <div className="card tool-report">
+        <Score r={SAMPLE_HEADERS} heading="p" />
+        <ul className="audit-parts header-sample">
+          {worstFirst(SAMPLE_HEADERS.findings).map((f) => (
+            <li key={f.id} className={`audit-part audit-${TONE[f.result]}`}>
+              <span className="audit-icon" aria-hidden="true">{ICON[f.result]}</span>
+              <div><strong>{HEADER_ADVICE[f.id].title}</strong><span className="sr-only"> · {LABEL[f.result]}</span></div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </ToolSample>
+  )
+}
+
+function Result({ r }: { r: HeaderReport }) {
+  const graded = worstFirst(r.findings.filter((f) => f.graded))
+  const others = worstFirst(r.findings.filter((f) => !f.graded))
+  return (
+    <section className="card tool-report" aria-labelledby="headers-result-h">
+      <Score r={r} heading="h2" />
       {!r.https && (
         <Alert tone="warning">
           {r.https_error === 'tls'
@@ -81,9 +125,9 @@ function Result({ r }: { r: HeaderReport }) {
       )}
 
       <h3>Graded headers</h3>
-      <ul className="header-findings">{graded.map((f) => <Finding key={f.id} f={f} />)}</ul>
+      <div data-graded><Appear as="ul" className="audit-parts">{graded.map((f) => <Finding key={f.id} f={f} />)}</Appear></div>
       <h3>Also checked</h3>
-      <ul className="header-findings">{others.map((f) => <Finding key={f.id} f={f} />)}</ul>
+      <ul className="audit-parts">{others.map((f) => <Finding key={f.id} f={f} />)}</ul>
 
       {r.cookies && r.cookies.length > 0 && (
         <>
@@ -96,7 +140,7 @@ function Result({ r }: { r: HeaderReport }) {
               <tbody>
                 {r.cookies.map((c, i) => (
                   <tr key={`${c.name}-${i}`}>
-                    <th scope="row" className="mono">{c.name}</th>
+                    <th scope="row" className="mono cookie-name">{c.name}</th>
                     <td>{c.secure ? <span className="tool-pass">Yes</span> : <span className="tool-fail">No</span>}</td>
                     <td>{c.http_only ? 'Yes' : 'No'}</td>
                     <td>{c.same_site ?? <span className="hint">Not set (Lax)</span>}</td>
@@ -126,6 +170,7 @@ export function SecurityHeadersPage() {
   const used = useToolUse('security-headers-checker')
   const [host, setHost] = useState(useHostParam())
   const [busy, setBusy] = useState(false)
+  const [asked, setAsked] = useState('')
   const [report, setReport] = useState<HeaderReport | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -133,6 +178,7 @@ export function SecurityHeadersPage() {
     e.preventDefault()
     if (busy) return
     used()
+    setAsked(siteHost(host))
     setBusy(true)
     setError(null)
     try {
@@ -147,6 +193,10 @@ export function SecurityHeadersPage() {
     }
   }
 
+  let announcement = ''
+  if (busy) announcement = `Checking ${asked}…`
+  else if (report) announcement = `${report.host} scores ${report.grade}`
+
   return (
     <ToolShell
       tool="security-headers-checker"
@@ -156,30 +206,33 @@ export function SecurityHeadersPage() {
         heading: 'Keep watching your site, not just its headers',
         text: 'HawkEye checks your website around the clock, alerts you when it goes down, and warns you before its certificate expires.',
       }}
+      form={(
+        <form className="card" onSubmit={onSubmit} noValidate aria-labelledby="headers-form-h">
+          <h2 id="headers-form-h">Check a website’s security headers</h2>
+          <Field
+            label="Website"
+            type="text"
+            inputMode="url"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="example.com"
+            value={host}
+            onChange={(e) => setHost(e.target.value)}
+            hint="A domain such as example.com. We check its home page; anything after the domain is ignored."
+          />
+          <button type="submit" disabled={busy || host.trim() === ''}>{busy ? 'Checking…' : 'Check headers'}</button>
+        </form>
+      )}
+      result={(
+        <ToolResult busy={busy} announcement={announcement}>
+          {!busy && !error && !report && <Sample />}
+          {busy && <ToolBusy host={asked} doing="Requesting the home page…" />}
+          {error && !busy && <Alert>{error}</Alert>}
+          {report && !busy && <Result r={report} />}
+        </ToolResult>
+      )}
     >
-      <form className="card" onSubmit={onSubmit} noValidate aria-labelledby="headers-form-h">
-        <h2 id="headers-form-h">Check a website’s security headers</h2>
-        <Field
-          label="Website"
-          type="text"
-          inputMode="url"
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          placeholder="example.com"
-          value={host}
-          onChange={(e) => setHost(e.target.value)}
-          hint="A domain such as example.com. We check its home page; anything after the domain is ignored."
-        />
-        <button type="submit" disabled={busy || host.trim() === ''}>{busy ? 'Checking…' : 'Check headers'}</button>
-      </form>
-
-      <div aria-live="polite">
-        {busy && <p role="status"><span className="d-loading d-loading-spinner d-loading-sm" aria-hidden="true" /> Requesting the home page…</p>}
-        {error && <Alert>{error}</Alert>}
-        {report && !busy && <Result r={report} />}
-      </div>
-
       <section aria-labelledby="headers-help-h">
         <h2 id="headers-help-h">What are HTTP security headers?</h2>
         <p>
@@ -208,39 +261,78 @@ export function SecurityHeadersPage() {
 
       <section aria-labelledby="headers-each-h">
         <h2 id="headers-each-h">What each security header does</h2>
-        <h3>HSTS (Strict-Transport-Security)</h3>
-        <p>
-          HSTS stands for HTTP Strict Transport Security. It tells the browser to use only HTTPS for your site, for as long as{' '}
-          <span className="mono">max-age</span> says. Set it once HTTPS works on every page, because browsers that saw it won’t go back to plain http.
-        </p>
-        <h3>Content-Security-Policy (CSP)</h3>
-        <p>
-          A list of the places scripts, styles and images may load from. It is the main defense against cross-site scripting, where an attacker gets their own
-          script to run on your page.
-        </p>
-        <h3>X-Frame-Options</h3>
-        <p>
-          Stops other sites from showing your page inside a frame, where visitors can be tricked into clicking something they can’t see (clickjacking). Use{' '}
-          <span className="mono">DENY</span> to block every frame, or <span className="mono">SAMEORIGIN</span> to allow your own site. The newer way is{' '}
-          <span className="mono">frame-ancestors</span> in a Content-Security-Policy, and we accept either.
-        </p>
-        <h3>X-Content-Type-Options</h3>
-        <p>
-          Its only value is <span className="mono">nosniff</span>. It stops the browser from guessing what kind of file it received, so that an uploaded text file
-          can’t run as a script.
-        </p>
-        <h3>Referrer-Policy</h3>
-        <p>
-          Decides how much of your page’s address other sites see when a visitor follows a link to them. With{' '}
-          <span className="mono">strict-origin-when-cross-origin</span>, they see your domain but not the page.
-        </p>
-        <h3>Permissions-Policy</h3>
-        <p>Turns off browser features your site doesn’t use, such as the camera, microphone and location, for your pages and anything embedded in them.</p>
+        <ul className="tool-points tool-points-pairs">
+          <li>
+            <LockClosedIcon aria-hidden="true" />
+            <div>
+              <h3>HSTS (Strict-Transport-Security)</h3>
+              <p>
+                HSTS stands for HTTP Strict Transport Security. It tells the browser to use only HTTPS for your site, for as long as{' '}
+                <span className="mono">max-age</span> says. Set it once HTTPS works on every page, because browsers that saw it won’t go back to plain http.
+              </p>
+            </div>
+          </li>
+          <li>
+            <CodeBracketIcon aria-hidden="true" />
+            <div>
+              <h3>Content-Security-Policy (CSP)</h3>
+              <p>
+                A list of the places scripts, styles and images may load from. It is the main defense against cross-site scripting, where an attacker gets their own
+                script to run on your page.
+              </p>
+            </div>
+          </li>
+          <li>
+            <WindowIcon aria-hidden="true" />
+            <div>
+              <h3>X-Frame-Options</h3>
+              <p>
+                Stops other sites from showing your page inside a frame, where visitors can be tricked into clicking something they can’t see (clickjacking). Use{' '}
+                <span className="mono">DENY</span> to block every frame, or <span className="mono">SAMEORIGIN</span> to allow your own site. The newer way is{' '}
+                <span className="mono">frame-ancestors</span> in a Content-Security-Policy, and we accept either.
+              </p>
+            </div>
+          </li>
+          <li>
+            <DocumentMagnifyingGlassIcon aria-hidden="true" />
+            <div>
+              <h3>X-Content-Type-Options</h3>
+              <p>
+                Its only value is <span className="mono">nosniff</span>. It stops the browser from guessing what kind of file it received, so that an uploaded text file
+                can’t run as a script.
+              </p>
+            </div>
+          </li>
+          <li>
+            <EyeSlashIcon aria-hidden="true" />
+            <div>
+              <h3>Referrer-Policy</h3>
+              <p>
+                Decides how much of your page’s address other sites see when a visitor follows a link to them. With{' '}
+                <span className="mono">strict-origin-when-cross-origin</span>, they see your domain but not the page.
+              </p>
+            </div>
+          </li>
+          <li>
+            <VideoCameraIcon aria-hidden="true" />
+            <div>
+              <h3>Permissions-Policy</h3>
+              <p>Turns off browser features your site doesn’t use, such as the camera, microphone and location, for your pages and anything embedded in them.</p>
+            </div>
+          </li>
+        </ul>
       </section>
 
       <section aria-labelledby="headers-add-h">
         <h2 id="headers-add-h">How to add missing security headers</h2>
-        <p>Add them to your web server’s configuration, reload it, and check your site again. Many hosting providers and CDNs have a setting for this too.</p>
+        <ol className="tool-steps">
+          <li><strong>Add them</strong> to your web server’s configuration. Many hosting providers and CDNs have a setting for this too.</li>
+          <li><strong>Reload the server,</strong> then check your site again here.</li>
+          <li>
+            <strong>Watch the policy.</strong> The last line only reports what a Content-Security-Policy would block: look for its messages in your browser’s
+            console. Once it lists every source your site uses, remove <span className="mono">-Report-Only</span> from the name to enforce it.
+          </li>
+        </ol>
         <CodeTabs label="Web server">
           <CodeTab label="nginx">
             <CodeBlock>{NGINX}</CodeBlock>
@@ -257,10 +349,6 @@ export function SecurityHeadersPage() {
             </p>
           </CodeTab>
         </CodeTabs>
-        <p>
-          The last line only reports what a Content-Security-Policy would block: look for its messages in your browser’s console. Once it lists every source your
-          site uses, remove <span className="mono">-Report-Only</span> from the name to enforce it.
-        </p>
         <p>
           Checking a certificate? Use the <Link to="/tools/ssl-certificate-checker">SSL Certificate Checker</Link>. Wondering whether a site is up at all?
           Try <Link to="/tools/is-website-down">Is My Website Down?</Link>
