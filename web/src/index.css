@@ -293,9 +293,10 @@ a.button.primary, button.primary, .button.primary { background: linear-gradient(
 .home-incident figcaption { margin-top: .75rem; font-size: .88rem; color: var(--muted); text-wrap: pretty; }
 .home-result { padding: 1.5rem clamp(1.1rem, 2.2vw, 1.75rem); }
 .home-result h2 { margin: 0; font-size: 1.35rem; line-height: 1.25; letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; }
-.home-result .audit-part { padding: .55rem .8rem; background: linear-gradient(#08172b99, #08172b99) var(--panel); /* the usual tint, made opaque: lines pass over each other as they are sorted */ }
-.home-result .is-animated > .audit-warn { z-index: 1; } /* the ones that need attention pass over the rest */
-.home-result .is-animated > .audit-bad { z-index: 2; }
+.home-result .audit-part { padding: .55rem .8rem; }
+.home-result .audit-part, .audit-live .audit-part { background: linear-gradient(#08172b99, #08172b99) var(--panel); /* the usual tint, made opaque: lines pass over each other as they are sorted */ }
+.home-result .is-animated > .audit-warn, .audit-live .is-animated > .audit-warn { z-index: 1; } /* the ones that need attention pass over the rest */
+.home-result .is-animated > .audit-bad, .audit-live .is-animated > .audit-bad { z-index: 2; }
 .home-result .audit-part p { font-size: .95rem; color: #c3d0e3; }
 .home-offer { margin-top: 1.25rem; padding-top: 1.1rem; border-top: 1px solid #2a4569; }
 .home-offer p { margin: 0; color: #c3d0e3; text-wrap: pretty; }
@@ -597,8 +598,9 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .tool-table thead th, .tool-table tbody th { font-weight: 600; }
 /* The name (four nines) goes under the percentage, so the yearly column fits beside the others on a desktop. */
 .sla-table th .hint { display: block; text-transform: none; letter-spacing: normal; font-weight: 400; }
-.tool-pass { color: var(--up); white-space: nowrap; }
-.tool-fail { color: var(--down); white-space: nowrap; }
+.tool-pass { color: var(--up); }
+.tool-fail { color: var(--down); }
+.tool-table .tool-pass, .tool-table .tool-fail { white-space: nowrap; } /* only in tables: elsewhere they can hold a sentence */
 .tool-status { display: flex; align-items: center; gap: .9rem; }
 .tool-status > span { font-size: 2rem; line-height: 1; }
 .tool-status h2 { margin: 0; font-size: 1.3rem; }
@@ -611,10 +613,9 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .site-down > span, .site-down h2 { color: var(--down); }
 .speed-fast { color: var(--up); } .speed-moderate { color: var(--warn); } .speed-slow { color: var(--down); }
 .ssl-problems { margin: 1rem 0 0; padding-left: 1.2rem; }
-.ssl-problems li { white-space: normal; } /* a sentence: .tool-fail alone would keep it on one line, wider than the page */
 .tool-details .is-wide { grid-column: 1 / -1; }
 .tool-table tbody th.cookie-name { text-transform: none; letter-spacing: normal; } /* a cookie's name is case-sensitive */
-.tool-report > p.tool-pass { white-space: normal; overflow-wrap: anywhere; } /* a sentence, such as a CNAME's list of addresses */
+.tool-report > p.tool-pass { overflow-wrap: anywhere; } /* a sentence, such as a CNAME's list of addresses */
 .tool-warn { color: var(--warn); }
 .tool-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .6rem 1.5rem; margin: 1.2rem 0 0; }
 .tool-details dt { font-size: .85rem; color: var(--muted); }
@@ -656,7 +657,8 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .tool-points svg { flex: none; width: 1.5rem; height: 1.5rem; color: var(--gold); }
 .tool-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: 2.5rem 3rem; }
 /* A result's name, a heading in a report and plain text in a sample: the same size in both. */
-.tool-hero-result .card .tool-status-title { margin: 0; font-family: var(--font-display); font-size: 1.35rem; font-weight: 700; line-height: 1.25; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.tool-hero-result .card .tool-status-title { margin: 0; font-family: var(--font-display); font-size: 1.35rem; font-weight: 700; line-height: 1.25; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
+.site-up .tool-status-title { color: var(--up); } .site-warn .tool-status-title { color: var(--warn); } .site-down .tool-status-title { color: var(--down); }
 .ssl-valid .tool-status-title { color: var(--up); } .ssl-expiring .tool-status-title { color: var(--warn); } .ssl-expired .tool-status-title, .ssl-invalid .tool-status-title { color: var(--down); }
 .tool-status > div { min-width: 0; overflow-wrap: anywhere; }
 /* How much of a certificate's life is used up (SslCheckerPage). */
@@ -672,7 +674,37 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .score-bar { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .35rem; margin-top: 1.25rem; }
 .score-bar span { height: .6rem; border-radius: 1rem; background: var(--up); }
 .score-bar .score-warn { background: var(--warn); } .score-bar .score-bad { background: transparent; border: 1px solid var(--down); box-sizing: border-box; }
-.header-sample .audit-part { padding: .5rem .8rem; }
+.header-sample .audit-part, .audit-parts-short .audit-part { padding: .5rem .8rem; }
+.score-bar .score-none { background: transparent; border: 1px solid #5b7396; box-sizing: border-box; }
+/* A response time on a scale in thirds: fast, moderate, slow (WebsiteStatusPage). */
+.speed-scale { margin-top: 1.25rem; }
+.speed-scale dl, .speed-scale dd { margin: 0; }
+.speed-scale dt { font-size: .85rem; color: var(--muted); }
+.speed-bar { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: .25rem; margin-top: .75rem; }
+.speed-bar > span:not(.speed-mark) { height: .5rem; border-radius: 1rem; background: var(--up); opacity: .75; }
+.speed-bar > span:nth-child(2) { background: var(--warn); } .speed-bar > span:nth-child(3) { background: var(--down); }
+.speed-mark { position: absolute; top: -.3rem; width: 1.1rem; height: 1.1rem; margin-left: -.55rem; box-sizing: border-box; border: 3px solid var(--panel); border-radius: 50%; background: var(--text); }
+.speed-ticks { position: relative; height: 1.2rem; margin: .35rem 0 0; font-size: .8rem; color: var(--muted); }
+.speed-ticks span { position: absolute; left: 33.33%; transform: translateX(-50%); } .speed-ticks span + span { left: 66.67%; }
+/* The dates of a domain's registration, in order (DomainExpiryPage): across where there is room, down where there isn't. */
+.tool-hero-result { container-type: inline-size; }
+.date-line { list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 1.5rem 0 0; padding: 0; }
+.date-line li { position: relative; padding: 1.5rem .75rem 0 0; }
+.date-line li::before { content: ''; position: absolute; z-index: 1; left: 0; top: 0; box-sizing: border-box; width: 1rem; height: 1rem; border-radius: 50%; background: #5b7396; }
+.date-line li:not(:last-child)::after { content: ''; position: absolute; left: .5rem; right: -.5rem; top: .44rem; border-top: 2px solid #5b7396; }
+.date-line .is-now::before { background: var(--panel); border: 3px solid var(--gold); }
+.date-line .is-now:not(:last-child)::after { border-top-style: dashed; } /* still to come */
+.date-line-valid .is-expiry::before { background: var(--up); } .date-line-expiring .is-expiry::before { background: var(--warn); } .date-line-expired .is-expiry::before { background: var(--down); }
+.date-line-label { display: block; font-size: .85rem; color: var(--muted); }
+@container (max-width: 30rem) {
+  .date-line { grid-auto-flow: row; }
+  .date-line li { padding: 0 0 1rem 1.75rem; } .date-line li:last-child { padding-bottom: 0; }
+  .date-line li::before { top: .2rem; }
+  .date-line li:not(:last-child)::after { left: .44rem; right: auto; top: .7rem; bottom: -.7rem; border-top: 0; border-left: 2px solid #5b7396; }
+  .date-line .is-now:not(:last-child)::after { border-left-style: dashed; }
+}
+.code-chip { flex: none; padding: .1rem .5rem; border: 1px solid; border-radius: .4rem; font-family: var(--font-mono); font-size: .9rem; font-weight: 700; }
+.code-good { color: var(--up); } .code-warn { color: var(--warn); } .code-bad { color: var(--down); }
 .tool-points h3 { margin: 0 0 .3rem; font-size: 1.05rem; }
 .tool-points p { margin: 0 0 .5rem; }
 .tool-points li > div { min-width: 0; flex: 1; }
@@ -684,6 +716,9 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .chain-steps svg { flex: none; width: 1.5rem; height: 1.5rem; color: var(--gold); }
 .chain-steps li:not(:last-child)::before { content: ''; position: absolute; left: .75rem; top: 1.8rem; bottom: .3rem; border-left: 2px solid #5b7396; }
 .tool-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1.25rem 3rem; margin: 1.25rem 0 1.75rem; padding: 0; list-style: none; counter-reset: step; }
+/* Four steps never leave one alone on its row: one, two or four across. */
+@media (min-width: 700px) { .tool-steps-four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1160px) { .tool-steps-four { grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 2rem; } }
 .tool-steps li { counter-increment: step; position: relative; padding-left: 2.6rem; }
 .tool-steps li::before { content: counter(step); position: absolute; left: 0; top: -.1rem; display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%; background: var(--gold); color: var(--navy); font-weight: 700; }
 @media (min-width: 53.75rem) and (min-height: 40rem) { .tool-hero > :first-child { position: sticky; top: 1.5rem; } } /* the form stays beside a long report */
@@ -799,9 +834,6 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 /* Domain expiry checker (DomainExpiryPage). */
 .ssl-unknown > span, .ssl-unknown h2 { color: var(--muted); }
 .domain-ns { display: block; }
-.domain-status-h { font-size: 1rem; margin: 1.2rem 0 .4rem; }
-.domain-status { margin: 0; padding-left: 1.2rem; }
-.domain-status li + li { margin-top: .3rem; }
 /* Security headers checker */
 .tool-status > .header-grade { font-size: 2.4rem; font-weight: 800; min-width: 3.4rem; text-align: center; }
 .header-name { font-size: .8rem; color: var(--muted); }
@@ -850,6 +882,11 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
   .audit-part { flex-wrap: wrap; row-gap: .3rem; }
   .audit-part > div { flex-basis: calc(100% - 2.1rem); }
   .audit-more { margin-left: 2.1rem; align-self: auto; }
+}
+@container (max-width: 28rem) { /* the same, for a narrow result beside a form */
+  .audit-live .audit-part { flex-wrap: wrap; row-gap: .3rem; }
+  .audit-live .audit-part > div { flex-basis: calc(100% - 2.1rem); }
+  .audit-live .audit-more { margin-left: 2.1rem; align-self: auto; }
 }
 .header-value { font-size: .82rem; overflow-wrap: anywhere; color: var(--muted); background: rgba(255, 255, 255, .04); padding: .25rem .5rem; border-radius: .35rem; }
 .header-raw { display: grid; gap: .3rem; font-size: .82rem; margin: .6rem 0; }

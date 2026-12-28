@@ -79,7 +79,7 @@ export function UptimeSlaCalculatorPage() {
               {COMMON_TARGETS.map((t, i) => (
                 <span key={t}>
                   {i > 0 && ' '}
-                  <span className={achieved >= t ? 'tool-pass' : 'tool-fail'}>{t}% {achieved >= t ? '✓' : '✗'}</span>
+                  <span className={achieved >= t ? 'tool-pass' : 'tool-fail'}>{t}%&nbsp;{achieved >= t ? '✓' : '✗'}</span>
                 </span>
               ))}
             </p>

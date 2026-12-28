@@ -5,7 +5,7 @@ import { useSignedIn } from '../auth'
 import { inScope, parallax, prefersReducedMotion } from '../motion'
 import { siteHost } from '../tools/securityReport'
 import { toolLink } from '../tools/useHostParam'
-import { AUDIT_PARTS, useSiteAudit, type Outcome } from '../tools/useSiteAudit'
+import { attentionFirst, AUDIT_PARTS, useSiteAudit } from '../tools/useSiteAudit'
 import { useToolUse } from '../tools/useToolTracking'
 import { Alert } from './Alert'
 import { Appear } from './Appear'
@@ -86,9 +86,6 @@ export function LandingHero() {
   )
 }
 
-const ORDER = { bad: 0, warn: 1, error: 2, none: 3, good: 4 }
-const rank = (o?: Outcome) => (o?.state === 'done' ? ORDER[o.verdict.tone] : ORDER.error)
-
 /** The visitor's own site: each line fills in as it answers, then the ones that need attention glide to the top. */
 function Results({ audit, signedIn }: { audit: ReturnType<typeof useSiteAudit>; signedIn: boolean }) {
   const { busy, outcomes, results, good } = audit
@@ -102,7 +99,7 @@ function Results({ audit, signedIn }: { audit: ReturnType<typeof useSiteAudit>; 
   else if (attention > 0) heading = `${host}: ${attention} thing${attention === 1 ? ' needs' : 's need'} attention`
   else if (results < AUDIT_PARTS.length) heading = `${host}: ${good} of ${AUDIT_PARTS.length} checks look good`
 
-  const parts = busy ? AUDIT_PARTS : [...AUDIT_PARTS].sort((a, b) => rank(outcomes[a.key]) - rank(outcomes[b.key]))
+  const parts = busy ? AUDIT_PARTS : attentionFirst(outcomes)
   const setup = `/monitors/setup?domain=${encodeURIComponent(audit.checked)}`
   return (
     <section className="home-card home-result" aria-labelledby="home-result-h">

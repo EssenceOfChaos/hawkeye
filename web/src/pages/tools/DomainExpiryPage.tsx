@@ -1,15 +1,22 @@
 import { useState } from 'react'
+import { BuildingStorefrontIcon, CalendarDaysIcon, ClockIcon, FlagIcon, ServerStackIcon } from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
 import { api, ApiError, type DomainReport } from '../../api'
 import { trackEvent } from '../../analytics'
 import { Alert } from '../../components/Alert'
+import { Appear } from '../../components/Appear'
 import { Field } from '../../components/Field'
+import { ToolBusy, ToolResult, ToolSample } from '../../components/ToolResult'
 import { ToolShell } from '../../components/ToolShell'
+import { registrationDates } from '../../tools/registrationDates'
+import { SAMPLE_DOMAIN } from '../../tools/sampleChecks'
+import { siteHost } from '../../tools/securityReport'
 import { REGISTRY_STATUS } from '../../tools/registryStatus'
 import { useHostParam } from '../../tools/useHostParam'
 import { useToolUse } from '../../tools/useToolTracking'
 
-const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: 'long' })
+const date = (iso: string) => new Date(iso).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' }) // the same day as the website audit and the SSL checker show
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { dateStyle: 'medium', timeZone: 'UTC' })
 const days = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'day' : 'days'}`
 
 function headline(r: DomainReport): { icon: string; title: string; detail: string } {
@@ -28,42 +35,84 @@ function headline(r: DomainReport): { icon: string; title: string; detail: strin
   return { icon: '?', title: `${r.domain} is registered, but its registry does not publish an expiry date`, detail: 'Your registrar’s account page will show when it expires.' }
 }
 
-function Result({ r }: { r: DomainReport }) {
+/** The registration's dates in order. The last stretch is drawn up to its end only once it has passed. */
+function Dates({ r, label }: { r: DomainReport; label?: string }) {
+  const all = registrationDates(r)
+  if (all.length === 0) return null
+  return (
+    <Appear as="ol" className={`date-line date-line-${r.status}`} label={label}>
+      {all.map((d) => (
+        <li key={d.label} className={d.label.startsWith('Expire') ? 'is-expiry' : d.label === 'Checked' ? 'is-now' : undefined}>
+          <span className="date-line-label">{d.label}</span>
+          <span>{shortDate(d.at)}</span>
+        </li>
+      ))}
+    </Appear>
+  )
+}
+
+function Status({ r, sample = false }: { r: DomainReport; sample?: boolean }) {
   const h = headline(r)
+  const Title = sample ? 'p' : 'h2'
+  return (
+    <div className={`tool-status ssl-${r.status}`}>
+      <span aria-hidden="true">{h.icon}</span>
+      <div>
+        <Title className="tool-status-title" id={sample ? undefined : 'domain-result-h'}>{h.title}</Title>
+        <p>{h.detail}</p>
+      </div>
+    </div>
+  )
+}
+
+function Details({ r }: { r: DomainReport }) {
+  return (
+    <dl className="tool-details">
+      {r.registrar && <div><dt>Registrar</dt><dd>{r.registrar}</dd></div>}
+      {r.nameservers.length > 0 && (
+        <div><dt>Name servers</dt><dd className="mono">{r.nameservers.map((n) => <span key={n} className="domain-ns">{n}</span>)}</dd></div>
+      )}
+      {r.dnssec !== undefined && <div><dt>DNSSEC</dt><dd>{r.dnssec ? <span className="tool-pass">Signed</span> : 'Not signed'}</dd></div>}
+      <div><dt>Source</dt><dd>{r.source === 'rdap' ? 'The registry, over RDAP' : 'The registry’s WHOIS server'} · {new Date(r.checked_at).toLocaleString()}</dd></div>
+    </dl>
+  )
+}
+
+function Sample() {
+  return (
+    <ToolSample caption="Sample result for a made-up domain. Yours also explains its registry status.">
+      <div className="card tool-report">
+        <Status r={SAMPLE_DOMAIN} sample />
+        <Dates r={SAMPLE_DOMAIN} />
+        <Details r={SAMPLE_DOMAIN} />
+      </div>
+    </ToolSample>
+  )
+}
+
+function Result({ r }: { r: DomainReport }) {
   const statuses = r.registry_status.map((s) => ({ code: s, ...(REGISTRY_STATUS[s] ?? { text: '' }) }))
   return (
     <section className="card tool-report" aria-labelledby="domain-result-h">
-      <div className={`tool-status ssl-${r.status === 'unknown' ? 'unknown' : r.status}`}>
-        <span aria-hidden="true">{h.icon}</span>
-        <div>
-          <h2 id="domain-result-h">{h.title}</h2>
-          <p>{h.detail}</p>
-        </div>
-      </div>
+      <Status r={r} />
       {r.host && (
         <p className="hint">
           <span className="mono">{r.host}</span> is part of <span className="mono">{r.domain}</span>, so this is {r.domain}’s registration.
         </p>
       )}
-      <dl className="tool-details">
-        {r.registrar && <div><dt>Registrar</dt><dd>{r.registrar}</dd></div>}
-        {r.expires_at && <div><dt>Expires</dt><dd>{date(r.expires_at)}</dd></div>}
-        {r.created_at && <div><dt>Registered</dt><dd>{date(r.created_at)}</dd></div>}
-        {r.updated_at && <div><dt>Last changed</dt><dd>{date(r.updated_at)}</dd></div>}
-        {r.nameservers.length > 0 && (
-          <div><dt>Name servers</dt><dd className="mono">{r.nameservers.map((n) => <span key={n} className="domain-ns">{n}</span>)}</dd></div>
-        )}
-        {r.dnssec !== undefined && <div><dt>DNSSEC</dt><dd>{r.dnssec ? <span className="tool-pass">Signed</span> : 'Not signed'}</dd></div>}
-        <div><dt>Source</dt><dd>{r.source === 'rdap' ? 'The registry, over RDAP' : 'The registry’s WHOIS server'} · {new Date(r.checked_at).toLocaleString()}</dd></div>
-      </dl>
+      <Dates r={r} label="Dates" />
+      <Details r={r} />
       {statuses.length > 0 && (
         <>
-          <h3 className="domain-status-h">Registry status</h3>
-          <ul className="domain-status">
+          <h3>Registry status</h3>
+          <ul className="audit-parts">
             {statuses.map((s) => (
-              <li key={s.code} className={s.tone ? `tool-${s.tone === 'down' ? 'fail' : 'warn'}` : undefined}>
-                <span className="mono">{s.code}</span>
-                {s.text && <> · {s.text}</>}
+              <li key={s.code} className={`audit-part audit-${s.tone === 'down' ? 'bad' : s.tone === 'warn' ? 'warn' : 'none'}`}>
+                <span className="audit-icon" aria-hidden="true">{s.tone === 'down' ? '✖' : s.tone === 'warn' ? '⚠' : '•'}</span>
+                <div>
+                  <strong className="mono">{s.code}</strong>
+                  {s.text && <p className={s.tone ? `tool-${s.tone === 'down' ? 'fail' : 'warn'}` : undefined}>{s.text}</p>}
+                </div>
               </li>
             ))}
           </ul>
@@ -77,6 +126,7 @@ export function DomainExpiryPage() {
   const used = useToolUse('domain-expiry-checker')
   const [host, setHost] = useState(useHostParam())
   const [busy, setBusy] = useState(false)
+  const [asked, setAsked] = useState('')
   const [report, setReport] = useState<DomainReport | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -84,6 +134,7 @@ export function DomainExpiryPage() {
     e.preventDefault()
     if (busy) return
     used()
+    setAsked(siteHost(host))
     setBusy(true)
     setError(null)
     try {
@@ -98,6 +149,9 @@ export function DomainExpiryPage() {
     }
   }
 
+  let announcement = ''
+  if (busy) announcement = `Checking ${asked}…`
+  else if (report) announcement = headline(report).title
   const soon = report !== null && (report.status === 'expiring' || report.status === 'expired')
   return (
     <ToolShell
@@ -108,50 +162,53 @@ export function DomainExpiryPage() {
         heading: soon ? 'Never lose a domain to a missed renewal' : 'Get warned before a domain expires',
         text: 'HawkEye checks your domains’ registrations every day and warns you 30, 14, 7 and 1 days before one expires. On every plan, including Free.',
       }}
+      form={(
+        <form className="card" onSubmit={onSubmit} noValidate aria-labelledby="domain-form-h">
+          <h2 id="domain-form-h">Look up a domain’s expiration date</h2>
+          <Field
+            label="Domain"
+            type="text"
+            inputMode="url"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="example.com"
+            value={host}
+            onChange={(e) => setHost(e.target.value)}
+            hint="A domain such as example.com. For a subdomain or a web address, we check the domain it belongs to."
+          />
+          <button type="submit" disabled={busy || host.trim() === ''}>{busy ? 'Checking…' : 'Check domain'}</button>
+        </form>
+      )}
+      result={(
+        <ToolResult busy={busy} announcement={announcement}>
+          {!busy && !error && !report && <Sample />}
+          {busy && <ToolBusy host={asked} doing="Asking the registry…" />}
+          {error && !busy && <Alert>{error}</Alert>}
+          {report && !busy && <Result r={report} />}
+        </ToolResult>
+      )}
     >
-      <form className="card" onSubmit={onSubmit} noValidate aria-labelledby="domain-form-h">
-        <h2 id="domain-form-h">Look up a domain’s expiration date</h2>
-        <Field
-          label="Domain"
-          type="text"
-          inputMode="url"
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          placeholder="example.com"
-          value={host}
-          onChange={(e) => setHost(e.target.value)}
-          hint="A domain such as example.com. For a subdomain or a web address, we check the domain it belongs to."
-        />
-        <button type="submit" disabled={busy || host.trim() === ''}>{busy ? 'Checking…' : 'Check domain'}</button>
-      </form>
-
-      <div aria-live="polite">
-        {busy && <p role="status"><span className="d-loading d-loading-spinner d-loading-sm" aria-hidden="true" /> Asking the registry…</p>}
-        {error && <Alert>{error}</Alert>}
-        {report && !busy && <Result r={report} />}
-      </div>
-
       <section aria-labelledby="domain-shows-h">
         <h2 id="domain-shows-h">What a domain registration lookup shows</h2>
-        <ul>
-          <li><strong>Expiration date:</strong> when the registration ends unless it is renewed.</li>
-          <li><strong>Registrar:</strong> the company the domain is registered with, and where its owner renews it.</li>
-          <li><strong>Registered and last changed:</strong> when the domain was first registered, and when its registration last changed.</li>
-          <li><strong>Name servers:</strong> who answers for the domain’s DNS.</li>
-          <li><strong>Registry status:</strong> codes such as <span className="mono">client transfer prohibited</span>, which stops the domain being moved to another registrar.</li>
+        <ul className="tool-points">
+          <li><CalendarDaysIcon aria-hidden="true" /><div><strong>Expiration date:</strong> when the registration ends unless it is renewed.</div></li>
+          <li><BuildingStorefrontIcon aria-hidden="true" /><div><strong>Registrar:</strong> the company the domain is registered with, and where its owner renews it.</div></li>
+          <li><ClockIcon aria-hidden="true" /><div><strong>Registered and last changed:</strong> when the domain was first registered, and when its registration last changed.</div></li>
+          <li><ServerStackIcon aria-hidden="true" /><div><strong>Name servers:</strong> who answers for the domain’s DNS.</div></li>
+          <li><FlagIcon aria-hidden="true" /><div><strong>Registry status:</strong> codes such as <span className="mono">client transfer prohibited</span>, which stops the domain being moved to another registrar.</div></li>
         </ul>
         <p>Not every registry publishes all of these, so some can be missing.</p>
       </section>
 
       <section aria-labelledby="domain-help-h">
         <h2 id="domain-help-h">What happens when a domain expires?</h2>
-        <p>
-          Your website and email can stop working as soon as it expires, when the registrar points the domain at a parking page instead of your servers.
-          Most registrars then give the owner a <strong>grace period</strong> (up to 45 days for most endings, set by the registrar) to renew at the usual
-          price, often followed by a <strong>redemption period</strong> in which the domain can still be restored for a fee. After that it is deleted, and
-          anyone can register it.
-        </p>
+        <ol className="tool-steps tool-steps-four">
+          <li><strong>It expires.</strong> Your website and email can stop working at once, when the registrar points the domain at a parking page instead of your servers.</li>
+          <li><strong>Grace period.</strong> Most registrars let the owner renew at the usual price, for up to 45 days for most endings. The registrar sets how long.</li>
+          <li><strong>Redemption period.</strong> Often, the domain can still be restored after that, for a fee.</li>
+          <li><strong>It is deleted.</strong> Anyone can register it.</li>
+        </ol>
         <p>
           At most registrars, renewing early costs nothing extra: the new year is added to the current expiry date. Turning on automatic renewal and keeping the payment card at your
           registrar up to date prevents most accidental expiries.
