@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -52,7 +52,7 @@ describe('ToolsIndexPage', () => {
   })
 
   it('marks the website audit and the security report as new, until the date the marker ends', () => {
-    const marked = () => screen.getAllByRole('heading', { level: 2 }).filter((h) => /New$/.test(h.textContent ?? '')).map((h) => h.textContent)
+    const marked = () => screen.getAllByRole('heading', { level: 3 }).filter((h) => /New$/.test(h.textContent ?? '')).map((h) => h.textContent)
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
       vi.setSystemTime(new Date('2027-03-17T12:00:00Z'))
@@ -65,6 +65,42 @@ describe('ToolsIndexPage', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('sorts the tools into groups, under one short heading each', () => {
+    renderPage(<ToolsIndexPage />)
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'Audit your website', 'Check a website', 'Look up a domain', 'Plan and calculate', 'Keep watching, not just checking',
+    ])
+    const inGroup = (name: string) => within(screen.getByRole('region', { name })).getAllByRole('listitem').length
+    expect([inGroup('Check a website'), inGroup('Look up a domain'), inGroup('Plan and calculate')]).toEqual([5, 4, 3])
+  })
+
+  it('shows an example answer on every card, matching the sample audit above', () => {
+    renderPage(<ToolsIndexPage />)
+    const example = (tool: string) => within(screen.getByRole('link', { name: tool }).closest('li')!).getByText('Example').parentElement!.textContent
+    expect(example('Website Audit')).toContain('3 of 5 checks look good')
+    expect(example('Website Security Report')).toContain('3 things to fix')
+    expect(example('Is My Website Down?')).toContain('Up, status 200 in 420 ms')
+    expect(example('SSL Certificate Checker')).toContain('Expires in 12 days')
+    expect(example('Security Headers Checker')).toContain('Grade C')
+    expect(example('DNS Lookup')).toContain('192.0.2.10')
+    expect(example('CNAME Lookup')).toContain('points to shops.example.net')
+    expect(example('TXT Record Lookup')).toContain('SPF')
+    expect(example('Domain Expiry Checker')).toContain('Registered for 243 more days')
+    expect(example('Cron Expression Generator and Explainer')).toContain('At 9:00 AM, on weekdays')
+    expect(example('Uptime SLA Calculator')).toContain('43m 48s of downtime a month')
+    expect(example('Downtime Cost Calculator')).toContain('$313 at risk')
+  })
+
+  it('runs the website audit in place, and never from a link', async () => {
+    renderPage(<ToolsIndexPage />, '/tools?host=example.com')
+    expect(within(screen.getByRole('figure', { name: /^Sample/ })).getByText('yoursite.example: 3 of 5 checks look good')).toBeInTheDocument()
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/tools/'))).toHaveLength(0)
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Run audit' }))
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/tools/'))).toHaveLength(5)
+    expect(trackEvent).toHaveBeenCalledWith('tool_use', { tool: 'tools_index' })
+    await waitFor(() => expect(screen.queryByRole('figure')).not.toBeInTheDocument())
   })
 
   it('ends with a sign-up prompt', () => {
