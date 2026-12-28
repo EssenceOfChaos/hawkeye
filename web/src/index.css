@@ -617,7 +617,8 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .ssl-fp { font-size: .8rem; }
 .ssl-chain { margin: .5rem 0 0; padding-left: 1.2rem; }
 .tool-cta { margin-top: 2.5rem; border-color: var(--gold-lo); display: flex; align-items: center; justify-content: space-between; gap: 1rem 2rem; }
-.tool-cta-copy { min-width: 0; max-width: 44rem; }
+.tool-cta-copy { min-width: 0; max-width: 52rem; }
+.report-today a { white-space: nowrap; } /* on a narrow screen the link moves to the next line whole */
 .tool-back { margin: 0 0 .6rem; font-size: .95rem; }
 @media (max-width: 40rem) { .tool-cta { flex-direction: column-reverse; align-items: flex-start; } .tool-cta .scout { --scout-size: 112px !important; } }
 /* A tool with its result beside the form (ToolShell's form and result). The sample, the running checks and the report take the same place in turn. */
