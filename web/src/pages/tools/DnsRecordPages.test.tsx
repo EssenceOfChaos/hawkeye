@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -55,11 +55,27 @@ describe('CnameLookupPage', () => {
     expect(asked).toEqual([])
   })
 
+  it('shows a result marked as a sample until a lookup starts', () => {
+    render(<MemoryRouter><AuthProvider><CnameLookupPage /></AuthProvider></MemoryRouter>)
+    const sample = screen.getByRole('figure', { name: /^Sample/ })
+    expect(within(sample).getByText('www.yoursite.example is an alias of shops.example.net')).toBeInTheDocument()
+    expect(within(sample).queryByRole('heading')).not.toBeInTheDocument()
+    expect(within(sample).queryByRole('link')).not.toBeInTheDocument()
+    expect(within(sample).queryByRole('button')).not.toBeInTheDocument()
+  })
+
   it('says where an alias points and that it leads to an address', async () => {
     found('www.example.com', { CNAME: ['x.example.net'], A: ['203.0.113.7'] })
     await look('www.example.com')
     expect(await screen.findByRole('heading', { name: 'www.example.com is an alias of x.example.net' })).toBeInTheDocument()
-    expect(screen.getByText('The alias leads to an address: 203.0.113.7')).toBeInTheDocument()
+    const path = within(screen.getByRole('list', { name: 'Where the alias leads' })).getAllByRole('listitem').map((li) => li.textContent)
+    expect(path).toEqual([
+      'www.example.comThe name you looked up.',
+      'x.example.netThe name it is an alias of. Resolvers may keep this answer for up to 5 min (its TTL).',
+      '203.0.113.7The alias leads to an address.',
+    ])
+    expect(screen.getByRole('status')).toHaveTextContent(/^www\.example\.com is an alias of x\.example\.net$/)
+    expect(screen.queryByRole('figure')).not.toBeInTheDocument()
     expect(trackEvent).toHaveBeenCalledWith('tool_result', { tool: 'cname-lookup', status: 'found' })
     expect(JSON.stringify(vi.mocked(trackEvent).mock.calls)).not.toContain('example')
   })
@@ -123,6 +139,15 @@ describe('TxtLookupPage', () => {
     expect(asked).toEqual([])
   })
 
+  it('shows a result marked as a sample until a lookup starts', () => {
+    render(<MemoryRouter><AuthProvider><TxtLookupPage /></AuthProvider></MemoryRouter>)
+    const sample = screen.getByRole('figure', { name: /^Sample/ })
+    expect(within(sample).getByText('TXT records for yoursite.example')).toBeInTheDocument()
+    expect(within(sample).queryByRole('heading')).not.toBeInTheDocument()
+    expect(within(sample).queryByRole('link')).not.toBeInTheDocument()
+    expect(within(sample).queryByRole('button')).not.toBeInTheDocument()
+  })
+
   it('lists each record with what it is for', async () => {
     found('example.com', { SOA: ['ns1 h 1 2 3 4 5'], TXT: [spf, 'MS=ms12345678'] })
     await look('example.com')
@@ -146,7 +171,7 @@ describe('TxtLookupPage', () => {
     found('example.com', {})
     found('example.org', { TXT: 'failed' })
     const user = await look('example.com')
-    expect(await screen.findByText('example.com has no TXT records')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'example.com has no TXT records' })).toBeInTheDocument()
     await user.clear(screen.getByLabelText('Domain'))
     await user.type(screen.getByLabelText('Domain'), 'example.org')
     await user.click(screen.getByRole('button', { name: 'Look up TXT records' }))

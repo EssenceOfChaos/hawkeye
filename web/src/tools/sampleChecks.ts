@@ -36,9 +36,21 @@ export const SAMPLE_DOMAIN: DomainReport = {
   expires_at: '2027-08-10T12:00:00Z', days_remaining: 243, registrar: 'Example Registrar', registry_status: [], nameservers: [`ns1.${HOST}`, `ns2.${HOST}`], dnssec: true,
 }
 
-const SAMPLE_DNS: DnsReport = {
-  host: HOST, checked_at: '2026-12-10T12:00:00Z', resolvers: [], dnssec: true,
-  sections: [{ type: 'A', records: [{ value: '192.0.2.10', ttl: 300 }] }, { type: 'AAAA', records: [{ value: '2001:db8::10', ttl: 300 }] }],
+export const SAMPLE_DNS: DnsReport = {
+  host: HOST, checked_at: '2026-12-10T12:00:00Z', resolvers: ['Cloudflare (1.1.1.1)'], dnssec: true,
+  sections: [
+    { type: 'A', records: [{ value: '192.0.2.10', ttl: 300 }] },
+    { type: 'AAAA', records: [{ value: '2001:db8::10', ttl: 300 }] },
+    { type: 'CNAME', records: [] },
+    { type: 'MX', records: [{ value: '10 mail.example.net', ttl: 3600 }] },
+    { type: 'NS', records: [{ value: 'ns1.example.net', ttl: 86400 }, { value: 'ns2.example.net', ttl: 86400 }] },
+    { type: 'TXT', records: [{ value: 'v=spf1 include:_spf.example.net ~all', ttl: 3600 }, { value: 'google-site-verification=abc123', ttl: 3600 }] },
+  ],
+}
+
+export const SAMPLE_CNAME: DnsReport = {
+  ...SAMPLE_DNS, host: `www.${HOST}`,
+  sections: [{ type: 'A', records: [{ value: '192.0.2.10', ttl: 300 }] }, { type: 'AAAA', records: [] }, { type: 'CNAME', records: [{ value: 'shops.example.net', ttl: 3600 }] }],
 }
 
 const done = (verdict: Extract<Outcome, { state: 'done' }>['verdict']): Outcome => ({ state: 'done', verdict, host: HOST })

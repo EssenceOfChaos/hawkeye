@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { CalendarDaysIcon, ClockIcon, HandThumbDownIcon, ReceiptRefundIcon, ShoppingCartIcon, UserGroupIcon } from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
 import { Field } from '../../components/Field'
+import { ToolResult } from '../../components/ToolResult'
 import { ToolShell } from '../../components/ToolShell'
 import { estimateDowntimeCost, inRange, LIMITS, type CostInput } from '../../tools/downtimeCost'
 import { parseNumber } from '../../tools/sla'
@@ -66,43 +68,53 @@ export function DowntimeCostCalculatorPage() {
         heading: 'Hear about an outage in minutes, not from customers',
         text: 'HawkEye checks your website or API on a schedule and alerts you by email, Slack, Teams, Discord, Telegram, ntfy, PagerDuty or webhook when an outage is confirmed, so you can start fixing it sooner.',
       }}
+      form={(
+        <section className="card" aria-labelledby="cost-inputs-h">
+          <h2 id="cost-inputs-h">Your business</h2>
+          <div className="tool-grid">
+            <Field label="Average revenue per day ($)" inputMode="decimal" value={f.dailyRevenue} onChange={set('dailyRevenue')} error={errors.dailyRevenue} hint="Revenue that depends on your website." />
+            <Field label="Hours per day you take orders" inputMode="decimal" value={f.businessHours} onChange={set('businessHours')} error={errors.businessHours} hint="24 for a store that is always open." />
+            <Field label="Revenue the outage stops (%)" inputMode="decimal" value={f.percentAffected} onChange={set('percentAffected')} error={errors.percentAffected} hint="100 if nobody can buy; less if only part is down." />
+            <Field label="Other cost per hour of outage ($)" inputMode="decimal" value={f.otherCostPerHour} onChange={set('otherCostPerHour')} error={errors.otherCostPerHour} hint="Optional: staff time, support, SLA credits." />
+          </div>
+          <h2>The outage</h2>
+          <div className="tool-grid">
+            <Field label="Hours" inputMode="decimal" value={f.outageHours} onChange={set('outageHours')} error={errors.outageHours} />
+            <Field label="Minutes" inputMode="decimal" value={f.outageMinutes} onChange={set('outageMinutes')} error={errors.outageMinutes ?? outageError} />
+            <Field label="Outages like this per year" inputMode="decimal" value={f.outagesPerYear} onChange={set('outagesPerYear')} error={errors.outagesPerYear} hint="To project a yearly figure." />
+          </div>
+        </section>
+      )}
+      result={(
+        <ToolResult busy={false} announcement={result ? `Estimated cost of this outage: ${money(result.total)}` : ''}>
+          <section className="card tool-report calc-result" aria-labelledby="cost-result-h">
+            <h2 id="cost-result-h">Estimated cost of this outage</h2>
+            {result ? (
+              <>
+                <p className="tool-figure mono">{money(result.total)}</p>
+                {result.otherCost > 0 && (
+                  <div className="cost-split" aria-hidden="true">
+                    <span style={{ width: `${(result.revenueLost / result.total) * 100}%` }} />
+                    <span style={{ width: `${(result.otherCost / result.total) * 100}%` }} />
+                  </div>
+                )}
+                <dl className="cost-lines">
+                  <div><dt><ShoppingCartIcon aria-hidden="true" />Revenue at risk</dt><dd className="mono">{money(result.revenueLost)}</dd></div>
+                  <div className="is-other"><dt><UserGroupIcon aria-hidden="true" />Other costs</dt><dd className="mono">{money(result.otherCost)}</dd></div>
+                  <div><dt><ClockIcon aria-hidden="true" />Revenue at risk per minute</dt><dd className="mono">{money(result.revenueLostPerMinute)}</dd></div>
+                  <div><dt><CalendarDaysIcon aria-hidden="true" />Per year, at {n.outagesPerYear} outage{n.outagesPerYear === 1 ? '' : 's'} like this</dt><dd className="mono">{money(result.annualExposure)}</dd></div>
+                </dl>
+              </>
+            ) : (
+              <p className="hint">Fix the highlighted fields to see the estimate.</p>
+            )}
+          </section>
+        </ToolResult>
+      )}
     >
-      <section className="card" aria-labelledby="cost-inputs-h">
-        <h2 id="cost-inputs-h">Your business</h2>
-        <div className="tool-grid">
-          <Field label="Average revenue per day ($)" inputMode="decimal" value={f.dailyRevenue} onChange={set('dailyRevenue')} error={errors.dailyRevenue} hint="Revenue that depends on your website." />
-          <Field label="Hours per day you take orders" inputMode="decimal" value={f.businessHours} onChange={set('businessHours')} error={errors.businessHours} hint="24 for a store that is always open." />
-          <Field label="Revenue the outage stops (%)" inputMode="decimal" value={f.percentAffected} onChange={set('percentAffected')} error={errors.percentAffected} hint="100 if nobody can buy; less if only part is down." />
-          <Field label="Other cost per hour of outage ($)" inputMode="decimal" value={f.otherCostPerHour} onChange={set('otherCostPerHour')} error={errors.otherCostPerHour} hint="Optional: staff time, support, SLA credits." />
-        </div>
-        <h2>The outage</h2>
-        <div className="tool-grid">
-          <Field label="Hours" inputMode="decimal" value={f.outageHours} onChange={set('outageHours')} error={errors.outageHours} />
-          <Field label="Minutes" inputMode="decimal" value={f.outageMinutes} onChange={set('outageMinutes')} error={errors.outageMinutes ?? outageError} />
-          <Field label="Outages like this per year" inputMode="decimal" value={f.outagesPerYear} onChange={set('outagesPerYear')} error={errors.outagesPerYear} hint="To project a yearly figure." />
-        </div>
-      </section>
-
-      <section className="card" aria-labelledby="cost-result-h" aria-live="polite">
-        <h2 id="cost-result-h">Estimated cost of this outage</h2>
-        {result ? (
-          <>
-            <p className="tool-figure mono">{money(result.total)}</p>
-            <dl className="tool-results">
-              <div><dt>Revenue at risk</dt><dd className="mono">{money(result.revenueLost)}</dd></div>
-              <div><dt>Other costs</dt><dd className="mono">{money(result.otherCost)}</dd></div>
-              <div><dt>Revenue at risk per minute</dt><dd className="mono">{money(result.revenueLostPerMinute)}</dd></div>
-              <div><dt>Per year, at {n.outagesPerYear} outage{n.outagesPerYear === 1 ? '' : 's'} like this</dt><dd className="mono">{money(result.annualExposure)}</dd></div>
-            </dl>
-          </>
-        ) : (
-          <p className="hint">Fix the highlighted fields to see the estimate.</p>
-        )}
-      </section>
-
       <section aria-labelledby="cost-how-h">
         <h2 id="cost-how-h">How to calculate the cost of downtime</h2>
-        <p className="mono">Cost of downtime = (revenue per hour × share lost + other costs per hour) × hours down</p>
+        <p className="tool-formula mono">Cost of downtime = (revenue per hour × share lost + other costs per hour) × hours down</p>
         <p>
           Revenue per hour is your daily revenue divided by the hours a day you take orders. For example, a store that makes $5,000 a day around the clock earns
           about $208 an hour, so 90 minutes down puts about $313 at risk.
@@ -149,19 +161,46 @@ export function DowntimeCostCalculatorPage() {
 
       <section aria-labelledby="cost-what-h">
         <h2 id="cost-what-h">What does downtime cost a business?</h2>
-        <ul>
-          <li><strong>Lost sales:</strong> orders, bookings and sign-ups that people couldn’t finish.</li>
-          <li><strong>Staff time:</strong> the people fixing the problem, and anyone who can’t work until it is fixed.</li>
-          <li><strong>Refunds and credits:</strong> what you owe customers if you promised them a level of uptime.</li>
-          <li><strong>Trust:</strong> customers who try a competitor and stay there. This is real, but hard to put a number on, so the calculator leaves it out.</li>
+        <ul className="tool-points tool-points-pairs">
+          <li>
+            <ShoppingCartIcon aria-hidden="true" />
+            <div>
+              <strong>Lost sales:</strong> orders, bookings and sign-ups that people couldn’t finish.
+            </div>
+          </li>
+          <li>
+            <UserGroupIcon aria-hidden="true" />
+            <div>
+              <strong>Staff time:</strong> the people fixing the problem, and anyone who can’t work until it is fixed.
+            </div>
+          </li>
+          <li>
+            <ReceiptRefundIcon aria-hidden="true" />
+            <div>
+              <strong>Refunds and credits:</strong> what you owe customers if you promised them a level of uptime.
+            </div>
+          </li>
+          <li>
+            <HandThumbDownIcon aria-hidden="true" />
+            <div>
+              <strong>Trust:</strong> customers who try a competitor and stay there. This is real, but hard to put a number on, so the calculator leaves it out.
+            </div>
+          </li>
         </ul>
       </section>
 
       <section aria-labelledby="cost-reduce-h">
         <h2 id="cost-reduce-h">How to reduce the cost of downtime</h2>
         <p>
-          The cost grows with every minute, so the quickest saving is to hear about an outage sooner. After that, write down who fixes what, and keep a tested
-          backup you can restore. To see how much downtime a target such as 99.9% allows, use the <Link to="/tools/uptime-sla-calculator">Uptime Calculator</Link>.
+          The cost grows with every minute, so the quickest savings come from a shorter outage:
+        </p>
+        <ol className="tool-steps">
+          <li><strong>Hear about it sooner.</strong> With an alert, you don’t have to wait for a customer to tell you.</li>
+          <li><strong>Know who fixes what.</strong> Write it down before you need it, with how to reach them.</li>
+          <li><strong>Keep a tested backup.</strong> One you have restored before is one you can count on.</li>
+        </ol>
+        <p>
+          To see how much downtime a target such as 99.9% allows, use the <Link to="/tools/uptime-sla-calculator">Uptime Calculator</Link>.
         </p>
       </section>
     </ToolShell>

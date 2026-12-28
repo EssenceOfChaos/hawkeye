@@ -107,6 +107,17 @@ describe('UptimeSlaCalculatorPage', () => {
     expect(screen.queryByText('Per year', { selector: 'dt' })).not.toBeInTheDocument()
   })
 
+  it('sets a common target with one click, and says the outcome in words', async () => {
+    const user = userEvent.setup()
+    renderPage(<UptimeSlaCalculatorPage />)
+    expect(screen.getByRole('radio', { name: '99.9%' })).toBeChecked()
+    await user.click(screen.getByRole('radio', { name: '99.99%' }))
+    expect(screen.getByLabelText('Uptime target (%)')).toHaveValue('99.99')
+    expect(screen.getAllByRole('status')[0]).toHaveTextContent('99.99% uptime allows 4m 23s of downtime a month, or 52m 34s a year')
+    await user.type(screen.getByLabelText('Uptime target (%)'), '5')
+    expect(screen.queryByRole('radio', { checked: true })).not.toBeInTheDocument()
+  })
+
   it('lists the common targets in a table', () => {
     renderPage(<UptimeSlaCalculatorPage />)
     const table = screen.getByRole('table')
@@ -121,8 +132,9 @@ describe('UptimeSlaCalculatorPage', () => {
     await user.clear(screen.getByLabelText('Downtime (minutes)'))
     await user.type(screen.getByLabelText('Downtime (minutes)'), '10')
     expect(screen.getByText('99.9771% uptime')).toBeInTheDocument()
-    expect(screen.getByText('99.9% ✓')).toBeInTheDocument()
-    expect(screen.getByText('99.99% ✗')).toBeInTheDocument()
+    const targets = within(screen.getByRole('list', { name: 'Targets this meets' })).getAllByRole('listitem').map((li) => li.textContent)
+    expect(targets).toContain('✔99.9% met33m 48s to spare')
+    expect(targets).toContain('✖99.99% missed5m 37s over')
   })
 
   it('says so when the downtime is longer than the period', async () => {
@@ -159,6 +171,15 @@ describe('DowntimeCostCalculatorPage', () => {
     ])
     expect(screen.getAllByText('$313')).toHaveLength(2) // 5000 / 24 × 1.5 = 312.5, shown as the total and as revenue at risk
     expect(screen.getByText('$625')).toBeInTheDocument() // two such outages a year: 2 × 312.50
+  })
+
+  it('splits the estimate between revenue and other costs once there are some', async () => {
+    const user = userEvent.setup()
+    renderPage(<DowntimeCostCalculatorPage />)
+    expect(document.querySelector('.cost-split')).toBeNull()
+    await user.type(screen.getByLabelText('Other cost per hour of outage ($)'), '{backspace}100')
+    expect([...document.querySelectorAll<HTMLElement>('.cost-split span')].map((e) => Math.round(parseFloat(e.style.width)))).toEqual([68, 32]) // 312.50 and 150
+    expect(screen.getByRole('status')).toHaveTextContent('Estimated cost of this outage: $463')
   })
 
   it('shows what an outage costs at several revenues', () => {
@@ -526,6 +547,15 @@ describe('DnsLookupPage', () => {
     expect(screen.getByRole('heading', { name: 'Get an alert when a record changes' })).toBeInTheDocument()
   })
 
+  it('shows a result marked as a sample until a lookup starts', () => {
+    renderPage(<DnsLookupPage />)
+    const sample = screen.getByRole('figure', { name: /^Sample/ })
+    expect(within(sample).getByText('DNS records for yoursite.example')).toBeInTheDocument()
+    expect(within(sample).queryByRole('heading')).not.toBeInTheDocument()
+    expect(within(sample).queryByRole('link')).not.toBeInTheDocument()
+    expect(within(sample).queryByRole('button')).not.toBeInTheDocument()
+  })
+
   it('lists the records found, with TTLs, and says what was empty, what failed and who answered', async () => {
     const calls = stubDns(ok(dns))
     await lookUp('https://WWW.example.com/x')
@@ -533,6 +563,8 @@ describe('DnsLookupPage', () => {
     const table = screen.getByRole('table')
     expect(within(table).getByText('93.184.216.34')).toBeInTheDocument()
     expect(within(table).getByText('10 mail.example.com')).toBeInTheDocument()
+    expect(within(table).getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['Website', 'A', 'A', 'CNAME', 'Email', 'MX', 'MX'])
+    expect(screen.getByRole('status')).toHaveTextContent(/^DNS records for www\.example\.com$/)
     expect(within(table).getByText('1 h 30 min')).toBeInTheDocument()
     expect(within(table).getByText('and 3 more')).toBeInTheDocument()
     expect(within(table).getByText('private address')).toBeInTheDocument()
