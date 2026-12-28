@@ -1,3 +1,6 @@
+import type { ComponentType, ReactNode, SVGProps } from 'react'
+import { CheckIcon } from '@heroicons/react/20/solid'
+import { CalendarDaysIcon, ClockIcon, GlobeAltIcon, LockClosedIcon, SignalIcon, SparklesIcon } from '@heroicons/react/24/outline'
 import { type BillingInterval, type Plan } from '../api'
 import { formatMoney, formatPeriod } from '../format'
 import { monthsFree, planTagline } from '../planCopy'
@@ -49,12 +52,18 @@ const ADDITIONS: { has: (p: Plan) => boolean; more?: (p: Plan, previous: Plan) =
   { has: (p) => !!p.ai_drafts_enabled, label: () => 'AI-drafted incident updates' },
 ]
 
+/** A line of a card's lists: an icon to scan by, then the words. */
+function Line({ icon: Icon, children }: { icon: ComponentType<SVGProps<SVGSVGElement>>; children: ReactNode }) {
+  return <li><Icon aria-hidden="true" /><span>{children}</span></li>
+}
+
 /**
  * Everything on a pricing card below the plan's name: the tagline, the price, the limits that differ on every plan (with the AI root cause analyses a month), and what the plan adds
  * over the one before it. The landing page, the monitoring landing page and the billing page all render this, so a plan change is made in one place
  * and the three can never disagree (PlanCardsInSync.test.tsx guards it). `previous` is the next cheaper plan, or none for the cheapest.
+ * `action` is the page's own button, shown right under the price so nobody has to scroll past the lists to choose.
  */
-export function PlanDetails({ plan, previous, interval = 'month' }: { plan: Plan; previous?: Plan; interval?: BillingInterval }) {
+export function PlanDetails({ plan, previous, interval = 'month', action }: { plan: Plan; previous?: Plan; interval?: BillingInterval; action?: ReactNode }) {
   const tagline = planTagline(plan.code)
   const yearly = interval === 'year' && plan.annual_price_cents != null && plan.monthly_price_cents > 0
   const free = monthsFree(plan)
@@ -73,34 +82,38 @@ export function PlanDetails({ plan, previous, interval = 'month' }: { plan: Plan
           </p>
         </>
       ) : (
-        <p className="price">
-          <strong>{formatMoney(plan.monthly_price_cents)}</strong>
-          {plan.monthly_price_cents > 0 && <span> / month</span>}
-        </p>
+        <>
+          <p className="price">
+            <strong>{formatMoney(plan.monthly_price_cents)}</strong>
+            {plan.monthly_price_cents > 0 && <span> / month</span>}
+          </p>
+          {/* Beside yearly prices, which carry a note, Free gets one too: it keeps the buttons in line. */}
+          {interval === 'year' && plan.monthly_price_cents === 0 && <p className="hint price-note">Free for as long as you like</p>}
+        </>
       )}
+      {action}
       <ul className="plan-limits">
-        <li>{plan.max_monitors} monitors</li>
-        <li>
+        <Line icon={SignalIcon}>{plan.max_monitors} monitors</Line>
+        <Line icon={ClockIcon}>
           Checks every {formatPeriod(plan.minimum_check_interval_seconds)}
           {plan.minimum_check_interval_seconds > 60 && ', cron jobs every minute'}
-        </li>
-        <li>{plan.history_retention_days} days of history</li>
+        </Line>
+        <Line icon={CalendarDaysIcon}>{plan.history_retention_days} days of history</Line>
         {/* "HawkEye regions", so this line isn't read as the private locations on the next one. */}
-        <li>{regions(plan) > 1 ? `Checks from up to ${regions(plan)} HawkEye regions worldwide` : 'Checks from 1 HawkEye region'}</li>
+        <Line icon={GlobeAltIcon}>{regions(plan) > 1 ? `Checks from up to ${regions(plan)} HawkEye regions worldwide` : 'Checks from 1 HawkEye region'}</Line>
         {(plan.max_private_locations ?? 0) > 0 && (
-          <li>{plan.max_private_locations === 1 ? '1 private location' : `${plan.max_private_locations} private locations`} inside your network</li>
+          <Line icon={LockClosedIcon}>{plan.max_private_locations === 1 ? '1 private location' : `${plan.max_private_locations} private locations`} inside your network</Line>
         )}
-        {(plan.max_ai_analyses ?? 0) > 0 && <li>{plan.max_ai_analyses!.toLocaleString('en-US')} AI root cause analyses a month</li>}
+        {(plan.max_ai_analyses ?? 0) > 0 && <Line icon={SparklesIcon}>{plan.max_ai_analyses!.toLocaleString('en-US')} AI root cause analyses a month</Line>}
       </ul>
       {added.length > 0 && (
         <>
           <p className="plan-plus">Everything in {previous!.name}, plus:</p>
           <ul className="plan-adds">
-            {added.map((label) => <li key={label}>{label}</li>)}
+            {added.map((label) => <Line key={label} icon={CheckIcon}>{label}</Line>)}
           </ul>
         </>
       )}
-      <span className="plan-spacer" />
     </>
   )
 }

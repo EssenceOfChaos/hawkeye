@@ -28,6 +28,12 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
   move, not just the ends: see-through lines and padding outside the measured size both looked wrong only on the way.
 - Load a script the page can do without through `loadOptional` (`src/chunkReload.ts`): a plain `import()` that fails after a deploy reloads the page.
 
+## Pricing
+
+- The cards (`src/components/PlanDetails.tsx`) and the table (`src/components/PlanComparison.tsx`) are shared by the home, monitoring and billing pages.
+  A page passes its button as `action`, which sits right under the price. A line's words vary in length: check at 1024 and 1440 px, monthly and yearly,
+  that the buttons stay in a row, and look at the billing page too, where the cards are narrower.
+
 ## Comparison pages
 
 - A comparison table's marks (included, costs more, not there) come from the cell's words (`marks` in `src/pages/compare/compare.ts`). Reword a cell and
