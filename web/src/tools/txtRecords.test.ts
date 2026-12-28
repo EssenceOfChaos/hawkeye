@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { txtPurpose } from './txtRecords'
+import { dmarcIgnored, txtPurpose } from './txtRecords'
 
 it.each([
   ['v=spf1 include:_spf.google.com ~all', 'example.com', 'SPF'],
@@ -19,8 +19,28 @@ it.each([
   ['facebook-domain-verification=abc', 'example.com', 'Meta verification'],
   ['atlassian-domain-verification=abc', 'example.com', 'Atlassian verification'],
   ['some-tool-verification=abc', 'example.com', 'Domain verification'],
+  ['v = DMARC1; p=none', '_dmarc.example.com', 'DMARC'],
+  ['v = DKIM1; p=MIGf', 'example.com', 'DKIM'],
+  ['v = spf1 -all', 'example.com', 'Other'], // SPF allows no spaces there
+  ['anthropic-domain-verification-4az7qn=abc', 'example.com', 'Domain verification'],
+  ['shopify-verification-code=abc', 'example.com', 'Domain verification'],
+  ['webexdomainverification.8YX=abc', 'example.com', 'Domain verification'],
+  ['yandex-verification: abc', 'example.com', 'Domain verification'],
+  ['tool-verify=abc', 'example.com', 'Domain verification'],
+  ['not-verified: x', 'example.com', 'Other'],
+  ['verifier=x', 'example.com', 'Other'],
   ['hello world', 'example.com', 'Other'],
 ])('%s at %s is %s', (value, host, label) => {
   expect(txtPurpose(value, host).label).toBe(label)
   expect(txtPurpose(value, host).text).not.toBe('')
+})
+
+it.each([
+  ['v=DMARC1; p=none', false],
+  ['V = DMARC1 ;p=none', false],
+  ['v=dmarc1; p=none', true],
+  ['v=Dmarc1', true],
+  ['v=spf1 -all', false],
+])('mail servers ignore %s: %s', (value, ignored) => {
+  expect(dmarcIgnored(value)).toBe(ignored)
 })

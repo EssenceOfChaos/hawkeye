@@ -160,6 +160,26 @@ describe('TxtLookupPage', () => {
     expect(await screen.findByText('Long records are cut to 1,024 characters here.')).toBeInTheDocument()
   })
 
+  it('says an SPF record may be hidden when there are too many records to show', async () => {
+    const report = dnsReport('example.com', { TXT: ['hello world'] })
+    report.sections.find((s) => s.type === 'TXT')!.more = 3
+    answers['example.com'] = () => json(200, report)
+    await look('example.com')
+    expect(await screen.findByText('and 3 more')).toBeInTheDocument()
+    expect(screen.getByText(/SPF record may be among the ones not shown/)).toBeInTheDocument()
+  })
+
+  it('warns that mail servers ignore a DMARC record written in lowercase', async () => {
+    found('example.com', { SOA: ['ns1 h 1 2 3 4 5'], TXT: [spf] })
+    found('_dmarc.example.com', { TXT: ['v=dmarc1; p=reject'] })
+    const user = await look('example.com')
+    await screen.findByText(spf)
+    expect(screen.queryByText(/Mail servers ignore/)).toBeNull()
+    expect(screen.queryByText(/among the ones not shown/)).toBeNull()
+    await checkDmarc(user)
+    expect(await screen.findByText(/Mail servers ignore this DMARC record/)).toBeInTheDocument()
+  })
+
   it('checks DMARC beside the first result', async () => {
     found('example.com', { SOA: ['ns1 h 1 2 3 4 5'], TXT: [spf] })
     found('_dmarc.example.com', { TXT: ['v=DMARC1; p=reject'] })

@@ -61,9 +61,11 @@ Each record gets a label and one sentence on what it is for, from its own text:
 | `v=STSv1`, `v=TLSRPTv1` | MTA-STS, TLS reporting |
 | `v=BIMI1` | BIMI |
 | `google-site-verification=`, `MS=`, `apple-domain-verification=`, `facebook-domain-verification=`, `atlassian-domain-verification=` | Google, Microsoft, Apple, Meta or Atlassian verification |
-| another name ending in `-verification` before `=` or `:` | Domain verification |
+| another name ending in `verification` or `-verify` before `=` or `:`, or with a code after that word (`shopify-verification-code=`) | Domain verification |
 | anything else | Other |
 
+- A DMARC record whose version isn't in capitals (`v=dmarc1`) gets a warning: mail servers ignore it.
+- When a name has more records than the lookup returns (50), the page says that an SPF record may be among the ones not shown.
 - Two or more SPF records at one name get a warning: receivers treat that as an error, so SPF stops working.
 - **Check DMARC** looks up `_dmarc.` in front of the name just checked. It is hidden for names that already have a part starting with `_`. When that name
   doesn't exist, or has TXT records but none is DMARC, the page says there is no DMARC record at that name. For a subdomain it adds that the main domain's

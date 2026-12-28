@@ -6,7 +6,7 @@ import { DnsLookupForm } from '../../components/DnsLookupForm'
 import { ToolShell } from '../../components/ToolShell'
 import { hasServiceLabel } from '../../tools/cnameReport'
 import { ttlText } from '../../tools/dnsTtl'
-import { txtPurpose } from '../../tools/txtRecords'
+import { dmarcIgnored, txtPurpose } from '../../tools/txtRecords'
 import { type LookupError, requestDns, section, useDnsLookup } from '../../tools/useDnsLookup'
 
 /** The lookup's limit for one value (MaxValue in internal/dnslookup). A longer one arrives cut, with … at its end. */
@@ -38,6 +38,11 @@ function Records({ host, records, more = 0 }: { host: string; records: DnsRecord
           </tbody>
         </table>
       </div>
+      {records.some((rec) => dmarcIgnored(rec.value)) && (
+        <p className="tool-warn">
+          Mail servers ignore this DMARC record, because its version isn’t in capitals. It must start with <span className="mono">v=DMARC1</span>.
+        </p>
+      )}
       {records.some((rec) => isCut(rec.value)) && <p className="hint">Long records are cut to 1,024 characters here.</p>}
     </>
   )
@@ -99,6 +104,7 @@ function Result({ r }: { r: DnsReport }) {
           This name has more than one SPF record. Only one is allowed, and receiving servers treat two as an error, so join them into one.
         </p>
       )}
+      {(txt?.more ?? 0) > 0 && spfCount < 2 && <p className="hint">There are too many records to show here, and {spfCount === 0 ? 'an' : 'another'} SPF record may be among the ones not shown.</p>}
       <p className="hint">Answered by {r.resolvers.join(' and ')} · {new Date(r.checked_at).toLocaleString()}</p>
       {!hasServiceLabel(r.host) && <DmarcCheck r={r} />}
     </section>
