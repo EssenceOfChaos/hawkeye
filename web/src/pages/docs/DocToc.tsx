@@ -1,7 +1,6 @@
 import { ChevronDownIcon } from '@heroicons/react/24/outline'
 import { useEffect, useMemo, useState } from 'react'
-import type { Doc } from './docs'
-import { sectionsOf } from './searchDocs'
+import { sectionsOf, type Article } from './sections'
 
 /** How far below the top of the window a heading counts as reached: a little more than where a link to it stops. */
 const REACHED = 96
@@ -18,7 +17,7 @@ function current(ids: string[]): string | null {
 }
 
 /** "On this page": an article's sections. It stays beside the text on a wide screen and is behind a button above it on others. */
-export function DocToc({ doc }: { doc: Doc }) {
+export function DocToc({ doc }: { doc: Article }) {
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState<string | null>(null)
   const sections = useMemo(() => sectionsOf(doc).slice(1).map((s) => ({ id: s.to.split('#')[1], text: s.heading!, level: s.level })), [doc])

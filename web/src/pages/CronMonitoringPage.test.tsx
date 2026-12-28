@@ -61,7 +61,7 @@ describe('CronMonitoringPage', () => {
   it('has the public site’s header, so a visitor from a search can reach pricing and the docs', () => {
     renderPage()
     const nav = screen.getByRole('navigation', { name: 'Main' })
-    expect(within(nav).getAllByRole('link').map((l) => l.textContent)).toEqual(['Features', 'Pricing', 'Docs', 'Compare'])
+    expect(within(nav).getAllByRole('link').map((l) => l.textContent)).toEqual(['Features', 'Pricing', 'Docs', 'Compare', 'Blog'])
   })
 
   it('shows a missed run as an example, labeled as a sample', () => {

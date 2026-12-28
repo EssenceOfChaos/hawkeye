@@ -213,7 +213,7 @@ export function CronExplainerPage() {
           </p>
         </details>
         <p>
-          Watching scheduled jobs? See <Link to="/cron-job-monitoring">cron job monitoring</Link> and the{' '}
+          New to cron? Read <Link to="/blog/what-is-a-cron-expression">what a cron expression is</Link>, field by field. Watching scheduled jobs? See <Link to="/cron-job-monitoring">cron job monitoring</Link> and the{' '}
           <Link to="/docs/cron-job-monitoring">setup guide</Link>.
         </p>
       </section>
