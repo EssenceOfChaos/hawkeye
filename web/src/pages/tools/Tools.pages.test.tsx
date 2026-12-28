@@ -286,6 +286,16 @@ const ok = (body: unknown, status = 200) => () => Promise.resolve(new Response(J
 const failure = (status: number, code: string, message: string) => ok({ error: { code, message } }, status)
 
 describe('SslCheckerPage', () => {
+  it('shows how to test for a certificate that expires soon, a mail server’s, and several sites at once', () => {
+    renderPage(<SslCheckerPage />)
+    const manual = within(screen.getByRole('region', { name: 'How to check an SSL certificate yourself' }))
+    expect(manual.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['In Chrome', 'On the command line', 'Does it expire soon?', 'On a mail server', 'Check all your sites with one script'])
+    const code = [...document.querySelectorAll('.doc-code')].map((c) => c.textContent).join('\n')
+    expect(code).toContain('-checkend 1209600')
+    expect(code).toMatch(/-starttls smtp \\\s+-connect mail\.example\.com:587/)
+    expect(code).toContain('for host in')
+  })
+
   it('points an expired certificate to the guide that fixes it', () => {
     renderPage(<SslCheckerPage />)
     expect(screen.getByRole('link', { name: 'NET::ERR_CERT_DATE_INVALID' })).toHaveAttribute('href', '/blog/err-cert-date-invalid')
@@ -297,7 +307,7 @@ describe('SslCheckerPage', () => {
     for (const name of ['Check an SSL certificate', 'What this SSL checker tests', 'What is an SSL certificate?', 'What is an SSL certificate chain?', 'How to check an SSL certificate yourself']) {
       expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument()
     }
-    expect(screen.getByText(/openssl s_client -connect example\.com:443 \\ -servername example\.com/)).toBeInTheDocument()
+    expect(screen.getByText(/openssl s_client -connect example\.com:443 \\ -servername example\.com.*-subject -issuer -enddate/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Check certificate' })).toBeDisabled()
   })
 

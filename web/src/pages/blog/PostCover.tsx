@@ -2,6 +2,11 @@ import { CheckIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import type { ReactNode } from 'react'
 
 const COVERS: Record<string, ReactNode> = {
+  '/blog/crontab-every-5-minutes': (
+    <span className="cover-cron">
+      {[['*/5', 'minute'], ['*', 'hour'], ['*', 'day'], ['*', 'month'], ['*', 'weekday']].map(([value, name]) => <span key={name}><b>{value}</b>{name}</span>)}
+    </span>
+  ),
   '/blog/error-520': (
     <span className="cover-log">
       <span><i>1</i> browser <CheckIcon /></span>

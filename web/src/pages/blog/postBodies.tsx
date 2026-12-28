@@ -242,8 +242,8 @@ export function WhatIsACronExpression() {
       <p>Every minute of every day. Each field allows every value.</p>
       <h3 id="seconds">Can cron run a job every 30 seconds?</h3>
       <p>
-        Not with five fields, because the smallest unit is a minute. Use a scheduler that supports seconds, or a program that keeps running and does its own
-        timing.
+        Not with one line, because the smallest unit is a minute. <Link to="/blog/crontab-every-5-minutes#thirty-seconds">Two lines can do it</Link>, or use a
+        scheduler that supports seconds.
       </p>
       <h3 id="expression-or-job">Is a cron expression the same as a cron job?</h3>
       <p>
@@ -546,6 +546,113 @@ export function ErrCertDateInvalid() {
         <Link to="/">HawkEye</Link> checks the certificate of every HTTPS site it monitors and warns you 30, 14, 7 and 1 days before it expires. Five monitors
         are free.
       </Callout>
+    </>
+  )
+}
+
+export function CrontabIntervals() {
+  return (
+    <>
+      <p>To run a job every 5 minutes, put this in your crontab:</p>
+      <CodeBlock>{'*/5 * * * * /path/to/command'}</CodeBlock>
+      <p>
+        Type <code>crontab -e</code> to open the file, add the line, then save. Cron picks up the change by itself.
+      </p>
+
+      <h2 id="schedules">Copy the schedule you need</h2>
+      <Table head={['Run it', 'Schedule']} rows={[
+        ['Every minute', code('* * * * *')],
+        ['Every 5 minutes', code('*/5 * * * *')],
+        ['Every 10 minutes', code('*/10 * * * *')],
+        ['Every 15 minutes', code('*/15 * * * *')],
+        ['Every 30 minutes', code('*/30 * * * *')],
+        ['Every hour', code('0 * * * *')],
+        ['Every 2 hours', code('0 */2 * * *')],
+        ['Every 4 hours', code('0 */4 * * *')],
+        ['Every 6 hours', code('0 */6 * * *')],
+        ['Every 12 hours', code('0 */12 * * *')],
+        ['Every 5 minutes, 9:00 AM to 4:55 PM on weekdays', code('*/5 9-16 * * 1-5')],
+      ]} />
+      <p>
+        <code>*/5</code> runs at :00, :05, :10 and so on. New to the format?{' '}
+        <Link to="/blog/what-is-a-cron-expression">Here’s what the five fields mean</Link>.
+      </p>
+      <Callout>
+        Need another one? Pick it in our free <Link to="/tools/cron-expression-explainer?cron=*/5%20*%20*%20*%20*">cron expression generator</Link>. It shows
+        the next five runs before you save anything.
+      </Callout>
+
+      <h2 id="star">The mistake to avoid: a star in the minute field</h2>
+      <p>
+        <code>* */2 * * *</code> looks like every 2 hours. It runs every minute of every second hour: 60 times from midnight to 12:59 AM, then 60 more from
+        2:00 AM.
+      </p>
+      <p>
+        For any schedule in hours, start with a number. <code>0 */2 * * *</code> runs once every 2 hours, on the hour.
+      </p>
+
+      <h2 id="offset">Avoid the top of the hour</h2>
+      <p>Many jobs start at :00, and they all compete for the same server. Starting yours a little later is an easy fix:</p>
+      <Table head={['Run it', 'Schedule', 'Runs at']} rows={[
+        ['Every 5 minutes, from :02', code('2-59/5 * * * *'), ':02, :07, :12…'],
+        ['Every hour, at :17', code('17 * * * *'), ':17'],
+        ['Every 2 hours, odd hours', code('0 1-23/2 * * *'), '1:00, 3:00, 5:00 AM…'],
+      ]} />
+      <p>
+        This matters on shared schedulers too. GitHub Actions, where 5 minutes is the shortest interval, says scheduled runs can be delayed at busy times,
+        including the start of every hour.
+      </p>
+
+      <h2 id="uneven">Intervals cron can’t do by itself</h2>
+      <p>
+        Some intervals don’t fit the five fields, because <Link to="/blog/what-is-a-cron-expression#steps">steps start over each hour</Link>. These lines
+        get around that.
+      </p>
+
+      <h3 id="ninety-minutes">Every 90 minutes</h3>
+      <p>
+        <code>*/90 * * * *</code> only runs once an hour. Use two lines that take turns:
+      </p>
+      <CodeBlock>{'0 0-21/3 * * * /path/to/command\n30 1-22/3 * * * /path/to/command'}</CodeBlock>
+      <p>They run at midnight, 1:30, 3:00, 4:30 and so on, always 90 minutes apart.</p>
+
+      <h3 id="thirty-seconds">Every 30 seconds</h3>
+      <p>Cron’s smallest step is a minute. Start the job twice, and have the second one wait:</p>
+      <CodeBlock>{'* * * * * /path/to/command\n* * * * * sleep 30; /path/to/command'}</CodeBlock>
+      <p>If you need it more often than that, use a program that keeps running instead.</p>
+
+      <h3 id="every-other-week">Every other week</h3>
+      <p>Cron has no way to say this. Run the line every Monday, and let it check whether this is the right week:</p>
+      <CodeBlock>{'0 9 * * 1 [ $(( $(date +\\%s) / 604800 \\% 2 )) -eq 0 ] && /path/to/command'}</CodeBlock>
+      <p>
+        If it picks the wrong Mondays, change <code>0 ]</code> to <code>1 ]</code>. Keep the backslashes: in a crontab, a plain <code>%</code> ends the
+        command.
+      </p>
+
+      <h2 id="overlap">When the job takes longer than the interval</h2>
+      <p>
+        Cron doesn’t check whether the last run has finished. If a job runs every 5 minutes and one run takes 12, you soon have three copies working at once.
+      </p>
+      <p>
+        On Linux, <code>flock</code> lets only one run at a time:
+      </p>
+      <CodeBlock>{'*/5 * * * * flock -n /tmp/myjob.lock /path/to/command'}</CodeBlock>
+      <p>If the last run is still going, the new one is skipped. Give each job its own lock file.</p>
+      <p>
+        In Kubernetes, set <code>concurrencyPolicy: Forbid</code> on the CronJob. The default allows overlaps.
+      </p>
+
+      <h2 id="watch">Know that it’s still running</h2>
+      <p>A job that runs 288 times a day is one you stop looking at. If it stops, nothing tells you.</p>
+      <p>Have it report in each time it succeeds:</p>
+      <CodeBlock>{'*/5 * * * * /path/to/command && curl -fsS -m 10 --retry 5 -o /dev/null https://hawkeye.observer/ping/<your-token>'}</CodeBlock>
+      <p>
+        Give HawkEye the same schedule, and you get an alert when a run is missed. <Link to="/cron-job-monitoring">Cron job monitoring</Link> is on every
+        plan, including Free.
+      </p>
+      <p>
+        Added the line and nothing happens? <Link to="/blog/cron-job-not-running">Here’s how to find out why</Link>.
+      </p>
     </>
   )
 }

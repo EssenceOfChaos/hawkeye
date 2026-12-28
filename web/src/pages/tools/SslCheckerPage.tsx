@@ -1,7 +1,7 @@
 import { expiredAgo } from '../../format'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { BuildingLibraryIcon, CalendarDaysIcon, CommandLineIcon, DocumentCheckIcon, GlobeAltIcon, IdentificationIcon, LinkIcon, ShieldCheckIcon } from '@heroicons/react/24/outline'
+import { BuildingLibraryIcon, CalendarDaysIcon, CommandLineIcon, DocumentCheckIcon, EnvelopeIcon, GlobeAltIcon, IdentificationIcon, LinkIcon, ShieldCheckIcon } from '@heroicons/react/24/outline'
 import { api, ApiError, type SslReport } from '../../api'
 import { trackEvent } from '../../analytics'
 import { Alert } from '../../components/Alert'
@@ -28,6 +28,23 @@ const HEADLINE: Record<SslReport['status'], string> = {
 const OPENSSL = `openssl s_client -connect example.com:443 \\
   -servername example.com </dev/null 2>/dev/null \\
   | openssl x509 -noout -subject -issuer -enddate`
+
+/** Fails when the certificate expires within 14 days (1,209,600 seconds), or already has. */
+const EXPIRES_SOON = `openssl s_client -connect example.com:443 \\
+  -servername example.com </dev/null 2>/dev/null \\
+  | openssl x509 -noout -checkend 1209600`
+
+const MAIL_SERVER = `openssl s_client -starttls smtp \\
+  -connect mail.example.com:587 \\
+  -servername mail.example.com </dev/null 2>/dev/null \\
+  | openssl x509 -noout -enddate`
+
+const ALL_SITES = `#!/bin/sh
+for host in example.com www.example.com shop.example.com; do
+  openssl s_client -connect "$host:443" -servername "$host" </dev/null 2>/dev/null \\
+    | openssl x509 -noout -checkend 1209600 >/dev/null 2>&1 \\
+    || echo "$host: expires within 14 days, or could not be checked"
+done`
 
 const date = (iso: string) => new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
 
@@ -331,7 +348,30 @@ export function SslCheckerPage() {
               <CodeBlock>{OPENSSL}</CodeBlock>
             </div>
           </li>
+          <li>
+            <CalendarDaysIcon aria-hidden="true" />
+            <div>
+              <h3>Does it expire soon?</h3>
+              <p>For a script, ask for a yes or no. This command fails if the certificate has less than 14 days left (1209600 seconds):</p>
+              <CodeBlock>{EXPIRES_SOON}</CodeBlock>
+            </div>
+          </li>
+          <li>
+            <EnvelopeIcon aria-hidden="true" />
+            <div>
+              <h3>On a mail server</h3>
+              <p>Mail servers have certificates too, and they’re easy to forget. For one that uses port 587:</p>
+              <CodeBlock>{MAIL_SERVER}</CodeBlock>
+            </div>
+          </li>
         </ul>
+        <h3>Check all your sites with one script</h3>
+        <p>Put your own names in the second line. It prints a line for each site that needs attention, and nothing when all is well.</p>
+        <CodeBlock>{ALL_SITES}</CodeBlock>
+        <p>
+          Run it every morning with <Link to="/tools/cron-expression-explainer?cron=0%208%20*%20*%20*">cron</Link>, which emails what a job prints if the server
+          can send mail. To test it, add <span className="mono">expired.badssl.com</span>, a site kept expired on purpose.
+        </p>
       </section>
     </ToolShell>
   )

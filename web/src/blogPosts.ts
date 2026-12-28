@@ -25,6 +25,17 @@ export interface BlogPost {
 
 export const BLOG_POSTS: readonly BlogPost[] = [
   {
+    path: '/blog/crontab-every-5-minutes',
+    title: 'Crontab every 5 minutes, every hour and other common intervals',
+    searchTitle: 'Crontab Every 5 Minutes, Every Hour and More | HawkEye',
+    description: 'Copy the crontab line for every 5, 10, 15 or 30 minutes, every hour or every 2 hours, and see how to write the intervals cron can’t do in one line.',
+    summary: 'Copy the line you need, including the ones cron can’t do by itself: every 90 minutes, every 30 seconds and every other week.',
+    topic: 'Cron basics',
+    published: '2026-12-28',
+    minutes: 3,
+    image: '/share/blog-crontab-every-5-minutes.jpg',
+  },
+  {
     path: '/blog/error-520',
     title: 'Error 520: what it means and how to fix it',
     searchTitle: 'Error Code 520: What It Means and How to Fix It | HawkEye',
