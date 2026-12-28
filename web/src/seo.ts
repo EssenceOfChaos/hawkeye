@@ -139,6 +139,10 @@ export const CRON_FAQ: readonly { q: string; a: string }[] = [
     a: 'Yes. Heartbeat monitors are on every plan, including Free, and count toward your plan’s monitor limit like any other monitor. On every plan a job can run as often as every minute, every so often or on a cron schedule in its time zone.',
   },
   {
+    q: 'How do I check if a cron job is running?',
+    a: 'On the server, look for its runs in the system log: journalctl -u cron on Debian and Ubuntu, journalctl -u crond on Red Hat and Fedora. The log shows that cron started the command, not that the command worked. A heartbeat monitor covers both: it expects a ping when the job finishes, and alerts you when none comes.',
+  },
+  {
     q: 'Can HawkEye follow my cron schedule?',
     a: 'Yes. Give a heartbeat the job’s cron expression, the same five fields as your crontab or Kubernetes CronJob, and the time zone its scheduler uses. HawkEye expects each run at its time, so a weekday job is never late on a Saturday, and it follows daylight saving. Ping /start as the job begins and HawkEye also times each run and alerts you when one doesn’t finish.',
   },

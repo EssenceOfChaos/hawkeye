@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../AuthProvider'
+import { CronMonitoringPage } from '../pages/CronMonitoringPage'
 import { AboutPage } from '../pages/AboutPage'
 import { CompareIndexPage } from '../pages/compare/CompareIndexPage'
 import { ContactPage } from '../pages/ContactPage'
@@ -110,7 +111,7 @@ describe('SiteHeader', () => {
   })
 
   it.each([
-    ['home', LandingPage], ['docs', DocsIndexPage], ['contact', ContactPage], ['compare', CompareIndexPage], ['about', AboutPage],
+    ['home', LandingPage], ['docs', DocsIndexPage], ['contact', ContactPage], ['compare', CompareIndexPage], ['about', AboutPage], ['cron', CronMonitoringPage],
   ])('is the one header on the %s page', (_, Page) => {
     show(<Page />)
     expect(screen.getAllByRole('banner')).toHaveLength(1)
