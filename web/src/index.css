@@ -419,8 +419,8 @@ a.button.primary, button.primary, .button.primary { background: linear-gradient(
 .landing-footer { padding-top: 3rem; padding-bottom: 1.5rem; border-top: 1px solid var(--line); margin-top: 2rem; background: transparent; color: inherit; }
 .landing-footer aside p { max-width: 20rem; margin: .5rem 0 0; opacity: .8; }
 .landing-footer nav { gap: .5rem; }
-.landing-footer .d-link { color: inherit; opacity: .85; }
-.landing-footer .link-button.d-link { color: var(--gold); } /* the footer's links are gold through .landing a:not(.button), which a button doesn't match */
+/* Set here, not left to .landing a, so the links and the Cookie settings button match on pages without .landing (blog posts). */
+.landing-footer .d-link, .landing-footer .link-button.d-link { color: var(--gold); opacity: .85; }
 .landing-footer .social { display: flex; gap: .25rem; }
 .copyright { box-sizing: border-box; max-width: var(--page); margin: 0 auto; padding: 0 var(--gutter) 2.5rem; opacity: .7; font-size: .9rem; }
 @media (max-width: 760px) {
