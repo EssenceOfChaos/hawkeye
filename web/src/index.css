@@ -2153,21 +2153,28 @@ fieldset.heartbeat-timing legend { padding: 0; margin-bottom: .35rem; }
 
 .location-picker > .location-group { margin: .5rem 0 .25rem; font-weight: 600; font-size: .9rem; } /* HawkEye's locations, then the organization's own */
 /* ---- /blog (pages/BlogPage.tsx): the words over the dark left side of one wide scene, Scout at his desk. He sits left of the scene's middle, so the
-   picture starts near the middle of the page and fades into the navy where the words are. Below 80rem there is no room beside him: the scene goes
-   under the words. ---- */
+   picture starts near the middle of the page and fades into the navy where the words are. From 80rem down to 45rem the picture and the headline
+   shrink together, so the words stay clear of him; below 45rem there is no room beside him and the scene goes under the words. ---- */
 .blog .about-hero { --scene: min(84vw, 88rem); background: var(--navy); min-height: calc(var(--scene) * .5628 + 4rem); }
 .blog .about-hero::after { background: linear-gradient(180deg, #020b17d9 0%, #020b1700 16%); }
 .blog-scene { position: absolute; z-index: -2; top: 4rem; left: calc(50% - 26rem); width: var(--scene); max-width: none; height: auto;
   mask-image: linear-gradient(90deg, #0000 13%, #000 25%, #000 var(--right, 100%), #0000 100%), linear-gradient(180deg, #0000 0%, #000 14%, #000 82%, #0000 98%); mask-composite: intersect; }
 @media (min-width: 120rem) { .blog-scene { --right: 80%; } } /* wide enough to see where the picture ends */
 .blog .mon-earth-copy > * { max-width: 27rem; }
-@media (max-width: 80rem) {
+@media (min-width: 45.01rem) and (max-width: 80rem) {
+  .blog .about-hero { --scene: calc(9.2rem + 72.5vw); padding-bottom: 3rem; }
+  .blog .about-hero h1 { font-size: clamp(1.8rem, 3.75vw, 3rem); }
+  .blog .mon-earth-copy > * { max-width: min(27rem, 36vw); }
+  .blog-scene { left: calc(5.4rem + 10.75vw); } /* meets the wide layout at 80rem */
+}
+/* the longest phrase needs two lines here: keep room for them, or the page moves as the phrases change */
+@media (min-width: 45.01rem) and (max-width: 72rem) { .blog .scramble-line { min-height: 2.6em; } }
+@media (max-width: 45rem) {
   .blog .about-hero { flex-direction: column; gap: 2rem; min-height: 0; padding-bottom: 1rem; }
   .blog .mon-earth-copy > * { max-width: 36rem; }
-  .blog-scene { position: static; width: 100%; max-width: 60rem; aspect-ratio: 4 / 3; object-fit: cover; object-position: 16% 50%;
+  .blog-scene { position: static; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; object-position: 16% 50%;
     mask-image: linear-gradient(180deg, #0000 0%, #000 12%, #000 85%, #0000 100%); }
 }
-@media (min-width: 60.01rem) and (max-width: 80rem) { .blog-scene { mask-image: linear-gradient(180deg, #0000 0%, #000 12%, #000 85%, #0000 100%), linear-gradient(90deg, #0000 0%, #000 12%, #000 88%, #0000 100%); } }
 /* the posts: the newest across the page, the others two to a row, each with a small drawing of its subject (PostCover) */
 .post-cards { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; margin: 1.25rem 0 0; padding: 0; }
 .post-card { position: relative; display: flex; flex-direction: column; gap: 1.25rem; padding: 1.25rem; }
