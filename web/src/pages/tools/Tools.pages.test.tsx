@@ -616,9 +616,31 @@ async function checkHeaders(text = 'https://example.com/account') {
 describe('SecurityHeadersPage', () => {
   it('asks for a website and will not submit an empty one', () => {
     renderPage(<SecurityHeadersPage />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Security Headers Checker' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Security Headers Checker: Check Any Website’s HTTP Headers' })).toBeInTheDocument()
+    for (const name of ['Check a website’s security headers', 'What are HTTP security headers?', 'What each security header does', 'How to add missing security headers']) {
+      expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument()
+    }
     expect(screen.getByRole('button', { name: 'Check headers' })).toBeDisabled()
     expect(screen.getByRole('heading', { name: 'Keep watching your site, not just its headers' })).toBeInTheDocument()
+  })
+
+  it('explains each graded header, and its examples for nginx and Apache set all of them', () => {
+    renderPage(<SecurityHeadersPage />)
+    const explained = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+    expect(explained).toEqual(['HSTS (Strict-Transport-Security)', 'Content-Security-Policy (CSP)', 'X-Frame-Options', 'X-Content-Type-Options', 'Referrer-Policy', 'Permissions-Policy'])
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['nginx', 'Apache'])
+    for (const panel of screen.getAllByRole('tabpanel', { hidden: true })) {
+      const code = panel.querySelector('code')!.textContent
+      for (const name of ['Strict-Transport-Security', 'X-Content-Type-Options', 'X-Frame-Options', 'Referrer-Policy', 'Permissions-Policy', 'Content-Security-Policy-Report-Only']) {
+        expect(code).toContain(` ${name} "`)
+      }
+    }
+  })
+
+  it('doesn’t promise a check every minute, which the Free plan doesn’t have', () => {
+    renderPage(<SecurityHeadersPage />)
+    renderPage(<WebsiteAuditPage />)
+    expect(screen.queryByText(/every minute/)).toBeNull()
   })
 
   it('shows the grade, each header with what to add, the cookies and the raw headers', async () => {
