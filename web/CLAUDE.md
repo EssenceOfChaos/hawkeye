@@ -41,6 +41,8 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
 - The docs search (`src/pages/docs/searchDocs.ts`) reads the articles by calling them: keep an article a plain function without hooks, and give every
   `h2` and `h3` an `id`, which is where a result leads. A new article needs a `group`, the menu heading it is listed under. Use the words people
   search for at least once (SSL, 2FA), and write `{' '}` where a line ends next to a tag: JSX drops that space.
+- Keep a paragraph or list item under 100 words (`DocsPages.test.tsx` checks): split it, or make it a list. A note that costs people if they miss it goes
+  in `src/components/Callout.tsx`, at most one or two an article. The "On this page" list is made from the headings with an `id`.
 - The same example in several languages goes in `src/components/CodeTabs.tsx`. Run every one against real input before publishing it (the webhook
   checks were run against a request HawkEye's code built), and if a shown example is reformatted to read, say so: the webhook body arrives on one line.
 - The n8n workflows in `public/n8n/` carry the guide's signature check word for word (`src/n8nTemplates.test.ts`). Change one by importing it into a

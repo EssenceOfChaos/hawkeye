@@ -4,6 +4,7 @@ import { Link, NavLink, useLocation } from 'react-router'
 import { PageFooter } from '../../components/PageFooter'
 import { SiteHeader } from '../../components/SiteHeader'
 import { DOC_GROUPS, DOCS, type Doc, type DocGroup } from './docs'
+import { DocToc } from './DocToc'
 import { DocsSearch } from './DocsSearch'
 
 /** The menu: the search box, then the articles by group. On phones the articles are behind a button, so the page itself starts near the top. */
@@ -132,7 +133,8 @@ export function DocsIndexPage() {
 }
 
 export function DocPage({ path }: { path: string }) {
-  const doc = DOCS.find((d) => d.path === path)!
+  const at = DOCS.findIndex((d) => d.path === path)
+  const [before, doc, after] = [DOCS[at - 1], DOCS[at], DOCS[at + 1]] as [Doc | undefined, Doc, Doc | undefined]
   const { hash, key, state } = useLocation()
   const fromSearch = Boolean((state as { fromSearch?: boolean } | null)?.fromSearch)
   // A search result moves the keyboard and screen readers to the section as well as the view, even when it is the section already in the address.
@@ -152,10 +154,20 @@ export function DocPage({ path }: { path: string }) {
         <div className="docs-layout">
           <DocsNav />
           <main>
-            <article>
-              <h1>{doc.title}</h1>
-              <doc.body />
-              <p className="hint">Questions or something missing? <Link to="/contact">Tell us</Link>.</p>
+            <article className="docs-article">
+              <header>
+                <p className="docs-crumbs"><Link to="/docs">Docs</Link> <span aria-hidden="true">/</span> {doc.group}</p>
+                <h1>{doc.title}</h1>
+              </header>
+              <DocToc key={path} doc={doc} />
+              <div className="docs-body"><doc.body /></div>
+              <div className="docs-end">
+                <p>Questions or something missing? <Link to="/contact">Tell us</Link>.</p>
+                <nav className="docs-around" aria-label="More articles">
+                  {before && <Link to={before.path}><span>Previous</span>{before.title}</Link>}
+                  {after && <Link className="docs-next" to={after.path}><span>Next</span>{after.title}</Link>}
+                </nav>
+              </div>
             </article>
           </main>
         </div>
