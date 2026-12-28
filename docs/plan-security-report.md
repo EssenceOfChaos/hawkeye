@@ -70,6 +70,9 @@ COULDN'T CHECK (1)
 └────────────────────────────────────────────────────────────┘
 ```
 
+Since 2026-12-27 the form and the report stand side by side on wide screens. Until a check starts, the report's place holds a sample for a made-up
+site, labeled as one; while the checks run it ticks them off, in a mark that means "answered", not "passed".
+
 ### Rules
 
 - The four checks start together. Results appear once all have answered or failed, with "2 of 4 checks done" meanwhile, so the list doesn't

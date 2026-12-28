@@ -3,8 +3,9 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { trackEvent } from '../../analytics'
 import { useSignedIn } from '../../auth'
-import { brand } from '../../brand'
 import { PageFooter } from '../../components/PageFooter'
+import { SiteHeader } from '../../components/SiteHeader'
+import { ToolCta } from '../../components/ToolCta'
 
 /** When the "New" badge on the tools marked isNew goes away by itself. */
 const NEW_UNTIL = Date.parse('2027-03-18T00:00:00Z')
@@ -29,12 +30,8 @@ export function ToolsIndexPage() {
   const [showNew] = useState(() => Date.now() < NEW_UNTIL)
   return (
     <>
+      <SiteHeader />
       <div className="legal tool">
-        <header className="legal-header">
-          <Link to="/" aria-label="HawkEye home"><img src={brand.logoWhite} alt="HawkEye" width={160} height={32} /></Link>
-          <span className="spacer" />
-          {signedIn ? <Link to="/dashboard">Dashboard</Link> : <Link to="/login">Sign in</Link>}
-        </header>
         <main>
           <h1>Free website monitoring tools</h1>
           <p className="tool-intro">Free tools from HawkEye for auditing a website, checking whether a site is up, checking certificates and security headers, looking up DNS records, seeing when a domain expires, reading cron expressions, planning uptime and understanding what downtime costs. No sign-up needed.</p>
@@ -47,15 +44,14 @@ export function ToolsIndexPage() {
               </li>
             ))}
           </ul>
-          <section className="card tool-cta" aria-labelledby="tool-cta-h">
-            <h2 id="tool-cta-h">Keep watching, not just checking</h2>
+          <ToolCta heading="Keep watching, not just checking">
             <p>These tools check once. HawkEye checks your websites, APIs, cron jobs and DNS records on a schedule and alerts you when an outage is confirmed, then tells you when it is back.</p>
             <p>
               <Link className="button primary" to={signedIn ? '/dashboard' : '/register'} onClick={() => trackEvent('tool_cta_click', { tool: 'tools_index' })}>
                 {signedIn ? 'Open dashboard' : 'Create free account'}
               </Link>
             </p>
-          </section>
+          </ToolCta>
         </main>
       </div>
       <PageFooter home />

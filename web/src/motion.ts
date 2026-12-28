@@ -37,14 +37,20 @@ export function shake(el: HTMLElement) {
   animate(el, { translateX: [{ to: -5 }, { to: 5 }, { to: -3 }, { to: 3 }, { to: 0 }], duration: 320, ease: 'inOutSine' })
 }
 
-/** Fades and lifts the children of `el` in a quick stagger. Returns a cleanup that puts them back. */
+/** Fades and lifts the children of `el` in a quick stagger, all shown within about half a second however many there are. Returns a cleanup that puts them back. */
 export function appear(el: HTMLElement): () => void {
   const items = Array.from(el.children) as HTMLElement[]
   if (items.length === 0) return () => {}
-  const fade = animate(items, { opacity: [0, 1], translateY: [10, 0], duration: 320, ease: 'outCubic', delay: stagger(45) })
+  const fade = animate(items, { opacity: [0, 1], translateY: [10, 0], duration: 320, ease: 'outCubic', delay: stagger(Math.min(45, 220 / items.length)) })
   return () => {
     fade.revert()
   }
+}
+
+/** A quick pop, for a mark that has just changed, such as a check that finished. */
+export function pop(el: HTMLElement) {
+  if (prefersReducedMotion()) return
+  animate(el, { scale: [0.4, 1], duration: 380, ease: 'outBack(2)' })
 }
 
 /** Moves `el` slightly slower than the page while `trigger` is on screen. */
