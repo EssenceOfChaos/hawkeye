@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { Field } from '../../components/Field'
 import { ToolShell } from '../../components/ToolShell'
 import { estimateDowntimeCost, inRange, LIMITS, type CostInput } from '../../tools/downtimeCost'
@@ -8,6 +9,12 @@ import { useToolUse } from '../../tools/useToolTracking'
 type Fields = Record<'dailyRevenue' | 'businessHours' | 'outageHours' | 'outageMinutes' | 'percentAffected' | 'otherCostPerHour' | 'outagesPerYear', string>
 
 const money = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: n === 0 || n >= 100 ? 0 : 2 }).format(n)
+
+/** Examples for the table: a site that sells around the clock and is fully down, with no other costs. */
+const EXAMPLE_REVENUES = [1_000, 5_000, 10_000, 50_000]
+const EXAMPLE_OUTAGES = [{ label: '10 minutes', hours: 1 / 6 }, { label: '1 hour', hours: 1 }, { label: '1 day', hours: 24 }]
+const exampleCost = (dailyRevenue: number, outageHours: number) =>
+  estimateDowntimeCost({ dailyRevenue, businessHours: 24, outageHours, percentAffected: 100, otherCostPerHour: 0, outagesPerYear: 1 }).total
 
 export function DowntimeCostCalculatorPage() {
   const used = useToolUse('downtime-cost-calculator')
@@ -53,8 +60,8 @@ export function DowntimeCostCalculatorPage() {
   return (
     <ToolShell
       tool="downtime-cost-calculator"
-      title="Downtime Cost Calculator"
-      intro="Estimate the revenue a website outage puts at risk from your daily revenue, the hours you trade and how long the site is down."
+      title="Downtime Cost Calculator: Estimate the Cost of Downtime"
+      intro="See what an outage costs you, from your daily revenue, your business hours and how long your website is down."
       cta={{
         heading: 'Hear about an outage in minutes, not from customers',
         text: 'HawkEye checks your website or API on a schedule and alerts you by email, Slack, Teams, Discord, Telegram, ntfy, PagerDuty or webhook when an outage is confirmed, so you can start fixing it sooner.',
@@ -94,15 +101,15 @@ export function DowntimeCostCalculatorPage() {
       </section>
 
       <section aria-labelledby="cost-how-h">
-        <h2 id="cost-how-h">How it is calculated</h2>
+        <h2 id="cost-how-h">How to calculate the cost of downtime</h2>
+        <p className="mono">Cost of downtime = (revenue per hour × share lost + other costs per hour) × hours down</p>
         <p>
-          Revenue per hour = daily revenue ÷ business hours. Revenue at risk = revenue per hour × outage hours × the share of revenue the outage stops. Other
-          costs = cost per hour × outage hours. The yearly figure is the total for one outage times the outages you expect.
+          Revenue per hour is your daily revenue divided by the hours a day you take orders. For example, a store that makes $5,000 a day around the clock earns
+          about $208 an hour, so 90 minutes down puts about $313 at risk.
         </p>
         <p>
-          This is an estimate of exposure, not an accounting figure. It spreads revenue evenly across your trading hours, so an outage at your busiest hour
-          costs more and one overnight costs less. Some customers come back and buy later, which this does not count; it also does not count lost trust or
-          search ranking, which are real but hard to put a number on.
+          This is an estimate, not an accounting figure. It spreads revenue evenly across your business hours, so an outage at your busiest hour costs more and one
+          overnight costs less. Some customers come back and buy later, which it doesn’t count.
         </p>
         <details className="explain">
           <summary>Where do I find my daily revenue?</summary>
@@ -111,6 +118,51 @@ export function DowntimeCostCalculatorPage() {
             depends on the site being up: orders, bookings, subscriptions. If your sales are seasonal, run the calculator for a busy day as well as an average one.
           </p>
         </details>
+      </section>
+
+      <section aria-labelledby="cost-average-h">
+        <h2 id="cost-average-h">What is the average cost of downtime?</h2>
+        <p>
+          The averages people quote, often thousands of dollars a minute, come from surveys that include large companies. They say little about a smaller business,
+          so start from your own revenue. This is the revenue at risk for a site that sells around the clock and is completely down:
+        </p>
+        <div className="table-wrap">
+          <table className="tool-table">
+            <caption className="sr-only">Revenue at risk by daily revenue and length of the outage</caption>
+            <thead>
+              <tr>
+                <th scope="col">Revenue a day</th>
+                {EXAMPLE_OUTAGES.map((o) => <th scope="col" key={o.label}>{o.label}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {EXAMPLE_REVENUES.map((revenue) => (
+                <tr key={revenue}>
+                  <th scope="row">{money(revenue)}</th>
+                  {EXAMPLE_OUTAGES.map((o) => <td className="mono" key={o.label}>{money(exampleCost(revenue, o.hours))}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="cost-what-h">
+        <h2 id="cost-what-h">What does downtime cost a business?</h2>
+        <ul>
+          <li><strong>Lost sales:</strong> orders, bookings and sign-ups that people couldn’t finish.</li>
+          <li><strong>Staff time:</strong> the people fixing the problem, and anyone who can’t work until it is fixed.</li>
+          <li><strong>Refunds and credits:</strong> what you owe customers if you promised them a level of uptime.</li>
+          <li><strong>Trust:</strong> customers who try a competitor and stay there. This is real, but hard to put a number on, so the calculator leaves it out.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="cost-reduce-h">
+        <h2 id="cost-reduce-h">How to reduce the cost of downtime</h2>
+        <p>
+          The cost grows with every minute, so the quickest saving is to hear about an outage sooner. After that, write down who fixes what, and keep a tested
+          backup you can restore. To see how much downtime a target such as 99.9% allows, use the <Link to="/tools/uptime-sla-calculator">Uptime Calculator</Link>.
+        </p>
       </section>
     </ToolShell>
   )

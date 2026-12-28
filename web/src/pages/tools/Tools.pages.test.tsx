@@ -77,10 +77,21 @@ describe('ToolsIndexPage', () => {
 describe('UptimeSlaCalculatorPage', () => {
   it('shows what 99.9% allows, with no input needed', () => {
     renderPage(<UptimeSlaCalculatorPage />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Uptime SLA Calculator' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Uptime Calculator: How Much Downtime Does Your SLA Allow?' })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'Downtime allowed by an uptime SLA', 'Calculate your uptime from downtime', 'Downtime for three, four and five nines', 'How to calculate uptime', 'What is an uptime SLA?', 'Know your real uptime',
+    ])
     const month = screen.getByText('Per month', { selector: 'dt' }).parentElement!
-    expect(within(month).getByText('43 m 48 s')).toBeInTheDocument()
-    expect(within(screen.getByText('Per year', { selector: 'dt' }).parentElement!).getByText('8 h 45 m 36 s')).toBeInTheDocument()
+    expect(within(month).getByText('43m 48s')).toBeInTheDocument()
+    expect(within(screen.getByText('Per year', { selector: 'dt' }).parentElement!).getByText('8h 45m 36s')).toBeInTheDocument()
+  })
+
+  it('says what three, four and five nines allow', () => {
+    renderPage(<UptimeSlaCalculatorPage />)
+    const text = (name: string) => screen.getByRole('heading', { level: 3, name }).nextElementSibling!.textContent
+    expect(text('Three nines (99.9%)')).toMatch(/43m 48s a month, or 8h 45m 36s a year/)
+    expect(text('Four nines (99.99%)')).toMatch(/4m 23s a month, or 52m 34s a year/)
+    expect(text('Five nines (99.999%)')).toMatch(/26\.3s a month, or 5m 15s a year/)
   })
 
   it('updates for a new target, and refuses one that is not a percentage', async () => {
@@ -89,7 +100,7 @@ describe('UptimeSlaCalculatorPage', () => {
     const target = screen.getByLabelText('Uptime target (%)')
     await user.clear(target)
     await user.type(target, '99.99')
-    expect(within(screen.getByText('Per year', { selector: 'dt' }).parentElement!).getByText('52 m 34 s')).toBeInTheDocument()
+    expect(within(screen.getByText('Per year', { selector: 'dt' }).parentElement!).getByText('52m 34s')).toBeInTheDocument()
     await user.clear(target)
     await user.type(target, '120')
     expect(screen.getByText('Enter a percentage from 0 to 100.')).toBeInTheDocument()
@@ -106,7 +117,7 @@ describe('UptimeSlaCalculatorPage', () => {
   it('works out the uptime for an outage and which targets it met, without rounding a shortfall up', async () => {
     const user = userEvent.setup()
     renderPage(<UptimeSlaCalculatorPage />)
-    expect(screen.getByText('99.8972% uptime')).toBeInTheDocument() // 45 min of a 43 m 48 s month budget: just short of 99.9
+    expect(screen.getByText('99.8972% uptime')).toBeInTheDocument() // 45 min of a 43m 48s month budget: just short of 99.9
     await user.clear(screen.getByLabelText('Downtime (minutes)'))
     await user.type(screen.getByLabelText('Downtime (minutes)'), '10')
     expect(screen.getByText('99.9771% uptime')).toBeInTheDocument()
@@ -141,9 +152,20 @@ describe('UptimeSlaCalculatorPage', () => {
 describe('DowntimeCostCalculatorPage', () => {
   it('estimates from the example values: $5,000 a day, 24 hours, 1.5 hour outage = $313', () => {
     renderPage(<DowntimeCostCalculatorPage />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Downtime Cost Calculator' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Downtime Cost Calculator: Estimate the Cost of Downtime' })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'Your business', 'The outage', 'Estimated cost of this outage', 'How to calculate the cost of downtime', 'What is the average cost of downtime?', 'What does downtime cost a business?', 'How to reduce the cost of downtime',
+      'Hear about an outage in minutes, not from customers',
+    ])
     expect(screen.getAllByText('$313')).toHaveLength(2) // 5000 / 24 × 1.5 = 312.5, shown as the total and as revenue at risk
     expect(screen.getByText('$625')).toBeInTheDocument() // two such outages a year: 2 × 312.50
+  })
+
+  it('shows what an outage costs at several revenues', () => {
+    renderPage(<DowntimeCostCalculatorPage />)
+    const row = (name: string) => within(screen.getByRole('row', { name: new RegExp(`^\\${name} `) })).getAllByRole('cell').map((c) => c.textContent)
+    expect(row('$1,000')).toEqual(['$6.94', '$41.67', '$1,000'])
+    expect(row('$50,000')).toEqual(['$347', '$2,083', '$50,000'])
   })
 
   it('recalculates when an input changes', async () => {

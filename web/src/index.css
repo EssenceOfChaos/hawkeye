@@ -596,6 +596,8 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .tool-figure { font-size: clamp(1.8rem, 5vw, 2.6rem); margin: .25rem 0 .5rem; color: var(--gold-hi); }
 .tool-table th, .tool-table td { text-align: left; padding: .45rem .7rem; border-bottom: 1px solid var(--line); white-space: nowrap; font-weight: 400; }
 .tool-table thead th, .tool-table tbody th { font-weight: 600; }
+/* The name (four nines) goes under the percentage, so the yearly column fits beside the others on a desktop. */
+.sla-table th .hint { display: block; text-transform: none; letter-spacing: normal; font-weight: 400; }
 .tool-pass { color: var(--up); }
 .tool-fail { color: var(--down); }
 .tool-table .tool-pass, .tool-table .tool-fail { white-space: nowrap; } /* only in tables: elsewhere they can hold a sentence */
