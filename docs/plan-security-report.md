@@ -38,11 +38,11 @@ finds out cheaply whether anyone wants it.
 
 ## What people see
 
-`/tools/security-report`, titled "Website Security Report", in the same frame as the other free tools.
+`/tools/security-report`, headed "Website Security Check" (the words people search for) and called the Website Security Report elsewhere, in the same frame as the other free tools.
 
 ```
-Website Security Report
-See what's exposed on your live site, and how to fix it.
+Website Security Check
+Scan your live site from the outside. Get a free report of what's exposed, and how to fix it.
 
 [ example.com                    ]  [ Check security ]
 
