@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../AuthProvider'
+import { ELIXIR_FAQ, PAGES } from '../seo'
 import { ElixirPage, HAWK_EYE_GITHUB } from './ElixirPage'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -25,10 +26,11 @@ describe('ElixirPage', () => {
     renderPage()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Know when an Oban job fails. Or never runs.')
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
-      'Three steps. No changes to your workers.',
       'Alerts on what matters, not on every retry.',
+      'Monitor Oban jobs in three steps.',
       'Small package. Careful defaults.',
-      'Wrap any scheduled job.',
+      'Monitor Quantum jobs and other scheduled tasks.',
+      'Questions about monitoring Oban',
       'Your jobs run while you sleep.We’ll notice when they don’t.',
     ])
   })
@@ -61,5 +63,36 @@ describe('ElixirPage', () => {
     renderPage()
     expect(screen.getByText(/shown in the monitor’s ping log/)).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/error[^.]*in the alert/i)
+  })
+
+  it('shows a job that fails for good as an example: retries send nothing, the last attempt alerts', () => {
+    renderPage()
+    const sample = screen.getByRole('figure')
+    expect(within(sample).getByText(/^Sample/)).toBeInTheDocument()
+    expect(within(sample).getByText('NightlyReport reported a failure')).toBeInTheDocument() // the alert's own words (internal/notifications/render.go)
+    expect(within(sample).getAllByText(/nothing is sent/)).toHaveLength(2)
+    expect(sample).toHaveTextContent(/Attempt 3 of 3.*Alert sent/)
+  })
+
+  it('marks each outcome in the table with an icon that screen readers skip, since the words say the same', () => {
+    renderPage()
+    const cells = screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[1]!)
+    expect(cells).toHaveLength(7)
+    for (const c of cells) expect(c.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('shows the same questions its structured data gives search engines', () => {
+    renderPage()
+    expect(screen.getAllByText((_, el) => el?.tagName === 'SUMMARY').map((s) => s.textContent)).toEqual(ELIXIR_FAQ.map((f) => f.q))
+    const ld = PAGES.find((p) => p.path === '/elixir')!.jsonLd!
+    expect((ld.mainEntity as { name: string }[]).map((q) => q.name)).toEqual(ELIXIR_FAQ.map((f) => f.q))
+  })
+
+  it('gives each feature card its own hidden icon', () => {
+    const { container } = renderPage()
+    const icons = [...container.querySelectorAll('.compare-cards > li svg')]
+    expect(icons).toHaveLength(6)
+    expect(new Set(icons.map((i) => i.innerHTML)).size).toBe(6)
+    for (const i of icons) expect(i).toHaveAttribute('aria-hidden', 'true')
   })
 })

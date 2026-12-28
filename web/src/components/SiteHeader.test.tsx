@@ -8,6 +8,7 @@ import { AboutPage } from '../pages/AboutPage'
 import { CompareIndexPage } from '../pages/compare/CompareIndexPage'
 import { ContactPage } from '../pages/ContactPage'
 import { DocsIndexPage } from '../pages/docs/DocsPages'
+import { ElixirPage } from '../pages/ElixirPage'
 import { LandingPage } from '../pages/LandingPage'
 import { SiteHeader } from './SiteHeader'
 
@@ -111,7 +112,7 @@ describe('SiteHeader', () => {
   })
 
   it.each([
-    ['home', LandingPage], ['docs', DocsIndexPage], ['contact', ContactPage], ['compare', CompareIndexPage], ['about', AboutPage], ['cron', CronMonitoringPage],
+    ['home', LandingPage], ['docs', DocsIndexPage], ['contact', ContactPage], ['compare', CompareIndexPage], ['about', AboutPage], ['cron', CronMonitoringPage], ['elixir', ElixirPage],
   ])('is the one header on the %s page', (_, Page) => {
     show(<Page />)
     expect(screen.getAllByRole('banner')).toHaveLength(1)

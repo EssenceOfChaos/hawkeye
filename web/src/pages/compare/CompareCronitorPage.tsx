@@ -1,4 +1,4 @@
-import { ArrowsRightLeftIcon, BanknotesIcon, CalendarDaysIcon, CodeBracketIcon, ComputerDesktopIcon, DevicePhoneMobileIcon, MapPinIcon, SparklesIcon, WindowIcon } from '@heroicons/react/24/outline'
+import { ArrowsRightLeftIcon, BanknotesIcon, BugAntIcon, CalendarDaysIcon, CodeBracketIcon, ComputerDesktopIcon, DevicePhoneMobileIcon, MapPinIcon, SparklesIcon, UsersIcon, WindowIcon } from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
 import { brand } from '../../brand'
 import { SiteFooter } from '../../components/SiteFooter'
@@ -7,11 +7,13 @@ import { CRONITOR, CRONITOR_FAQ, cronitorBreakEven, cronitorBusiness } from '../
 import { checkedDate, count, dollars, every, plan, useCta, useHeroMotion } from './compare'
 import { CompareFaq, CompareFinal, ComparePoints, ComparePrices, CompareTable, CompareVerdict } from './CompareParts'
 
-// HawkEye vs Cronitor (/compare/cronitor). Cronitor is built around cron jobs; both read cron schedules and time each run (HawkEye since
-// docs/plan-heartbeat-schedules.md). Cronitor checks from more locations and sends SMS, which HawkEye doesn't. This page compares what each charges (one flat price against per monitor and per user), what's included
-// beyond cron jobs, and the free plans, and says plainly where Cronitor is the better choice, including that it costs less for a few monitors.
-// Every Cronitor figure is linked and dated (CRONITOR in seo.ts). Its docs list no DNS, domain expiry, multi-step or AI features: say "Not listed",
-// never "Not offered". HawkEye's figures come from plans.json.
+// HawkEye vs Monitor.io (/compare/cronitor). Cronitor renamed itself Monitor.io in late 2026 (https://monitor.io/docs/monitor-io). The address and
+// the names in this code keep "cronitor", so links and search rankings carry over; what people read says Monitor.io, and names Cronitor only to say it
+// is the same product. Both read cron schedules and time each run (HawkEye since docs/plan-heartbeat-schedules.md). This page compares what each
+// charges (one flat price against a price per monitor), what's included beyond cron jobs, and the free plans, and says plainly where Monitor.io is the
+// better choice, including that it costs less for a few monitors and has no limit on users.
+// Every Monitor.io figure is linked and dated (CRONITOR in seo.ts). Its docs list no DNS, domain expiry, multi-step or AI incident analysis features:
+// say "Not listed", never "Not offered". HawkEye's figures come from plans.json.
 
 const free = plan('free')
 const pro = plan('pro')
@@ -36,26 +38,29 @@ const FREE_ROWS = [
 
 const BEYOND = [
   { icon: BanknotesIcon, title: 'One flat price', text: `${dollars(pro.monthly_price_cents)} a month for up to ${pro.max_monitors} monitors. Adding a monitor never changes the bill.` },
-  { icon: WindowIcon, title: 'Branded status pages', text: `${pro.max_status_pages} on ${pro.name}, with your logo and colors, included. Cronitor charges $${CRONITOR.business.brandedPage} a month per branded page.` },
+  { icon: WindowIcon, title: 'Branded status pages', text: `${pro.max_status_pages} on ${pro.name}, with your logo and colors, included. Monitor.io charges $${CRONITOR.business.brandedPage} a month per branded page.` },
   { icon: SparklesIcon, title: 'AI incident analysis', text: `HawkEye suggests the likely cause of an outage and the first thing to check. ${count(pro.max_ai_analyses)} a month on ${pro.name}.` },
-  { icon: ArrowsRightLeftIcon, title: 'DNS change alerts', text: 'An alert when a DNS record changes, with before and after. Cronitor’s docs don’t list DNS monitoring.' },
+  { icon: ArrowsRightLeftIcon, title: 'DNS change alerts', text: 'An alert when a DNS record changes, with before and after. Monitor.io’s docs don’t list DNS monitoring.' },
   { icon: CalendarDaysIcon, title: 'Domain expiry warnings', text: `Warnings before a domain registration lapses, for ${count(pro.max_domains)} domains on ${pro.name}.` },
-  { icon: CodeBracketIcon, title: 'Set up from your code', text: 'The Claude Code and Codex plugins find your cron jobs and create the monitors you approve.' },
+  { icon: CodeBracketIcon, title: 'Set up from your code', text: 'The Claude Code and Codex plugins find your cron jobs and create the monitors you approve. Monitor.io works with coding agents too.' },
 ]
 
 const CRONITOR_WINS = [
+  { icon: UsersIcon, title: 'Unlimited users', text: `Business has no charge or limit per person. HawkEye ${pro.name} has ${pro.max_team_members} users, ${agency.name} ${agency.max_team_members}.` },
   { icon: MapPinIcon, title: 'More locations', text: `${CRONITOR.regions} regions, against up to ${pro.max_regions} on HawkEye ${pro.name} and ${agency.max_regions} on ${agency.name}.` },
   { icon: DevicePhoneMobileIcon, title: 'SMS and on-call tools', text: 'Text messages, Opsgenie and more on Business. HawkEye has PagerDuty but no SMS.' },
   { icon: ComputerDesktopIcon, title: 'Browser checks', text: `Synthetic browser checks at $${CRONITOR.business.browserPer1k} per 1,000. HawkEye’s are coming soon.` },
-  { icon: BanknotesIcon, title: 'Cheaper for a few monitors', text: `With ${cronitorBreakEven} monitors or fewer for one person, Cronitor Business costs ${dollars(pro.monthly_price_cents)} or less.` },
+  { icon: BugAntIcon, title: 'Error tracking and analytics', text: 'Collects errors from your code and counts website visits. HawkEye does neither.' },
+  { icon: BanknotesIcon, title: 'Cheaper for a few monitors', text: `With ${cronitorBreakEven} monitors or fewer, Monitor.io Business costs ${dollars(pro.monthly_price_cents)} or less.` },
 ]
 
 const PAID_GROUPS = [
   {
     title: 'Price and size',
     rows: [
-      { feature: 'Price a month', hawkeye: dollars(pro.monthly_price_cents), them: `$${fifty} (${pro.max_monitors} monitors and one user)` },
-      { feature: 'How the price grows', hawkeye: 'Flat, up to the plan’s monitors', them: `$${CRONITOR.business.perMonitor} per monitor, $${CRONITOR.business.perUser} per user` },
+      { feature: 'Price a month', hawkeye: dollars(pro.monthly_price_cents), them: `$${fifty} (${pro.max_monitors} monitors)` },
+      { feature: 'How the price grows', hawkeye: 'Flat, up to the plan’s monitors', them: `$${CRONITOR.business.perMonitor} per monitor` },
+      { feature: 'Users', hawkeye: `${pro.max_team_members}`, them: 'Unlimited' },
       { feature: 'Fastest check', hawkeye: every(pro.minimum_check_interval_seconds), them: `every ${CRONITOR.business.seconds} seconds` },
       { feature: 'History', hawkeye: `${pro.history_retention_days} days`, them: `${CRONITOR.business.retentionMonths} months` },
       { feature: 'Locations', hawkeye: `Up to ${pro.max_regions}`, them: `${CRONITOR.regions} regions` },
@@ -90,7 +95,7 @@ const OURS = [
   'A likely cause suggested when something breaks',
 ]
 const THEIRS = [
-  `${cronitorBreakEven} monitors or fewer, for one person`,
+  `${cronitorBreakEven} monitors or fewer, or a large team`,
   `Checks from ${CRONITOR.regions} regions`,
   'SMS and Opsgenie alerts',
   'Browser checks, today',
@@ -99,7 +104,7 @@ const JUMP = [
   ['pricing-h', 'Price'],
   ['free-h', 'Free plans'],
   ['beyond-h', 'What’s included'],
-  ['cronitor-wins-h', 'When Cronitor fits'],
+  ['cronitor-wins-h', 'When Monitor.io fits'],
   ['side-by-side-h', 'Side by side'],
   ['compare-faq-h', 'Questions'],
 ] as const
@@ -117,7 +122,7 @@ export function CompareCronitorPage() {
           <img className="mon-earth-bg" ref={artRef} src={brand.art.earth} alt="" width={1774} height={887} decoding="async" />
           <div className="mon-earth-copy">
             <p className="eyebrow">Compare</p>
-            <h1 id="compare-h1">HawkEye vs Cronitor: <span className="gold">one price, not per monitor.</span></h1>
+            <h1 id="compare-h1">HawkEye vs Monitor.io: <span className="gold">one price, not per monitor.</span></h1>
             <p className="scramble-line">
               <span className="sr-only">HawkEye costs the same for 5 monitors or 50, includes branded status pages, suggests what broke and warns before domains expire.</span>
               <span aria-hidden="true">
@@ -125,26 +130,26 @@ export function CompareCronitorPage() {
               </span>
             </p>
             <p>
-              Both read cron schedules and time each run. Cronitor checks from more locations; HawkEye charges one flat price instead of per
-              monitor and per user, and adds DNS, domain expiry and AI incident analysis.
+              Monitor.io is the new name for Cronitor. Both products read cron schedules and time each run. Monitor.io has unlimited users and more
+              locations; HawkEye charges one flat price instead of one per monitor, and adds DNS, domain expiry and AI incident analysis.
             </p>
             <div className="row">
               <Link className="button primary large" to={ctaTo}>{cta}</Link>
               <a className="button large" href="#side-by-side-h">See the comparison</a>
             </div>
-            <p className="hint">Cronitor figures from Cronitor’s own pages, checked {checked}</p>
+            <p className="hint">Monitor.io figures from Monitor.io’s own pages, checked {checked}</p>
           </div>
         </section>
 
-        <CompareVerdict them="Cronitor" ours={OURS} theirs={THEIRS} jump={JUMP} />
+        <CompareVerdict them="Monitor.io" ours={OURS} theirs={THEIRS} jump={JUMP} />
 
         <section className="section" aria-labelledby="pricing-h">
           <p className="eyebrow">What {pro.max_monitors} monitors cost</p>
           <h2 id="pricing-h">One price, however many monitors.</h2>
           <ComparePrices
-            them={{ name: 'Cronitor Business', amount: fifty, text: (
+            them={{ name: 'Monitor.io Business', amount: fifty, text: (
               <>
-                {pro.max_monitors} monitors at ${CRONITOR.business.perMonitor} each, plus ${CRONITOR.business.perUser} for one user. Branded status pages
+                {pro.max_monitors} monitors at ${CRONITOR.business.perMonitor} each, with unlimited users. Branded status pages
                 are ${CRONITOR.business.brandedPage} a month more each.
               </>
             ) }}
@@ -156,8 +161,8 @@ export function CompareCronitorPage() {
             ) }}
           />
           <p className="about-note">
-            Both billed monthly, from Cronitor’s <a href={CRONITOR.sources.pricing}>pricing page</a>. With {cronitorBreakEven} monitors or fewer for
-            one person, Cronitor Business costs {dollars(pro.monthly_price_cents)} or less.
+            Both billed monthly, from Monitor.io’s <a href={CRONITOR.sources.pricing}>pricing page</a>. With {cronitorBreakEven} monitors or fewer,
+            Monitor.io Business costs {dollars(pro.monthly_price_cents)} or less.
           </p>
         </section>
 
@@ -168,9 +173,9 @@ export function CompareCronitorPage() {
             Both free plans have {free.max_monitors} monitors checked every 5 minutes, cron jobs included; HawkEye Free watches cron jobs that run
             every minute too. It adds DNS, domain expiry, AI incident analysis and PagerDuty alerts.
           </p>
-          <CompareTable caption="What HawkEye Free and Cronitor Hacker include" head={['HawkEye Free', 'Cronitor Hacker']} groups={[{ rows: FREE_ROWS }]} />
+          <CompareTable caption="What HawkEye Free and Monitor.io Hacker include" head={['HawkEye Free', 'Monitor.io Hacker']} groups={[{ rows: FREE_ROWS }]} />
           <p className="about-note">
-            Cronitor Hacker from its <a href={CRONITOR.sources.pricing}>pricing page</a>. “Not listed” means Cronitor’s pricing page and docs don’t
+            Monitor.io Hacker from its <a href={CRONITOR.sources.pricing}>pricing page</a>. “Not listed” means Monitor.io’s pricing page and docs don’t
             mention it.
           </p>
         </section>
@@ -183,30 +188,30 @@ export function CompareCronitorPage() {
 
         <section className="section" aria-labelledby="cronitor-wins-h">
           <p className="eyebrow">To be fair</p>
-          <h2 id="cronitor-wins-h">When Cronitor is the better fit.</h2>
+          <h2 id="cronitor-wins-h">When Monitor.io is the better fit.</h2>
           <ComparePoints points={CRONITOR_WINS} plain />
           <p className="about-note">
-            Cronitor’s job and check options from its <a href={CRONITOR.sources.cron}>cron job</a> and{' '}
+            Monitor.io’s job and check options from its <a href={CRONITOR.sources.cron}>cron job</a> and{' '}
             <a href={CRONITOR.sources.uptime}>uptime monitoring</a> docs.
           </p>
         </section>
 
         <section className="section" aria-labelledby="side-by-side-h">
           <p className="eyebrow">Side by side</p>
-          <h2 id="side-by-side-h">HawkEye {pro.name} and Cronitor Business.</h2>
+          <h2 id="side-by-side-h">HawkEye {pro.name} and Monitor.io Business.</h2>
           <CompareTable
-            caption={`HawkEye ${pro.name} and Cronitor Business compared for ${pro.max_monitors} monitors and one user, billed monthly`}
-            head={[`HawkEye ${pro.name}`, 'Cronitor Business']}
+            caption={`HawkEye ${pro.name} and Monitor.io Business compared for ${pro.max_monitors} monitors, billed monthly`}
+            head={[`HawkEye ${pro.name}`, 'Monitor.io Business']}
             groups={PAID_GROUPS}
           />
           <p className="about-note">
-            Billed monthly. Cronitor figures from its <a href={CRONITOR.sources.pricing}>pricing page</a>,{' '}
+            Billed monthly. Monitor.io figures from its <a href={CRONITOR.sources.pricing}>pricing page</a>,{' '}
             <a href={CRONITOR.sources.uptime}>uptime monitoring</a> and <a href={CRONITOR.sources.statusPages}>status page</a> docs, checked {checked}.
             Prices and limits change, so check theirs before you decide.
           </p>
         </section>
 
-        <CompareFaq id="compare-faq-h" title="Questions about HawkEye and Cronitor" faq={CRONITOR_FAQ} />
+        <CompareFaq id="compare-faq-h" title="Questions about HawkEye and Monitor.io" faq={CRONITOR_FAQ} />
         <CompareFinal id="compare-final-h" />
       </main>
 

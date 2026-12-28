@@ -66,7 +66,7 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
 
 ## The public header
 
-- Home, docs, compare, contact, about, cron job monitoring and the free tools share `src/components/SiteHeader.tsx`. A new link goes there once; check that the row still fits just above
+- Home, docs, compare, contact, about, cron job monitoring, Elixir and the free tools share `src/components/SiteHeader.tsx`. A new link goes there once; check that the row still fits just above
   860 px, where the links move behind the Menu button.
 
 ## Footers

@@ -61,7 +61,7 @@ describe('CompareIndexPage', () => {
   it('links to every full comparison, and dates the competitor figures', () => {
     renderPage()
     for (const p of COMPARE_PAGES) expect(screen.getByRole('link', { name: `HawkEye vs ${p.competitor}` })).toHaveAttribute('href', p.path)
-    expect(screen.getByText(/checked between November 28, 2026 and December 26, 2026/)).toBeInTheDocument()
+    expect(screen.getByText(/checked between November 28, 2026 and December 28, 2026/)).toBeInTheDocument()
   })
 
   it('says on each card who each side is for', () => {
@@ -77,8 +77,8 @@ describe('CompareIndexPage', () => {
     const { container } = renderPage()
     const shown = () => [...container.querySelectorAll('thead .picked')].map((h) => h.textContent)
     expect(shown()).toEqual([COMPARE_PAGES[0].competitor])
-    fireEvent.change(screen.getByLabelText('Compare HawkEye with'), { target: { value: 'Cronitor' } })
-    expect(shown()).toEqual(['Cronitor'])
+    fireEvent.change(screen.getByLabelText('Compare HawkEye with'), { target: { value: 'Monitor.io' } })
+    expect(shown()).toEqual(['Monitor.io'])
     expect(container.querySelectorAll('tbody td.picked')).toHaveLength(ROWS.length)
   })
 })

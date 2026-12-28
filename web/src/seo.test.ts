@@ -151,14 +151,21 @@ describe('comparison pages', () => {
     expect((ld.itemListElement as { url: string }[]).map((i) => i.url)).toEqual(COMPARE_PAGES.map((p) => `https://hawkeye.observer${p.path}`))
   })
 
-  it('works out Cronitor’s price from its per-monitor and per-user rates, and quotes HawkEye’s limits from plans.json', () => {
+  it('works out Monitor.io’s price from its per-monitor rate, and quotes HawkEye’s limits from plans.json', () => {
     const free = plans.find((p) => p.code === 'free')!
     const pro = plans.find((p) => p.code === 'pro')!
-    expect(cronitorBusiness(50)).toBe(105)
-    expect(cronitorBreakEven).toBe(7)
+    expect(cronitorBusiness(50)).toBe(100)
+    expect(cronitorBreakEven).toBe(9)
     expect(cronitorBusiness(cronitorBreakEven)).toBeLessThanOrEqual(pro.monthly_price_cents / 100)
     expect(cronitorBusiness(cronitorBreakEven + 1)).toBeGreaterThan(pro.monthly_price_cents / 100)
-    expect(CRONITOR_FAQ[0].a).toContain(`up to ${pro.max_monitors} monitors`)
-    expect(CRONITOR_FAQ[2].a).toContain(`its ${free.max_monitors} monitors`)
+    expect(CRONITOR_FAQ.find((f) => f.q.includes('cheaper'))!.a).toContain(`up to ${pro.max_monitors} monitors`)
+    expect(CRONITOR_FAQ.find((f) => f.q.includes('free plan'))!.a).toContain(`its ${free.max_monitors} monitors`)
+  })
+
+  it('calls Cronitor by its new name, Monitor.io, and keeps the old one where people search for it', () => {
+    expect(COMPARE_PAGES.find((p) => p.path === '/compare/cronitor')!.competitor).toBe('Monitor.io')
+    const page = PAGES.find((p) => p.path === '/compare/cronitor')!
+    for (const text of [page.title, page.description]) expect(text).toMatch(/Monitor\.io.*formerly Cronitor/i)
+    expect(PAGES.find((p) => p.path === '/compare')!.description).toContain('Monitor.io (formerly Cronitor)')
   })
 })
