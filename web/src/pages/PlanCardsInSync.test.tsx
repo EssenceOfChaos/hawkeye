@@ -20,8 +20,10 @@ const pro = {
   max_domains: 25, max_team_members: 3, max_regions: 3, maintenance_enabled: true, tcp_enabled: true, otlp_export_enabled: true, reports_enabled: true, api_write_enabled: true, ai_drafts_enabled: true, max_ai_analyses: 250,
   max_client_links: 3,
 }
+// 210 monitors, not the real 200: the public pages first show the plans built into the site (plans.json), so only a number those don't have tells that
+// the plans stubbed here have arrived. See stubbedPlansShown.
 const agency = {
-  code: 'agency', name: 'Agency', monthly_price_cents: 5900, annual_price_cents: 59000, max_monitors: 200, minimum_check_interval_seconds: 60, history_retention_days: 365,
+  code: 'agency', name: 'Agency', monthly_price_cents: 5900, annual_price_cents: 59000, max_monitors: 210, minimum_check_interval_seconds: 60, history_retention_days: 365,
   max_domains: 100, max_team_members: 5, max_regions: 5, maintenance_enabled: true, tcp_enabled: true, otlp_export_enabled: true, reports_enabled: true, branded_reports_enabled: true, api_write_enabled: true, ai_drafts_enabled: true,
   max_workflows: 50, max_workflow_steps: 10, max_status_page_domains: 50, max_ai_analyses: 1000, max_client_links: 50,
 }
@@ -58,10 +60,13 @@ function readCards(): Record<string, string[]> {
   return cards
 }
 
+/** Waits until the page shows the stubbed plans instead of the ones built into the site. */
+const stubbedPlansShown = () => screen.findAllByText('210 monitors')
+
 async function cardsOn(ui: React.ReactElement, signedIn: boolean, yearly = false) {
   stubApi(signedIn, yearly)
   const { unmount } = render(<MemoryRouter><AuthProvider>{ui}</AuthProvider></MemoryRouter>)
-  await screen.findAllByText('200 monitors')
+  await stubbedPlansShown()
   if (yearly) fireEvent.click(await screen.findByRole('radio', { name: 'Yearly · 2 months free' }))
   const cards = readCards()
   unmount()
@@ -91,7 +96,7 @@ describe('pricing cards stay in sync', () => {
         'AI-drafted incident updates',
       ])
       expect(cards.Agency.slice(2)).toEqual([
-        '200 monitors', 'Checks every 1 minute', '365 days of history', 'Checks from up to 5 HawkEye regions worldwide', '1,000 AI root cause analyses a month',
+        '210 monitors', 'Checks every 1 minute', '365 days of history', 'Checks from up to 5 HawkEye regions worldwide', '1,000 AI root cause analyses a month',
         '5 team members', 'Status pages on your clients’ own domains', 'Reports with your name and logo',
       ])
       // Features every plan has are said once, under the cards, not repeated on each.
@@ -113,7 +118,7 @@ describe('pricing cards stay in sync', () => {
   it('offers no yearly option when the server does not', async () => {
     stubApi(false, false)
     const { unmount } = render(<MemoryRouter><AuthProvider><LandingPage /></AuthProvider></MemoryRouter>)
-    await screen.findAllByText('200 monitors')
+    await stubbedPlansShown()
     expect(screen.queryByRole('radiogroup', { name: 'Billing period' })).not.toBeInTheDocument()
     unmount()
   })
