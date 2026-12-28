@@ -286,6 +286,15 @@ function everyStep(f: Field, min: number, max: number): number {
   return f.parts.length === 1 && p.step > 1 && p.start === min && p.end === max ? p.step : 0
 }
 
+/** The step of a minute or hour field that is a steady "every n": it divides the hour or day, so the gap never changes. Else 0. */
+function evenStep(f: Field, max: 59 | 23): number {
+  const step = everyStep(f, 0, max)
+  return step && (max + 1) % step === 0 ? step : 0
+}
+
+/** Whether a field steps unevenly: `0-59/45` runs at :00 and :45, then starts again. */
+const uneven = (f: Field, max: 59 | 23) => everyStep(f, 0, max) > 0 && evenStep(f, max) === 0 && f.values.length > 1
+
 const all = (f: Field, size: number) => f.values.length === size
 
 /** The allowed values of one field, in words, for the field table. */
@@ -293,7 +302,7 @@ export function fieldText(key: FieldKey, f: Field): string {
   switch (key) {
     case 'minute':
       if (all(f, 60)) return 'every minute'
-      if (everyStep(f, 0, 59)) return `every ${everyStep(f, 0, 59)} minutes (${listText(f.values.map(String))})`
+      if (evenStep(f, 59)) return `every ${evenStep(f, 59)} minutes (${listText(f.values.map(String))})`
       return runsText(f.values, String)
     case 'hour':
       if (all(f, 24)) return 'every hour'
@@ -317,7 +326,7 @@ function timeText(c: Cron): { text: string; fixed: boolean } {
     const times = H.values.flatMap((h) => M.values.map((m) => clock(h, m)))
     return { text: `At ${listText(times)}`, fixed: true }
   }
-  const mStep = everyStep(M, 0, 59)
+  const mStep = evenStep(M, 59)
   const minutes = all(M, 60)
     ? 'Every minute'
     : mStep
@@ -332,7 +341,7 @@ function timeText(c: Cron): { text: string; fixed: boolean } {
     if (M.values.length === 1) return { text: `Every hour, at ${plural(M.values[0], 'minute')} past`, fixed: false }
     return { text: minutes, fixed: false }
   }
-  const hStep = everyStep(H, 0, 23)
+  const hStep = evenStep(H, 23)
   if (hStep) return { text: `${minutes}, every ${hStep} hours`, fixed: false }
   const lastMinute = M.values[M.values.length - 1]
   if (H.parts.length === 1 && H.parts[0].step === 1 && !H.parts[0].star) {
@@ -389,6 +398,13 @@ export function explain(c: Cron): Explanation {
   const late = dom.values.filter((d) => d >= 29)
   if (!domAll && late.length > 0) {
     notes.push(`Months without the ${listText(late.map(ordinal))} skip ${late.length === 1 ? 'that run' : 'those runs'}: cron doesn’t move a run to the last day of a shorter month.`)
+  }
+  const { minute, hour } = c.fields
+  if (uneven(minute, 59)) {
+    notes.push(`Steps start again each hour, so this isn’t a steady every ${minute.parts[0].step} minutes: the last gap in each hour is shorter.`)
+  }
+  if (uneven(hour, 23)) {
+    notes.push(`Steps start again each day, so this isn’t a steady every ${hour.parts[0].step} hours: the last gap in each day is shorter.`)
   }
   return { sentence, notes }
 }
