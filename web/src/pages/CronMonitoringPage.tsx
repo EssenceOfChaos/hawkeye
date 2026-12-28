@@ -1,12 +1,19 @@
 import { useEffect, useRef } from 'react'
+import {
+  ArrowPathIcon, ArrowPathRoundedSquareIcon, ArrowUturnLeftIcon, BellAlertIcon, CalendarDaysIcon, ChartBarIcon, CircleStackIcon, ClipboardDocumentListIcon, ClockIcon,
+  CommandLineIcon, DocumentChartBarIcon, FolderOpenIcon, GlobeAltIcon, LockClosedIcon, NoSymbolIcon, PauseCircleIcon, PercentBadgeIcon, QueueListIcon, ScaleIcon,
+  ServerStackIcon, StopCircleIcon, TrashIcon, XCircleIcon,
+} from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
-import { useSignedIn } from '../auth'
 import { brand } from '../brand'
 import { CodeBlock } from '../components/CodeBlock'
 import { Reveal } from '../components/Reveal'
 import { SiteFooter } from '../components/SiteFooter'
+import { SiteHeader } from '../components/SiteHeader'
 import { inScope, parallax, pingWhileVisible, prefersReducedMotion, rotateScramble } from '../motion'
 import { CRON_FAQ } from '../seo'
+import { useCta } from './compare/compare'
+import { CompareFaq, ComparePoints, type Point } from './compare/CompareParts'
 
 // The cron job monitoring page (/cron-job-monitoring): the page that sells heartbeat monitors. The how-to is /docs/cron-job-monitoring; this page links
 // there, so the two don't compete for the same searches. Like the home page it may only say what works today: keep it in step with that guide and
@@ -21,30 +28,45 @@ const PLUGIN = `/plugin marketplace add EssenceOfChaos/hawkeye
 const CRONTAB = `# Run the backup at 02:00, then report its exit status to HawkEye (0 = success)
 0 2 * * * /usr/local/bin/backup.sh; curl -fsS -m 10 --retry 5 -o /dev/null https://hawkeye.observer/ping/<your-token>/$?`
 
-const CATCHES = [
-  { problem: 'The job never ran', caught: 'An alert when its deadline passes, checked from outside your servers' },
-  { problem: 'The job failed', caught: 'An alert at once, with the exit status, when the job reports it' },
-  { problem: 'The job ran late', caught: 'An alert once it is later than the grace time you allow' },
-  { problem: 'The job hung', caught: 'An alert when a run that pinged its start doesn’t finish in time' },
-  { problem: 'The server or scheduler is down', caught: 'Nothing pings, so the deadline passes and you hear about it' },
-  { problem: 'The job works again', caught: 'One recovery message with the next successful ping' },
+const CATCHES: Point[] = [
+  { icon: NoSymbolIcon, title: 'The job never ran', text: 'An alert when its deadline passes, checked from outside your servers.' },
+  { icon: XCircleIcon, title: 'The job failed', text: 'An alert at once, with the exit status, when the job reports it.' },
+  { icon: ClockIcon, title: 'The job ran late', text: 'An alert once it is later than the grace time you allow.' },
+  { icon: PauseCircleIcon, title: 'The job hung', text: 'An alert when a run that pinged its start doesn’t finish in time.' },
+  { icon: ServerStackIcon, title: 'The server or scheduler is down', text: 'Nothing pings, so the deadline passes and you hear about it.' },
+  { icon: ArrowUturnLeftIcon, title: 'The job works again', text: 'One recovery message with the next successful ping.' },
 ]
 
-const FEATURES = [
-  { title: 'Your cron schedule', text: 'Paste the job’s cron expression and time zone. Weekends and daylight saving are handled for you.' },
-  { title: 'Run times', text: 'Ping when a job starts to see how long each run takes, and hear when one hangs.' },
-  { title: 'Failures, not just silence', text: 'Report a failure or an exit status and HawkEye alerts at once, instead of waiting for the deadline.' },
-  { title: 'The output, kept', text: 'Send the job’s output with the ping. The last 1,000 characters appear in the monitor’s ping log.' },
-  { title: 'Alerts where you work', text: 'Email, Slack, Teams, Discord, Telegram, ntfy, PagerDuty or webhook, with routing, delays and quiet hours.' },
-  { title: 'Any scheduler', text: 'cron, systemd timers, Kubernetes, GitHub Actions or Windows Task Scheduler. One HTTP request is all it takes.' },
-  { title: 'Fair to your jobs', text: 'If HawkEye itself was unreachable, every job gets until its next run to ping before it counts as missed.' },
-  { title: 'Uptime for every job', text: 'Each job’s uptime appears on status pages, badges and reports, like any other monitor.' },
+const JOBS: Point[] = [
+  { icon: CircleStackIcon, title: 'Database and file backups', text: 'Hear the same night when a backup didn’t run or ended with an error, not on the day you need it.' },
+  { icon: DocumentChartBarIcon, title: 'Reports and invoices', text: 'Know that the monthly invoice run finished before a customer asks where theirs is.' },
+  { icon: ArrowPathRoundedSquareIcon, title: 'Imports and syncs', text: 'Catch a feed or data import that stopped, while the data is only a little out of date.' },
+  { icon: QueueListIcon, title: 'Queue workers', text: 'Have a small job ping through the queue every few minutes. When the workers stall, the pings stop.' },
+  { icon: LockClosedIcon, title: 'Certificate renewals', text: 'Watch the renewal job itself, as well as the certificate on your website.' },
+  { icon: TrashIcon, title: 'Cleanup and maintenance', text: 'Notice when log rotation or a cleanup script stops, before the disk fills up.' },
+]
+
+const FEATURES: Point[] = [
+  { icon: CalendarDaysIcon, title: 'Your cron schedule', text: 'Paste the job’s cron expression and time zone. Weekends and daylight saving are handled for you.' },
+  { icon: ChartBarIcon, title: 'Run times', text: 'Ping when a job starts to see how long each run takes, and hear when one hangs.' },
+  { icon: ClipboardDocumentListIcon, title: 'The output, kept', text: 'Send the job’s output with the ping. The first 1,000 characters appear in the monitor’s ping log.' },
+  { icon: BellAlertIcon, title: 'Alerts where you work', text: 'Email, Slack, Teams, Discord, Telegram, ntfy, PagerDuty or webhook, with routing, delays and quiet hours.' },
+  { icon: ScaleIcon, title: 'Fair to your jobs', text: 'If HawkEye itself was unreachable, every job gets until its next run to ping before it counts as missed.' },
+  { icon: ArrowPathIcon, title: 'Uptime for every job', text: 'Each job’s uptime appears on status pages, badges and reports, like any other monitor.' },
+]
+
+// General cron advice, not about HawkEye. The setup guide has none of it, so the two pages don't answer the same search.
+const REASONS: Point[] = [
+  { icon: FolderOpenIcon, title: 'Cron can’t find the command', text: 'Cron runs with a much shorter PATH than your shell. Use full paths, such as /usr/local/bin/backup.sh.' },
+  { icon: GlobeAltIcon, title: 'A different time zone', text: 'Cron follows the server’s time zone, often UTC, so the job may run hours from when you expect.' },
+  { icon: CalendarDaysIcon, title: 'The schedule says something else', text: 'One field in the wrong place changes everything. Read the expression in plain English before you trust it.' },
+  { icon: CommandLineIcon, title: 'The script can’t be run', text: 'Make it executable with chmod +x, and check that the crontab’s user may read everything it needs.' },
+  { icon: PercentBadgeIcon, title: 'A percent sign in the command', text: 'In a crontab, % starts a new line. Write it as \\%, for example in date +\\%F.' },
+  { icon: StopCircleIcon, title: 'Cron isn’t running', text: 'Check the service with systemctl status cron. On Red Hat and Fedora it’s called crond.' },
 ]
 
 export function CronMonitoringPage() {
-  const signedIn = useSignedIn()
-  const cta = signedIn ? 'Open dashboard' : 'Create Your Free Account'
-  const ctaTo = signedIn ? '/dashboard' : '/register'
+  const { cta, ctaTo } = useCta()
 
   const rootRef = useRef<HTMLDivElement>(null)
   const heroRef = useRef<HTMLElement>(null)
@@ -65,12 +87,7 @@ export function CronMonitoringPage() {
 
   return (
     <div className="landing mon about cron bleed" data-theme="light" ref={rootRef}>
-      <header className="landing-header">
-        <Link to="/" aria-label="HawkEye home"><img className="landing-logo" src={brand.logoWhite} alt="HawkEye" width={220} height={43} /></Link>
-        <span className="spacer" />
-        {!signedIn && <Link to="/login">Sign in</Link>}
-        <Link className="button primary" to={ctaTo}>{signedIn ? 'Open dashboard' : 'Sign up free'}</Link>
-      </header>
+      <SiteHeader />
 
       <main>
         <section className="mon-earth hero-bleed about-hero" aria-labelledby="cron-h1" ref={heroRef}>
@@ -85,8 +102,7 @@ export function CronMonitoringPage() {
               </span>
             </p>
             <p>
-              Backups, reports and queue workers fail quietly: nothing is down, the job just stops. HawkEye alerts you when a scheduled job fails, runs
-              late or never runs at all. Claude Code can find your jobs and add the pings for you.
+              Scheduled jobs fail quietly: nothing is down, the job just stops. HawkEye alerts you when one fails, runs late or never runs at all.
             </p>
             <div className="row">
               <Link className="button primary large" to={ctaTo}>{cta}</Link>
@@ -99,9 +115,43 @@ export function CronMonitoringPage() {
           </div>
         </section>
 
+        <section className="section" aria-labelledby="catches-h">
+          <p className="eyebrow">What it catches</p>
+          <h2 id="catches-h">Silent failures, caught.</h2>
+          <p className="about-lede">Your job requests a private address each time it finishes. When that ping doesn’t come, HawkEye tells you.</p>
+          <Reveal className="cron-caught">
+            <figure className="home-incident" data-reveal>
+              <div className="home-card">
+                <p className="home-incident-title"><span className="home-incident-dot" aria-hidden="true" />Nightly backup did not check in on time</p>
+                <ol>
+                  <li><span className="incident-time">Mon 2:04</span> <span><strong>Ping received</strong> <span className="incident-detail">Exit status 0, a success</span></span></li>
+                  <li><span className="incident-time">Tue 2:05</span> <span><strong>Ping received</strong> <span className="incident-detail">Exit status 0, a success</span></span></li>
+                  <li><span className="incident-time">Wed 2:00</span> <span><strong>Run due</strong> <span className="incident-detail">No ping, so the 30 minutes of grace time start</span></span></li>
+                  <li>
+                    <span className="incident-time">Wed 2:30</span>{' '}
+                    <span><strong className="confirmed">Still no ping, so the run is missed</strong> <span className="incident-detail">Alert sent by email and Slack</span></span>
+                  </li>
+                </ol>
+              </div>
+              <figcaption>Sample job, not live data.</figcaption>
+            </figure>
+            <ul className="cron-catches">
+              {CATCHES.map(({ icon: Icon, title, text }) => (
+                <li key={title} data-reveal>
+                  <Icon aria-hidden="true" />
+                  <div>
+                    <h3>{title}</h3>
+                    <p>{text}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Reveal>
+        </section>
+
         <section className="section" aria-labelledby="setup-h">
           <p className="eyebrow">Set up from your code</p>
-          <h2 id="setup-h">Your jobs, found for you.</h2>
+          <h2 id="setup-h">Your cron jobs, found for you.</h2>
           <Reveal as="ol" className="setup-steps">
             <li className="about-panel" data-reveal>
               <h3>Install the plugin</h3>
@@ -130,7 +180,7 @@ export function CronMonitoringPage() {
 
         <section className="section" aria-labelledby="manual-h">
           <p className="eyebrow">Prefer to do it yourself?</p>
-          <h2 id="manual-h">Or add one line to the job.</h2>
+          <h2 id="manual-h">Or add one line to the cron job.</h2>
           <p className="about-lede">Create a heartbeat monitor, copy its ping address, and request it when the job finishes.</p>
           <CodeBlock>{CRONTAB}</CodeBlock>
           <p className="about-note">
@@ -138,53 +188,35 @@ export function CronMonitoringPage() {
           </p>
         </section>
 
-        <section className="section" aria-labelledby="catches-h">
-          <p className="eyebrow">What it catches</p>
-          <h2 id="catches-h">Silent failures, caught.</h2>
-          <div className="table-wrap about-panel">
-            <table>
-              <caption className="sr-only">What HawkEye does when a scheduled job goes wrong</caption>
-              <thead>
-                <tr><th>When</th><th>You get</th></tr>
-              </thead>
-              <Reveal as="tbody">
-                {CATCHES.map((c) => (
-                  <tr key={c.problem} data-reveal><td>{c.problem}</td><td>{c.caught}</td></tr>
-                ))}
-              </Reveal>
-            </table>
-          </div>
+        <section className="section" aria-labelledby="jobs-h">
+          <p className="eyebrow">What to watch</p>
+          <h2 id="jobs-h">Backup monitoring, and every other scheduled job.</h2>
+          <ComparePoints points={JOBS} />
+          <p className="about-note">
+            A ping says the job finished. To know that a backup is usable, test restoring it now and then, and give that job a heartbeat too.
+          </p>
         </section>
 
         <section className="section" aria-labelledby="why-h">
           <p className="eyebrow">Built for production</p>
-          <h2 id="why-h">For the jobs nobody watches.</h2>
-          <Reveal as="ul" className="features about-three">
-            {FEATURES.map((f) => (
-              <li key={f.title} className="feature" data-reveal>
-                <h3>{f.title}</h3>
-                <p>{f.text}</p>
-              </li>
-            ))}
-          </Reveal>
+          <h2 id="why-h">Heartbeat monitoring for the jobs nobody watches.</h2>
+          <ComparePoints points={FEATURES} />
           <p className="about-note">
             Using Elixir and Oban? The open-source <Link to="/elixir">hawk_eye package</Link> reports your jobs with no changes to your workers.
           </p>
         </section>
 
-        <section className="section" aria-labelledby="cron-faq-h">
-          <h2 id="cron-faq-h" className="centered">Questions about cron job monitoring</h2>
-          <Reveal className="faq">
-            {CRON_FAQ.map((f) => (
-              <details key={f.q} className="d-collapse d-collapse-arrow border border-base-300 bg-base-100" data-reveal>
-                <summary className="d-collapse-title font-semibold">{f.q}</summary>
-                <div className="d-collapse-content">
-                  <p>{f.a}</p>
-                </div>
-              </details>
-            ))}
-          </Reveal>
+        <section className="section" aria-labelledby="reasons-h">
+          <p className="eyebrow">Fix it first</p>
+          <h2 id="reasons-h">Why is my cron job not running?</h2>
+          <p className="about-lede">These six reasons explain many jobs that work by hand but not from cron.</p>
+          <ComparePoints points={REASONS} />
+          <p className="about-note">
+            Not sure what your schedule means? Paste it into the free <Link to="/tools/cron-expression-explainer">cron expression explainer</Link> to see its next runs.
+          </p>
         </section>
+
+        <CompareFaq id="cron-faq-h" title="Questions about cron job monitoring" faq={CRON_FAQ} />
 
         <section className="mon-final" aria-labelledby="cron-final-h">
           <img className="mon-hero-bg" src={brand.art.hawkEye} alt="" width={1672} height={941} loading="lazy" decoding="async" />

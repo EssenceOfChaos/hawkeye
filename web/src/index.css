@@ -1702,6 +1702,15 @@ main.auth .card p a { font-weight: 600; }
 .confirm-dialog .confirm-ok.danger { background: var(--down); color: #2b0d0b; border-color: var(--down); }
 .confirm-dialog .confirm-ok:hover:not(:disabled) { filter: brightness(1.06); }
 /* Numbered setup steps on the Elixir and cron job pages (/elixir, /cron-job-monitoring), the last one across both columns (the Elixir config's lines are long). */
+.cron-caught { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem 3.5rem; align-items: center; margin-top: 1.75rem; }
+.cron-caught .home-incident li { grid-template-columns: 5.25rem minmax(0, 1fr); }
+.cron-catches { list-style: none; display: grid; gap: 1.15rem; margin: 0; padding: 0; }
+.cron-catches li { display: flex; gap: .9rem; align-items: flex-start; }
+.cron-catches svg { flex: none; width: 1.6rem; height: 1.6rem; color: var(--gold); }
+.cron-catches h3 { margin: 0 0 .15rem; font-size: 1.05rem; }
+.cron-catches p { margin: 0; }
+.cron #cron-faq-h { text-align: center; }
+@media (max-width: 52rem) { .cron-caught { grid-template-columns: minmax(0, 1fr); } }
 .setup-steps { list-style: none; margin: 1.5rem 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; counter-reset: step; }
 .setup-steps > li { counter-increment: step; min-width: 0; }
 /* The heartbeat on the cron job and Elixir pages: a gold dot whose rings pulse outward while it is on screen (pingWhileVisible). Without motion it is just the dot. */
