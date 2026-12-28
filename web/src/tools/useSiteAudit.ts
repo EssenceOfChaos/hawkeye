@@ -101,3 +101,5 @@ export function useSiteAudit(tool: string) {
     failure: started && !busy ? oneFailure(outcomes, checked) : null,
   }
 }
+
+export type SiteAudit = ReturnType<typeof useSiteAudit>
