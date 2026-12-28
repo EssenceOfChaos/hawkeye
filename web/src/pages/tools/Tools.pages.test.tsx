@@ -82,16 +82,16 @@ describe('UptimeSlaCalculatorPage', () => {
       'Downtime allowed by an uptime SLA', 'Calculate your uptime from downtime', 'Downtime for three, four and five nines', 'How to calculate uptime', 'What is an uptime SLA?', 'Know your real uptime',
     ])
     const month = screen.getByText('Per month', { selector: 'dt' }).parentElement!
-    expect(within(month).getByText('43 m 48 s')).toBeInTheDocument()
-    expect(within(screen.getByText('Per year', { selector: 'dt' }).parentElement!).getByText('8 h 45 m 36 s')).toBeInTheDocument()
+    expect(within(month).getByText('43m 48s')).toBeInTheDocument()
+    expect(within(screen.getByText('Per year', { selector: 'dt' }).parentElement!).getByText('8h 45m 36s')).toBeInTheDocument()
   })
 
   it('says what three, four and five nines allow', () => {
     renderPage(<UptimeSlaCalculatorPage />)
     const text = (name: string) => screen.getByRole('heading', { level: 3, name }).nextElementSibling!.textContent
-    expect(text('Three nines (99.9%)')).toMatch(/43 m 48 s a month, or 8 h 45 m 36 s a year/)
-    expect(text('Four nines (99.99%)')).toMatch(/4 m 23 s a month, or 52 m 34 s a year/)
-    expect(text('Five nines (99.999%)')).toMatch(/26\.3 s a month, or 5 m 15 s a year/)
+    expect(text('Three nines (99.9%)')).toMatch(/43m 48s a month, or 8h 45m 36s a year/)
+    expect(text('Four nines (99.99%)')).toMatch(/4m 23s a month, or 52m 34s a year/)
+    expect(text('Five nines (99.999%)')).toMatch(/26\.3s a month, or 5m 15s a year/)
   })
 
   it('updates for a new target, and refuses one that is not a percentage', async () => {
@@ -100,7 +100,7 @@ describe('UptimeSlaCalculatorPage', () => {
     const target = screen.getByLabelText('Uptime target (%)')
     await user.clear(target)
     await user.type(target, '99.99')
-    expect(within(screen.getByText('Per year', { selector: 'dt' }).parentElement!).getByText('52 m 34 s')).toBeInTheDocument()
+    expect(within(screen.getByText('Per year', { selector: 'dt' }).parentElement!).getByText('52m 34s')).toBeInTheDocument()
     await user.clear(target)
     await user.type(target, '120')
     expect(screen.getByText('Enter a percentage from 0 to 100.')).toBeInTheDocument()
@@ -117,7 +117,7 @@ describe('UptimeSlaCalculatorPage', () => {
   it('works out the uptime for an outage and which targets it met, without rounding a shortfall up', async () => {
     const user = userEvent.setup()
     renderPage(<UptimeSlaCalculatorPage />)
-    expect(screen.getByText('99.8972% uptime')).toBeInTheDocument() // 45 min of a 43 m 48 s month budget: just short of 99.9
+    expect(screen.getByText('99.8972% uptime')).toBeInTheDocument() // 45 min of a 43m 48s month budget: just short of 99.9
     await user.clear(screen.getByLabelText('Downtime (minutes)'))
     await user.type(screen.getByLabelText('Downtime (minutes)'), '10')
     expect(screen.getByText('99.9771% uptime')).toBeInTheDocument()

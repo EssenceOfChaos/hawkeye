@@ -7,7 +7,7 @@ import { useToolUse } from '../../tools/useToolTracking'
 
 const NINES: Record<number, string> = { 99: 'two nines', 99.9: 'three nines', 99.99: 'four nines', 99.999: 'five nines' }
 
-/** The downtime a target allows, in words: "43 m 48 s a month, or 8 h 45 m 36 s a year". */
+/** The downtime a target allows, in words: "43m 48s a month, or 8h 45m 36s a year". */
 const allowed = (percent: number) => `${formatDuration(allowedDowntimeSeconds(percent, 'month'))} a month, or ${formatDuration(allowedDowntimeSeconds(percent, 'year'))} a year`
 
 /** Cuts a percentage to `digits` decimals without rounding up, so a shortfall never shows as a pass (99.99996 is not "100.0000"). */

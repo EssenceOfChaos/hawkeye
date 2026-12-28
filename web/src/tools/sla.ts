@@ -32,11 +32,14 @@ export function uptimeFromDowntime(downtimeSeconds: number, period: Period): num
   return ((SECONDS_PER[period] - downtimeSeconds) / SECONDS_PER[period]) * 100
 }
 
-/** "8 h 45 m 36 s", "43 m 48 s", "25.9 s", "864 ms". Whole seconds above a minute; the fractions only matter for the very small values. */
+/**
+ * "8h 45m 36s", "43m 48s", "25.9s", "864ms". Whole seconds above a minute; the fractions only matter for the very small values. No space before
+ * the unit, as in the dashboard and alerts (src/format.ts): with one, every gap looks the same and the parts are harder to tell apart.
+ */
 export function formatDuration(totalSeconds: number): string {
-  if (totalSeconds <= 0) return '0 s'
-  if (totalSeconds < 1) return `${Math.round(totalSeconds * 1000)} ms`
-  if (totalSeconds < 60) return `${Number(totalSeconds.toFixed(totalSeconds < 10 ? 2 : 1))} s`
+  if (totalSeconds <= 0) return '0s'
+  if (totalSeconds < 1) return `${Math.round(totalSeconds * 1000)}ms`
+  if (totalSeconds < 60) return `${Number(totalSeconds.toFixed(totalSeconds < 10 ? 2 : 1))}s`
   let rest = Math.round(totalSeconds)
   const days = Math.floor(rest / 86_400)
   rest -= days * 86_400
@@ -44,8 +47,8 @@ export function formatDuration(totalSeconds: number): string {
   rest -= hours * 3600
   const minutes = Math.floor(rest / 60)
   const seconds = rest - minutes * 60
-  // Days are only worth showing when they are more than a count of hours, so the yearly figure for 99% reads "3 d 15 h 36 m".
-  return [days && `${days} d`, hours && `${hours} h`, minutes && `${minutes} m`, seconds && `${seconds} s`].filter(Boolean).join(' ')
+  // Days are only worth showing when they are more than a count of hours, so the yearly figure for 99% reads "3d 15h 36m".
+  return [days && `${days}d`, hours && `${hours}h`, minutes && `${minutes}m`, seconds && `${seconds}s`].filter(Boolean).join(' ')
 }
 
 /** Reads a number the visitor typed. Returns null for anything that is not a finite number (empty, "abc", "1e999"). */
