@@ -22,11 +22,17 @@ describe('readCname', () => {
   })
 
   it('tells a main domain from another name without a CNAME', () => {
-    expect(readCname(dnsReport('example.com', { SOA: ['ns1 h 1 2 3 4 5'], A: ['203.0.113.7'] }))).toEqual({ kind: 'none', mainDomain: true, addresses: ['203.0.113.7'] })
+    expect(readCname(dnsReport('example.com', { SOA: ['ns1 h 1 2 3 4 5'], A: ['203.0.113.7'] }))).toEqual({ kind: 'none', mainDomain: true, addresses: ['203.0.113.7'], addressesUnknown: false })
     expect(readCname(dnsReport('app.example.com', { A: ['203.0.113.7'] }))).toMatchObject({ kind: 'none', mainDomain: false })
   })
 
   it('never says there is no CNAME when nobody answered', () => {
     expect(readCname(dnsReport('www.example.com', { CNAME: 'failed', A: ['203.0.113.7'] }))).toEqual({ kind: 'failed' })
   })
+})
+
+it('doesn’t know the addresses of a name without a CNAME when a resolver didn’t answer for them', () => {
+  expect(readCname(dnsReport('example.com', { A: 'failed' }))).toMatchObject({ kind: 'none', addresses: [], addressesUnknown: true })
+  expect(readCname(dnsReport('example.com', { A: ['203.0.113.7'], AAAA: 'failed' }))).toMatchObject({ addresses: ['203.0.113.7'], addressesUnknown: false })
+  expect(readCname(dnsReport('example.com'))).toMatchObject({ addresses: [], addressesUnknown: false })
 })

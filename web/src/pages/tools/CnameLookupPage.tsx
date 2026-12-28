@@ -6,7 +6,7 @@ import { readCname } from '../../tools/cnameReport'
 import { ttlText } from '../../tools/dnsTtl'
 import { section, useDnsLookup } from '../../tools/useDnsLookup'
 
-function Result({ r, onCheck }: { r: DnsReport; onCheck: (host: string) => void }) {
+function Result({ r, onCheck }: { r: DnsReport; onCheck: (www: string) => void }) {
   const c = readCname(r)
   if (c.kind === 'failed') {
     return <section className="card tool-report"><p className="tool-warn">The resolvers did not answer. Try again in a moment.</p></section>
@@ -34,7 +34,10 @@ function Result({ r, onCheck }: { r: DnsReport; onCheck: (host: string) => void 
           <h2 id="cname-result-h">{r.host} has no CNAME record</h2>
           <p>
             {c.mainDomain && 'That is normal for a main domain, which can’t usually have one. '}
-            {c.addresses.length > 0 ? `It has its own address instead: ${c.addresses.join(', ')}` : 'It has no address of its own either.'}
+            {c.addresses.length > 0 && `It has its own address instead: ${c.addresses.join(', ')}`}
+            {c.addresses.length === 0 && (c.addressesUnknown
+              ? 'We could not check whether it has an address of its own, because the resolvers did not answer. Try again in a moment.'
+              : 'It has no address of its own either.')}
           </p>
           {c.mainDomain && !r.host.startsWith('www.') && <p><button type="button" onClick={() => onCheck(www)}>Check {www}</button></p>}
         </>
@@ -58,7 +61,7 @@ export function CnameLookupPage() {
       }}
     >
       <DnsLookupForm lookup={lookup} id="cname-form-h" heading="Look up a CNAME record" button="Look up CNAME" hint="The full name that has the alias, for example www.example.com.">
-        {lookup.report && <Result r={lookup.report} onCheck={(host) => void lookup.lookUp(host)} />}
+        {lookup.report && <Result r={lookup.report} onCheck={(www) => void lookup.lookUp(www, `${www} does not exist in DNS, so it has no CNAME record.`)} />}
       </DnsLookupForm>
 
       <section aria-labelledby="cname-what-h">

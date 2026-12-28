@@ -33,8 +33,8 @@ export function useDnsLookup(tool: string, isFound: (r: DnsReport) => boolean) {
   const [report, setReport] = useState<DnsReport | null>(null)
   const [error, setError] = useState<LookupError | null>(null)
 
-  /** Looks up a name and leaves it in the field. */
-  async function lookUp(name: string) {
+  /** Looks up a name and leaves it in the field. `notFound` replaces the usual message when the name doesn't exist. */
+  async function lookUp(name: string, notFound?: string) {
     if (busy) return
     used()
     setHost(name)
@@ -46,7 +46,8 @@ export function useDnsLookup(tool: string, isFound: (r: DnsReport) => boolean) {
       trackEvent('tool_result', { tool, status: isFound(r) ? 'found' : 'empty' })
     } catch (err) {
       setReport(null)
-      setError(err as LookupError)
+      const failed = err as LookupError
+      setError(notFound && failed.code === 'HOST_NOT_FOUND' ? { ...failed, message: notFound } : failed)
     } finally {
       setBusy(false)
     }

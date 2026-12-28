@@ -609,6 +609,7 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .site-down > span, .site-down h2 { color: var(--down); }
 .speed-fast { color: var(--up); } .speed-moderate { color: var(--warn); } .speed-slow { color: var(--down); }
 .ssl-problems { margin: 1rem 0 0; padding-left: 1.2rem; }
+.tool-report > p.tool-pass { white-space: normal; overflow-wrap: anywhere; } /* a sentence, such as a CNAME's list of addresses */
 .tool-warn { color: var(--warn); }
 .tool-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .6rem 1.5rem; margin: 1.2rem 0 0; }
 .tool-details dt { font-size: .85rem; color: var(--muted); }

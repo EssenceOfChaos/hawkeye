@@ -87,6 +87,22 @@ describe('CnameLookupPage', () => {
     expect(screen.getByLabelText('Domain')).toHaveValue('www.example.com')
   })
 
+  it('doesn’t say a name has no address when nobody answered for its addresses', async () => {
+    found('shop.example.com', { A: 'failed' })
+    await look('shop.example.com')
+    expect(await screen.findByRole('heading', { name: 'shop.example.com has no CNAME record' })).toBeInTheDocument()
+    expect(screen.getByText(/could not check whether it has an address/)).toBeInTheDocument()
+    expect(screen.queryByText(/has no address of its own/)).toBeNull()
+  })
+
+  it('says that www doesn’t exist, not that the domain may have expired, after its button', async () => {
+    found('example.com', { SOA: ['ns1 h 1 2 3 4 5'], A: ['203.0.113.7'] })
+    const user = await look('example.com')
+    await user.click(await screen.findByRole('button', { name: 'Check www.example.com' }))
+    expect(await screen.findByText('www.example.com does not exist in DNS, so it has no CNAME record.')).toBeInTheDocument()
+    expect(screen.queryByText(/That domain does not exist/)).toBeNull()
+  })
+
   it('says to try again, not that there is no CNAME, when nobody answered', async () => {
     found('www.example.com', { CNAME: 'failed', A: ['203.0.113.7'] })
     await look('www.example.com')
