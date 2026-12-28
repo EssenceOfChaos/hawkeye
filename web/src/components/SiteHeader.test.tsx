@@ -35,6 +35,7 @@ describe('SiteHeader', () => {
     expect(href('Pricing')).toBe('/pricing')
     expect(href('Docs')).toBe('/docs')
     expect(href('Compare')).toBe('/compare')
+    expect(href('Blog')).toBe('/blog')
     expect(href('Sign in')).toBe('/login')
     expect(href('Sign up free')).toBe('/register')
   })

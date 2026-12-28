@@ -5,7 +5,7 @@ import { brand } from '../brand'
 import { useDismiss } from '../hooks'
 
 /**
- * The header of the public site (home, docs, compare, contact, about, cron job monitoring, Elixir and the free tools). On the home page Features and Pricing jump within the page; elsewhere they
+ * The header of the public site (home, docs, blog, compare, contact, about, cron job monitoring, Elixir and the free tools). On the home page Features and Pricing jump within the page; elsewhere they
  * open the home page at that section, as in SiteFooter. On narrow screens the links are behind the Menu button, which CSS hides on wide ones.
  */
 export function SiteHeader({ onHome = false }: { onHome?: boolean }) {
@@ -40,6 +40,7 @@ export function SiteHeader({ onHome = false }: { onHome?: boolean }) {
             <NavLink to="/pricing" onClick={chosen}>Pricing</NavLink>
             <NavLink to="/docs" onClick={chosen}>Docs</NavLink>
             <NavLink to="/compare" onClick={chosen}>Compare</NavLink>
+            <NavLink to="/blog" onClick={chosen}>Blog</NavLink>
           </nav>
           <div className="site-header-account">
             {signedIn ? (

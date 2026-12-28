@@ -55,7 +55,7 @@ export function lazyNamed<M extends Record<K, ComponentType>, K extends keyof M 
 }
 
 /** React.lazy that survives a deploy: if the file cannot be fetched, reload once to pick up the new build; if that does not help, fail loudly (ErrorBoundary). */
-export function lazyWithReload(factory: () => Promise<{ default: ComponentType }>) {
+export function lazyWithReload<C extends ComponentType<any>>(factory: () => Promise<{ default: C }>) {
   return lazy(async () => {
     try {
       return await factory()

@@ -212,7 +212,7 @@ export function CronMonitoringPage() {
           <p className="about-lede">These six reasons explain many jobs that work by hand but not from cron.</p>
           <ComparePoints points={REASONS} />
           <p className="about-note">
-            Not sure what your schedule means? Paste it into the free <Link to="/tools/cron-expression-explainer">cron expression explainer</Link> to see its next runs.
+            Still stuck? <Link to="/blog/cron-job-not-running">Find out why a cron job isn’t running</Link>, step by step. Not sure what your schedule means? Paste it into the free <Link to="/tools/cron-expression-explainer">cron expression explainer</Link> to see its next runs.
           </p>
         </section>
 

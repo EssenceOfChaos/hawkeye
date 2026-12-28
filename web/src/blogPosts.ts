@@ -1,0 +1,60 @@
+// The blog's posts, in the order /blog lists them. This is what the list, the post pages (src/pages/blog) and seo.ts share; the words of each post are
+// in src/pages/blog/postBodies.tsx. No imports: the build reads this file through seo.ts.
+// To publish one: add it here, its body, a route in App.tsx, the @app pattern in deploy/Caddyfile, its preview image (scripts/prepare_share_images.py)
+// and llms.txt. The repository is public, so an unpublished post stays in blog-drafts/ (web/CLAUDE.md).
+
+export interface BlogPost {
+  path: string
+  /** The page's only main heading. */
+  title: string
+  /** The title in search results, at most 60 characters. */
+  searchTitle: string
+  /** For search results and link previews, at most 160 characters. */
+  description: string
+  /** On the blog's list and under the post's heading: one or two short sentences. */
+  summary: string
+  topic: string
+  /** YYYY-MM-DD. */
+  published: string
+  /** Set it when a published post changes in a way readers should know about. */
+  updated?: string
+  /** Reading time at 200 words a minute; a test compares it with the post. */
+  minutes: number
+  image: string
+}
+
+export const BLOG_POSTS: readonly BlogPost[] = [
+  {
+    path: '/blog/cron-job-not-running',
+    title: 'Cron job not running? How to find out why',
+    searchTitle: 'Cron Job Not Running? How to Find Out Why | HawkEye',
+    description: 'Crontab not working? Check the log to see whether cron started your job, then follow the right half of this list to the cause and the fix.',
+    summary: 'One look at the log tells you whether cron started your job. That rules out half the possible causes at once.',
+    topic: 'Troubleshooting',
+    published: '2026-12-28',
+    minutes: 4,
+    image: '/share/blog-cron-job-not-running.jpg',
+  },
+  {
+    path: '/blog/what-is-a-cron-expression',
+    title: 'What is a cron expression? Every field, with a practical example',
+    searchTitle: 'What Is a Cron Expression? Format and Examples | HawkEye',
+    description: 'A cron expression is five fields that tell a job when to run. Learn to read each one, with a worked example and the mistakes that catch people out.',
+    summary: 'Five fields decide when a job runs. Learn to read each one, and avoid the mistakes that look right but aren’t.',
+    topic: 'Cron basics',
+    published: '2026-12-28',
+    minutes: 4,
+    image: '/share/blog-what-is-a-cron-expression.jpg',
+  },
+  {
+    path: '/blog/the-backup-warning-nobody-saw',
+    title: 'The backup warning nobody saw',
+    searchTitle: 'The Backup Warning Nobody Saw | HawkEye Blog',
+    description: 'Our nightly backup could fail without telling anyone. How we found out, how we fixed it, and how to check yours.',
+    summary: 'Our own nightly backup could fail without telling anyone. How we found out, and how to check yours.',
+    topic: 'Running HawkEye',
+    published: '2026-12-28',
+    minutes: 3,
+    image: '/share/blog-the-backup-warning-nobody-saw.jpg',
+  },
+]

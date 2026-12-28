@@ -3,7 +3,10 @@
 //   * the per-page HTML written at build time (build/prerender-plugin.ts), so crawlers and link previews see them without running JavaScript,
 //   * the generated sitemap.xml (every page with index: true).
 // A path with a ":" is a pattern (one page, many addresses): it is titled in the browser but not prerendered or listed in the sitemap.
-// KEEP IN STEP WITH THE ROUTES IN src/App.tsx (src/seo.test.ts checks this). This file has no imports: the build reads it directly.
+// KEEP IN STEP WITH THE ROUTES IN src/App.tsx (src/seo.test.ts checks this). The build reads this file directly, so it imports only blogPosts.ts,
+// which imports nothing.
+
+import { BLOG_POSTS } from './blogPosts.ts'
 
 export const SITE_URL = 'https://hawkeye.observer'
 export const SITE_NAME = 'HawkEye'
@@ -22,6 +25,8 @@ export interface PageMeta {
   image?: string
   /** Structured data (schema.org) written into the prerendered page. Only state facts the page itself shows. */
   jsonLd?: Record<string, unknown>
+  /** A blog post's date (YYYY-MM-DD): link previews are told the page is an article. */
+  published?: string
 }
 
 /** The preview image for a page that has none of its own. */
@@ -661,13 +666,45 @@ export const PAGES: readonly PageMeta[] = [
       mainEntity: ELIXIR_FAQ.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
     },
   },
+  {
+    path: '/blog',
+    title: 'HawkEye Blog: Cron Jobs, Backups and Monitoring',
+    description: 'Guides to cron jobs and monitoring, and what we learn running HawkEye: why jobs don’t run, how to read a schedule, and backups that fail quietly.',
+    index: true,
+    image: '/share/blog.jpg',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'Blog',
+      name: 'HawkEye Blog',
+      url: `${SITE_URL}/blog`,
+      blogPost: BLOG_POSTS.map((p) => ({ '@type': 'BlogPosting', headline: p.title, url: `${SITE_URL}${p.path}`, datePublished: p.published })),
+    },
+  },
+  ...BLOG_POSTS.map((p): PageMeta => ({
+    path: p.path,
+    title: p.searchTitle,
+    description: p.description,
+    index: true,
+    image: p.image,
+    published: p.published,
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'BlogPosting',
+      headline: p.title,
+      description: p.description,
+      image: `${SITE_URL}${p.image}`,
+      datePublished: p.published,
+      dateModified: p.updated ?? p.published,
+      mainEntityOfPage: `${SITE_URL}${p.path}`,
+      author: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL },
+      publisher: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL, logo: { '@type': 'ImageObject', url: `${SITE_URL}/icon-192.png` } },
+    },
+  })),
   { path: '/contact', title: 'Contact HawkEye', description: 'Contact HawkEye for help with a monitor, billing or your account, to report a bug, or to ask about plans. Write to us and we’ll reply by email.', index: true },
   { path: '/privacy', title: 'Privacy Policy | HawkEye', description: 'What personal information HawkEye collects, how it is used and shared, how long it is kept, and your privacy rights.', index: true },
   { path: '/terms', title: 'Terms of Service | HawkEye', description: 'The terms that apply when you use HawkEye website and API monitoring, including plans, acceptable use and your authority to monitor sites.', index: true },
 
   // Public, but not meant for search results.
-  // Not indexed while it only says "coming soon": switch it on, with its own preview image, when the first posts are published.
-  { path: '/blog', title: 'Blog: Coming Soon | HawkEye', description: 'The HawkEye blog is coming soon: stories about quiet backup failures, cron jobs, alerts and what we learn running HawkEye.', index: false },
   { path: '/monitoring', title: 'HawkEye: Know Before Your Customers Do', description: 'Know when your website goes down before your customers do. HawkEye’s free plan is a real plan, not a trial.', index: false },
   { path: '/login', title: 'Sign in | HawkEye', description: 'Sign in to your HawkEye account.', index: false },
   { path: '/register', title: 'Create your free account | HawkEye', description: 'Create a free HawkEye account and start monitoring your websites and APIs.', index: false },

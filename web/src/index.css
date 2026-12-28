@@ -250,7 +250,7 @@ a.button.primary, button.primary, .button.primary { background: linear-gradient(
 .site-header .site-header-bar .site-header-account a.button { background: transparent; color: var(--text); border-color: #5b7396; font-weight: 600; padding: .6rem 1.1rem; white-space: nowrap; }
 .site-header .site-header-bar .site-header-account a.button:hover { border-color: var(--gold); }
 .site-menu-button { display: none; margin-left: auto; min-height: 2.85rem; padding: 0 1rem; background: transparent; border-color: #5b7396; font-weight: 600; }
-@media (max-width: 53.74rem) {
+@media (max-width: 60rem) {
   .site-header-bar { flex-wrap: wrap; gap: 0 1rem; }
   .site-menu-button { display: block; }
   .site-menu { display: none; }
@@ -2145,3 +2145,48 @@ fieldset.heartbeat-timing legend { padding: 0; margin-bottom: .35rem; }
     mask-image: linear-gradient(180deg, #0000 0%, #000 12%, #000 85%, #0000 100%); }
 }
 @media (min-width: 60.01rem) and (max-width: 80rem) { .blog-scene { mask-image: linear-gradient(180deg, #0000 0%, #000 12%, #000 85%, #0000 100%), linear-gradient(90deg, #0000 0%, #000 12%, #000 88%, #0000 100%); } }
+/* the posts: the newest across the page, the others two to a row, each with a small drawing of its subject (PostCover) */
+.post-cards { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; margin: 1.25rem 0 0; padding: 0; }
+.post-card { position: relative; display: flex; flex-direction: column; gap: 1.25rem; padding: 1.25rem; }
+.post-card:hover { border-color: var(--gold); }
+.post-card:has(h3 a:focus-visible) { outline: 2px solid var(--gold); outline-offset: 2px; }
+.post-card h3 { margin: 0 0 .5rem; font-size: 1.3rem; line-height: 1.3; text-wrap: balance; }
+.post-card h3 a { color: inherit; text-decoration: none; }
+.post-card h3 a:focus-visible { outline: none; }
+.post-card h3 a::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.post-card p { margin: 0; }
+.post-card .post-topic { margin-bottom: .35rem; color: var(--gold-pale); font-size: .92rem; font-weight: 600; }
+.post-meta { color: var(--muted); font-size: .92rem; }
+.post-card .post-meta { margin-top: .9rem; }
+.post-cover { display: grid; place-items: center; box-sizing: border-box; min-height: 11rem; padding: 1rem; border-radius: .6rem; background: #08172b; color: #c3d0e3; font-family: var(--font-mono); }
+.post-cover svg { width: 1.15rem; height: 1.15rem; color: var(--up); }
+.post-cover .cover-missing, .post-cover .cover-missing svg { color: var(--down); }
+.cover-log { display: grid; gap: .55rem; font-size: 1rem; }
+.cover-log > span { display: grid; grid-template-columns: auto 1fr auto; gap: .9rem; align-items: center; }
+.cover-log i { font-style: normal; color: var(--muted); }
+.cover-cron { display: flex; gap: clamp(.5rem, 3vw, 1.1rem); }
+.cover-cron > span { display: grid; justify-items: center; gap: .35rem; font: .8rem/1 var(--font-body, inherit); color: var(--muted); }
+.cover-cron b { font: 700 1.7rem/1 var(--font-mono); color: var(--gold-hi); }
+.cover-nights { display: flex; gap: clamp(.2rem, 1vw, .8rem); }
+.cover-nights > span { display: grid; justify-items: center; gap: .6rem; padding: .7rem clamp(.2rem, 1vw, .5rem); border: 1px solid var(--line); border-radius: .4rem; font-size: .85rem; color: var(--muted); }
+@media (min-width: 45rem) {
+  .post-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .post-card:first-child { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 2rem; }
+  .post-card:first-child > * { flex: 1; }
+  .post-card:first-child h3 { font-size: 1.7rem; }
+  .post-card:first-child .post-cover { min-height: 14rem; }
+}
+.blog-next .feature > svg { width: 1.75rem; height: 1.75rem; color: var(--gold); }
+/* a post: the docs article's text and "On this page", without the docs menu */
+.legal.blog-post { max-width: 66rem; padding: 1.5rem var(--gutter) 3rem; }
+.blog-post > main { max-width: none; padding: 0; }
+.blog-post h1 { text-wrap: balance; }
+.blog-post header .post-meta { margin: .75rem 0 0; }
+.post-table { margin: 1.25rem 0; overflow-x: auto; }
+.post-table .doc-table { width: 100%; }
+.post-table th { white-space: nowrap; }
+.post-table td { vertical-align: top; }
+.post-table td > code:only-child { white-space: nowrap; }
+.post-start { margin-bottom: 1.5rem; }
+.post-start h2 { margin-top: 0; padding-top: 0; border-top: 0; }
+@media (max-width: 30rem) { .blog-post .docs-around { grid-template-columns: minmax(0, 1fr); } }

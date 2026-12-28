@@ -34,7 +34,8 @@ export function renderPage(shell: string, page: PageMeta, body?: string): string
     const image = `${SITE_URL}${page.image ?? DEFAULT_SHARE_IMAGE}`
     extra.push(
       `<link rel="canonical" href="${escapeAttr(url)}" />`,
-      `<meta property="og:type" content="website" />`,
+      `<meta property="og:type" content="${page.published ? 'article' : 'website'}" />`,
+      ...(page.published ? [`<meta property="article:published_time" content="${escapeAttr(page.published)}" />`] : []),
       `<meta property="og:site_name" content="${escapeAttr(SITE_NAME)}" />`,
       `<meta property="og:title" content="${escapeAttr(page.title)}" />`,
       `<meta property="og:description" content="${escapeAttr(page.description)}" />`,

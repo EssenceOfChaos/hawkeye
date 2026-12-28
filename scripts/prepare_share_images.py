@@ -36,6 +36,10 @@ DEFAULT_OUT = ROOT / "web/public/share"
 
 # name: (eyebrow, title with <em> for the gold part and <br> for line breaks, subtitle[, title size in px (default 56)])
 IMAGES = {
+    "blog": ("Blog", "What Breaks<br><em>Quietly</em>", "Cron jobs, backups and monitoring, and what we learn running HawkEye."),
+    "blog-cron-job-not-running": ("Blog", "Cron Job<br><em>Not Running?</em>", "One look at the log rules out half the possible causes."),
+    "blog-what-is-a-cron-expression": ("Blog", "What Is a<br><em>Cron Expression?</em>", "Every field, with a practical example and the common mistakes.", 50),
+    "blog-the-backup-warning-nobody-saw": ("Blog", "The Backup Warning<br><em>Nobody Saw</em>", "How our own backup could fail quietly, and how to check yours.", 46),
     "home": ("Website &amp; API monitoring", "Know Before<br><em>Your Customers Do.</em>", "Uptime checks, instant alerts, and SSL and domain expiry warnings.", 46),
     "pricing": ("Pricing", "One Flat Price.<br><em>A Free Plan That Stays.</em>", "Websites, APIs, cron jobs and DNS. Status pages and every alert channel included.", 44),
     "tools": ("Free tools", "Free Website<br>Monitoring <em>Tools</em>", "Check certificates, plan uptime and estimate what downtime costs.", 50),

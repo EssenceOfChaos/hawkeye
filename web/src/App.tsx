@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'rea
 import { trackPageView } from './analytics'
 import { AuthProvider } from './AuthProvider'
 import { useAuth } from './auth'
-import { lazyNamed } from './chunkReload'
+import { lazyNamed, lazyWithReload } from './chunkReload'
 import { PageLoading } from './components/PageLoading'
 import { CookieBanner } from './components/CookieBanner'
 import { ErrorBoundary } from './components/ErrorBoundary'
@@ -69,6 +69,7 @@ const StatusPage = lazyNamed(() => import('./pages/StatusPage'), 'StatusPage')
 const ClientLinkPage = lazyNamed(() => import('./pages/ClientLinkPage'), 'ClientLinkPage')
 // Lazy: long pages of copy that only visitors who open them need.
 const BlogPage = lazyNamed(() => import('./pages/BlogPage'), 'BlogPage')
+const BlogPostPage = lazyWithReload(() => import('./pages/blog/BlogPostPage').then((m) => ({ default: m.BlogPostPage })))
 const AboutPage = lazyNamed(() => import('./pages/AboutPage'), 'AboutPage')
 const ElixirPage = lazyNamed(() => import('./pages/ElixirPage'), 'ElixirPage')
 const CronMonitoringPage = lazyNamed(() => import('./pages/CronMonitoringPage'), 'CronMonitoringPage')
@@ -174,6 +175,9 @@ export function AppRoutes() {
       <Route path="/docs/n8n" element={<DocPage path="/docs/n8n" />} />
       <Route path="/docs/deploys" element={<DocPage path="/docs/deploys" />} />
       <Route path="/blog" element={<Lazy><BlogPage /></Lazy>} />
+      <Route path="/blog/cron-job-not-running" element={<Lazy><BlogPostPage path="/blog/cron-job-not-running" /></Lazy>} />
+      <Route path="/blog/what-is-a-cron-expression" element={<Lazy><BlogPostPage path="/blog/what-is-a-cron-expression" /></Lazy>} />
+      <Route path="/blog/the-backup-warning-nobody-saw" element={<Lazy><BlogPostPage path="/blog/the-backup-warning-nobody-saw" /></Lazy>} />
       <Route path="/about" element={<Lazy><AboutPage /></Lazy>} />
       <Route path="/compare" element={<Lazy><CompareIndexPage /></Lazy>} />
       <Route path="/compare/checkly" element={<Lazy><CompareChecklyPage /></Lazy>} />
