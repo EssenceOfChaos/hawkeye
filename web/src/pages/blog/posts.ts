@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
-import { BackupWarning, CronJobNotRunning, WhatIsACronExpression } from './postBodies'
+import { BackupWarning, CronJobNotRunning, ErrCertDateInvalid, Error520, WhatIsACronExpression } from './postBodies'
 
 /** The words of each post, by its path in BLOG_POSTS (src/blogPosts.ts). */
 export const POST_BODIES: Readonly<Record<string, () => ReactNode>> = {
+  '/blog/error-520': Error520,
+  '/blog/err-cert-date-invalid': ErrCertDateInvalid,
   '/blog/cron-job-not-running': CronJobNotRunning,
   '/blog/what-is-a-cron-expression': WhatIsACronExpression,
   '/blog/the-backup-warning-nobody-saw': BackupWarning,

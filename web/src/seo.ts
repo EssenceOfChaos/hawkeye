@@ -668,8 +668,8 @@ export const PAGES: readonly PageMeta[] = [
   },
   {
     path: '/blog',
-    title: 'HawkEye Blog: Cron Jobs, Backups and Monitoring',
-    description: 'Guides to cron jobs and monitoring, and what we learn running HawkEye: why jobs don’t run, how to read a schedule, and backups that fail quietly.',
+    title: 'HawkEye Blog: Website Errors, Cron Jobs and Monitoring',
+    description: 'Guides to website errors, cron jobs and monitoring, and what we learn running HawkEye: what an error means, why jobs don’t run, and how to fix both.',
     index: true,
     image: '/share/blog.jpg',
     jsonLd: {

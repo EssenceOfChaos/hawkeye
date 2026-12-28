@@ -335,3 +335,217 @@ export function BackupWarning() {
     </>
   )
 }
+
+// Cloudflare's causes and limits are from its own pages on errors 520, 521, 522 and 524 (read December 28, 2026); the curl commands were tried against nginx.
+export function Error520() {
+  return (
+    <>
+      <p>
+        Error 520 comes from Cloudflare, the service that sits between many websites and their visitors. It means Cloudflare reached the website’s server, but
+        the answer was empty or made no sense. The full message is “Web server is returning an unknown error.”
+      </p>
+      <p>
+        <strong>Just visiting the site?</strong> The problem is almost always on the website’s side. Reload the page after a minute. If only one site does this
+        to you, clear your cookies for that site and try again. After that, only its owner can fix it.
+      </p>
+      <p>
+        <strong>Is it your site?</strong> Work through the three checks below. They take a few minutes and tell you where to look.
+      </p>
+
+      <h2 id="ask-server">Check 1: ask your server directly</h2>
+      <p>
+        Skip Cloudflare and send a request straight to your server. Replace <code>203.0.113.10</code> with your server’s own IP address, which is in
+        Cloudflare’s DNS settings, and use the address of a page that fails:
+      </p>
+      <CodeBlock>{'curl -svo /dev/null --resolve example.com:443:203.0.113.10 https://example.com/'}</CodeBlock>
+      <p>
+        If curl complains about the certificate, add <code>-k</code>. That’s normal when your server uses a certificate made only for Cloudflare.
+      </p>
+      <Table head={['What you see', 'What it means']} rows={[
+        [<><code>Empty reply from server</code>, or the connection closes early</>, <>Your server is dropping the request. Go to <a href="#error-log">check 2</a>.</>],
+        [<>A normal answer, such as <code>HTTP/1.1 200 OK</code></>, <>Your server is fine with you but not with Cloudflare. Go to <a href="#only-cloudflare">check 3</a>.</>],
+        [<><code>Connection refused</code> or a timeout</>, 'The server is down, or its firewall blocks you too. Start with the server itself.'],
+      ]} />
+      <p>Try it a few times. A 520 that comes and goes often means the server crashes on some requests and not others.</p>
+
+      <h2 id="error-log">Check 2: read the server’s error log</h2>
+      <p>Look at the minute the error happened. For nginx, then Apache:</p>
+      <CodeBlock>{'sudo tail -n 50 /var/log/nginx/error.log\nsudo tail -n 50 /var/log/apache2/error.log'}</CodeBlock>
+      <p>On Red Hat and Fedora, Apache’s log is <code>/var/log/httpd/error_log</code>.</p>
+      <p>These are the usual finds:</p>
+      <ul>
+        <li>
+          <strong>A crash.</strong> In Apache, look for <code>exit signal Segmentation fault</code>. Cloudflare says 520s are common with PHP applications that
+          crash the web server. Undo the last thing you changed, such as a plugin, an extension or a PHP upgrade.
+        </li>
+        <li>
+          <strong>Out of memory.</strong> <code>sudo journalctl -k | grep -i "out of memory"</code> shows whether Linux stopped a process to free memory.
+        </li>
+        <li>
+          <strong>Nothing at all.</strong> The request may never have reached the web server. Go to <a href="#only-cloudflare">check 3</a>.
+        </li>
+      </ul>
+
+      <h2 id="only-cloudflare">Check 3: look for what only Cloudflare sees</h2>
+
+      <h3 id="firewall">Your firewall blocks Cloudflare</h3>
+      <p>
+        To your server, all visitors seem to come from a small set of Cloudflare addresses. A firewall or security plugin can mistake that for an attack.
+        Allow every range on <a href="https://www.cloudflare.com/ips" rel="noopener">Cloudflare’s list</a>, then check that tools such as Fail2ban aren’t
+        blocking them again.
+      </p>
+
+      <h3 id="headers">The headers are too big</h3>
+      <p>
+        Cloudflare refuses response headers over 128 KB. Too many cookies are the usual reason. This prints the size in bytes:
+      </p>
+      <CodeBlock>{'curl -so /dev/null -D - --resolve example.com:443:203.0.113.10 https://example.com/ | wc -c'}</CodeBlock>
+      <p>
+        A typical page is well under 10,000. If yours is close to 128,000, look for an application or plugin that sets a new cookie on every request. Try it
+        signed in as well, since that’s when most cookies are set.
+      </p>
+
+      <h3 id="http2">HTTP/2 is set up wrong</h3>
+      <p>
+        If your server offers HTTP/2 but doesn’t handle it properly, Cloudflare shows a 520. To test this, turn off <strong>HTTP/2 to Origin</strong> in
+        Cloudflare, under <strong>Speed</strong>, then <strong>Settings</strong>, then <strong>Protocol Optimization</strong>. If the errors stop, fix HTTP/2
+        on your server before you turn it back on.
+      </p>
+
+      <h3 id="origin-pulls">Your server expects a certificate from Cloudflare</h3>
+      <p>
+        If you use Authenticated Origin Pulls, both sides have to be set up. When only Cloudflare’s side is, the result can be a 520.
+      </p>
+
+      <h2 id="right-now">Need the site back right now?</h2>
+      <p>
+        In Cloudflare’s DNS settings, switch the record from <strong>Proxied</strong> to <strong>DNS only</strong>. Visitors then go straight to your server.
+        This only helps if check 1 gave you a normal answer.
+      </p>
+      <Callout warn>
+        While it’s off, you lose Cloudflare’s protection, your server’s address is public, and your server needs a certificate that browsers trust. Switch it
+        back when you’re done.
+      </Callout>
+
+      <h2 id="similar-errors">520, 521, 522 or 524?</h2>
+      <p>They look alike, but each one points to a different place:</p>
+      <Table head={['Error', 'What happened']} rows={[
+        ['520', 'The server answered with something empty or unreadable'],
+        ['521', 'The server refused the connection'],
+        ['522', 'The connection timed out'],
+        ['524', 'The server connected, but took more than 125 seconds to answer'],
+      ]} />
+
+      <h2 id="still-stuck">Still stuck?</h2>
+      <p>
+        Send your hosting provider the time of the error, the page’s address, and the <strong>Ray ID</strong> at the bottom of the error page. If they find
+        nothing, Cloudflare’s support will ask for the same details.
+      </p>
+
+      <h2 id="next-time">Know before your visitors do</h2>
+      <p>
+        A 520 that comes and goes is easy to miss, because the site works when you look. Our free{' '}
+        <Link to="/tools/is-website-down">website down checker</Link> tests your home page from outside right now.
+      </p>
+      <Callout>
+        <Link to="/">HawkEye</Link> keeps checking, alerts you when it fails, and records the status code, headers and timing it got, so you have something to
+        show your host. Five monitors are free.
+      </Callout>
+    </>
+  )
+}
+
+// Tried December 28, 2026: the error in Chromium on expired.badssl.com; nginx serving the old certificate until a reload; Certbot 5.12's help. The 200-day
+// limit is in the CA/Browser Forum's Baseline Requirements, section 6.3.2.
+export function ErrCertDateInvalid() {
+  return (
+    <>
+      <p>
+        <code>NET::ERR_CERT_DATE_INVALID</code> means your browser checked a website’s security certificate and today’s date falls outside the dates it’s
+        valid for. There are two likely reasons: the certificate has expired, or your device’s clock is wrong.
+      </p>
+
+      <h2 id="which">Which one is it?</h2>
+      <p>Open two or three other websites.</p>
+      <Table head={['What happens', 'Likely cause', 'What to do']} rows={[
+        ['Only this site fails', 'Its certificate has expired', <a key="check" href="#check">Check the certificate</a>],
+        ['Many sites fail', 'Your clock is wrong', <a key="clock" href="#clock">Fix your clock</a>],
+      ]} />
+      <p>
+        Chrome and Edge show this code. Firefox calls it <code>SEC_ERROR_EXPIRED_CERTIFICATE</code>, and Safari says “This Connection Is Not Private.”
+      </p>
+
+      <h2 id="visiting">If you’re visiting the site</h2>
+
+      <h3 id="clock">Fix your clock</h3>
+      <p>Turn on automatic date and time:</p>
+      <ul>
+        <li><strong>Windows:</strong> Settings, then Time &amp; language, then Date &amp; time.</li>
+        <li><strong>Mac:</strong> System Settings, then General, then Date &amp; Time.</li>
+        <li><strong>iPhone:</strong> Settings, then General, then Date &amp; Time.</li>
+        <li><strong>Android:</strong> Settings, then System, then Date &amp; time.</li>
+      </ul>
+      <p>
+        Check the year as well as the time. If a computer’s clock keeps going wrong after it’s been off, its small internal battery may need replacing.
+      </p>
+
+      <h3 id="clock-right">Your clock is right?</h3>
+      <p>
+        Then only the site’s owner can fix it. You can tell them, or come back later. Don’t click past the warning on a page where you’d type a password or a
+        card number.
+      </p>
+
+      <h2 id="your-site">If it’s your site</h2>
+
+      <h3 id="check">Check what visitors get</h3>
+      <p>
+        Our free <Link to="/tools/ssl-certificate-checker">SSL checker</Link> shows the expiry date and whether browsers trust the certificate. From a
+        terminal:
+      </p>
+      <CodeBlock>{'echo | openssl s_client -connect example.com:443 -servername example.com 2>/dev/null | openssl x509 -noout -dates'}</CodeBlock>
+      <p><code>notAfter</code> is the date it expires.</p>
+
+      <h3 id="renew">Expired: renew it</h3>
+      <p>With Let’s Encrypt and Certbot, see what you have and when it expires, then renew:</p>
+      <CodeBlock>{'sudo certbot certificates\nsudo certbot renew'}</CodeBlock>
+      <p>
+        If your hosting company or Cloudflare manages the certificate, renew it in their control panel. Then find out why it didn’t renew by itself, or this
+        will happen again.
+      </p>
+
+      <h3 id="reload">Renewed, but the error is still there</h3>
+      <p>
+        This one catches a lot of people. A web server reads the certificate when it starts, then keeps using that copy. After a renewal, the new file is on
+        the disk while visitors still get the old one. We tried it with nginx: it kept serving the expired certificate until we reloaded it.
+      </p>
+      <CodeBlock>{'sudo systemctl reload nginx'}</CodeBlock>
+      <p>For Apache, use <code>apache2</code> in place of <code>nginx</code>, or <code>httpd</code> on Red Hat and Fedora.</p>
+      <p>
+        Now <a href="#check">run the check above again</a>. If the date is still old, visitors may be reaching something in front of your server, such as a
+        load balancer or a CDN, with a certificate of its own.
+      </p>
+
+      <h2 id="next-time">Stop it happening again</h2>
+
+      <h3 id="deploy-hook">Reload after every renewal</h3>
+      <p>Give Certbot the command once, and it remembers it for that certificate:</p>
+      <CodeBlock>{'sudo certbot reconfigure --cert-name example.com --deploy-hook "systemctl reload nginx"'}</CodeBlock>
+      <p><code>sudo certbot certificates</code> shows the name to use. This needs Certbot 2.3 or newer.</p>
+
+      <h3 id="dry-run">Test the renewal</h3>
+      <p>This goes through the motions without changing your certificate:</p>
+      <CodeBlock>{'sudo certbot renew --dry-run --run-deploy-hooks'}</CodeBlock>
+      <p>Without <code>--run-deploy-hooks</code>, a dry run skips the reload, so it can pass while that step is broken.</p>
+
+      <h3 id="watch">Watch the date from outside</h3>
+      <p>
+        Renewals come around often. Let’s Encrypt certificates last 90 days by default, and since March 2026 no new public certificate can last more than
+        200. A check from outside sees what your visitors see, including a renewal that never got loaded.
+      </p>
+      <Callout>
+        <Link to="/">HawkEye</Link> checks the certificate of every HTTPS site it monitors and warns you 30, 14, 7 and 1 days before it expires. Five monitors
+        are free.
+      </Callout>
+    </>
+  )
+}

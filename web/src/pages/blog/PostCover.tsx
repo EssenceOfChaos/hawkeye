@@ -2,6 +2,20 @@ import { CheckIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import type { ReactNode } from 'react'
 
 const COVERS: Record<string, ReactNode> = {
+  '/blog/error-520': (
+    <span className="cover-log">
+      <span><i>1</i> browser <CheckIcon /></span>
+      <span><i>2</i> Cloudflare <CheckIcon /></span>
+      <span className="cover-missing"><i>3</i> server <XMarkIcon /></span>
+    </span>
+  ),
+  '/blog/err-cert-date-invalid': (
+    <span className="cover-log">
+      <span><i>valid from</i> Sep 28 <CheckIcon /></span>
+      <span><i>valid until</i> Dec 27 <CheckIcon /></span>
+      <span className="cover-missing"><i>today</i> Dec 28 <XMarkIcon /></span>
+    </span>
+  ),
   '/blog/cron-job-not-running': (
     <span className="cover-log">
       <span><i>01:00</i> cleanup.sh <CheckIcon /></span>
