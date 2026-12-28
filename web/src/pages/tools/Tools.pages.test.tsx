@@ -152,9 +152,20 @@ describe('UptimeSlaCalculatorPage', () => {
 describe('DowntimeCostCalculatorPage', () => {
   it('estimates from the example values: $5,000 a day, 24 hours, 1.5 hour outage = $313', () => {
     renderPage(<DowntimeCostCalculatorPage />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Downtime Cost Calculator' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Downtime Cost Calculator: Estimate the Cost of Downtime' })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'Your business', 'The outage', 'Estimated cost of this outage', 'How to calculate the cost of downtime', 'What is the average cost of downtime?', 'What does downtime cost a business?', 'How to reduce the cost of downtime',
+      'Hear about an outage in minutes, not from customers',
+    ])
     expect(screen.getAllByText('$313')).toHaveLength(2) // 5000 / 24 × 1.5 = 312.5, shown as the total and as revenue at risk
     expect(screen.getByText('$625')).toBeInTheDocument() // two such outages a year: 2 × 312.50
+  })
+
+  it('shows what an outage costs at several revenues', () => {
+    renderPage(<DowntimeCostCalculatorPage />)
+    const row = (name: string) => within(screen.getByRole('row', { name: new RegExp(`^\\${name} `) })).getAllByRole('cell').map((c) => c.textContent)
+    expect(row('$1,000')).toEqual(['$6.94', '$41.67', '$1,000'])
+    expect(row('$50,000')).toEqual(['$347', '$2,083', '$50,000'])
   })
 
   it('recalculates when an input changes', async () => {
