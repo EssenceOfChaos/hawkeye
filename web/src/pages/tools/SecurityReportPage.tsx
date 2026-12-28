@@ -147,12 +147,12 @@ export function SecurityReportPage() {
   return (
     <ToolShell
       tool={TOOL}
-      title="Website Security Report"
-      intro="See what’s exposed on your live site, and how to fix it."
+      title="Website Security Check"
+      intro="Scan your live site from the outside. Get a free report of what’s exposed, and how to fix it."
       offer={<Offer />}
     >
       <form className="card" onSubmit={onSubmit} noValidate aria-labelledby="report-form-h">
-        <h2 id="report-form-h">Check a website</h2>
+        <h2 id="report-form-h">Check your website’s security</h2>
         <Field
           label="Website"
           type="text"
@@ -187,15 +187,27 @@ export function SecurityReportPage() {
       </div>
 
       <section aria-labelledby="report-help-h">
-        <h2 id="report-help-h">What does the report check?</h2>
+        <h2 id="report-help-h">What does this website security scan check?</h2>
         <ul>
-          <li><strong>Connection:</strong> whether browsers trust the certificate, and whether http:// leads to https://.</li>
-          <li><strong>Browser protection:</strong> the headers that limit what an attacker can do on your pages, cookie flags, and software versions your server gives away.</li>
-          <li><strong>Email spoofing:</strong> whether your SPF and DMARC records stop others from sending email that looks like yours.</li>
-          <li><strong>Domain:</strong> whether its registration is about to expire.</li>
+          <li>
+            <strong>Connection:</strong> whether browsers trust the SSL certificate, and whether http:// leads to https://. For the full certificate, use
+            the <Link to="/tools/ssl-certificate-checker">SSL Certificate Checker</Link>.
+          </li>
+          <li>
+            <strong>Browser protection:</strong> the headers that limit what an attacker can do on your pages, cookie flags, and software versions your
+            server gives away. The <Link to="/tools/security-headers-checker">Security Headers Checker</Link> explains each header.
+          </li>
+          <li>
+            <strong>Email spoofing:</strong> whether your SPF and DMARC records stop others from sending email that looks like yours. To read the records
+            themselves, use the <Link to="/tools/txt-record-lookup">TXT Record Lookup</Link>.
+          </li>
+          <li>
+            <strong>Domain:</strong> whether its registration is about to expire. The <Link to="/tools/domain-expiry-checker">Domain Expiry Checker</Link>{' '}
+            also shows the registrar.
+          </li>
         </ul>
         <details className="explain">
-          <summary>How does the report work?</summary>
+          <summary>How does the scan work?</summary>
           <p>
             It requests your home page as any visitor would, and reads public records about your domain. It doesn’t try to break in, and we don’t save a
             record of the sites people check. Answers are reused for up to a minute, and domain registrations, which rarely change, for up to 10 minutes.
@@ -203,6 +215,40 @@ export function SecurityReportPage() {
         </details>
         <p>
           Want to know whether the site is up as well? Run the <Link to="/tools/website-audit">Website Audit</Link>.
+        </p>
+      </section>
+
+      <section aria-labelledby="report-checklist-h">
+        <h2 id="report-checklist-h">Website security checklist</h2>
+        <p>Start with what the scan lists under “Fix first”. Then go through what this scan can’t see:</p>
+        <ul>
+          <li><strong>Updates:</strong> keep your CMS, plugins, server and libraries up to date, and remove the ones you don’t use.</li>
+          <li><strong>Sign-ins:</strong> turn on two-factor authentication (2FA) for your host, domain registrar, DNS and CMS.</li>
+          <li><strong>Accounts:</strong> remove people who have left, and give everyone else only the access they need.</li>
+          <li><strong>Backups:</strong> keep copies somewhere other than your server, and test that you can restore one.</li>
+          <li><strong>Secrets:</strong> keep passwords and API keys out of your code and out of any folder your server makes public.</li>
+          <li><strong>Renewals:</strong> renew your certificate and domain automatically, with a payment card that’s still valid.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="report-secure-h">
+        <h2 id="report-secure-h">How to check if a website is secure</h2>
+        <p>
+          <strong>If it’s your site,</strong> run the scan above, fix what it finds, and work through the checklist. No single check can prove that a site is
+          secure.
+        </p>
+        <p>
+          <strong>If it’s someone else’s,</strong> look for https:// and read the domain name letter by letter. HTTPS only means that the connection is
+          encrypted: a scam site can have it too. To see whether Google has flagged a site as dangerous, use its{' '}
+          <a href="https://transparencyreport.google.com/safe-browsing/search" target="_blank" rel="noopener noreferrer">Safe Browsing site status</a> page.
+        </p>
+      </section>
+
+      <section aria-labelledby="report-vulnerability-h">
+        <h2 id="report-vulnerability-h">Is this a website vulnerability scanner?</h2>
+        <p>
+          No. It checks how your site is set up, as seen from the outside. It doesn’t test for known vulnerabilities or look for malware. For those, use a
+          dedicated scanner, and only on sites you own or have permission to test.
         </p>
       </section>
     </ToolShell>

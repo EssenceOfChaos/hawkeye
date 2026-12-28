@@ -64,7 +64,7 @@ describe('SecurityReportPage', () => {
   it('asks for a website and will not submit an empty one', () => {
     stub({})
     renderPage()
-    expect(screen.getByRole('heading', { level: 1, name: 'Website Security Report' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Website Security Check' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Check security' })).toBeDisabled()
   })
 
@@ -166,6 +166,24 @@ describe('SecurityReportPage', () => {
     stub(answers())
     await check()
     expect(await screen.findByText(/It doesn’t check your code, pages behind a sign-in, DKIM/)).toBeInTheDocument()
+  })
+
+  it('explains the scan under the headings people search for, and links to the tool for each part', () => {
+    stub({})
+    renderPage()
+    for (const name of ['Check your website’s security', 'What does this website security scan check?', 'Website security checklist', 'How to check if a website is secure', 'Is this a website vulnerability scanner?']) {
+      expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument()
+    }
+    for (const [name, to] of [['SSL Certificate Checker', 'ssl-certificate-checker'], ['Security Headers Checker', 'security-headers-checker'], ['TXT Record Lookup', 'txt-record-lookup'], ['Domain Expiry Checker', 'domain-expiry-checker'], ['Website Audit', 'website-audit']]) {
+      expect(screen.getByRole('link', { name })).toHaveAttribute('href', `/tools/${to}`)
+    }
+  })
+
+  it('never passes itself off as a vulnerability or malware scanner', () => {
+    stub({})
+    renderPage()
+    const section = screen.getByRole('region', { name: 'Is this a website vulnerability scanner?' })
+    expect(within(section).getByText(/^No\. /)).toHaveTextContent(/doesn’t test for known vulnerabilities or look for malware/)
   })
 
   it('fills in ?host= but starts nothing by itself', async () => {
