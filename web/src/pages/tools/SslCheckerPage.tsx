@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, ApiError, type SslReport } from '../../api'
 import { trackEvent } from '../../analytics'
 import { Alert } from '../../components/Alert'
+import { CodeBlock } from '../../components/CodeBlock'
 import { Field } from '../../components/Field'
 import { ToolShell } from '../../components/ToolShell'
 import { useHostParam } from '../../tools/useHostParam'
@@ -13,6 +14,11 @@ const HEADLINE: Record<SslReport['status'], string> = {
   expired: 'Certificate has expired',
   invalid: 'Certificate has a problem',
 }
+
+/** Reads a site's certificate from a terminal. -servername picks the right certificate on a server with several sites. */
+const OPENSSL = `openssl s_client -connect example.com:443 \\
+  -servername example.com </dev/null 2>/dev/null \\
+  | openssl x509 -noout -subject -issuer -enddate`
 
 const date = (iso: string) => new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
 
@@ -120,15 +126,15 @@ export function SslCheckerPage() {
   return (
     <ToolShell
       tool="ssl-certificate-checker"
-      title="SSL Certificate Checker"
-      intro="Enter a domain to see when its SSL certificate expires, who issued it, and whether browsers will trust it."
+      title="SSL Checker: Check Any Website’s SSL Certificate"
+      intro="Enter a domain to check its SSL/TLS certificate: when it expires, who issued it, its certificate chain, and whether browsers will trust it."
       cta={{
         heading: needsAttention ? 'Do not be caught out by the next expiry' : 'Get warned before it expires',
         text: 'HawkEye emails you 30, 14, 7 and 1 days before an HTTPS certificate expires, on every plan, and tells you if the site itself goes down. Add the address once and it keeps watching.',
       }}
     >
       <form className="card" onSubmit={onSubmit} noValidate aria-labelledby="ssl-form-h">
-        <h2 id="ssl-form-h">Check a certificate</h2>
+        <h2 id="ssl-form-h">Check an SSL certificate</h2>
         <Field
           label="Domain name"
           type="text"
@@ -151,7 +157,7 @@ export function SslCheckerPage() {
       </div>
 
       <section aria-labelledby="ssl-what-h">
-        <h2 id="ssl-what-h">What this checks</h2>
+        <h2 id="ssl-what-h">What this SSL checker tests</h2>
         <p>
           The checker opens a secure connection to the domain on port 443, reads the certificate the server presents, and checks it the way a browser would:
           that it is within its dates, that it was issued for this name, and that its chain leads to an authority browsers trust. It reads the certificate and
@@ -179,6 +185,37 @@ export function SslCheckerPage() {
             HTTP, or is on a private network cannot be checked here. If the domain was only just set up, its DNS records may not have spread yet.
           </p>
         </details>
+      </section>
+
+      <section aria-labelledby="ssl-about-h">
+        <h2 id="ssl-about-h">What is an SSL certificate?</h2>
+        <p>
+          An SSL certificate proves that a website is the one named in the address bar, and lets the browser and the site encrypt what they send each other. It is
+          issued for one or more names by a certificate authority, and works only until its expiration date. The modern version of SSL is called TLS, so an SSL
+          certificate and a TLS certificate are the same thing.
+        </p>
+      </section>
+
+      <section aria-labelledby="ssl-chain-h">
+        <h2 id="ssl-chain-h">What is an SSL certificate chain?</h2>
+        <p>
+          Browsers don’t know your certificate, but they do know a list of trusted authorities, called roots. The chain links the two: your certificate is signed by
+          an intermediate certificate, which is signed by a root. Your server has to send its own certificate and the intermediate.
+        </p>
+        <p>
+          When the intermediate is missing, some browsers find it themselves and others show a warning, so the site can work for you and fail for a visitor. To
+          fix it, install the full chain file from your certificate provider, often named <span className="mono">fullchain.pem</span>.
+        </p>
+      </section>
+
+      <section aria-labelledby="ssl-manual-h">
+        <h2 id="ssl-manual-h">How to check an SSL certificate yourself</h2>
+        <p>
+          In Chrome, open the site and click the icon to the left of the address, then <strong>Connection is secure</strong>, then{' '}
+          <strong>Certificate is valid</strong>. You see who issued the certificate and its expiration date.
+        </p>
+        <p>On the command line, OpenSSL shows the same. Replace both names with yours:</p>
+        <CodeBlock>{OPENSSL}</CodeBlock>
       </section>
     </ToolShell>
   )

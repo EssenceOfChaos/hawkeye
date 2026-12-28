@@ -206,7 +206,11 @@ const failure = (status: number, code: string, message: string) => ok({ error: {
 describe('SslCheckerPage', () => {
   it('asks for a domain and will not submit an empty one', () => {
     renderPage(<SslCheckerPage />)
-    expect(screen.getByRole('heading', { level: 1, name: 'SSL Certificate Checker' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'SSL Checker: Check Any Website’s SSL Certificate' })).toBeInTheDocument()
+    for (const name of ['Check an SSL certificate', 'What this SSL checker tests', 'What is an SSL certificate?', 'What is an SSL certificate chain?', 'How to check an SSL certificate yourself']) {
+      expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument()
+    }
+    expect(screen.getByText(/openssl s_client -connect example\.com:443 \\ -servername example\.com/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Check certificate' })).toBeDisabled()
   })
 
