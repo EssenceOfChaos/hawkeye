@@ -1,3 +1,4 @@
+import { expiredAgo } from '../../format'
 import { useState } from 'react'
 import { BuildingStorefrontIcon, CalendarDaysIcon, ClockIcon, FlagIcon, ServerStackIcon } from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
@@ -28,7 +29,7 @@ function headline(r: DomainReport): { icon: string; title: string; detail: strin
       return { icon: '⚠', title: d <= 0 ? `${r.domain} expires today` : `${r.domain} expires in ${days(d)}`, detail: `It expires on ${date(r.expires_at!)}. Renew it soon, or check that it is set to renew automatically.` }
     case 'expired':
       return {
-        icon: '✖', title: `${r.domain} expired ${d === 0 ? 'today' : `${days(-d)} ago`}`,
+        icon: '✖', title: `${r.domain} expired ${expiredAgo(d)}`,
         detail: `It expired on ${date(r.expires_at!)}. Many registries give the owner a grace period to renew; after that, a domain can be deleted and registered by anyone.`,
       }
   }

@@ -27,7 +27,7 @@ describe('sslVerdict', () => {
     expect(sslVerdict(ssl)).toEqual({ tone: 'good', headline: 'Valid for 60 more days', detail: 'Issued by Let’s Encrypt, trusted by browsers.' })
     expect(sslVerdict({ ...ssl, status: 'expiring', days_remaining: 1 }).headline).toBe('Expires in 1 day')
     expect(sslVerdict({ ...ssl, status: 'expiring', days_remaining: 0 }).headline).toBe('Expires today')
-    expect(sslVerdict({ ...ssl, status: 'expired', days_remaining: -2 })).toMatchObject({ tone: 'bad', headline: 'Expired 2 days ago' })
+    expect(sslVerdict({ ...ssl, status: 'expired', days_remaining: -3 })).toMatchObject({ tone: 'bad', headline: 'Expired 2 days ago' })
   })
 
   it('gives the first error for a certificate browsers reject', () => {
@@ -46,7 +46,7 @@ describe('domainVerdict', () => {
     expect(domainVerdict(domain)).toEqual({ tone: 'good', headline: 'Registered for 240 more days', detail: 'example.com is registered until August 13, 2027 with Example Registrar.' })
     expect(domainVerdict({ ...domain, registrar: 'MarkMonitor Inc.' }).detail).toBe('example.com is registered until August 13, 2027 with MarkMonitor Inc.')
     expect(domainVerdict({ ...domain, status: 'expiring', days_remaining: 9 })).toMatchObject({ tone: 'warn', headline: 'Expires in 9 days' })
-    expect(domainVerdict({ ...domain, status: 'expired', days_remaining: -1 })).toMatchObject({ tone: 'bad', headline: 'Expired 1 day ago' })
+    expect(domainVerdict({ ...domain, status: 'expired', days_remaining: -1 })).toMatchObject({ tone: 'bad', headline: 'Expired less than a day ago' })
     expect(domainVerdict({ ...domain, status: 'unknown', expires_at: undefined, days_remaining: undefined })).toMatchObject({ tone: 'none', headline: 'Registered' })
   })
 })
