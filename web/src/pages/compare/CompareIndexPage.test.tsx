@@ -1,11 +1,11 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../../AuthProvider'
 import plans from '../../plans.json'
 import { COMPARE_PAGES } from '../../seo'
 import { CompareIndexPage } from './CompareIndexPage'
-import { COMPETITORS, ROWS } from './overview'
+import { COMPETITORS, GROUPS, ROWS } from './overview'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -39,7 +39,7 @@ describe('CompareIndexPage', () => {
       for (const r of ROWS) expect(c.cells[r.key], `${name}: ${r.feature}`).toBeTruthy()
     }
     renderPage()
-    expect(within(overview()).getAllByRole('row')).toHaveLength(ROWS.length + 1)
+    expect(within(overview()).getAllByRole('row')).toHaveLength(ROWS.length + GROUPS.length + 1)
   })
 
   it('never says a competitor doesn’t offer something: only that its pages don’t list it', () => {
@@ -62,5 +62,23 @@ describe('CompareIndexPage', () => {
     renderPage()
     for (const p of COMPARE_PAGES) expect(screen.getByRole('link', { name: `HawkEye vs ${p.competitor}` })).toHaveAttribute('href', p.path)
     expect(screen.getByText(/checked between November 28, 2026 and December 26, 2026/)).toBeInTheDocument()
+  })
+
+  it('says on each card who each side is for', () => {
+    renderPage()
+    for (const p of COMPARE_PAGES) {
+      const card = screen.getByRole('link', { name: `HawkEye vs ${p.competitor}` }).closest('li')!
+      expect(card).toHaveTextContent(`Choose ${p.competitor} for: ${COMPETITORS[p.competitor].theirs}`)
+      expect(card).toHaveTextContent(`Choose HawkEye for: ${COMPETITORS[p.competitor].ours}`)
+    }
+  })
+
+  it('lets a phone show one competitor’s column at a time', () => {
+    const { container } = renderPage()
+    const shown = () => [...container.querySelectorAll('thead .picked')].map((h) => h.textContent)
+    expect(shown()).toEqual([COMPARE_PAGES[0].competitor])
+    fireEvent.change(screen.getByLabelText('Compare HawkEye with'), { target: { value: 'Cronitor' } })
+    expect(shown()).toEqual(['Cronitor'])
+    expect(container.querySelectorAll('tbody td.picked')).toHaveLength(ROWS.length)
   })
 })

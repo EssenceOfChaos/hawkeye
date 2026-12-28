@@ -30,6 +30,7 @@ describe('CompareStatusCakePage', () => {
     renderPage()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('HawkEye vs StatusCake: status pages and AI, included.')
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'HawkEye or StatusCake: which one fits you?',
       'Status pages, included.',
       'A free plan you can use for work.',
       'Deeper checks for your APIs.',
@@ -77,5 +78,12 @@ describe('CompareStatusCakePage', () => {
     expect(screen.getAllByText((_, el) => el?.tagName === 'SUMMARY').map((s) => s.textContent)).toEqual(STATUSCAKE_FAQ.map((f) => f.q))
     const ld = PAGES.find((p) => p.path === '/compare/statuscake')!.jsonLd!
     expect((ld.mainEntity as { name: string }[]).map((q) => q.name)).toEqual(STATUSCAKE_FAQ.map((f) => f.q))
+  })
+
+  it('links from the top to sections that are on the page', () => {
+    renderPage()
+    const links = [...screen.getByRole('navigation', { name: 'On this page' }).querySelectorAll('a')]
+    expect(links.length).toBeGreaterThan(3)
+    for (const a of links) expect(document.querySelector(a.getAttribute('href')!), a.textContent!).not.toBeNull()
   })
 })

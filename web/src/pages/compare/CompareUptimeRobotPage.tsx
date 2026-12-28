@@ -1,3 +1,4 @@
+import { ArrowUpTrayIcon, BoltIcon, CalendarDaysIcon, ClockIcon, CodeBracketIcon, DevicePhoneMobileIcon, GlobeAltIcon, QueueListIcon, RectangleStackIcon, SparklesIcon, TrophyIcon, WindowIcon } from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
 import { brand } from '../../brand'
 import { Reveal } from '../../components/Reveal'
@@ -5,7 +6,7 @@ import { SiteFooter } from '../../components/SiteFooter'
 import { SiteHeader } from '../../components/SiteHeader'
 import { UPTIMEROBOT, UPTIMEROBOT_FAQ } from '../../seo'
 import { checkedDate, count, dollars, every, plan, useCta, useHeroMotion } from './compare'
-import { CompareFaq, CompareFinal, CompareTable } from './CompareParts'
+import { CompareFaq, CompareFinal, ComparePoints, ComparePrices, CompareTable, CompareVerdict } from './CompareParts'
 
 // HawkEye vs UptimeRobot (/compare/uptimerobot). UptimeRobot gives far more free monitors, so this page compares what each monitor does and what
 // 50 monitors cost, and says plainly where UptimeRobot is the better choice. Every UptimeRobot figure is linked and dated (UPTIMEROBOT in seo.ts).
@@ -38,38 +39,76 @@ const FREE_ROWS = [
 ]
 
 const MORE = [
-  { title: 'AI incident analysis', text: `When a site or API goes down, HawkEye suggests the likely cause and the first thing to check. ${count(pro.max_ai_analyses)} a month on Pro. UptimeRobot’s plans list nothing like it.` },
-  { title: 'Multi-step API checks', text: 'Sign in, pass the token to the next request and check the answer, with an alert that names the failing step. Not on UptimeRobot’s plan list.' },
-  { title: 'Where the time goes', text: 'Each check is split into DNS lookup, connecting, TLS and server wait, so a slowdown points to its cause.' },
-  { title: 'Set up from your domain', text: 'Enter a domain and HawkEye suggests monitors for the site, its health endpoint, its mail and its DNS records.' },
-  { title: 'Set up from your code', text: 'The Claude Code and Codex plugins find your cron jobs and endpoints and create the monitors you approve.' },
-  { title: 'Import your API', text: 'Turn an OpenAPI or Postman file into a check per endpoint, or paste a cURL command.' },
+  { icon: SparklesIcon, title: 'AI incident analysis', text: `When a site or API goes down, HawkEye suggests the likely cause and the first thing to check. ${count(pro.max_ai_analyses)} a month on Pro. UptimeRobot’s plans list nothing like it.` },
+  { icon: QueueListIcon, title: 'Multi-step API checks', text: 'Sign in, pass the token to the next request and check the answer, with an alert that names the failing step. Not on UptimeRobot’s plan list.' },
+  { icon: ClockIcon, title: 'Where the time goes', text: 'Each check is split into DNS lookup, connecting, TLS and server wait, so a slowdown points to its cause.' },
+  { icon: GlobeAltIcon, title: 'Set up from your domain', text: 'Enter a domain and HawkEye suggests monitors for the site, its health endpoint, its mail and its DNS records.' },
+  { icon: CodeBracketIcon, title: 'Set up from your code', text: 'The Claude Code and Codex plugins find your cron jobs and endpoints and create the monitors you approve.' },
+  { icon: ArrowUpTrayIcon, title: 'Import your API', text: 'Turn an OpenAPI or Postman file into a check per endpoint, or paste a cURL command.' },
 ]
 
 const UPTIMEROBOT_WINS = [
-  { title: 'More free monitors', text: `${UPTIMEROBOT.free.monitors} on UptimeRobot Free, against ${free.max_monitors} on HawkEye Free. For many simple checks at no cost, it gives you more.` },
-  { title: 'Status pages on your own domain', text: `Included from UptimeRobot Solo. On HawkEye, status pages on your own domain come with ${agency.name}.` },
-  { title: 'Longer history', text: `${UPTIMEROBOT.solo.retentionMonths} months on Solo and ${UPTIMEROBOT.team.retentionMonths} on Team, against ${pro.history_retention_days} days on HawkEye ${pro.name}.` },
-  { title: 'SMS and voice alerts', text: 'Text messages and phone calls, with credits included on paid plans. HawkEye has neither.' },
-  { title: 'Faster checks', text: `As often as every ${UPTIMEROBOT.scale.seconds} seconds on Scale. HawkEye’s fastest is ${every(agency.minimum_check_interval_seconds)}, on ${agency.name}.` },
-  { title: 'A long track record', text: 'UptimeRobot has been around for years and is used by a great many sites.' },
+  { icon: RectangleStackIcon, title: 'More free monitors', text: `${UPTIMEROBOT.free.monitors} on UptimeRobot Free, against ${free.max_monitors} on HawkEye Free. For many simple checks at no cost, it gives you more.` },
+  { icon: WindowIcon, title: 'Status pages on your own domain', text: `Included from UptimeRobot Solo. On HawkEye, status pages on your own domain come with ${agency.name}.` },
+  { icon: CalendarDaysIcon, title: 'Longer history', text: `${UPTIMEROBOT.solo.retentionMonths} months on Solo and ${UPTIMEROBOT.team.retentionMonths} on Team, against ${pro.history_retention_days} days on HawkEye ${pro.name}.` },
+  { icon: DevicePhoneMobileIcon, title: 'SMS and voice alerts', text: 'Text messages and phone calls, with credits included on paid plans. HawkEye has neither.' },
+  { icon: BoltIcon, title: 'Faster checks', text: `As often as every ${UPTIMEROBOT.scale.seconds} seconds on Scale. HawkEye’s fastest is ${every(agency.minimum_check_interval_seconds)}, on ${agency.name}.` },
+  { icon: TrophyIcon, title: 'A long track record', text: 'UptimeRobot has been around for years and is used by a great many sites.' },
 ]
 
-const PAID_ROWS = [
-  { feature: 'Price a month', hawkeye: dollars(pro.monthly_price_cents), them: `$${UPTIMEROBOT.solo.price50}` },
-  { feature: 'Monitors', hawkeye: `${count(pro.max_monitors)}, ${every(pro.minimum_check_interval_seconds)}`, them: `50, ${UPTIMEROBOT.solo.minutes === 1 ? 'every minute' : `every ${UPTIMEROBOT.solo.minutes} minutes`}` },
-  { feature: 'Cron, DNS, SSL and domain expiry', hawkeye: 'Included', them: 'Included' },
-  { feature: 'API checks with JSON checks', hawkeye: 'Included', them: 'Included' },
-  { feature: 'Maintenance windows', hawkeye: pro.maintenance_enabled ? 'Included' : 'Not included', them: 'Included' },
-  { feature: 'Slack, Teams and Telegram alerts', hawkeye: 'Included', them: 'Included' },
-  { feature: 'Webhooks and PagerDuty', hawkeye: 'Included', them: `From Team ($${UPTIMEROBOT.team.price})` },
-  { feature: 'AI incident analyses', hawkeye: `${count(pro.max_ai_analyses)} a month`, them: 'Not listed' },
-  { feature: 'Multi-step API checks', hawkeye: `${count(pro.max_workflows)}`, them: 'Not listed' },
-  { feature: 'Status pages', hawkeye: `${pro.max_status_pages}`, them: `${UPTIMEROBOT.solo.statusPages}, on your own domain` },
-  { feature: 'History', hawkeye: `${pro.history_retention_days} days`, them: `${UPTIMEROBOT.solo.retentionMonths} months` },
-  { feature: 'SMS and voice alerts', hawkeye: 'Not offered', them: 'With credits' },
-  { feature: 'Locations', hawkeye: `Up to ${pro.max_regions}`, them: `${UPTIMEROBOT.solo.regions} regions` },
+const PAID_GROUPS = [
+  {
+    title: 'Price and size',
+    rows: [
+      { feature: 'Price a month', hawkeye: dollars(pro.monthly_price_cents), them: `$${UPTIMEROBOT.solo.price50}` },
+      { feature: 'Monitors', hawkeye: `${count(pro.max_monitors)}, ${every(pro.minimum_check_interval_seconds)}`, them: `50, ${UPTIMEROBOT.solo.minutes === 1 ? 'every minute' : `every ${UPTIMEROBOT.solo.minutes} minutes`}` },
+      { feature: 'History', hawkeye: `${pro.history_retention_days} days`, them: `${UPTIMEROBOT.solo.retentionMonths} months` },
+      { feature: 'Locations', hawkeye: `Up to ${pro.max_regions}`, them: `${UPTIMEROBOT.solo.regions} regions` },
+    ],
+  },
+  {
+    title: 'What it checks',
+    rows: [
+      { feature: 'Cron, DNS, SSL and domain expiry', hawkeye: 'Included', them: 'Included' },
+      { feature: 'API checks with JSON checks', hawkeye: 'Included', them: 'Included' },
+      { feature: 'Multi-step API checks', hawkeye: `${count(pro.max_workflows)}`, them: 'Not listed' },
+    ],
+  },
+  {
+    title: 'Alerts and reports',
+    rows: [
+      { feature: 'Slack, Teams and Telegram alerts', hawkeye: 'Included', them: 'Included' },
+      { feature: 'Webhooks and PagerDuty', hawkeye: 'Included', them: `From Team ($${UPTIMEROBOT.team.price})` },
+      { feature: 'SMS and voice alerts', hawkeye: 'Not offered', them: 'With credits' },
+      { feature: 'AI incident analyses', hawkeye: `${count(pro.max_ai_analyses)} a month`, them: 'Not listed' },
+      { feature: 'Status pages', hawkeye: `${pro.max_status_pages}`, them: `${UPTIMEROBOT.solo.statusPages}, on your own domain` },
+      { feature: 'Maintenance windows', hawkeye: pro.maintenance_enabled ? 'Included' : 'Not included', them: 'Included' },
+    ],
+  },
 ]
+
+// The short answer under the hero. Each line is backed by a row or a card further down.
+const OURS = [
+  'Cron jobs, APIs, DNS and domain expiry, watched on the free plan',
+  'Webhooks and PagerDuty on every plan',
+  `${count(pro.max_monitors)} monitors for ${dollars(pro.monthly_price_cents)} a month, against $${UPTIMEROBOT.solo.price50}`,
+  'A likely cause suggested when something breaks',
+]
+const THEIRS = [
+  `${UPTIMEROBOT.free.monitors} simple monitors at no cost`,
+  'SMS and voice alerts',
+  'Status pages on your own domain from the first paid plan',
+  `${UPTIMEROBOT.solo.retentionMonths} months of history or more`,
+]
+const JUMP = [
+  ['free-h', 'Free plans'],
+  ['pricing-h', 'Price'],
+  ['more-h', 'What HawkEye adds'],
+  ['uptimerobot-wins-h', 'When UptimeRobot fits'],
+  ['side-by-side-h', 'Side by side'],
+  ['switch-h', 'Moving over'],
+  ['compare-faq-h', 'Questions'],
+] as const
 
 export function CompareUptimeRobotPage() {
   const { cta, ctaTo } = useCta()
@@ -103,6 +142,8 @@ export function CompareUptimeRobotPage() {
           </div>
         </section>
 
+        <CompareVerdict them="UptimeRobot" ours={OURS} theirs={THEIRS} jump={JUMP} />
+
         <section className="section" aria-labelledby="free-h">
           <p className="eyebrow">The free plans</p>
           <h2 id="free-h">{UPTIMEROBOT.free.monitors} simple monitors, or {free.max_monitors} that check everything.</h2>
@@ -110,7 +151,7 @@ export function CompareUptimeRobotPage() {
             UptimeRobot Free covers website, keyword, ping and port checks. HawkEye Free covers every kind of monitor it has, and alerts every channel
             it supports.
           </p>
-          <CompareTable caption="What HawkEye Free and UptimeRobot Free include" head={['HawkEye Free', 'UptimeRobot Free']} rows={FREE_ROWS} />
+          <CompareTable caption="What HawkEye Free and UptimeRobot Free include" head={['HawkEye Free', 'UptimeRobot Free']} groups={[{ rows: FREE_ROWS }]} />
           <p className="about-note">
             UptimeRobot’s Free plan from its <a href={UPTIMEROBOT.sources.pricing}>pricing page</a>, its <a href={UPTIMEROBOT.sources.plans}>plan list</a>,
             and its <a href={UPTIMEROBOT.sources.dns}>DNS</a> and <a href={UPTIMEROBOT.sources.domain}>domain expiry</a> pages.
@@ -120,56 +161,38 @@ export function CompareUptimeRobotPage() {
         <section className="section" aria-labelledby="pricing-h">
           <p className="eyebrow">Fifty monitors</p>
           <h2 id="pricing-h">The same 50 monitors, for less.</h2>
-          <Reveal className="compare-cost">
-            <div className="about-panel" data-reveal>
-              <h3>UptimeRobot Solo</h3>
-              <p className="compare-price">${UPTIMEROBOT.solo.price50}<small> a month</small></p>
-              <p>
+          <ComparePrices
+            them={{ name: 'UptimeRobot Solo', amount: UPTIMEROBOT.solo.price50, text: (
+              <>
                 50 monitors checked every minute. Webhooks and PagerDuty need Team, at ${UPTIMEROBOT.team.price} a month for {count(UPTIMEROBOT.team.monitors)} monitors.
-              </p>
-            </div>
-            <div className="about-panel compare-us" data-reveal>
-              <h3>HawkEye {pro.name}</h3>
-              <p className="compare-price">{dollars(pro.monthly_price_cents)}<small> a month</small></p>
-              <p>
+              </>
+            ) }}
+            us={{ name: `HawkEye ${pro.name}`, amount: pro.monthly_price_cents / 100, text: (
+              <>
                 {count(pro.max_monitors)} monitors checked {every(pro.minimum_check_interval_seconds)}, with webhooks, PagerDuty and {count(pro.max_ai_analyses)} AI
                 incident analyses a month included.
-              </p>
-            </div>
-          </Reveal>
+              </>
+            ) }}
+          />
           <p className="about-note">Both billed monthly. UptimeRobot’s prices from its <a href={UPTIMEROBOT.sources.pricing}>pricing page</a>.</p>
         </section>
 
         <section className="section" aria-labelledby="more-h">
           <p className="eyebrow">More than up or down</p>
           <h2 id="more-h">What HawkEye adds.</h2>
-          <Reveal as="ul" className="features about-three">
-            {MORE.map((f) => (
-              <li key={f.title} className="feature" data-reveal>
-                <h3>{f.title}</h3>
-                <p>{f.text}</p>
-              </li>
-            ))}
-          </Reveal>
+          <ComparePoints points={MORE} />
         </section>
 
         <section className="section" aria-labelledby="uptimerobot-wins-h">
           <p className="eyebrow">To be fair</p>
           <h2 id="uptimerobot-wins-h">When UptimeRobot is the better fit.</h2>
-          <Reveal as="ul" className="features about-three">
-            {UPTIMEROBOT_WINS.map((f) => (
-              <li key={f.title} className="feature" data-reveal>
-                <h3>{f.title}</h3>
-                <p>{f.text}</p>
-              </li>
-            ))}
-          </Reveal>
+          <ComparePoints points={UPTIMEROBOT_WINS} plain />
         </section>
 
         <section className="section" aria-labelledby="side-by-side-h">
           <p className="eyebrow">Side by side</p>
           <h2 id="side-by-side-h">HawkEye {pro.name} and UptimeRobot Solo.</h2>
-          <CompareTable caption={`HawkEye ${pro.name} and UptimeRobot Solo with 50 monitors compared, billed monthly`} head={[`HawkEye ${pro.name}`, 'UptimeRobot Solo (50 monitors)']} rows={PAID_ROWS} />
+          <CompareTable caption={`HawkEye ${pro.name} and UptimeRobot Solo with 50 monitors compared, billed monthly`} head={[`HawkEye ${pro.name}`, 'UptimeRobot Solo (50 monitors)']} groups={PAID_GROUPS} />
           <p className="about-note">
             Billed monthly. UptimeRobot figures from its <a href={UPTIMEROBOT.sources.pricing}>pricing page</a> and <a href={UPTIMEROBOT.sources.plans}>plan list</a>,
             checked {checked}. Prices and limits change, so check theirs before you decide.
@@ -179,14 +202,15 @@ export function CompareUptimeRobotPage() {
         <section className="section" aria-labelledby="switch-h">
           <p className="eyebrow">Moving over</p>
           <h2 id="switch-h">Switch in a few minutes.</h2>
-          <Reveal>
-            <p data-reveal>
-              Paste a read-only UptimeRobot API key and HawkEye brings across your monitors, alert contacts, maintenance windows and status pages. You see
-              what moves and answer a few questions before anything is created.
-            </p>
-            <p data-reveal>Or ask Claude: it gives you the page, then goes through the questions with you.</p>
-            <p data-reveal><Link to="/docs/move-from-uptimerobot">How moving from UptimeRobot works</Link></p>
+          <Reveal as="ol" className="tool-steps">
+            <li data-reveal><h3>Paste an API key</h3><p>A read-only UptimeRobot key is enough.</p></li>
+            <li data-reveal><h3>See what moves</h3><p>Your monitors, alert contacts, maintenance windows and status pages.</p></li>
+            <li data-reveal><h3>Answer a few questions</h3><p>Nothing is created until you have.</p></li>
           </Reveal>
+          <p>
+            Or ask Claude: it gives you the page, then goes through the questions with you.{' '}
+            <Link to="/docs/move-from-uptimerobot">How moving from UptimeRobot works</Link>
+          </p>
         </section>
 
         <CompareFaq id="compare-faq-h" title="Questions about HawkEye and UptimeRobot" faq={UPTIMEROBOT_FAQ} />

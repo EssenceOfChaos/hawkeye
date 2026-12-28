@@ -6,20 +6,22 @@ import { count, dollars, every, plan } from './compare'
 // CompareIndexPage.test.tsx fails when a COMPARE_PAGES competitor has no column. Each cell says only what that competitor's own pages say, and
 // "Not listed" means its pricing page and docs don't mention it (never write "Not offered" for a competitor). HawkEye's cells come from plans.json.
 
+export const GROUPS = ['Price', 'What it checks', 'Reports and alerts'] as const
+
 export const ROWS = [
-  { key: 'paid', feature: 'Cheapest paid plan' },
-  { key: 'pricing', feature: 'How the price grows' },
-  { key: 'free', feature: 'Free plan' },
-  { key: 'cron', feature: 'Cron job monitoring' },
-  { key: 'json', feature: 'JSON checks on API responses' },
-  { key: 'multistep', feature: 'Multi-step API checks' },
-  { key: 'dns', feature: 'DNS monitoring' },
-  { key: 'domains', feature: 'Domain expiry warnings' },
-  { key: 'statusPages', feature: 'Status pages' },
-  { key: 'ai', feature: 'AI incident analysis' },
-  { key: 'browser', feature: 'Browser checks' },
-  { key: 'sms', feature: 'SMS alerts' },
-] as const
+  { key: 'paid', group: 'Price', feature: 'Cheapest paid plan' },
+  { key: 'pricing', group: 'Price', feature: 'How the price grows' },
+  { key: 'free', group: 'Price', feature: 'Free plan' },
+  { key: 'cron', group: 'What it checks', feature: 'Cron job monitoring' },
+  { key: 'json', group: 'What it checks', feature: 'JSON checks on API responses' },
+  { key: 'multistep', group: 'What it checks', feature: 'Multi-step API checks' },
+  { key: 'dns', group: 'What it checks', feature: 'DNS monitoring' },
+  { key: 'domains', group: 'What it checks', feature: 'Domain expiry warnings' },
+  { key: 'browser', group: 'What it checks', feature: 'Browser checks' },
+  { key: 'statusPages', group: 'Reports and alerts', feature: 'Status pages' },
+  { key: 'ai', group: 'Reports and alerts', feature: 'AI incident analysis' },
+  { key: 'sms', group: 'Reports and alerts', feature: 'SMS alerts' },
+] as const satisfies readonly { key: string; group: (typeof GROUPS)[number]; feature: string }[]
 
 export type RowKey = (typeof ROWS)[number]['key']
 export type Column = Record<RowKey, string>
@@ -43,11 +45,12 @@ export const HAWKEYE: Column = {
   sms: 'Not offered',
 }
 
-/** Each competitor's column, keyed by its name in COMPARE_PAGES, and the date its figures were last checked. */
-export const COMPETITORS: Record<string, { checkedOn: string; summary: string; cells: Column }> = {
+/** Each competitor's column, keyed by its name in COMPARE_PAGES, the date its figures were last checked, and what its card says each side is better at. */
+export const COMPETITORS: Record<string, { checkedOn: string; theirs: string; ours: string; cells: Column }> = {
   UptimeRobot: {
     checkedOn: UPTIMEROBOT.checkedOn,
-    summary: 'More free monitors there. Cron, DNS and webhooks on every HawkEye plan.',
+    theirs: `${UPTIMEROBOT.free.monitors} free monitors, SMS and voice alerts, longer history.`,
+    ours: 'Cron, DNS and webhooks on every plan, AI included.',
     cells: {
       paid: `Solo, $${UPTIMEROBOT.solo.price10} a month for 10 monitors`,
       pricing: 'By plan and number of monitors',
@@ -65,7 +68,8 @@ export const COMPETITORS: Record<string, { checkedOn: string; summary: string; c
   },
   StatusCake: {
     checkedOn: STATUSCAKE.checkedOn,
-    summary: 'Status pages and AI included, deeper API checks, and a free plan for work.',
+    theirs: 'More monitors, page speed and server monitoring, SMS.',
+    ours: 'Status pages and AI included, deeper API checks, a free plan for work.',
     cells: {
       paid: `Superior, $${STATUSCAKE.superior.price} a month for ${STATUSCAKE.superior.monitors} monitors`,
       pricing: 'Flat price per plan',
@@ -83,7 +87,8 @@ export const COMPETITORS: Record<string, { checkedOn: string; summary: string; c
   },
   Checkly: {
     checkedOn: CHECKLY.checkedOn,
-    summary: 'Flat pricing with no metered check runs. Status pages and AI included.',
+    theirs: 'Browser tests written as code, more locations, faster checks.',
+    ours: 'Flat pricing with no metered check runs. Status pages and AI included.',
     cells: {
       paid: `Starter, $${CHECKLY.starter.detect} a month for monitoring`,
       pricing: 'Per module, plus API check runs past the allowance',
@@ -101,7 +106,8 @@ export const COMPETITORS: Record<string, { checkedOn: string; summary: string; c
   },
   Cronitor: {
     checkedOn: CRONITOR.checkedOn,
-    summary: 'One flat price instead of per monitor and per user, plus DNS and AI.',
+    theirs: 'A lower price for a few monitors, more regions, SMS.',
+    ours: `One flat price for up to ${count(pro.max_monitors)} monitors, plus DNS and AI.`,
     cells: {
       paid: `Business, $${CRONITOR.business.perMonitor} a month per monitor plus $${CRONITOR.business.perUser} per user`,
       pricing: 'Per monitor and per user',
@@ -119,7 +125,8 @@ export const COMPETITORS: Record<string, { checkedOn: string; summary: string; c
   },
   'Better Stack': {
     checkedOn: BETTERSTACK.checkedOn,
-    summary: 'One price with status pages and AI included, deeper API and DNS checks, a free plan for work.',
+    theirs: 'On-call schedules, phone calls and SMS, logs and traces.',
+    ours: 'One price with status pages and AI, deeper API and DNS checks.',
     cells: {
       paid: `$${betterStackFifty.monthly} a month for one Responder seat and ${betterStackFifty.monitors} monitors`,
       pricing: 'Per Responder seat, monitor block and add-on',
