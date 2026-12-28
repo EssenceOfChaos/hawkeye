@@ -1,13 +1,9 @@
-import { useState } from 'react'
 import { Link } from 'react-router'
-import { api, ApiError, type DnsReport } from '../../api'
-import { trackEvent } from '../../analytics'
-import { Alert } from '../../components/Alert'
-import { Field } from '../../components/Field'
+import type { DnsReport } from '../../api'
+import { DnsLookupForm } from '../../components/DnsLookupForm'
 import { ToolShell } from '../../components/ToolShell'
 import { ttlText } from '../../tools/dnsTtl'
-import { useHostParam } from '../../tools/useHostParam'
-import { useToolUse } from '../../tools/useToolTracking'
+import { useDnsLookup } from '../../tools/useDnsLookup'
 
 /** What each record type is for, in the order the lookup returns them. */
 const TYPES: { type: string; text: string }[] = [
@@ -76,30 +72,7 @@ function Result({ r }: { r: DnsReport }) {
 }
 
 export function DnsLookupPage() {
-  const used = useToolUse('dns-lookup')
-  const [host, setHost] = useState(useHostParam())
-  const [busy, setBusy] = useState(false)
-  const [report, setReport] = useState<DnsReport | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  async function onSubmit(e: React.SubmitEvent) {
-    e.preventDefault()
-    if (busy) return
-    used()
-    setBusy(true)
-    setError(null)
-    try {
-      const r = await api<DnsReport>('POST', '/tools/dns-lookup', { host })
-      setReport(r)
-      trackEvent('tool_result', { tool: 'dns-lookup', status: r.sections.some((s) => s.records.length > 0) ? 'found' : 'empty' })
-    } catch (err) {
-      setReport(null)
-      setError(err instanceof ApiError ? err.message : 'We could not reach the lookup. Check your connection and try again.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
+  const lookup = useDnsLookup('dns-lookup', (r) => r.sections.some((x) => x.records.length > 0))
   return (
     <ToolShell
       tool="dns-lookup"
@@ -110,28 +83,9 @@ export function DnsLookupPage() {
         text: 'HawkEye watches your DNS records and alerts you when one changes or disappears, with the record before and after. On every plan, including Free.',
       }}
     >
-      <form className="card" onSubmit={onSubmit} noValidate aria-labelledby="dns-form-h">
-        <h2 id="dns-form-h">Look up DNS records</h2>
-        <Field
-          label="Domain"
-          type="text"
-          inputMode="url"
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          placeholder="example.com"
-          value={host}
-          onChange={(e) => setHost(e.target.value)}
-          hint="A domain or subdomain, for example example.com or _dmarc.example.com."
-        />
-        <button type="submit" disabled={busy || host.trim() === ''}>{busy ? 'Looking up…' : 'Look up records'}</button>
-      </form>
-
-      <div aria-live="polite">
-        {busy && <p role="status"><span className="d-loading d-loading-spinner d-loading-sm" aria-hidden="true" /> Asking a public resolver…</p>}
-        {error && <Alert>{error}</Alert>}
-        {report && !busy && <Result r={report} />}
-      </div>
+      <DnsLookupForm lookup={lookup} id="dns-form-h" heading="Look up DNS records" button="Look up records" hint="A domain or subdomain, for example example.com or _dmarc.example.com.">
+        {lookup.report && <Result r={lookup.report} />}
+      </DnsLookupForm>
 
       <section aria-labelledby="dns-what-h">
         <h2 id="dns-what-h">What is a DNS lookup?</h2>
