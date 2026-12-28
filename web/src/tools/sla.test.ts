@@ -5,8 +5,8 @@ describe('allowedDowntimeSeconds', () => {
   it('matches the well-known figures for 99.9%', () => {
     expect(allowedDowntimeSeconds(99.9, 'day')).toBeCloseTo(86.4)
     expect(allowedDowntimeSeconds(99.9, 'week')).toBeCloseTo(604.8)
-    expect(allowedDowntimeSeconds(99.9, 'year')).toBeCloseTo(8.76 * 3600) // 8 h 45 m 36 s
-    expect(formatDuration(allowedDowntimeSeconds(99.9, 'month'))).toBe('43 m 48 s')
+    expect(allowedDowntimeSeconds(99.9, 'year')).toBeCloseTo(8.76 * 3600) // 8h 45m 36s
+    expect(formatDuration(allowedDowntimeSeconds(99.9, 'month'))).toBe('43m 48s')
   })
 
   it('allows nothing at 100% and everything at 0%', () => {
@@ -33,19 +33,19 @@ describe('uptimeFromDowntime', () => {
 
 describe('formatDuration', () => {
   it.each([
-    [0, '0 s'],
-    [0.864, '864 ms'],
-    [8.64, '8.64 s'],
-    [25.92, '25.9 s'],
-    [60, '1 m'],
+    [0, '0s'],
+    [0.864, '864ms'],
+    [8.64, '8.64s'],
+    [25.92, '25.9s'],
+    [60, '1m'],
   ])('formats %s seconds', (seconds, text) => {
     expect(formatDuration(seconds)).toBe(text)
   })
 
   it('formats longer spans in days, hours, minutes and seconds', () => {
-    expect(formatDuration(allowedDowntimeSeconds(99.9, 'year'))).toBe('8 h 45 m 36 s')
-    expect(formatDuration(allowedDowntimeSeconds(99, 'year'))).toBe('3 d 15 h 36 m')
-    expect(formatDuration(3600)).toBe('1 h')
+    expect(formatDuration(allowedDowntimeSeconds(99.9, 'year'))).toBe('8h 45m 36s')
+    expect(formatDuration(allowedDowntimeSeconds(99, 'year'))).toBe('3d 15h 36m')
+    expect(formatDuration(3600)).toBe('1h')
   })
 })
 
