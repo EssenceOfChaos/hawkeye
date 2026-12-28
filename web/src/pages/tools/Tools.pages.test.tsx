@@ -193,7 +193,8 @@ describe('DowntimeCostCalculatorPage', () => {
     const user = { id: 'u', email: 'a@example.com', email_verified_at: '2026-01-01T00:00:00Z' }
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ user, organizations: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }))))
     renderPage(<DowntimeCostCalculatorPage />)
-    expect(await screen.findByRole('link', { name: 'Open dashboard' })).toHaveAttribute('href', '/dashboard')
+    const card = document.querySelector<HTMLElement>('.tool-cta')! // the header has one too
+    expect(await within(card).findByRole('link', { name: 'Open dashboard' })).toHaveAttribute('href', '/dashboard')
   })
 })
 

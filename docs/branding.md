@@ -21,7 +21,8 @@ with ChatGPT and then cut out, cropped and resized outside the repository. **The
   device on his back. The originals are 1254x1254 transparent PNGs (about 1.7 MB each), kept outside the repository by the product owner. Each was trimmed to its
   outline, centered on a square with his feet on the bottom edge, resized to 640x640 and saved as lossy WebP with alpha (70 to 95 KB). Render him with
   `components/Scout.tsx`, which adds a soft gold glow behind him (his navy feathers otherwise sink into the navy page) and hides him from screen readers
-  unless given alt text. Poses: **wave** (greeting: the Monitors empty state), **check** (thumbs-up with a green check: not used),
+  unless given alt text. Poses: **wave** (greeting: the Monitors empty state, and the sign-up card that ends each free tool, `components/ToolCta.tsx`; never beside a
+  tool's result, where he could be read as "your site is fine"), **check** (thumbs-up with a green check: not used),
   **stand** (neutral, gesturing with one wing: beside the 404 radar), **alert** (holding a red warning beacon: not used yet). Where he goes: personality
   moments (empty states, first-run screens, errors, marketing) and the emails below. Where he doesn't: dense working screens, customers' public status pages
   (their brand, not ours), and chat and webhook alerts. Keep the red **alert** pose off the 404 page and anything that could be read as a claim about system

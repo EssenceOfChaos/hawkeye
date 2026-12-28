@@ -4,6 +4,8 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../../AuthProvider'
 import { trackEvent } from '../../analytics'
+import { reportHeading, reportItems, type Answers } from '../../tools/securityReport'
+import { SAMPLE_GOOD, SAMPLE_HOST, SAMPLE_PROBLEMS } from '../../tools/sampleReport'
 import { SecurityReportPage } from './SecurityReportPage'
 import { ToolsIndexPage } from './ToolsIndexPage'
 import { WebsiteAuditPage } from './WebsiteAuditPage'
@@ -82,6 +84,39 @@ describe('SecurityReportPage', () => {
     expect(trackEvent).toHaveBeenCalledWith('tool_use', { tool: 'security-report' })
     expect(trackEvent).toHaveBeenCalledWith('tool_result', { tool: 'security-report', status: '4' })
     expect(JSON.stringify(vi.mocked(trackEvent).mock.calls)).not.toContain('example.com') // never the site
+  })
+
+  it('shows a report marked as a sample until a check starts', async () => {
+    stub(answers())
+    renderPage()
+    const sample = screen.getByRole('figure', { name: /^Sample report/ })
+    expect(within(sample).getByText(`${SAMPLE_HOST}: 3 things to fix`)).toBeInTheDocument()
+    const user = userEvent.setup()
+    await user.type(screen.getByLabelText('Website', { exact: true }), 'example.com')
+    expect(screen.getByRole('figure')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Check security' }))
+    expect(screen.queryByRole('figure')).not.toBeInTheDocument()
+  })
+
+  it('shows in the sample only what a real report would say', () => {
+    const h = { ...headers, findings: [finding('hsts', 'pass'), finding('csp', 'fail'), finding('frame', 'pass'), finding('content_type_options', 'pass'), finding('referrer_policy', 'pass'), finding('permissions_policy', 'pass'), finding('cookies', 'warn'), finding('server_info', 'pass'), finding('https_redirect', 'pass')] }
+    const items = reportItems({ ssl: { ok: true, report: ssl }, headers: { ok: true, report: h }, domain: { ok: true, report: domain }, email: { ok: true, report: { ...email, domain: SAMPLE_HOST } } } as unknown as Answers)
+    expect(SAMPLE_PROBLEMS.map(({ level, title }) => ({ level, title }))).toEqual(items.filter((i) => i.level !== 'good').map(({ level, title }) => ({ level, title })))
+    expect(SAMPLE_GOOD).toBe(items.filter((i) => i.level === 'good').length)
+    expect(reportHeading(SAMPLE_HOST, items)).toBe(`${SAMPLE_HOST}: ${SAMPLE_PROBLEMS.length} things to fix`)
+  })
+
+  it('ticks off each check as it answers, in a fixed order', async () => {
+    let finish = () => {}
+    const slow = new Promise<void>((resolve) => { finish = resolve })
+    stub(answers({ '/tools/header-check': () => slow.then(reply(headers)) }))
+    await check()
+    await screen.findByText('3 of 4 checks done.')
+    const steps = screen.getByRole('list', { name: 'Checks' })
+    expect(within(steps).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Certificate: done', 'Browser protection: checking', 'Domain registration: done', 'Email spoofing: done'])
+    finish()
+    await screen.findByRole('heading', { name: 'example.com: 4 things to fix' })
+    expect(screen.queryByRole('list', { name: 'Checks' })).not.toBeInTheDocument()
   })
 
   it('waits for the slowest check before listing anything, so the list doesn’t move while it is read', async () => {

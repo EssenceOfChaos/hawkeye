@@ -618,7 +618,42 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .tool-details dd { margin: 0; overflow-wrap: anywhere; }
 .ssl-fp { font-size: .8rem; }
 .ssl-chain { margin: .5rem 0 0; padding-left: 1.2rem; }
-.tool-cta { margin-top: 2rem; border-color: var(--gold-lo); }
+.tool-cta { margin-top: 2.5rem; border-color: var(--gold-lo); display: flex; align-items: center; justify-content: space-between; gap: 1rem 2rem; }
+.tool-cta-copy { min-width: 0; max-width: 52rem; }
+.report-today a { white-space: nowrap; } /* on a narrow screen the link moves to the next line whole */
+.tool-back { margin: 0 0 .6rem; font-size: .95rem; }
+@media (max-width: 40rem) { .tool-cta { flex-direction: column-reverse; align-items: flex-start; } .tool-cta .scout { --scout-size: 112px !important; } }
+/* A tool with its result beside the form (ToolShell's form and result). The sample, the running checks and the report take the same place in turn. */
+.tool.tool-wide { max-width: var(--page); padding: 1rem var(--gutter); }
+.tool-wide > main { max-width: none; padding-left: 0; padding-right: 0; }
+.tool-hero { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 4rem; align-items: start; }
+.tool-hero h1 { margin: 0; font-size: clamp(2rem, 4vw, 3.1rem); line-height: 1.08; letter-spacing: -.035em; text-wrap: balance; }
+.tool-hero .tool-intro { margin: 1.1rem 0 1.75rem; font-size: 1.15rem; color: #c3d0e3; text-wrap: pretty; }
+.tool-hero .card { margin: 0; }
+.tool-hero-result .card { padding: 1.5rem clamp(1.1rem, 2.2vw, 1.75rem); background: var(--panel); border-color: #2a4569; }
+.tool-hero-result .card h2 { font-size: 1.35rem; line-height: 1.25; overflow-wrap: anywhere; text-wrap: balance; }
+.tool-sample { margin: 0; }
+.tool-sample-title { margin: 0; font-family: var(--font-display); font-size: 1.35rem; font-weight: 700; line-height: 1.25; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.tool-sample-good { margin: 1.1rem 0 0; color: var(--up); font-weight: 600; }
+.tool-sample figcaption { margin-top: .75rem; font-size: .88rem; color: var(--muted); }
+.scan-steps { list-style: none; display: grid; gap: .9rem; margin: 1.25rem 0 0; padding: 0; }
+.scan-step { display: flex; align-items: center; gap: .8rem; color: var(--muted); }
+.scan-step.is-done { color: var(--text); }
+.scan-mark { box-sizing: border-box; flex: none; display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border: 2px solid #5b7396; border-radius: 50%; }
+.scan-step:not(.is-done) .scan-mark { border-top-color: var(--gold); animation: nf-spin 1s linear infinite; }
+.scan-step.is-done .scan-mark { border-color: var(--gold); background: var(--gold); color: var(--navy); } /* gold, not green: it has answered, which isn't the same as passing */
+.scan-mark svg { width: 1rem; height: 1rem; stroke-width: 3; }
+.tool-wide > main > section > p, .tool-wide details { max-width: 48rem; }
+.tool-wide > main > section, .tool-pair { margin-top: 3rem; }
+.tool-wide h2 { font-size: 1.4rem; margin-top: 0; }
+.tool-points { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: 1.25rem 3rem; margin: 1.25rem 0 1.5rem; padding: 0; }
+.tool-points-pairs { grid-template-columns: repeat(auto-fit, minmax(min(28rem, 100%), 1fr)); } /* two across at most: there are four */
+.tool-points li { display: flex; gap: .9rem; align-items: flex-start; }
+.tool-points svg { flex: none; width: 1.5rem; height: 1.5rem; color: var(--gold); }
+.tool-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: 2.5rem 3rem; }
+@media (min-width: 53.75rem) and (min-height: 40rem) { .tool-hero > :first-child { position: sticky; top: 1.5rem; } } /* the form stays beside a long report */
+@media (max-width: 53.74rem) { .tool-hero { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; } }
+@media (prefers-reduced-motion: reduce) { .scan-step:not(.is-done) .scan-mark { animation: none; } }
 .tool-list { list-style: none; padding: 0; }
 /* Docs (/docs): a contents list beside the article on wide screens, above it on narrow ones. The list is sticky, which makes it a stacking
    context of its own: without its own z-index, code blocks (positioned, and later on the page) cover the search results that hang from it. */
