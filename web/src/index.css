@@ -1561,6 +1561,26 @@ main.auth button[type='submit']:hover:not(:disabled) { filter: brightness(1.05);
 main.auth .hint { color: var(--a-muted); }
 main.auth .card p { color: var(--a-muted); }
 main.auth .card p a { font-weight: 600; }
+main.auth .auth-forgot { margin: -.5rem 0 1rem; font-size: .9rem; }
+.password-box { position: relative; display: grid; }
+.password-box input { padding-right: 4.25rem !important; }
+.password-box button { position: absolute; inset: 1px 1px 1px auto; min-width: 3.75rem; min-height: 0; margin: 0; padding: 0 .75rem; border: 0; background: none; color: var(--accent); font-size: .85rem; font-weight: 600; }
+.password-box button:hover:not(:disabled) { background: none; text-decoration: underline; }
+/* Sign in and sign up: the form, then a panel with what the plan includes (or help signing in). Side by side from 60rem; below that the form comes first. */
+main.auth .auth-split { display: grid; gap: 2.5rem; max-width: 26rem; margin: 0 auto; }
+main.auth .auth-split .card { box-sizing: border-box; width: 100%; }
+@media (max-width: 30rem) { main.auth .auth-split h1 { font-size: 1.5rem; } }
+main.auth .auth-aside h2 { margin: 0 0 1.25rem; font-size: 1.3rem; color: #f4f7fb; }
+main.auth .auth-aside ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.1rem; }
+main.auth .auth-aside li { display: grid; grid-template-columns: 1.6rem 1fr; gap: .9rem; }
+main.auth .auth-aside li svg { width: 1.6rem; height: 1.6rem; color: var(--a-gold); }
+main.auth .auth-aside li p { margin: .15rem 0 0; color: var(--a-muted); font-size: .95rem; }
+.auth-aside .auth-scout { display: none; }
+@media (min-width: 60rem) {
+  main.auth .auth-split { grid-template-columns: 28rem 23rem; justify-content: center; align-items: center; gap: 5rem; max-width: none; }
+  main.auth .auth-split .card { max-width: none; }
+  .auth-aside .auth-scout { display: block; margin: 0 0 .75rem -.75rem; }
+}
 
 /* Cookie consent banner: fixed to the bottom, above page content, never blocking the page. */
 .cookie-banner { position: fixed; z-index: 50; left: 1rem; right: 1rem; bottom: 1rem; max-width: 46rem; margin-inline: auto; display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; padding: 1rem 1.25rem; border: 1px solid var(--line); border-radius: .75rem; background: #07162af8; box-shadow: 0 18px 40px -12px #000c; backdrop-filter: blur(8px); }

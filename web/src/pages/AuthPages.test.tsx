@@ -1,8 +1,10 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../AuthProvider'
+import { STATUS_URL } from '../brand'
+import plans from '../plans.json'
 import { ConfirmAlertAddressPage, LoginPage, RegisterPage, ResetPasswordPage, UnsubscribePage, VerifyEmailPage } from './AuthPages'
 import { forgetPlanChoice, rememberPlanChoice } from '../planChoice'
 
@@ -137,6 +139,68 @@ describe('the logo on the account pages', () => {
       expect(screen.getByRole('link', { name: 'HawkEye home' })).toHaveAttribute('href', '/')
       unmount()
     }
+  })
+})
+
+describe('what the sign-up and sign-in pages say', () => {
+  const show = (path: string, state?: unknown) => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => (url.includes('/auth/me') ? json(401, {}) : json(200, { providers: [] }))))
+    return render(
+      <MemoryRouter initialEntries={[{ pathname: path, state }]}>
+        <AuthProvider>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+          </Routes>
+        </AuthProvider>
+      </MemoryRouter>,
+    )
+  }
+  const plan = (code: string) => plans.find((p) => p.code === code)!
+
+  it('lists what the Free plan includes beside the sign-up form, from plans.json', () => {
+    show('/register')
+    expect(screen.getByRole('heading', { level: 1, name: 'Create your free account' })).toBeInTheDocument()
+    const aside = screen.getByRole('complementary', { name: 'What you get on Free' })
+    expect(aside).toHaveTextContent(`${plan('free').max_monitors} monitors`)
+    expect(aside).toHaveTextContent(`${plan('free').max_domains} domains`)
+    expect(aside).toHaveTextContent('1 public status page')
+    expect(aside).toHaveTextContent('isn’t a trial')
+  })
+
+  it('lists the chosen plan instead for someone who came from a pricing card, and doesn’t call it free', () => {
+    show('/register', { from: '/billing?plan=pro', plan: 'Pro' })
+    expect(screen.getByRole('heading', { level: 1, name: 'Create your account' })).toBeInTheDocument()
+    const aside = screen.getByRole('complementary', { name: 'What you get on Pro' })
+    expect(aside).toHaveTextContent(`${plan('pro').max_monitors} monitors`)
+    expect(aside).toHaveTextContent(`${plan('pro').max_status_pages} public status pages`)
+    expect(aside).not.toHaveTextContent('isn’t a trial')
+  })
+
+  it('links the terms beside the buttons that agree to them', () => {
+    show('/register')
+    expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', '/terms')
+    expect(screen.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', '/privacy')
+  })
+
+  it('points someone who can’t sign in to the status page and to help', () => {
+    show('/login')
+    expect(screen.getByRole('link', { name: 'Forgot your password?' })).toHaveAttribute('href', '/forgot-password')
+    const aside = within(screen.getByRole('complementary', { name: 'Trouble signing in?' }))
+    expect(aside.getByRole('link', { name: 'HawkEye status' })).toHaveAttribute('href', STATUS_URL)
+    expect(aside.getByRole('link', { name: 'Contact us' })).toHaveAttribute('href', '/contact')
+  })
+
+  it.each(['/login', '/register'])('lets people check the password they typed on %s', async (path) => {
+    show(path)
+    const field = screen.getByLabelText('Password')
+    await userEvent.type(field, 'my-long-password')
+    expect(field).toHaveAttribute('type', 'password')
+    await userEvent.click(screen.getByRole('button', { name: 'Show password' }))
+    expect(field).toHaveAttribute('type', 'text')
+    expect(field).toHaveValue('my-long-password')
+    await userEvent.click(screen.getByRole('button', { name: 'Hide password' }))
+    expect(field).toHaveAttribute('type', 'password')
   })
 })
 

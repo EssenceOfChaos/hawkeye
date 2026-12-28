@@ -7,10 +7,15 @@ import { Alert } from '../components/Alert'
 import { useAuth } from '../auth'
 import { BrandMark } from '../components/Brand'
 import { Field } from '../components/Field'
+import { PasswordField } from '../components/PasswordField'
+import { SignInAside, SignUpAside } from '../components/AuthAside'
 import { CodeInput } from '../components/CodeInput'
 import { Toggle } from '../components/Toggle'
 import { LastUsedBadge, SocialButtons } from '../components/SocialButtons'
+import plans from '../plans.json'
 import { lastUsed, readSocialReturn, rememberSignIn, socialError } from '../socialSignIn'
+
+const FREE_MONITORS = plans.find((p) => p.code === 'free')!.max_monitors
 
 /** "Continue with Google / GitHub", then "or" and the email form, which works as before. The "or" shows only when a button does. */
 function SocialChoice({ next }: { next: string }) {
@@ -143,23 +148,26 @@ export function LoginPage() {
     )
   }
   return (
-    <section className="card narrow">
-      <BrandMark linkHome />
-      <h1>Sign in</h1>
-      {providerError && <Alert>{providerError}</Alert>}
-      <SocialChoice next={next} />
-      <form onSubmit={onSubmit}>
-        <Field label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        <Field label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-        <FormError error={error} />
-        <div className="row">
-          <button type="submit" disabled={busy}>Sign in</button>
-          {last === 'password' && <LastUsedBadge />}
-        </div>
-      </form>
-      <p><Link to="/forgot-password">Forgot your password?</Link></p>
-      <p>No account? <Link to="/register" state={location.state}>Sign up free</Link></p>
-    </section>
+    <div className="auth-split">
+      <section className="card narrow">
+        <BrandMark linkHome />
+        <h1>Sign in</h1>
+        {providerError && <Alert>{providerError}</Alert>}
+        <SocialChoice next={next} />
+        <form onSubmit={onSubmit}>
+          <Field label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <PasswordField label="Password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <p className="auth-forgot"><Link to="/forgot-password">Forgot your password?</Link></p>
+          <FormError error={error} />
+          <div className="row">
+            <button type="submit" disabled={busy}>Sign in</button>
+            {last === 'password' && <LastUsedBadge />}
+          </div>
+        </form>
+        <p>No account? <Link to="/register" state={location.state}>Sign up free</Link></p>
+      </section>
+      <SignInAside />
+    </div>
   )
 }
 
@@ -182,25 +190,28 @@ export function RegisterPage() {
     })
   }
   return (
-    <section className="card narrow">
-      <BrandMark linkHome />
-      <h1>Start with a clearer view</h1>
-      {plan ? (
-        <p>Create your HawkEye account, then pay for {plan} at checkout. You aren’t charged before&nbsp;that.</p>
-      ) : (
-        <p>Create your free HawkEye account and bring your website monitoring into one place. Monitor up to 5 websites free; no credit card needed.</p>
-      )}
-      <p className="hint">By creating an account you agree to the <Link to="/terms">Terms</Link> and the <Link to="/privacy">Privacy policy</Link>.</p>
-      <SocialChoice next={afterLoginPath(location.state)} />
-      <form onSubmit={onSubmit}>
-        <Field label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} error={error?.fields.email} />
-        <Field label="Password" type="password" autoComplete="new-password" required minLength={10} maxLength={128}
-          hint="At least 10 characters." value={password} onChange={(e) => setPassword(e.target.value)} error={error?.fields.password} />
-        <FormError error={error} />
-        <button type="submit" disabled={busy}>{plan ? 'Create account' : 'Create free account'}</button>
-      </form>
-      <p>Already registered? <Link to="/login" state={location.state}>Sign in</Link></p>
-    </section>
+    <div className="auth-split">
+      <section className="card narrow">
+        <BrandMark linkHome />
+        <h1>{plan ? 'Create your account' : 'Create your free account'}</h1>
+        {plan ? (
+          <p>Sign up, then pay for {plan} at checkout. You aren’t charged before&nbsp;that.</p>
+        ) : (
+          <p>Monitor up to {FREE_MONITORS} websites free. No credit card&nbsp;needed.</p>
+        )}
+        <p className="hint">By creating an account you agree to the <Link to="/terms">Terms</Link> and the <Link to="/privacy">Privacy policy</Link>.</p>
+        <SocialChoice next={afterLoginPath(location.state)} />
+        <form onSubmit={onSubmit}>
+          <Field label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} error={error?.fields.email} />
+          <PasswordField label="Password" autoComplete="new-password" required minLength={10} maxLength={128}
+            hint="At least 10 characters." value={password} onChange={(e) => setPassword(e.target.value)} error={error?.fields.password} />
+          <FormError error={error} />
+          <button type="submit" disabled={busy}>{plan ? 'Create account' : 'Create free account'}</button>
+        </form>
+        <p>Already registered? <Link to="/login" state={location.state}>Sign in</Link></p>
+      </section>
+      <SignUpAside planName={plan} />
+    </div>
   )
 }
 
@@ -255,7 +266,7 @@ export function ResetPasswordPage() {
         <p role="status">Password updated. <Link to="/login">Sign in</Link></p>
       ) : (
         <form onSubmit={onSubmit}>
-          <Field label="New password" type="password" autoComplete="new-password" required minLength={10} maxLength={128}
+          <PasswordField label="New password" autoComplete="new-password" required minLength={10} maxLength={128}
             hint="At least 10 characters." value={password} onChange={(e) => setPassword(e.target.value)} error={error?.fields.password} />
           <FormError error={error} />
           <button type="submit" disabled={busy || !token}>Update password</button>
