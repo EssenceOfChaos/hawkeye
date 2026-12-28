@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { availableRanges, formatMoney, formatShortDateTime, formatMs, formatUntil, formatPeriod, formatUptime, reportMonths, reportPdfPath, shortInterval, statusUptime, timeAgo, traceHref } from './format'
+import { availableRanges, formatMoney, formatShortDateTime, formatMs, formatUntil, formatPeriod, formatUptime, reportMonths, reportPdfPath, shortInterval, statusUptime, timeAgo, traceHref, expiredAgo } from './format'
 
 describe('format', () => {
   it('formats uptime without false precision or rounding up', () => {
@@ -129,5 +129,12 @@ describe('traceHref', () => {
     expect(traceHref('javascript:alert(1)')).toBeUndefined()
     expect(traceHref('not a url')).toBeUndefined()
     expect(traceHref(null)).toBeUndefined()
+  })
+})
+
+describe('expiredAgo', () => {
+  // The server's days_remaining is -1 from the moment something expires until a full day has passed (SSLDaysRemaining in internal/checks/ssl.go).
+  it.each([[-1, 'less than a day ago'], [-2, '1 day ago'], [-3, '2 days ago'], [-4278, '4,277 days ago']])('%d is %s', (days, words) => {
+    expect(expiredAgo(days)).toBe(words)
   })
 })

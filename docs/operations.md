@@ -130,6 +130,8 @@ queued check is. A component is down after two failures in a row, counted from t
 minutes or report checks more than 5 minutes overdue. Uptime is computed from those outages, from the day measuring began; nothing before it is
 counted or claimed. Downtime inside an announced maintenance window is shown as maintenance and not counted (*Planned maintenance* below). Raw check results are kept 14 days, outages and incidents for good.
 
+The page loads nothing from HawkEye: the icon and logo are embedded (`status/src/favicon.ts`, `status/src/logo.ts`, which say how to update them).
+
 **Settings.** Cloudflare: the `DB` binding and the route are in `status/wrangler.toml`; the secrets `HEARTBEAT_TOKEN` and `ADMIN_TOKEN` are set with
 `wrangler secret put`. Infisical: `STATUS_HEARTBEAT_URL` (`https://status.hawkeye.observer/heartbeat`) and `STATUS_HEARTBEAT_TOKEN` (the same value as
 `HEARTBEAT_TOKEN`) in `prod`; `ADMIN_TOKEN`, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in `staging`, which no server reads, because anything in

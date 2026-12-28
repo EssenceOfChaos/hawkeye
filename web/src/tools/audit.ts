@@ -1,3 +1,4 @@
+import { expiredAgo } from '../format'
 import type { DnsReport, DomainReport, HeaderReport, SiteReport, SslReport } from '../api'
 
 /** How one part of the website audit came out. `none` is for a part that has nothing to judge (a registry that publishes no expiry date). */
@@ -14,7 +15,7 @@ const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n ==
 const date = (iso: string) => new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
 
 function expiresIn(days: number): string {
-  if (days < 0) return `Expired ${plural(-days, 'day')} ago`
+  if (days < 0) return `Expired ${expiredAgo(days)}`
   if (days === 0) return 'Expires today'
   return `Expires in ${plural(days, 'day')}`
 }

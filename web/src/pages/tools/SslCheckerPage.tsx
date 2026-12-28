@@ -1,3 +1,4 @@
+import { expiredAgo } from '../../format'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { BuildingLibraryIcon, CalendarDaysIcon, CommandLineIcon, DocumentCheckIcon, GlobeAltIcon, IdentificationIcon, LinkIcon, ShieldCheckIcon } from '@heroicons/react/24/outline'
@@ -31,7 +32,7 @@ const OPENSSL = `openssl s_client -connect example.com:443 \\
 const date = (iso: string) => new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
 
 function daysText(days: number): string {
-  if (days < 0) return `Expired ${-days} day${days === -1 ? '' : 's'} ago`
+  if (days < 0) return `Expired ${expiredAgo(days)}`
   return `${days} day${days === 1 ? '' : 's'} left`
 }
 

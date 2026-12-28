@@ -370,7 +370,7 @@ describe('SslCheckerPage', () => {
   it('lists what is wrong, errors before warnings, for an expired certificate', async () => {
     const user = userEvent.setup()
     stubChecker(ok({
-      ...report, status: 'expired', days_remaining: -10,
+      ...report, status: 'expired', days_remaining: -11,
       problems: [
         { code: 'weak_key', severity: 'warning', message: 'The certificate uses a 1024-bit RSA key.' },
         { code: 'expired', severity: 'error', message: 'The certificate expired on May 22, 2026 (10 days ago).' },
@@ -721,7 +721,7 @@ describe('DomainExpiryPage', () => {
   it.each([
     [{ status: 'expiring', days_remaining: 12 }, 'example.co.uk expires in 12 days'],
     [{ status: 'expiring', days_remaining: 0 }, 'example.co.uk expires today'],
-    [{ status: 'expired', days_remaining: -3 }, 'example.co.uk expired 3 days ago'],
+    [{ status: 'expired', days_remaining: -4 }, 'example.co.uk expired 3 days ago'],
     [{ status: 'unknown', expires_at: undefined, days_remaining: undefined }, 'example.co.uk is registered, but its registry does not publish an expiry date'],
   ])('says when a domain is %o', async (extra, title) => {
     stubDomain(ok({ ...domainReport, host: undefined, ...extra }))

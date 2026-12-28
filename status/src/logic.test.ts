@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { days, downSeconds, downtimeIn, engineOK, outageSeconds, parseWindow, percent, step, uptime, type State } from './logic'
 import { FAVICON_DATA_URL, faviconBytes } from './favicon'
+import { LOGO_DATA_URL } from './logo'
 import { renderPage, type Snapshot } from './page'
 
 const fresh: State = { failures: 0, firstFailureAt: null, downSince: null }
@@ -217,5 +218,42 @@ describe('a completed window says how much downtime it held', () => {
     expect(html).toContain('Website and app was unavailable for about 2 min of it.')
     expect(html).not.toContain('No downtime was recorded')
     expect(html).toContain('<p class="outcome down">')
+  })
+})
+
+describe('what the colors mean', () => {
+  const at = 1_800_000_000
+  const snap = (downSince: number | null, measuredSince: number | null = at - 5 * 86_400): Snapshot => ({
+    now: at, measuredSince, incidents: [], maintenance: [],
+    components: ['Website', 'API'].map((name, i) => ({ id: name, name, description: '', downSince: i === 0 ? downSince : null, outages: [] })),
+  })
+
+  it('has a key for the bars, including why some are gray', () => {
+    const key = renderPage(snap(null)).match(/<ul class="key"[\s\S]*?<\/ul>/)![0].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+    for (const words of ['No downtime', 'Under an hour down', 'An hour or more down', 'Planned maintenance', 'Not measured yet']) expect(key).toContain(words)
+  })
+
+  it('leaves "not measured yet" out of the key once all 90 days are measured', () => {
+    expect(renderPage(snap(null, at - 200 * 86_400)).match(/<ul class="key"[\s\S]*?<\/ul>/)![0]).not.toContain('Not measured yet')
+  })
+
+  it('gives each state an icon as well as a color, hidden from screen readers because the words follow', () => {
+    const up = renderPage(snap(null))
+    expect(up).toMatch(/<h1 class="up"><svg class="icon"[^>]*aria-hidden="true"/)
+    expect(up.match(/<span class="state up"><svg class="icon"/g)).toHaveLength(2)
+    const down = renderPage(snap(at - 600))
+    expect(down).toMatch(/<h1 class="minor"><svg class="icon"[^>]*aria-hidden="true"/)
+    expect(down).toMatch(/<span class="state major"><svg class="icon"/)
+    const mark = (html: string, cls: string) => html.match(new RegExp(`<span class="state ${cls}">(<svg.*?</svg>)`))![1]
+    expect(mark(down, 'up')).not.toBe(mark(down, 'major'))
+  })
+})
+
+describe('the logo', () => {
+  it('is embedded, so it shows while HawkEye is down, and names the link home', () => {
+    const html = renderPage({ now: 1_800_000_000, measuredSince: null, components: [], incidents: [], maintenance: [] })
+    expect(html).toContain(`<img src="${LOGO_DATA_URL}" alt="HawkEye"`)
+    expect(LOGO_DATA_URL.length).toBeLessThan(12_000)
+    expect(html).not.toMatch(/<img[^>]+src="http/)
   })
 })
