@@ -320,46 +320,51 @@ export const STATUSCAKE_FAQ: readonly { q: string; a: string }[] = [
 ]
 
 /**
- * Cronitor's plans as its own pages state them, for /compare/cronitor. US dollars a month, billed monthly. Business has no base fee: it is priced per
- * monitor plus per user, and branded status pages are an add-on. Its docs list no DNS, domain expiry, multi-step or AI features, so the page says
- * "Not listed" rather than "Not offered". Check them again, and move checkedOn, whenever the page is edited.
+ * Monitor.io's plans as its own pages state them, for /compare/cronitor (Cronitor became Monitor.io in late 2026; the address and the names here
+ * stay). US dollars a month, billed monthly. Business has no base fee and no charge per user: it is priced per monitor, and branded status pages are an
+ * add-on. Its docs list no DNS, domain expiry, multi-step or AI incident analysis features, so the page says "Not listed" rather than "Not offered".
+ * Check them again, and move checkedOn, whenever the page is edited.
  */
 export const CRONITOR = {
-  checkedOn: '2026-11-29',
+  checkedOn: '2026-12-28',
   sources: {
-    pricing: 'https://cronitor.io/pricing',
-    cron: 'https://cronitor.io/docs/cron-job-monitoring',
-    uptime: 'https://cronitor.io/docs/uptime-monitoring',
-    statusPages: 'https://cronitor.io/docs/status-pages',
+    pricing: 'https://monitor.io/pricing',
+    cron: 'https://monitor.io/docs/cron-job-monitoring',
+    uptime: 'https://monitor.io/docs/uptime-monitoring',
+    statusPages: 'https://monitor.io/docs/status-pages',
   },
   hacker: { monitors: 5, minutes: 5, users: 1, statusPages: 1, subscribers: 50 },
-  business: { perMonitor: 2, perUser: 5, seconds: 30, statusPages: 1, brandedPage: 25, retentionMonths: 12, browserPer1k: 1 },
+  business: { perMonitor: 2, seconds: 30, statusPages: 1, brandedPage: 25, retentionMonths: 12, browserPer1k: 1 },
   regions: 14,
 } as const
 
-/** What Cronitor Business costs a month for a number of monitors and users. */
-export const cronitorBusiness = (monitors: number, users = 1) => monitors * CRONITOR.business.perMonitor + users * CRONITOR.business.perUser
+/** What Monitor.io Business costs a month for a number of monitors, with any number of users. */
+export const cronitorBusiness = (monitors: number) => monitors * CRONITOR.business.perMonitor
 
-/** The most monitors Cronitor Business gives one person for the price of HawkEye Pro or less. */
-export const cronitorBreakEven = Math.floor((proPrice - CRONITOR.business.perUser) / CRONITOR.business.perMonitor)
+/** The most monitors Monitor.io Business gives for the price of HawkEye Pro or less. */
+export const cronitorBreakEven = Math.floor(proPrice / CRONITOR.business.perMonitor)
 
 /** The questions on /compare/cronitor, which its structured data repeats. Only state what both companies' pages say today. */
 export const CRONITOR_FAQ: readonly { q: string; a: string }[] = [
   {
-    q: 'Is HawkEye cheaper than Cronitor?',
-    a: `Past ${cronitorBreakEven} monitors, yes. HawkEye Pro is $${proPrice} a month for up to 50 monitors. Cronitor Business is $${CRONITOR.business.perMonitor} a month per monitor plus $${CRONITOR.business.perUser} per user, so 50 monitors for one person is $${cronitorBusiness(50)}. With ${cronitorBreakEven} monitors or fewer, Cronitor Business costs the same or less.`,
+    q: 'Is Monitor.io the same as Cronitor?',
+    a: 'Yes. Cronitor changed its name to Monitor.io in late 2026, and its old addresses lead to the new site. It says the team, the platform and existing customers’ plans stay the same.',
   },
   {
-    q: 'Does HawkEye read cron schedules like Cronitor?',
-    a: 'Yes. A HawkEye heartbeat can follow the job’s cron expression in its time zone, daylight saving included, or expect a ping every period. A job that pings when it starts gets each run timed, and an alert when a run doesn’t finish in time. Cronitor does both too.',
+    q: 'Is HawkEye cheaper than Monitor.io?',
+    a: `Past ${cronitorBreakEven} monitors, yes. HawkEye Pro is $${proPrice} a month for up to 50 monitors. Monitor.io Business is $${CRONITOR.business.perMonitor} a month per monitor, so 50 monitors are $${cronitorBusiness(50)}. With ${cronitorBreakEven} monitors or fewer, Monitor.io Business costs the same or less.`,
+  },
+  {
+    q: 'Does HawkEye read cron schedules like Monitor.io?',
+    a: 'Yes. A HawkEye heartbeat can follow the job’s cron expression in its time zone, daylight saving included, or expect a ping every period. A job that pings when it starts gets each run timed, and an alert when a run doesn’t finish in time. Monitor.io does both too.',
   },
   {
     q: 'Is cron job monitoring on HawkEye’s free plan?',
-    a: `Yes. Heartbeat monitors are on every plan, including Free, and count toward its 5 monitors. Cronitor’s free Hacker plan also has ${CRONITOR.hacker.monitors} monitors.`,
+    a: `Yes. Heartbeat monitors are on every plan, including Free, and count toward its 5 monitors. Monitor.io’s free Hacker plan also has ${CRONITOR.hacker.monitors} monitors.`,
   },
   {
-    q: 'Can I move my jobs from Cronitor to HawkEye?',
-    a: 'There is no Cronitor importer. Point each job’s ping at its HawkEye address instead, or ask the Claude Code or Codex plugin to find your jobs and add the monitors you approve.',
+    q: 'Can I move my jobs from Monitor.io to HawkEye?',
+    a: 'There is no Monitor.io importer. Point each job’s ping at its HawkEye address instead, or ask the Claude Code or Codex plugin to find your jobs and add the monitors you approve.',
   },
 ]
 
@@ -425,7 +430,7 @@ export const COMPARE_PAGES: readonly { path: string; competitor: string }[] = [
   { path: '/compare/uptimerobot', competitor: 'UptimeRobot' },
   { path: '/compare/statuscake', competitor: 'StatusCake' },
   { path: '/compare/checkly', competitor: 'Checkly' },
-  { path: '/compare/cronitor', competitor: 'Cronitor' },
+  { path: '/compare/cronitor', competitor: 'Monitor.io' },
   { path: '/compare/betterstack', competitor: 'Better Stack' },
 ]
 
@@ -555,7 +560,7 @@ export const PAGES: readonly PageMeta[] = [
   {
     path: '/compare',
     title: 'HawkEye vs the Alternatives: Monitoring Tools Compared',
-    description: 'How HawkEye compares with UptimeRobot, StatusCake, Checkly, Cronitor and Better Stack: prices, free plans, cron jobs, status pages and AI.',
+    description: 'How HawkEye compares with UptimeRobot, StatusCake, Checkly, Monitor.io (formerly Cronitor) and Better Stack: prices, free plans and AI.',
     index: true,
     image: '/share/compare.jpg',
     jsonLd: {
@@ -607,8 +612,8 @@ export const PAGES: readonly PageMeta[] = [
   },
   {
     path: '/compare/cronitor',
-    title: 'HawkEye vs Cronitor: Pricing and Features Compared',
-    description: 'HawkEye vs Cronitor: one flat price instead of per monitor and per user, branded status pages, AI incident analysis, DNS and domain expiry alerts.',
+    title: 'HawkEye vs Monitor.io (Formerly Cronitor), Compared',
+    description: 'HawkEye vs Monitor.io, formerly Cronitor: one flat price instead of one per monitor, branded status pages, AI incident analysis and DNS alerts.',
     index: true,
     image: '/share/compare-cronitor.jpg',
     jsonLd: {

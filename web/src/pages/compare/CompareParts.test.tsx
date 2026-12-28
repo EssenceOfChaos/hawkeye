@@ -24,7 +24,7 @@ describe('marks', () => {
 
   it('leaves prices, sizes and other plain facts unmarked: neither side “has” them', () => {
     expect(marks(['$19', '$28'])).toEqual([undefined, undefined])
-    expect(marks(['Flat price per plan', '$2 per monitor, $5 per user', 'Per module, plus API check runs past the allowance'])).toEqual([undefined, undefined, undefined])
+    expect(marks(['Flat price per plan', '$2 per monitor', 'Per module, plus API check runs past the allowance'])).toEqual([undefined, undefined, undefined])
     expect(marks(['Not counted', '25,000 API runs'])).toEqual([undefined, undefined])
   })
 })

@@ -104,13 +104,13 @@ export const COMPETITORS: Record<string, { checkedOn: string; theirs: string; ou
       sms: 'Paid plans',
     },
   },
-  Cronitor: {
+  'Monitor.io': {
     checkedOn: CRONITOR.checkedOn,
-    theirs: 'A lower price for a few monitors, more regions, SMS.',
+    theirs: 'A lower price for a few monitors, unlimited users, SMS.',
     ours: `One flat price for up to ${count(pro.max_monitors)} monitors, plus DNS and AI.`,
     cells: {
-      paid: `Business, $${CRONITOR.business.perMonitor} a month per monitor plus $${CRONITOR.business.perUser} per user`,
-      pricing: 'Per monitor and per user',
+      paid: `Business, $${CRONITOR.business.perMonitor} a month per monitor`,
+      pricing: 'Per monitor',
       free: `${CRONITOR.hacker.monitors} monitors, ${minutes(CRONITOR.hacker.minutes)}`,
       cron: 'Every plan, with cron schedules',
       json: 'Included',

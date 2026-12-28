@@ -60,8 +60,8 @@ const COSTS = [
     text: `${betterStackFifty.monitors} monitors and one Responder seat, with on-call and phone alerts.`,
   },
   {
-    name: 'Cronitor Business', to: '/compare/cronitor', competitor: 'Cronitor', amount: cronitorBusiness(SIZE), checkedOn: CRONITOR.checkedOn,
-    text: `$${CRONITOR.business.perMonitor} per monitor plus $${CRONITOR.business.perUser} per user. Cheaper than HawkEye for a few monitors.`,
+    name: 'Monitor.io Business', to: '/compare/cronitor', competitor: 'Monitor.io', amount: cronitorBusiness(SIZE), checkedOn: CRONITOR.checkedOn,
+    text: `Formerly Cronitor. $${CRONITOR.business.perMonitor} per monitor, with unlimited users. Cheaper than HawkEye for a few monitors.`,
   },
 ].sort((a, b) => a.amount - b.amount)
 const DEAREST = Math.max(...COSTS.map((c) => c.amount))

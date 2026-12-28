@@ -28,37 +28,38 @@ const row = (label: string) => screen.getAllByRole('row').filter((r) => r.queryS
 describe('CompareCronitorPage', () => {
   it('names both products in its main heading, and has the sections in order', () => {
     renderPage()
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('HawkEye vs Cronitor: one price, not per monitor.')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('HawkEye vs Monitor.io: one price, not per monitor.')
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
-      'HawkEye or Cronitor: which one fits you?',
+      'HawkEye or Monitor.io: which one fits you?',
       'One price, however many monitors.',
       'Five monitors free, and more in each.',
       'More included for the price.',
-      'When Cronitor is the better fit.',
-      'HawkEye Pro and Cronitor Business.',
-      'Questions about HawkEye and Cronitor',
+      'When Monitor.io is the better fit.',
+      'HawkEye Pro and Monitor.io Business.',
+      'Questions about HawkEye and Monitor.io',
       'Try it on your own sites.The free plan isn’t a trial.',
     ])
   })
 
-  it('prices 50 monitors on Cronitor Business per monitor and per user, and says where Cronitor costs less', () => {
+  it('prices 50 monitors on Monitor.io Business by the monitor alone, and says where it costs less', () => {
     renderPage()
-    expect(screen.getByText((_, el) => el?.className === 'compare-price' && el.textContent === '$105 a month')).toBeInTheDocument()
-    expect(row('Price a month')[0]).toHaveTextContent('$19$105 (50 monitors and one user)')
-    expect(document.body.textContent).toContain('With 7 monitors or fewer for one person, Cronitor Business costs $19 or less.')
+    expect(screen.getByText((_, el) => el?.className === 'compare-price' && el.textContent === '$100 a month')).toBeInTheDocument()
+    expect(row('Price a month')[0]).toHaveTextContent('$19$100 (50 monitors)')
+    expect(document.body.textContent).toContain('With 9 monitors or fewer, Monitor.io Business costs $19 or less.')
+    expect(document.body.textContent).not.toMatch(/per user|for one person/)
   })
 
-  it('gives Cronitor its due: locations, SMS, browser checks and a lower price for a few monitors', () => {
+  it('gives Monitor.io its due: users, locations, SMS, browser checks, error tracking and a lower price for a few monitors', () => {
     renderPage()
-    for (const name of ['More locations', 'SMS and on-call tools', 'Browser checks', 'Cheaper for a few monitors']) {
+    for (const name of ['Unlimited users', 'More locations', 'SMS and on-call tools', 'Browser checks', 'Error tracking and analytics', 'Cheaper for a few monitors']) {
       expect(screen.getByRole('heading', { name })).toBeInTheDocument()
     }
-    // Both read cron schedules and time runs now, so neither is listed as Cronitor's.
+    // Both read cron schedules and time runs now, so neither is listed as Monitor.io's.
     for (const name of ['Cron schedules', 'Run times']) expect(screen.queryByRole('heading', { name })).not.toBeInTheDocument()
     expect(row('Cron job schedules')[0]).toHaveTextContent('Cron expressions, intervals or a time of day')
   })
 
-  it('says “Not listed” for what Cronitor’s pages don’t mention, never “Not offered”', () => {
+  it('says “Not listed” for what Monitor.io’s pages don’t mention, never “Not offered”', () => {
     renderPage()
     for (const r of screen.getAllByRole('row')) {
       const them = r.querySelectorAll('td')[1]
@@ -67,10 +68,20 @@ describe('CompareCronitorPage', () => {
     expect(row('DNS monitoring')[0]).toHaveTextContent('IncludedNot listed')
   })
 
-  it('links and dates every Cronitor source', () => {
+  it('links and dates every Monitor.io source', () => {
     renderPage()
     for (const url of Object.values(CRONITOR.sources)) expect(screen.getAllByRole('link').some((a) => a.getAttribute('href') === url), url).toBe(true)
-    expect(screen.getAllByText(/checked November 29, 2026/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/checked December 28, 2026/).length).toBeGreaterThan(0)
+  })
+
+  it('says Monitor.io used to be Cronitor, and otherwise uses the new name', () => {
+    renderPage()
+    expect(document.querySelector('.mon-earth-copy')).toHaveTextContent('Monitor.io is the new name for Cronitor.')
+    const text = document.querySelector('main')!.textContent!
+    // The hero, the question about the name and its answer, and the one about moving: nowhere else.
+    expect(text.match(/Cronitor/g)!.length).toBeLessThanOrEqual(6)
+    expect(text).not.toMatch(/Cronitor (Business|Hacker)|Cronitor’s/)
+    for (const url of Object.values(CRONITOR.sources)) expect(url).toMatch(/^https:\/\/monitor\.io\//)
   })
 
   it('takes HawkEye’s figures from plans.json', () => {
