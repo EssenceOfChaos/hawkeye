@@ -102,15 +102,15 @@ export function DomainExpiryPage() {
   return (
     <ToolShell
       tool="domain-expiry-checker"
-      title="Domain Expiry Checker"
-      intro="See when a domain’s registration expires, who it is registered with, and its registry status, straight from the registry (RDAP, the successor to WHOIS)."
+      title="Domain Expiry Checker and Registration Lookup"
+      intro="Look up a domain’s expiration date, the registrar it is registered with and its registry status, straight from the registry (RDAP, the successor to WHOIS)."
       cta={{
         heading: soon ? 'Never lose a domain to a missed renewal' : 'Get warned before a domain expires',
         text: 'HawkEye checks your domains’ registrations every day and warns you 30, 14, 7 and 1 days before one expires. On every plan, including Free.',
       }}
     >
       <form className="card" onSubmit={onSubmit} noValidate aria-labelledby="domain-form-h">
-        <h2 id="domain-form-h">Check a domain</h2>
+        <h2 id="domain-form-h">Look up a domain’s expiration date</h2>
         <Field
           label="Domain"
           type="text"
@@ -132,6 +132,18 @@ export function DomainExpiryPage() {
         {report && !busy && <Result r={report} />}
       </div>
 
+      <section aria-labelledby="domain-shows-h">
+        <h2 id="domain-shows-h">What a domain registration lookup shows</h2>
+        <ul>
+          <li><strong>Expiration date:</strong> when the registration ends unless it is renewed.</li>
+          <li><strong>Registrar:</strong> the company the domain is registered with, and where its owner renews it.</li>
+          <li><strong>Registered and last changed:</strong> when the domain was first registered, and when its registration last changed.</li>
+          <li><strong>Name servers:</strong> who answers for the domain’s DNS.</li>
+          <li><strong>Registry status:</strong> codes such as <span className="mono">client transfer prohibited</span>, which stops the domain being moved to another registrar.</li>
+        </ul>
+        <p>Not every registry publishes all of these, so some can be missing.</p>
+      </section>
+
       <section aria-labelledby="domain-help-h">
         <h2 id="domain-help-h">What happens when a domain expires?</h2>
         <p>
@@ -145,9 +157,9 @@ export function DomainExpiryPage() {
           registrar up to date prevents most accidental expiries.
         </p>
         <details className="explain">
-          <summary>Why doesn’t it show the owner’s name or email?</summary>
+          <summary>Can I look up who owns a domain?</summary>
           <p>
-            Most registries hide contact details for privacy, and this checker never shows them even where they are published. To contact the owner of a
+            Not here: this shows the registrar, not the owner. Most registries hide contact details for privacy, and this checker never shows them even where they are published. To contact the owner of a
             domain, use the registrar’s contact form, which is usually linked from the registrar’s own WHOIS page.
           </p>
         </details>
