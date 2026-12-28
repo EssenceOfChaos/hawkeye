@@ -43,6 +43,8 @@ IMAGES = {
     "is-website-down": ("Free tool", "Is My Website<br><em>Down?</em>", "Check if a site is up, with its status code and response time."),
     "ssl-certificate-checker": ("Free tool", "SSL Certificate<br><em>Checker</em>", "See when a certificate expires, who issued it and whether browsers trust it."),
     "dns-lookup": ("Free tool", "DNS<br><em>Lookup</em>", "A, MX, TXT, CAA and more for any domain, from a public resolver."),
+    "cname-lookup": ("Free tool", "CNAME<br><em>Lookup</em>", "See where an alias points, and whether it leads to an address."),
+    "txt-record-lookup": ("Free tool", "TXT Record<br><em>Lookup</em>", "See what each TXT record is for: SPF, DKIM, DMARC and more."),
     "domain-expiry-checker": ("Free tool", "Domain Expiry<br><em>Checker</em>", "When a domain expires, who it is registered with and its registry status."),
     "security-headers-checker": ("Free tool", "Security Headers<br><em>Checker</em>", "Grade HSTS, Content Security Policy and more, and see what to add."),
     "cron-expression-explainer": ("Free tool", "Cron Expression<br><em>Generator</em>", "Pick a schedule or paste an expression, and see when it runs next."),

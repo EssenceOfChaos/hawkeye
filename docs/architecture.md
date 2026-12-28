@@ -339,6 +339,8 @@ Public pages that rank in search and lead to sign-up; each ends with a call to a
 | `/tools/ssl-certificate-checker` | certificate expiry, issuer, trust, problems | `POST /api/v1/tools/ssl-check`, `internal/sslcheck` |
 | `/tools/is-website-down` | does a site answer: verdict, status code, response time, final address | `POST /api/v1/tools/site-check`, `internal/sitecheck` |
 | `/tools/dns-lookup` | a domain's A, AAAA, CNAME, MX, NS, TXT, SOA and CAA records, TTLs, DNSSEC | `POST /api/v1/tools/dns-lookup`, `internal/dnslookup` |
+| `/tools/cname-lookup` | where a CNAME record points and whether the alias leads to an address (`web/src/tools/cnameReport.ts`) | the DNS lookup's endpoint |
+| `/tools/txt-record-lookup` | a name's TXT records and what each is for (`web/src/tools/txtRecords.ts`), and its DMARC record on request | the DNS lookup's endpoint |
 | `/tools/domain-expiry-checker` | a domain's expiry date, registrar, dates, registry status, name servers, DNSSEC | `POST /api/v1/tools/domain-check`, `internal/domaincheck` |
 | `/tools/security-headers-checker` | a site's security headers graded A+ to F, whether http redirects to https, cookie flags | `POST /api/v1/tools/header-check`, `internal/headercheck` |
 | `/tools/cron-expression-explainer` | builds an expression from a schedule (`web/src/tools/cronBuilder.ts`); a cron expression in words, each field's values, the next five runs in a chosen time zone | browser only (`web/src/tools/cron.ts`); `internal/cronschedule/testdata/agreement.json` holds the Go package's answers and both test suites check them |

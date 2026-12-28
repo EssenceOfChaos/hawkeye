@@ -43,6 +43,8 @@ describe('ToolsIndexPage', () => {
     expect(screen.getByRole('link', { name: 'Uptime SLA Calculator' })).toHaveAttribute('href', '/tools/uptime-sla-calculator')
     expect(screen.getByRole('link', { name: 'Downtime Cost Calculator' })).toHaveAttribute('href', '/tools/downtime-cost-calculator')
     expect(screen.getByRole('link', { name: 'DNS Lookup' })).toHaveAttribute('href', '/tools/dns-lookup')
+    expect(screen.getByRole('link', { name: 'CNAME Lookup' })).toHaveAttribute('href', '/tools/cname-lookup')
+    expect(screen.getByRole('link', { name: 'TXT Record Lookup' })).toHaveAttribute('href', '/tools/txt-record-lookup')
     expect(screen.getByRole('link', { name: 'Domain Expiry Checker' })).toHaveAttribute('href', '/tools/domain-expiry-checker')
     expect(screen.getByRole('link', { name: 'Security Headers Checker' })).toHaveAttribute('href', '/tools/security-headers-checker')
     expect(screen.getByRole('link', { name: 'Website Audit' })).toHaveAttribute('href', '/tools/website-audit')
@@ -438,7 +440,9 @@ describe('DnsLookupPage', () => {
     for (const name of ['What is a DNS lookup?', 'DNS record types and what they mean', 'DNS lookup or domain registration lookup?']) {
       expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument()
     }
-    for (const name of ['CNAME lookup', 'TXT record lookup', 'MX record lookup']) expect(screen.getByRole('heading', { level: 3, name })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 3, name: 'MX record lookup' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'CNAME lookup' })).toHaveAttribute('href', '/tools/cname-lookup')
+    expect(screen.getByRole('link', { name: 'TXT record lookup' })).toHaveAttribute('href', '/tools/txt-record-lookup')
     expect(screen.getByRole('link', { name: 'domain registration lookup' })).toHaveAttribute('href', '/tools/domain-expiry-checker')
     expect(screen.getByRole('button', { name: 'Look up records' })).toBeDisabled()
     expect(screen.getByRole('heading', { name: 'Get an alert when a record changes' })).toBeInTheDocument()
