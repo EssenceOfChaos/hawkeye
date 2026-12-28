@@ -119,10 +119,8 @@ export function PlanCard({ plan, previous, featured, billingEnabled, signedIn, i
   plan: Plan; previous?: Plan; featured: boolean; billingEnabled: boolean; signedIn: boolean; interval?: BillingInterval
 }) {
   const chosen = billingPath(plan.code, interval)
-  const card = (
-    <div className={`plan${featured ? ' featured' : ''}`}>
-      <h3>{plan.name}</h3>
-      <PlanDetails plan={plan} previous={previous} interval={interval} />
+  const action = (
+    <>
       {plan.monthly_price_cents === 0 ? (
         <Link className="button primary" to="/register">Create free account</Link>
       ) : billingEnabled ? (
@@ -133,6 +131,12 @@ export function PlanCard({ plan, previous, featured, billingEnabled, signedIn, i
       ) : (
         <button disabled>Paid plans open soon</button>
       )}
+    </>
+  )
+  const card = (
+    <div className={`plan${featured ? ' featured' : ''}`}>
+      <h3>{plan.name}</h3>
+      <PlanDetails plan={plan} previous={previous} interval={interval} action={action} />
     </div>
   )
   // The featured plan gets daisyUI's gold aura instead of a solid border.

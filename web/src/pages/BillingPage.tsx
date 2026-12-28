@@ -246,13 +246,12 @@ export function BillingPage() {
               return (
                 <li key={p.code} className={`plan${current ? ' featured' : ''}`}>
                   <h3>{p.name}{current && <span className="soon">Current plan</span>}</h3>
-                  <PlanDetails plan={p} previous={plans[i - 1]} interval={shown} />
-                  {!current && p.monthly_price_cents > 0 && !sub.paid_access && (
+                  <PlanDetails plan={p} previous={plans[i - 1]} interval={shown} action={!current && p.monthly_price_cents > 0 && !sub.paid_access && (
                     <button className="primary" disabled={!canBuy || busy !== null}
                       onClick={() => buy(p)}>
                       {busy === p.code ? 'Redirecting…' : `Choose ${p.name}`}
                     </button>
-                  )}
+                  )} />
                 </li>
               )
             })}

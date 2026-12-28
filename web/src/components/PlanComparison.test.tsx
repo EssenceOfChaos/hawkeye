@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { Plan } from '../api'
 import { PlanComparison } from './PlanComparison'
@@ -33,9 +33,9 @@ describe('plan comparison table', () => {
 
   it('reads yes and no aloud instead of symbols', () => {
     render(<PlanComparison plans={[free, pro, agency]} />)
-    expect(cells('Maintenance windows')).toEqual(['–No', '✓Yes', '✓Yes'])
-    expect(cells('Reports with your name and logo')).toEqual(['–No', '–No', '✓Yes'])
-    expect(cells('On your clients’ own domains')).toEqual(['–No', '–No', '50'])
+    expect(cells('Maintenance windows')).toEqual(['No', 'Yes', 'Yes'])
+    expect(cells('Reports with your name and logo')).toEqual(['No', 'No', 'Yes'])
+    expect(cells('On your clients’ own domains')).toEqual(['No', 'No', '50'])
   })
 
   it('leaves out rows that are the same on every plan, and says once what every plan includes', () => {
@@ -56,5 +56,23 @@ describe('plan comparison table', () => {
     expect(details.contains(included)).toBe(false)
     expect(included.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(details.querySelector('table')).not.toBeNull()
+  })
+
+  it('gives everything included, and every yes and no, an icon that screen readers skip', () => {
+    const { container } = render(<PlanComparison plans={[free, pro, agency]} />)
+    for (const li of container.querySelectorAll('.plan-included li')) expect(li.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    const row = screen.getByRole('rowheader', { name: 'Maintenance windows' }).closest('tr')!
+    expect([...row.querySelectorAll('td')].map((td) => td.querySelector('svg')?.getAttribute('aria-hidden'))).toEqual(['true', 'true', 'true'])
+  })
+
+  it('closes the long table from its end, and goes back to where it was opened', () => {
+    const { container } = render(<PlanComparison plans={[free, pro, agency]} />)
+    const details = container.querySelector('details')!
+    details.open = true
+    const close = within(details).getByRole('button', { name: 'Close the comparison' })
+    expect(details.querySelector('table')!.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(close)
+    expect(details.open).toBe(false)
+    expect(details.querySelector('summary')).toHaveFocus()
   })
 })

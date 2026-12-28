@@ -115,6 +115,31 @@ describe('pricing cards stay in sync', () => {
     expect(billing).toEqual(landing)
   })
 
+  it('put the button right under the price, above the long lists, and an icon on every line', async () => {
+    for (const [ui, signedIn] of [[<LandingPage key="landing" />, false], [<MonitoringLandingPage key="monitoring" />, false], [<BillingPage key="billing" />, true]] as const) {
+      stubApi(signedIn)
+      const { unmount } = render(<MemoryRouter><AuthProvider>{ui}</AuthProvider></MemoryRouter>)
+      await stubbedPlansShown()
+      const pro = [...document.querySelectorAll<HTMLElement>('.plan')].find((c) => c.querySelector('h3')?.textContent === 'Pro')!
+      const button = pro.querySelector('a.button, button')!
+      expect(pro.querySelector('.price')!.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(button.compareDocumentPosition(pro.querySelector('.plan-limits')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      for (const li of pro.querySelectorAll('li')) expect(li.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+      unmount()
+    }
+  })
+
+  it('says something under the Free price too when yearly prices show, so the buttons line up', async () => {
+    stubApi(false, true)
+    const { unmount } = render(<MemoryRouter><AuthProvider><LandingPage /></AuthProvider></MemoryRouter>)
+    await stubbedPlansShown()
+    fireEvent.click(await screen.findByRole('radio', { name: 'Yearly · 2 months free' }))
+    expect([...document.querySelectorAll('.plan')].map((c) => c.querySelector('.price-note')?.textContent)).toEqual([
+      'Free for as long as you like', '2 months free · billed once a year instead of $19 a month', '2 months free · billed once a year instead of $59 a month',
+    ])
+    unmount()
+  })
+
   it('offers no yearly option when the server does not', async () => {
     stubApi(false, false)
     const { unmount } = render(<MemoryRouter><AuthProvider><LandingPage /></AuthProvider></MemoryRouter>)

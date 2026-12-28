@@ -346,29 +346,63 @@ a.button.primary, button.primary, .button.primary { background: linear-gradient(
 .shot-ping .ring { border: 2px solid var(--gold); opacity: 0; }
 @media (max-width: 52rem) { .shots { grid-template-columns: 1fr; } }
 .plan-tagline { margin: 0; color: var(--muted); font-size: .95rem; line-height: 1.45; min-height: 2.9em; }
-.plan .price strong { font-size: 2rem; }
-.plan .price-note { margin-top: -.5rem; }
-.interval-toggle { justify-content: center; }
-.plan ul { padding-left: 1.1rem; margin: 0; }
+@media (min-width: 55rem) { .app-plans .plan-tagline { min-height: 4.35em; } } /* narrower cards: three lines, so the buttons stay in a row */
+@media (min-width: 55rem) and (max-width: 75rem) { .plan-tagline { min-height: 4.35em; } }
+.plan .price { margin: .5rem 0; }
+.plan .price strong { font-size: 2.6rem; line-height: 1.15; }
+.plan .price-note { margin: -.5rem 0 0; }
+@media (min-width: 40.01rem) { .plan .price-note { min-height: 3em; line-height: 1.5; } } /* two lines on every card, so the buttons stay in a row */
+.plan > .button, .plan > button { margin: .35rem 0 .75rem; } /* right under the price: the lists are long */
+.plan ul { list-style: none; display: grid; gap: .55rem; padding: 0; margin: 0; }
+.plan li { display: flex; gap: .65rem; align-items: flex-start; line-height: 1.4; }
+.plan li svg { flex: none; width: 1.25rem; height: 1.25rem; margin-top: .08em; color: var(--gold); }
+.plan-adds li svg { color: var(--up); }
 .plan-limits li { font-weight: 600; }
-.plan-plus { margin: .35rem 0 0; color: var(--muted); font-size: .9rem; }
-.plan-spacer { flex: 1; } /* pushes the button to the bottom, so the buttons line up across cards of different lengths */
+.plan-plus { margin: .75rem 0 .15rem; padding-top: 1rem; border-top: 1px solid #ffffff17; color: var(--muted); font-size: .9rem; }
 .plan-compare-section { margin-top: 2rem; }
 .plan-compare-details { margin-top: 1.25rem; }
-.plan-compare-details summary { cursor: pointer; font-weight: 600; color: var(--gold-hi); }
+.plan-compare-details summary { display: flex; align-items: center; justify-content: center; gap: .4rem; width: max-content; max-width: 100%; margin: 0 auto; padding: .6rem 1.1rem;
+  border: 1px solid var(--line); border-radius: .5rem; list-style: none; cursor: pointer; font-weight: 600; color: var(--gold-hi); }
+.plan-compare-details summary::-webkit-details-marker { display: none; }
+.plan-compare-details summary:hover { border-color: var(--gold); }
+.plan-compare-details summary svg { width: 1.25rem; height: 1.25rem; transition: transform .15s ease; }
+.plan-compare-details[open] summary svg { transform: rotate(180deg); }
+.plan-compare-close { display: block; margin: 1rem auto 0; }
+@media (prefers-reduced-motion: reduce) { .plan-compare-details summary svg { transition: none; } }
 .plan-compare-details[open] summary { margin-bottom: 1rem; }
-.plan-compare-wrap { border: 1px solid var(--line); border-radius: .75rem; background: linear-gradient(180deg, #0f2744cc, #0b1f38cc); }
+.plan-compare-wrap { overflow: visible; border: 1px solid var(--line); border-radius: .75rem; background: linear-gradient(180deg, #0f2744cc, #0b1f38cc); }
 .plan-compare { font-size: .95rem; }
-.plan-compare thead th { text-transform: none; letter-spacing: 0; font-size: 1rem; color: var(--text); }
+.plan-compare thead th { text-transform: none; letter-spacing: 0; font-size: 1.05rem; color: var(--text); }
+.plan-compare thead th, .plan-compare thead td { position: sticky; top: 0; z-index: 1; background: #0f2744; } /* the plan names stay in view down the long table */
+.plan-compare thead td { border-bottom: 1px solid var(--line); }
+.plan-compare thead :first-child { border-top-left-radius: .75rem; }
+.plan-compare thead :last-child { border-top-right-radius: .75rem; }
+.plan-compare .plan-compare-pro { background: #e8b95e0f; }
+.plan-compare thead .plan-compare-pro { background: #1c2f46; color: var(--gold-hi); }
+.plan-yes svg, .plan-no svg { display: inline-block; vertical-align: middle; width: 1.3rem; height: 1.3rem; }
+.plan-yes svg { color: var(--up); }
+.plan-no svg { color: var(--muted); opacity: .7; }
 .plan-compare tbody th { color: var(--text); font-size: inherit; font-weight: 400; text-transform: none; letter-spacing: 0; border-bottom-color: #ffffff17; }
 .plan-compare td { text-align: center; font-variant-numeric: tabular-nums; }
 .plan-compare thead th { text-align: center; }
-.plan-compare tr.plan-compare-group th { color: var(--gold-hi); font-size: .78rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; padding-top: 1.1rem; }
-.plan-included { margin-top: 0; }
-.plan-included h3 { margin: 0 0 .5rem; font-size: 1.1rem; }
-.plan-included ul { margin: 0; padding-left: 1.1rem; columns: 2 18rem; column-gap: 2rem; }
-.plan-included li { break-inside: avoid; margin-bottom: .35rem; }
-@media (max-width: 40rem) { .plan-compare { font-size: .85rem; } .plan-compare th, .plan-compare td { padding: .55rem .4rem; } }
+.plan-compare tr.plan-compare-group th { color: var(--gold-hi); font-family: var(--font-display); font-size: 1.05rem; font-weight: 600; padding-top: 1.4rem; }
+.plan-included { padding: 1.5rem; border: 1px solid var(--line); border-radius: .75rem; }
+.plan-included h3 { margin: 0 0 1rem; font-size: 1.2rem; }
+.plan-included ul { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: 1rem 2rem; margin: 0; padding: 0; }
+.plan-included li { display: flex; gap: .75rem; align-items: flex-start; line-height: 1.4; }
+.plan-included svg { flex: none; width: 1.5rem; height: 1.5rem; color: var(--gold); }
+@media (max-width: 40rem) {
+  .plan ul { gap: .4rem; }
+  .plan-tagline { min-height: 0; }
+  .plan-included { padding: 1.1rem; }
+  .plan-included ul { gap: .7rem; }
+  .plan-included svg { width: 1.3rem; height: 1.3rem; }
+  .plan-compare { font-size: .85rem; table-layout: fixed; }
+  .plan-compare th, .plan-compare td { padding: .55rem .3rem; }
+  .plan-compare thead td { width: 34%; }
+  .plan-compare thead th { font-size: .95rem; }
+}
+@media (max-width: 22rem) { .plan-compare { font-size: .78rem; } }
 .landing .hint { opacity: .8; }
 .landing-footer { padding-top: 3rem; padding-bottom: 1.5rem; border-top: 1px solid var(--line); margin-top: 2rem; background: transparent; color: inherit; }
 .landing-footer aside p { max-width: 20rem; margin: .5rem 0 0; opacity: .8; }
