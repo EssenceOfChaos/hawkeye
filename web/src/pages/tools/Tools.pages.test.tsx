@@ -77,10 +77,21 @@ describe('ToolsIndexPage', () => {
 describe('UptimeSlaCalculatorPage', () => {
   it('shows what 99.9% allows, with no input needed', () => {
     renderPage(<UptimeSlaCalculatorPage />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Uptime SLA Calculator' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Uptime Calculator: How Much Downtime Does Your SLA Allow?' })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'Downtime allowed by an uptime SLA', 'Calculate your uptime from downtime', 'Downtime for three, four and five nines', 'How to calculate uptime', 'What is an uptime SLA?', 'Know your real uptime',
+    ])
     const month = screen.getByText('Per month', { selector: 'dt' }).parentElement!
     expect(within(month).getByText('43 m 48 s')).toBeInTheDocument()
     expect(within(screen.getByText('Per year', { selector: 'dt' }).parentElement!).getByText('8 h 45 m 36 s')).toBeInTheDocument()
+  })
+
+  it('says what three, four and five nines allow', () => {
+    renderPage(<UptimeSlaCalculatorPage />)
+    const text = (name: string) => screen.getByRole('heading', { level: 3, name }).nextElementSibling!.textContent
+    expect(text('Three nines (99.9%)')).toMatch(/43 m 48 s a month, or 8 h 45 m 36 s a year/)
+    expect(text('Four nines (99.99%)')).toMatch(/4 m 23 s a month, or 52 m 34 s a year/)
+    expect(text('Five nines (99.999%)')).toMatch(/26\.3 s a month, or 5 m 15 s a year/)
   })
 
   it('updates for a new target, and refuses one that is not a percentage', async () => {
