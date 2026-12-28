@@ -8,6 +8,7 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
   the FAQ, the docs or the feature's own page. Draft the short version first and cut any sentence that only adds detail.
 - The home page has six feature cards and ten FAQ questions, and stays there (`src/pages/LandingPage.test.tsx` checks). A new feature is a line in one of
   the six groups (four lines at most); a new question replaces one. Anything cut must still be answered in the docs.
+- Each home page feature card ends with one link to the page that says more, and an FAQ answer is paragraphs of at most 50 words (a `\n` in the text starts one).
 
 ## Motion on public pages
 

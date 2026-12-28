@@ -9,7 +9,7 @@ describe('renderPublicPage', () => {
     const html = await renderPublicPage('/')
     expect(html).toMatch(/<h1[\s>]/)
     expect(html).toContain('Cron job monitoring')
-    expect(html).toContain('Frequently asked questions')
+    expect(html).toContain('Website monitoring questions, answered')
     expect(html).toContain('href="/privacy"')
     expect(html).toContain('href="/terms"')
   })

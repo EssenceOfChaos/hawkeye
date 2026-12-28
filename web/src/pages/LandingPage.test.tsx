@@ -2,6 +2,8 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../AuthProvider'
+import { STATUS_URL } from '../brand'
+import { PAGES } from '../seo'
 import { LandingPage } from './LandingPage'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -89,8 +91,8 @@ describe('LandingPage', () => {
 
   it('sets up in three steps, with importing an API as another way to do the first', () => {
     renderLanding(() => json(200, { plans: [] }))
-    const steps = within(screen.getByRole('heading', { name: 'Up and running in a few clicks.' }).closest('section')!).getAllByRole('listitem')
-    expect(steps.map((s) => within(s).getByRole('heading').textContent)).toEqual(['01 Enter your domain', '02 Get notified when something changes', '03 Investigate and move forward'])
+    const steps = within(screen.getByRole('heading', { name: 'Start monitoring your website in a few clicks.' }).closest('section')!).getAllByRole('listitem')
+    expect(steps.map((s) => within(s).getByRole('heading').textContent)).toEqual(['01 Enter your domain', '02 Choose where alerts go', '03 Get back to work'])
     expect(steps[0]).toHaveTextContent(/OpenAPI, Swagger or Postman/)
   })
 
@@ -175,7 +177,7 @@ describe('LandingPage', () => {
   it('answers ten questions, and points to the docs and a person for the rest', () => {
     const { container } = renderLanding(() => json(200, { plans: [{ code: 'pro', max_regions: 3, max_private_locations: 1 }] }))
     expect(container.querySelectorAll('.faq details')).toHaveLength(10)
-    const section = screen.getByRole('heading', { name: 'Frequently asked questions' }).closest('section')!
+    const section = screen.getByRole('heading', { name: 'Website monitoring questions, answered' }).closest('section')!
     expect(within(section).getByRole('link', { name: 'docs' })).toHaveAttribute('href', '/docs')
     expect(within(section).getByRole('link', { name: 'ask us' })).toHaveAttribute('href', '/contact')
   })
@@ -259,7 +261,7 @@ describe('LandingPage', () => {
   it('shows what is coming after the plans, so nobody reads it as part of them', () => {
     renderLanding(() => json(200, { plans: [] }))
     const order = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
-    expect(order.indexOf('Coming soon')).toBe(order.indexOf('Simple plans. Clear visibility.') + 1)
+    expect(order.indexOf('Coming soon')).toBe(order.indexOf('Free website monitoring, with room to grow.') + 1)
   })
 
   it('ends with Scout and a way to start', () => {
@@ -281,7 +283,7 @@ describe('LandingPage', () => {
   it('puts the no-false-alarms message and the early warnings in one section above the feature list, each something HawkEye really does', () => {
     renderLanding(() => json(200, { plans: [] }))
     const heading = screen.getByRole('heading', { name: 'Fewer false alarms. Earlier warnings.' })
-    const features = screen.getByRole('heading', { name: 'Everything you need to keep watch.' })
+    const features = screen.getByRole('heading', { name: 'Website monitoring, and everything behind it.' })
     expect(heading.compareDocumentPosition(features) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const section = heading.closest('section')!
     expect(within(section).getByRole('heading', { name: 'A failed check is not an incident' })).toBeInTheDocument()
@@ -367,5 +369,31 @@ describe('LandingPage', () => {
       expect(img).toHaveAttribute('height') // reserved space, so the page does not jump while they load
       expect(img).toHaveAttribute('loading', 'lazy')
     })
+  })
+
+  it('leads from each feature card to the page that says more', () => {
+    const { container } = renderLanding((url) => (url.includes('/plans') ? json(200, { plans: [] }) : json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })))
+    const links = [...container.querySelectorAll('.feature-groups > li')].map((card) => within(card as HTMLElement).getByRole('link').getAttribute('href'))
+    expect(links).toEqual(['/docs/api-workflows', '/cron-job-monitoring', '/docs/dns-monitoring', '/docs/alerts', STATUS_URL, '/docs/claude'])
+  })
+
+  it('links to the free tools, the comparisons and the guides for moving monitors over', () => {
+    renderLanding((url) => (url.includes('/plans') ? json(200, { plans: [] }) : json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })))
+    const tools = screen.getByRole('heading', { name: 'Check one thing now, free' }).parentElement!
+    const toolLinks = within(tools).getAllByRole('link').map((l) => l.getAttribute('href'))
+    expect(toolLinks.at(-1)).toBe('/tools')
+    expect(toolLinks).toHaveLength(7)
+    for (const href of toolLinks) expect(PAGES.find((p) => p.path === href)?.index).toBe(true)
+    const compare = screen.getByRole('heading', { name: 'Compare website monitoring tools' }).parentElement!
+    expect(within(compare).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/compare', '/docs/move-from-uptimerobot', '/docs/move-from-checkly'])
+  })
+
+  it('keeps every setup step, FAQ paragraph and security point short enough to scan', () => {
+    const { container } = renderLanding((url) => (url.includes('/plans') ? json(200, { plans: [] }) : json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })))
+    const words = (e: Element) => e.textContent!.trim().split(/\s+/).length
+    for (const p of container.querySelectorAll('.steps p')) expect(words(p), p.textContent!).toBeLessThanOrEqual(20)
+    for (const p of container.querySelectorAll('.faq p')) expect(words(p), p.textContent!).toBeLessThanOrEqual(50)
+    const safe = screen.getByRole('heading', { name: 'Built to be safe' }).closest('section')!
+    expect(within(safe).getAllByRole('listitem')).toHaveLength(4)
   })
 })
