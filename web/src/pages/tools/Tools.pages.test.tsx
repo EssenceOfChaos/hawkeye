@@ -384,6 +384,23 @@ describe('WebsiteStatusPage', () => {
     expect(trackEvent).toHaveBeenCalledWith('tool_result', { tool: 'is-website-down', status: 'up' }) // never the domain
   })
 
+  it('shows a result marked as a sample until a check starts', () => {
+    renderPage(<WebsiteStatusPage />)
+    const sample = screen.getByRole('figure', { name: /^Sample/ })
+    expect(within(sample).getByText('yoursite.example is up')).toBeInTheDocument()
+    expect(within(sample).queryByRole('heading')).not.toBeInTheDocument()
+    expect(within(sample).queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('lists how far the request got, and reads out only the outcome', async () => {
+    stubSite(ok({ host: 'example.com', url: 'https://example.com/', checked_at: site.checked_at, verdict: 'down', reason: 'connect' }))
+    await checkSite()
+    const steps = within(await screen.findByRole('list', { name: 'How far the request got' })).getAllByRole('listitem').map((li) => li.textContent)
+    expect(steps).toEqual(['✔Name found · Good', '✖Connected · Problem', '•Secure connection · Not reached', '•Page answered · Not reached'])
+    expect(screen.getByRole('status')).toHaveTextContent(/^example\.com is not accepting connections$/)
+    expect(screen.queryByRole('figure')).not.toBeInTheDocument()
+  })
+
   it('shows where a redirect ended', async () => {
     stubSite(ok({ ...site, final_url: 'https://www.example.com/home' }))
     await checkSite()
@@ -571,6 +588,16 @@ describe('DomainExpiryPage', () => {
     expect(screen.getByRole('heading', { name: 'Get warned before a domain expires' })).toBeInTheDocument()
   })
 
+  it('shows a result marked as a sample until a check starts', () => {
+    renderPage(<DomainExpiryPage />)
+    const sample = screen.getByRole('figure', { name: /^Sample/ })
+    expect(within(sample).getByText('243 days left.')).toBeInTheDocument()
+    expect(within(sample).getByText('Example Registrar')).toBeInTheDocument()
+    expect(within(sample).getByText('ns1.yoursite.example')).toBeInTheDocument()
+    expect(within(sample).queryByRole('heading')).not.toBeInTheDocument()
+    expect(within(sample).queryByRole('link')).not.toBeInTheDocument()
+  })
+
   it('shows the registration, explains status codes and says which domain a subdomain belongs to', async () => {
     const calls = stubDomain(ok(domainReport))
     await checkDomain()
@@ -578,6 +605,9 @@ describe('DomainExpiryPage', () => {
     expect(screen.getByText('240 days left.')).toBeInTheDocument()
     expect(screen.getByText(/so this is example\.co\.uk’s registration/)).toBeInTheDocument()
     expect(screen.getByText('Example Registrar, Inc.')).toBeInTheDocument()
+    const dates = within(screen.getByRole('list', { name: 'Dates' })).getAllByRole('listitem').map((li) => li.textContent)
+    expect(dates).toEqual(['RegisteredAug 14, 1995', 'Last changedAug 14, 2026', 'CheckedDec 15, 2026', 'ExpiresAug 13, 2027'])
+    expect(screen.getByRole('status')).toHaveTextContent(/^example\.co\.uk is registered until August 13, 2027$/)
     expect(screen.getByText('ns2.example.net')).toBeInTheDocument()
     expect(screen.getByText('Signed')).toBeInTheDocument()
     expect(screen.getByText(/Transfer lock: the domain cannot be moved/)).toBeInTheDocument()
@@ -774,6 +804,14 @@ describe('WebsiteAuditPage', () => {
     expect(screen.getByRole('heading', { name: 'Get told when any of this changes' })).toBeInTheDocument()
   })
 
+  it('shows a result marked as a sample until a check starts', () => {
+    renderPage(<WebsiteAuditPage />)
+    const sample = screen.getByRole('figure', { name: /^Sample/ })
+    expect(within(sample).getByText('yoursite.example: 3 of 5 checks look good')).toBeInTheDocument()
+    expect(within(sample).queryByRole('heading')).not.toBeInTheDocument()
+    expect(within(sample).queryByRole('link')).not.toBeInTheDocument()
+  })
+
   it('runs all five checks, sums each up and links to its full report', async () => {
     const calls = stubAudit({
       '/tools/site-check': ok(site),
@@ -790,6 +828,10 @@ describe('WebsiteAuditPage', () => {
     expect(screen.getByRole('heading', { name: /^DNS: Resolves/ })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /^Security headers: Grade C/ })).toBeInTheDocument()
     expect(screen.getByText('IPv4 addresses, no IPv6. DNSSEC signed.')).toBeInTheDocument()
+    const parts = [...document.querySelectorAll('.audit-parts h3')].map((h) => /^[^:]+/.exec(h.textContent!)![0])
+    expect(parts).toEqual(['SSL certificate', 'Security headers', 'Website status', 'Domain registration', 'DNS']) // what needs attention first
+    expect([...document.querySelectorAll('.score-bar span')].map((e) => e.className)).toEqual(['score-warn', 'score-warn', 'score-good', 'score-good', 'score-good']) // the same order
+    expect(screen.getByRole('status')).toHaveTextContent(/^example\.com: 3 of 5 checks look good$/)
     expect(screen.getByRole('link', { name: 'Full report: SSL certificate' }))
       .toHaveAttribute('href', '/tools/ssl-certificate-checker?host=https%3A%2F%2Fexample.com%2Faccount')
     for (const path of ['site-check', 'ssl-check', 'domain-check', 'dns-lookup', 'header-check']) {

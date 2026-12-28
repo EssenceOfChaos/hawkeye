@@ -1,6 +1,8 @@
-import type { HeaderFinding, HeaderReport, SslReport } from '../api'
+import type { DnsReport, DomainReport, HeaderFinding, HeaderReport, SiteReport, SslReport } from '../api'
+import { dnsVerdict, domainVerdict, headerVerdict, siteVerdict, sslVerdict } from './audit'
+import type { Outcome, Outcomes } from './useSiteAudit'
 
-// What the SSL and security headers checkers show before a check, drawn by the same code as a real report. The site is made up.
+// What the free checkers show before a check, drawn by the same code as a real report. The site is made up.
 
 const HOST = 'yoursite.example'
 
@@ -23,4 +25,31 @@ export const SAMPLE_HEADERS: HeaderReport = {
     graded('referrer_policy', 'Referrer-Policy', 'pass'),
     graded('permissions_policy', 'Permissions-Policy', 'fail'),
   ],
+}
+
+export const SAMPLE_SITE: SiteReport = {
+  host: HOST, url: `https://${HOST}/`, checked_at: '2026-12-10T12:00:00Z', verdict: 'up', reason: 'ok', status_code: 200, response_time_ms: 420, speed: 'fast',
+}
+
+export const SAMPLE_DOMAIN: DomainReport = {
+  domain: HOST, checked_at: '2026-12-10T12:00:00Z', source: 'rdap', status: 'valid', created_at: '2019-08-10T12:00:00Z', updated_at: '2026-08-02T12:00:00Z',
+  expires_at: '2027-08-10T12:00:00Z', days_remaining: 243, registrar: 'Example Registrar', registry_status: [], nameservers: [`ns1.${HOST}`, `ns2.${HOST}`], dnssec: true,
+}
+
+const SAMPLE_DNS: DnsReport = {
+  host: HOST, checked_at: '2026-12-10T12:00:00Z', resolvers: [], dnssec: true,
+  sections: [{ type: 'A', records: [{ value: '192.0.2.10', ttl: 300 }] }, { type: 'AAAA', records: [{ value: '2001:db8::10', ttl: 300 }] }],
+}
+
+const done = (verdict: Extract<Outcome, { state: 'done' }>['verdict']): Outcome => ({ state: 'done', verdict, host: HOST })
+/** The audit of the same site, with a certificate that is about to expire. */
+export const SAMPLE_AUDIT: { host: string; outcomes: Outcomes } = {
+  host: HOST,
+  outcomes: {
+    site: done(siteVerdict(SAMPLE_SITE)),
+    ssl: done(sslVerdict({ ...SAMPLE_CERTIFICATE, status: 'expiring', days_remaining: 12 })),
+    domain: done(domainVerdict(SAMPLE_DOMAIN)),
+    dns: done(dnsVerdict(SAMPLE_DNS)),
+    headers: done(headerVerdict(SAMPLE_HEADERS)),
+  },
 }

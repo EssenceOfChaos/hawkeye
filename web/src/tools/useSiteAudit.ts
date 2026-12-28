@@ -19,6 +19,13 @@ type Key = (typeof AUDIT_PARTS)[number]['key']
 /** `missing`: the website check found that the name doesn't resolve. */
 export type Outcome = { state: 'loading' } | { state: 'done'; verdict: Verdict; host: string; missing?: boolean } | { state: 'error'; message: string; code?: string }
 
+export type Outcomes = Partial<Record<Key, Outcome>>
+
+const RANK = { bad: 0, warn: 1, error: 2, none: 3, good: 4 }
+const rank = (o?: Outcome) => (o?.state === 'done' ? RANK[o.verdict.tone] : RANK.error)
+/** The parts of a finished audit, the ones that need attention first. */
+export const attentionFirst = (outcomes: Outcomes) => [...AUDIT_PARTS].sort((a, b) => rank(outcomes[a.key]) - rank(outcomes[b.key]))
+
 function failureText(err: unknown): { message: string; code?: string } {
   if (err instanceof ApiError) return { message: err.message, code: err.code }
   return { message: 'We could not reach the checker. Check your connection and try again.' }
@@ -28,7 +35,7 @@ function failureText(err: unknown): { message: string; code?: string } {
  * The one message to show instead of five lines, when every part failed for the same reason: the same error from all five (a typo, a
  * private address), or a name that doesn't exist (DNS says so and nothing else found it either).
  */
-function oneFailure(outcomes: Partial<Record<Key, Outcome>>, host: string): string | null {
+function oneFailure(outcomes: Outcomes, host: string): string | null {
   const all = AUDIT_PARTS.map((p) => outcomes[p.key])
   const errors = all.filter((o): o is Extract<Outcome, { state: 'error' }> => o?.state === 'error')
   if (errors.length === AUDIT_PARTS.length && errors.every((e) => e.code === errors[0].code)) return errors[0].message
@@ -46,7 +53,7 @@ const passes = (o: Outcome) => o.state === 'done' && (o.verdict.tone === 'good' 
 /** Runs the website audit and follows its answers, for the audit page and the home page. `tool` names it in analytics, which never get the site. */
 export function useSiteAudit(tool: string) {
   const [checked, setChecked] = useState('')
-  const [outcomes, setOutcomes] = useState<Partial<Record<Key, Outcome>>>({})
+  const [outcomes, setOutcomes] = useState<Outcomes>({})
   const run = useRef(0)
 
   const started = Object.keys(outcomes).length > 0
