@@ -1612,7 +1612,6 @@ main.auth .card p a { font-weight: 600; }
 /* Wide enough that a one-sentence note fits on one line on a wide screen (at 46rem several ended with one word on a line of its own), and when
    one wraps, `pretty` keeps a lone word off the last line. */
 .about .section > p, .about-lede, .about-note { max-width: 54rem; text-wrap: pretty; }
-.about-prose p { font-size: 1.05rem; line-height: 1.65; }
 .about-note { margin-top: 1.5rem; color: var(--muted); }
 .about .features.about-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .about-tech img { display: block; }
@@ -1620,7 +1619,15 @@ main.auth .card p a { font-weight: 600; }
 .about-panel { background: linear-gradient(180deg, #0f2744cc, #0b1f38cc); border: 1px solid var(--line); border-radius: .75rem; padding: clamp(1.25rem, 3vw, 2rem); }
 .about-panel h3 { font-size: 1.3rem; margin: 0 0 .75rem; text-wrap: balance; }
 .about-panel h4 { font-size: 1rem; margin: 1.25rem 0 .5rem; }
-.about-list { padding-left: 1.1rem; margin: 0 0 1rem; display: grid; gap: .5rem; }
+.about-points { list-style: none; display: grid; gap: 1rem; margin: 1.25rem 0 0; padding: 0; }
+.about-points li { display: flex; gap: .8rem; align-items: flex-start; }
+.about-points svg { flex: none; width: 1.5rem; height: 1.5rem; color: var(--gold); }
+.about-points h4 { margin: 0 0 .15rem; }
+.about-points p, .about .about-check { margin: 0; }
+.about .about-check { margin-top: .6rem; }
+.about-panel-more { margin: 1.25rem 0 0; }
+.about .compare-picks.about-proof { margin-top: .85rem; }
+.about-proof svg { color: var(--up); }
 /* A small picture of the flow: what goes in, and the checks that come out. Text only, hidden from screen readers (the copy around it says the same). */
 .about-flow { display: flex; flex-direction: column; align-items: flex-start; gap: .35rem; margin: 1.25rem 0; padding: 1rem 1.1rem; border: 1px solid var(--line); border-radius: .6rem; background: #061222; }
 .about-flow-input { padding: .3rem .7rem; border: 1px solid var(--gold-lo); border-radius: 999px; color: var(--gold-hi); font-size: .9rem; }

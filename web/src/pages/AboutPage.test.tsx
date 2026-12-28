@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../AuthProvider'
+import { STATUS_URL } from '../brand'
 import { AboutPage } from './AboutPage'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -57,8 +58,8 @@ describe('AboutPage', () => {
   it('describes what setup from a domain really looks for, and the OpenAPI and Postman import', () => {
     renderPage(anonymous)
     const setup = screen.getByRole('heading', { name: 'Set up from your domain' }).closest('article')!
-    for (const found of ['Your website:', 'Health and API endpoints:', 'SSL certificates and domains:', 'Mail (MX) records:']) {
-      expect(within(setup).getByText(found)).toBeInTheDocument()
+    for (const found of ['Your website', 'Health and API endpoints', 'SSL certificates and domains', 'Mail (MX) records']) {
+      expect(within(setup).getByRole('heading', { name: found })).toBeInTheDocument()
     }
     // Discovery suggests MX records only; it does not look at A or CNAME records.
     expect(setup).not.toHaveTextContent(/CNAME|\bA records?\b/)
@@ -93,5 +94,40 @@ describe('AboutPage', () => {
     expect(within(company).getByRole('link', { name: 'About us' })).toHaveAttribute('href', '/about')
     const product = within(screen.getByRole('contentinfo')).getByRole('navigation', { name: 'Product' })
     expect(within(product).getByRole('link', { name: 'Pricing' })).toHaveAttribute('href', '/pricing')
+  })
+
+  it('backs every commitment with something the visitor can open and check', () => {
+    renderPage(anonymous)
+    const commitments = screen.getByRole('heading', { name: 'Always watching. Always improving.' }).closest('section')!
+    const cards = within(commitments).getAllByRole('listitem')
+    expect(cards).toHaveLength(6)
+    const links = cards.map((c) => within(c).getByRole('link').getAttribute('href'))
+    expect(links).toEqual([STATUS_URL, 'https://github.com/EssenceOfChaos/hawkeye', '/compare', '/pricing', '/privacy', '/contact'])
+  })
+
+  it('shows what each principle means in the product, not only what we believe', () => {
+    renderPage(anonymous)
+    const principles = screen.getByRole('heading', { name: 'Three principles. Everything we build.' }).closest('section')!
+    for (const card of ['Simple', 'Effective', 'Secure'].map((name) => within(principles).getByRole('heading', { name }).closest('li')!)) {
+      const proof = within(card).getAllByRole('listitem')
+      expect(proof).toHaveLength(3)
+      for (const li of proof) expect(li.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    }
+  })
+
+  it('keeps every paragraph and card short enough to scan', () => {
+    const { container } = renderPage(anonymous)
+    for (const p of container.querySelectorAll('main p, main li')) {
+      if (p.querySelector('p, li')) continue
+      expect(p.textContent!.trim().split(/\s+/).length, p.textContent!).toBeLessThanOrEqual(35)
+    }
+  })
+
+  it('reads the hero’s rotating line to screen readers as one sentence', () => {
+    const { container } = renderPage(anonymous)
+    const line = container.querySelector('.scramble-line')!
+    expect(line.querySelector('.sr-only')).toHaveTextContent(/^HawkEye .+\.$/)
+    expect(line.querySelector('.scramble')!.closest('[aria-hidden="true"]')).not.toBeNull()
+    expect(line.querySelector('.scramble')!.textContent).not.toBe('')
   })
 })
