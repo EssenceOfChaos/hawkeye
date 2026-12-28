@@ -64,7 +64,8 @@ two can't disagree.
 - **Copy** copies the expression and says so. It is disabled while the expression is invalid.
 
 **Uneven steps.** A minute step that doesn't divide 60 is described by its minutes ("At 0 and 45 minutes past the hour"). An hour step that doesn't divide
-24 is described with where it starts and ends. Both get a note that steps start again each hour or day, so the last gap is shorter.
+24 is described with where it starts and ends. Both get a note that steps count from the start of the hour or day, so the gap isn't
+steady. The note says nothing about the last gap: it depends on which hours and days run.
 
 **Copy that changes.** Page title, description, heading, structured data and share image; the tools list; the cron docs article's link; `llms.txt`;
 `docs/architecture.md`; the README's list of free tools, which leaves this one out today. The address, the analytics tool name and the Caddy route stay.

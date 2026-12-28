@@ -286,10 +286,11 @@ function everyStep(f: Field, min: number, max: number): number {
   return f.parts.length === 1 && p.step > 1 && p.start === min && p.end === max ? p.step : 0
 }
 
-/** The step of a minute or hour field that is a steady "every n": it divides the hour or day, so the gap never changes. Else 0. */
+/** The step of a minute or hour field that is a steady "every n": it divides the hour or day, so the gap never changes. Else 0,
+ * also for a step so long that the field has only its first value. */
 function evenStep(f: Field, max: 59 | 23): number {
   const step = everyStep(f, 0, max)
-  return step && (max + 1) % step === 0 ? step : 0
+  return f.values.length > 1 && (max + 1) % step === 0 ? step : 0
 }
 
 /** Whether a field steps unevenly: `0-59/45` runs at :00 and :45, then starts again. */
@@ -347,7 +348,7 @@ function timeText(c: Cron): { text: string; fixed: boolean } {
   if (H.parts.length === 1 && H.parts[0].step === 1 && !H.parts[0].star) {
     return { text: `${minutes}, from ${clock(H.parts[0].start, M.values[0])} through ${clock(H.parts[0].end, lastMinute)}`, fixed: false }
   }
-  if (H.parts.length === 1 && H.parts[0].step > 1) {
+  if (H.parts.length === 1 && H.parts[0].step > 1 && H.values.length > 1) {
     return { text: `${minutes}, every ${H.parts[0].step} hours from ${hourName(H.values[0])} through ${hourName(H.values[H.values.length - 1])}`, fixed: false }
   }
   const hours = H.values.map(hourName)
@@ -401,10 +402,10 @@ export function explain(c: Cron): Explanation {
   }
   const { minute, hour } = c.fields
   if (uneven(minute, 59)) {
-    notes.push(`Steps start again each hour, so this isn’t a steady every ${minute.parts[0].step} minutes: the last gap in each hour is shorter.`)
+    notes.push(`Steps count from the start of each hour, so this isn’t a steady every ${minute.parts[0].step} minutes.`)
   }
   if (uneven(hour, 23)) {
-    notes.push(`Steps start again each day, so this isn’t a steady every ${hour.parts[0].step} hours: the last gap in each day is shorter.`)
+    notes.push(`Steps count from midnight each day, so this isn’t a steady every ${hour.parts[0].step} hours.`)
   }
   return { sentence, notes }
 }
