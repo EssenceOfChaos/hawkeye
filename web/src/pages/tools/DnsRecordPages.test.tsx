@@ -6,6 +6,7 @@ import { AuthProvider } from '../../AuthProvider'
 import { trackEvent } from '../../analytics'
 import { dnsReport } from '../../tools/dnsReportFixture'
 import { CnameLookupPage } from './CnameLookupPage'
+import { TxtLookupPage } from './TxtLookupPage'
 
 vi.mock('../../analytics', () => ({ trackEvent: vi.fn(), trackPageView: vi.fn(), openCookieSettings: vi.fn(), initAnalytics: vi.fn(), analyticsEnabled: () => false, useConsent: () => ({}) }))
 
@@ -91,5 +92,114 @@ describe('CnameLookupPage', () => {
     await look('www.example.com')
     expect(await screen.findByText('The resolvers did not answer. Try again in a moment.')).toBeInTheDocument()
     expect(screen.queryByText(/has no CNAME/)).toBeNull()
+  })
+})
+
+describe('TxtLookupPage', () => {
+  const look = (host: string) => lookUp(<TxtLookupPage />, host, 'Look up TXT records')
+  const checkDmarc = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Check DMARC' }))
+  const spf = 'v=spf1 include:_spf.google.com ~all'
+
+  it('asks for a domain and says where the email records are', () => {
+    render(<MemoryRouter><AuthProvider><TxtLookupPage /></AuthProvider></MemoryRouter>)
+    expect(headings(1)).toEqual(['TXT Record Lookup: Check a Domain’s DNS TXT Records'])
+    expect(headings(2)).toEqual(['Look up TXT records', 'What is a TXT record?', 'Where to find SPF, DKIM and DMARC records', 'Get an alert when a TXT record changes'])
+    expect(asked).toEqual([])
+  })
+
+  it('lists each record with what it is for', async () => {
+    found('example.com', { SOA: ['ns1 h 1 2 3 4 5'], TXT: [spf, 'MS=ms12345678'] })
+    await look('example.com')
+    expect(await screen.findByRole('heading', { name: 'TXT records for example.com' })).toBeInTheDocument()
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['What it’s for', 'Value', 'TTL'])
+    expect(screen.getByRole('rowheader', { name: /^SPF/ })).toBeInTheDocument()
+    expect(screen.getByRole('rowheader', { name: /^Microsoft verification/ })).toBeInTheDocument()
+    expect(screen.getByText(spf)).toBeInTheDocument()
+    expect(screen.queryByText(/more than one SPF record/)).toBeNull()
+    expect(screen.queryByText(/Long records are cut/)).toBeNull()
+    expect(trackEvent).toHaveBeenCalledWith('tool_result', { tool: 'txt-record-lookup', status: 'found' })
+  })
+
+  it('warns about two SPF records', async () => {
+    found('example.com', { TXT: [spf, 'v=spf1 -all'] })
+    await look('example.com')
+    expect(await screen.findByText(/more than one SPF record/)).toBeInTheDocument()
+  })
+
+  it('says when there are none, but not when the resolvers didn’t answer', async () => {
+    found('example.com', {})
+    found('example.org', { TXT: 'failed' })
+    const user = await look('example.com')
+    expect(await screen.findByText('example.com has no TXT records')).toBeInTheDocument()
+    await user.clear(screen.getByLabelText('Domain'))
+    await user.type(screen.getByLabelText('Domain'), 'example.org')
+    await user.click(screen.getByRole('button', { name: 'Look up TXT records' }))
+    expect(await screen.findByText('The resolvers did not answer. Try again in a moment.')).toBeInTheDocument()
+    expect(screen.queryByText(/has no TXT records/)).toBeNull()
+  })
+
+  it('says when a long record is cut', async () => {
+    found('example.com', { TXT: ['x'.repeat(1024) + '…'] })
+    await look('example.com')
+    expect(await screen.findByText('Long records are cut to 1,024 characters here.')).toBeInTheDocument()
+  })
+
+  it('checks DMARC beside the first result', async () => {
+    found('example.com', { SOA: ['ns1 h 1 2 3 4 5'], TXT: [spf] })
+    found('_dmarc.example.com', { TXT: ['v=DMARC1; p=reject'] })
+    const user = await look('example.com')
+    await screen.findByText(spf)
+    await checkDmarc(user)
+    expect(await screen.findByText('v=DMARC1; p=reject')).toBeInTheDocument()
+    expect(asked).toEqual(['example.com', '_dmarc.example.com'])
+    expect(screen.getByText(spf)).toBeInTheDocument()
+    expect(screen.getByLabelText('Domain')).toHaveValue('example.com')
+    expect(vi.mocked(trackEvent).mock.calls.filter(([name]) => name === 'tool_result')).toHaveLength(1)
+  })
+
+  it.each([
+    ['the name doesn’t exist', () => {}],
+    ['a wildcard answers with something else', () => found('_dmarc.example.com', { TXT: ['hello world'] })],
+  ])('says there is no DMARC record when %s', async (_, prepare) => {
+    found('example.com', { SOA: ['ns1 h 1 2 3 4 5'], TXT: [spf] })
+    prepare()
+    const user = await look('example.com')
+    await screen.findByText(spf)
+    await checkDmarc(user)
+    expect(await screen.findByText(/No DMARC record at _dmarc\.example\.com/)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText(/main domain’s DMARC policy/)).toBeNull()
+  })
+
+  it.each([
+    ['its own records', { TXT: [spf] }],
+    ['an alias, whose target’s SOA record shows', { CNAME: ['example.net'], SOA: ['ns1 h 1 2 3 4 5'], TXT: [spf] }],
+  ])('says a subdomain with %s may be covered by its main domain', async (_, records) => {
+    found('shop.example.com', records)
+    const user = await look('shop.example.com')
+    await screen.findByText(spf)
+    await checkDmarc(user)
+    expect(await screen.findByText(/main domain’s DMARC policy may still apply/)).toBeInTheDocument()
+  })
+
+  it('doesn’t say there is no DMARC record when the check failed', async () => {
+    found('example.com', { TXT: [spf] })
+    answers['_dmarc.example.com'] = () => Promise.reject(new TypeError('offline'))
+    const user = await look('example.com')
+    await screen.findByText(spf)
+    await checkDmarc(user)
+    expect(await screen.findByText(/could not reach the lookup/)).toBeInTheDocument()
+    expect(screen.queryByText(/No DMARC record/)).toBeNull()
+    found('_dmarc.example.com', { TXT: 'failed' })
+    await checkDmarc(user)
+    expect(await screen.findByText('The resolvers did not answer. Try again in a moment.')).toBeInTheDocument()
+    expect(screen.queryByText(/No DMARC record/)).toBeNull()
+  })
+
+  it('doesn’t offer the DMARC check for a name that isn’t a website', async () => {
+    found('_dmarc.example.com', { TXT: ['v=DMARC1; p=reject'] })
+    await look('_dmarc.example.com')
+    expect(await screen.findByText('v=DMARC1; p=reject')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Check DMARC' })).toBeNull()
   })
 })

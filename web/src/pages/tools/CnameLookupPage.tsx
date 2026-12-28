@@ -85,7 +85,8 @@ export function CnameLookupPage() {
           <li><strong>The old answer hasn’t run out.</strong> Resolvers keep an answer for as long as its TTL says, including the answer that there was no record.</li>
         </ul>
         <p>
-          To see all of a name’s records, use the <Link to="/tools/dns-lookup">DNS Lookup</Link>.
+          To see all of a name’s records, use the <Link to="/tools/dns-lookup">DNS Lookup</Link>. For email and verification records, use the{' '}
+          <Link to="/tools/txt-record-lookup">TXT Record Lookup</Link>.
         </p>
       </section>
     </ToolShell>

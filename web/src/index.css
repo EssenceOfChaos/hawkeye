@@ -707,6 +707,9 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .dns-table { width: 100%; }
 .tool-table.dns-table td.dns-value { white-space: normal; overflow-wrap: anywhere; font-size: .9rem; }
 .tool-table.dns-table th[scope="row"], .tool-table.dns-table .num { vertical-align: top; }
+.tool-table.txt-table th[scope="row"] { white-space: normal; min-width: 13rem; }
+.txt-purpose { display: block; margin-top: .15rem; font-size: .85rem; font-weight: 400; color: var(--muted); }
+.txt-name { overflow-wrap: anywhere; }
 .dns-private { margin-left: .4rem; font-family: var(--font-body); font-size: .8rem; color: var(--warn); white-space: nowrap; }
 .dns-types { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: .6rem 1.5rem; }
 .dns-types dt { font-family: var(--font-mono); font-weight: 600; color: var(--gold-hi); }
