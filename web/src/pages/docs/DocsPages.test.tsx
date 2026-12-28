@@ -5,7 +5,8 @@ import { DNS_RECORD_TYPES } from '../../api'
 import { AuthProvider } from '../../AuthProvider'
 import { PAGES } from '../../seo'
 import { DocPage, DocsIndexPage } from './DocsPages'
-import { DOCS } from './docs'
+import { DOC_GROUPS, DOCS } from './docs'
+import { docSections } from './searchDocs'
 
 vi.mock('../../analytics', () => ({ trackEvent: vi.fn(), trackPageView: vi.fn(), openCookieSettings: vi.fn(), initAnalytics: vi.fn(), analyticsEnabled: () => false, useConsent: () => ({}) }))
 vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('{}', { status: 401, headers: { 'Content-Type': 'application/json' } }))))
@@ -13,9 +14,25 @@ vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('{}', { status: 
 const page = (node: React.ReactNode) => render(<MemoryRouter><AuthProvider>{node}</AuthProvider></MemoryRouter>)
 
 describe('docs', () => {
-  it('lists every article on the index', () => {
+  it('lists every article once on the index, under the menu’s groups', () => {
     page(<DocsIndexPage />)
-    for (const d of DOCS) expect(screen.getByRole('heading', { level: 2, name: d.title })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([...DOC_GROUPS, 'Can’t find an answer?'])
+    for (const group of DOC_GROUPS) {
+      const names = within(screen.getByRole('region', { name: group })).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+      expect(names).toEqual(DOCS.filter((d) => d.group === group).map((d) => d.title))
+    }
+    for (const d of DOCS) expect(screen.getByRole('link', { name: d.title })).toHaveAttribute('href', d.path)
+    expect(screen.queryByRole('navigation', { name: 'Documentation' })).not.toBeInTheDocument() // the page is the menu
+  })
+
+  it('links from the index to sections that exist, and names the setup steps as the article does', () => {
+    page(<DocsIndexPage />)
+    const sections = new Map(docSections().map((s) => [s.to, s.heading]))
+    const links = within(screen.getByRole('main')).getAllByRole('link').filter((l) => l.getAttribute('href')!.includes('#'))
+    expect(links.length).toBeGreaterThanOrEqual(10)
+    for (const l of links) expect(sections.has(l.getAttribute('href')!), l.getAttribute('href')!).toBe(true)
+    const steps = within(screen.getByRole('list', { name: 'Setup steps' })).getAllByRole('link')
+    expect(steps.map((l, i) => `${i + 1}. ${l.textContent}`)).toEqual([...sections].filter(([to, h]) => to.startsWith('/docs/getting-started#') && /^\d/.test(h!)).map(([, h]) => h))
   })
 
   it.each(DOCS.map((d) => d.path))('%s has a title and is indexed', (path) => {
