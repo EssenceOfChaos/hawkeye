@@ -1,68 +1,87 @@
+import { DocumentTextIcon, EnvelopeIcon, GlobeAltIcon, QuestionMarkCircleIcon, ServerStackIcon } from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
 import type { DnsReport } from '../../api'
-import { DnsLookupForm } from '../../components/DnsLookupForm'
+import { Appear } from '../../components/Appear'
+import { DnsLookupForm, DnsLookupResult } from '../../components/DnsLookupForm'
+import { ToolSample } from '../../components/ToolResult'
 import { ToolShell } from '../../components/ToolShell'
+import { DNS_GROUPS, groupRecords } from '../../tools/dnsGroups'
 import { ttlText } from '../../tools/dnsTtl'
+import { SAMPLE_DNS } from '../../tools/sampleChecks'
 import { useDnsLookup } from '../../tools/useDnsLookup'
 
-/** What each record type is for, in the order the lookup returns them. */
-const TYPES: { type: string; text: string }[] = [
-  { type: 'A', text: 'The IPv4 address the name points to: where browsers connect.' },
-  { type: 'AAAA', text: 'The IPv6 address the name points to.' },
-  { type: 'CNAME', text: 'An alias: this name takes its records from another name.' },
-  { type: 'MX', text: 'The servers that receive email for the domain, lowest number tried first.' },
-  { type: 'NS', text: 'The name servers that hold the domain’s records.' },
-  { type: 'TXT', text: 'Free text, used for email security (SPF, DKIM, DMARC) and to prove you own the domain.' },
-  { type: 'SOA', text: 'The zone’s primary name server, its contact, and its serial number and timers.' },
-  { type: 'CAA', text: 'Which certificate authorities may issue SSL certificates for the domain.' },
-]
+const ICONS: Record<string, typeof GlobeAltIcon> = { website: GlobeAltIcon, email: EnvelopeIcon, text: DocumentTextIcon, servers: ServerStackIcon }
+
+const titleOf = (r: DnsReport) => `DNS records for ${r.host}`
+
+/** Who answered and when, and the records by what they are for. */
+function Records({ r }: { r: DnsReport }) {
+  const groups = groupRecords(r)
+  return (
+    <>
+      <p className="hint">
+        Answered by {r.resolvers.join(' and ')} · {r.dnssec ? <span className="tool-pass">DNSSEC signed and validated</span> : 'Not validated with DNSSEC'} ·{' '}
+        {new Date(r.checked_at).toLocaleString()}
+      </p>
+      {groups.length === 0 ? (
+        <p>The domain exists, but it has none of these record types.</p>
+      ) : (
+        <table className="tool-table dns-table">
+          <thead>
+            <tr><th scope="col">Type</th><th scope="col">Value</th><th scope="col" className="num">TTL</th></tr>
+          </thead>
+          {groups.map((g) => {
+            const Icon = ICONS[g.key] ?? QuestionMarkCircleIcon
+            return (
+              <Appear as="tbody" key={g.key}>
+                <tr className="dns-group"><th scope="rowgroup" colSpan={3}><Icon aria-hidden="true" />{g.name}</th></tr>
+                {g.sections.flatMap((s) => [
+                  ...s.records.map((rec, i) => (
+                    <tr key={`${s.type}-${i}`}>
+                      <th scope="row">{s.type}</th>
+                      <td className="mono dns-value">
+                        {rec.value}
+                        {rec.private && <span className="dns-private"> private address</span>}
+                      </td>
+                      <td className="num" title={`${rec.ttl} seconds`}>{ttlText(rec.ttl)}</td>
+                    </tr>
+                  )),
+                  ...(s.more ? [<tr key={`${s.type}-more`}><th scope="row">{s.type}</th><td colSpan={2} className="hint">and {s.more} more</td></tr>] : []),
+                ])}
+              </Appear>
+            )
+          })}
+        </table>
+      )}
+    </>
+  )
+}
+
+const Sample = () => (
+  <ToolSample caption="Sample result for a made-up domain.">
+    <div className="card tool-report">
+      <p className="tool-sample-title">{titleOf(SAMPLE_DNS)}</p>
+      <Records r={SAMPLE_DNS} />
+    </div>
+  </ToolSample>
+)
 
 function Result({ r }: { r: DnsReport }) {
-  const found = r.sections.filter((s) => s.records.length > 0)
   const empty = r.sections.filter((s) => s.records.length === 0 && !s.failed).map((s) => s.type)
   const failed = r.sections.filter((s) => s.failed).map((s) => s.type)
   const alias = r.sections.find((s) => s.type === 'CNAME')?.records[0]?.value
   return (
     <section className="card tool-report" aria-labelledby="dns-result-h">
-      <h2 id="dns-result-h">DNS records for {r.host}</h2>
-      <p className="hint">
-        Answered by {r.resolvers.join(' and ')} · {r.dnssec ? <span className="tool-pass">DNSSEC signed and validated</span> : 'Not validated with DNSSEC'} ·{' '}
-        {new Date(r.checked_at).toLocaleString()}
-      </p>
+      <h2 id="dns-result-h">{titleOf(r)}</h2>
       {alias && (
         <p>
           <strong>{r.host}</strong> is an alias (CNAME) of <span className="mono">{alias}</span>, so the other records shown here are the ones the alias leads to.
         </p>
       )}
-      {found.length === 0 ? (
-        <p>The domain exists, but it has none of these record types.</p>
-      ) : (
-        <div className="table-wrap">
-          <table className="tool-table dns-table">
-            <thead>
-              <tr><th scope="col">Type</th><th scope="col">Value</th><th scope="col" className="num">TTL</th></tr>
-            </thead>
-            <tbody>
-              {found.flatMap((s) => [
-                ...s.records.map((rec, i) => (
-                  <tr key={`${s.type}-${i}`}>
-                    <th scope="row">{s.type}</th>
-                    <td className="mono dns-value">
-                      {rec.value}
-                      {rec.private && <span className="dns-private"> private address</span>}
-                    </td>
-                    <td className="num" title={`${rec.ttl} seconds`}>{ttlText(rec.ttl)}</td>
-                  </tr>
-                )),
-                ...(s.more ? [<tr key={`${s.type}-more`}><th scope="row">{s.type}</th><td colSpan={2} className="hint">and {s.more} more</td></tr>] : []),
-              ])}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <Records r={r} />
       {empty.length > 0 && <p className="hint">No records: {empty.join(', ')}.</p>}
       {failed.length > 0 && <p className="tool-warn">The resolvers did not answer for {failed.join(', ')}. Try again in a moment.</p>}
-      {found.some((s) => s.records.some((rec) => rec.private)) && (
+      {r.sections.some((s) => s.records.some((rec) => rec.private)) && (
         <p className="hint">
           A private address (such as 10.0.0.5) is published here, but only devices inside that network can reach it. From the internet, that name leads nowhere.
         </p>
@@ -82,11 +101,13 @@ export function DnsLookupPage() {
         heading: 'Get an alert when a record changes',
         text: 'HawkEye watches your DNS records and alerts you when one changes or disappears, with the record before and after. On every plan, including Free.',
       }}
+      form={<DnsLookupForm lookup={lookup} id="dns-form-h" heading="Look up DNS records" button="Look up records" hint="A domain or subdomain, for example example.com or _dmarc.example.com." />}
+      result={(
+        <DnsLookupResult lookup={lookup} sample={<Sample />} outcome={titleOf}>
+          {(r) => <Result r={r} />}
+        </DnsLookupResult>
+      )}
     >
-      <DnsLookupForm lookup={lookup} id="dns-form-h" heading="Look up DNS records" button="Look up records" hint="A domain or subdomain, for example example.com or _dmarc.example.com.">
-        {lookup.report && <Result r={lookup.report} />}
-      </DnsLookupForm>
-
       <section aria-labelledby="dns-what-h">
         <h2 id="dns-what-h">What is a DNS lookup?</h2>
         <p>
@@ -98,14 +119,22 @@ export function DnsLookupPage() {
 
       <section aria-labelledby="dns-help-h">
         <h2 id="dns-help-h">DNS record types and what they mean</h2>
-        <dl className="dns-types">
-          {TYPES.map((t) => (
-            <div key={t.type}>
-              <dt>{t.type}</dt>
-              <dd>{t.text}</dd>
-            </div>
-          ))}
-        </dl>
+        <ul className="tool-points tool-points-pairs">
+          {DNS_GROUPS.map((g) => {
+            const Icon = ICONS[g.key]
+            return (
+              <li key={g.key}>
+                <Icon aria-hidden="true" />
+                <div>
+                  <h3>{g.name}</h3>
+                  <dl className="dns-types">
+                    {g.types.map((t) => <div key={t.type}><dt>{t.type}</dt><dd>{t.text}</dd></div>)}
+                  </dl>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
         <p>
           To see where an alias leads, use the <Link to="/tools/cname-lookup">CNAME lookup</Link>. To see what each TXT record is for, including SPF, DKIM and
           DMARC, use the <Link to="/tools/txt-record-lookup">TXT record lookup</Link>.

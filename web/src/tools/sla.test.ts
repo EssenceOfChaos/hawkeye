@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allowedDowntimeSeconds, COMMON_TARGETS, formatDuration, parseNumber, uptimeFromDowntime } from './sla'
+import { allowedDowntimeSeconds, budgetLeft, COMMON_TARGETS, formatDuration, parseNumber, uptimeFromDowntime } from './sla'
 
 describe('allowedDowntimeSeconds', () => {
   it('matches the well-known figures for 99.9%', () => {
@@ -59,4 +59,15 @@ describe('parseNumber', () => {
   ])('reads %j', (text, n) => expect(parseNumber(text)).toBe(n))
 
   it.each(['', '  ', 'abc', '1e5', '12abc', '1.2.3', '--1', '$5', 'Infinity'])('rejects %j', (text) => expect(parseNumber(text)).toBeNull())
+})
+
+describe('budgetLeft', () => {
+  it('says how much of the allowed downtime is left, or how far over it is', () => {
+    expect(budgetLeft(99.9, 45 * 60, 'month')).toEqual({ met: false, seconds: expect.closeTo(72, 3) })
+    expect(budgetLeft(99.9, 10 * 60, 'month')).toEqual({ met: true, seconds: expect.closeTo(2028, 3) })
+  })
+
+  it('counts exactly the allowed downtime as met', () => {
+    expect(budgetLeft(99.9, 43.8 * 60, 'month')).toEqual({ met: true, seconds: 0 })
+  })
 })

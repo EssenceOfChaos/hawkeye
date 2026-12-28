@@ -1,11 +1,14 @@
 import { useState } from 'react'
+import { EnvelopeIcon, KeyIcon, ShieldCheckIcon } from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
 import type { DnsRecord, DnsReport } from '../../api'
 import { Alert } from '../../components/Alert'
-import { DnsLookupForm } from '../../components/DnsLookupForm'
+import { DnsLookupForm, DnsLookupResult } from '../../components/DnsLookupForm'
+import { ToolSample } from '../../components/ToolResult'
 import { ToolShell } from '../../components/ToolShell'
 import { hasServiceLabel } from '../../tools/cnameReport'
 import { ttlText } from '../../tools/dnsTtl'
+import { SAMPLE_DNS } from '../../tools/sampleChecks'
 import { dmarcIgnored, txtPurpose } from '../../tools/txtRecords'
 import { type LookupError, requestDns, section, useDnsLookup } from '../../tools/useDnsLookup'
 
@@ -18,26 +21,24 @@ const NoAnswer = () => <p className="tool-warn">The resolvers did not answer. Tr
 function Records({ host, records, more = 0 }: { host: string; records: DnsRecord[]; more?: number }) {
   return (
     <>
-      <div className="table-wrap">
-        <table className="tool-table dns-table txt-table">
-          <thead>
-            <tr><th scope="col">What it’s for</th><th scope="col">Value</th><th scope="col" className="num">TTL</th></tr>
-          </thead>
-          <tbody>
-            {records.map((rec, i) => {
-              const purpose = txtPurpose(rec.value, host)
-              return (
-                <tr key={i}>
-                  <th scope="row">{purpose.label}<span className="txt-purpose"> {purpose.text}</span></th>
-                  <td className="mono dns-value">{rec.value}</td>
-                  <td className="num" title={`${rec.ttl} seconds`}>{ttlText(rec.ttl)}</td>
-                </tr>
-              )
-            })}
-            {more > 0 && <tr><td colSpan={3} className="hint">and {more} more</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      <table className="tool-table dns-table txt-table">
+        <thead>
+          <tr><th scope="col">What it’s for</th><th scope="col">Value</th><th scope="col" className="num">TTL</th></tr>
+        </thead>
+        <tbody>
+          {records.map((rec, i) => {
+            const purpose = txtPurpose(rec.value, host)
+            return (
+              <tr key={i}>
+                <th scope="row">{purpose.label}<span className="txt-purpose"> {purpose.text}</span></th>
+                <td className="mono dns-value">{rec.value}</td>
+                <td className="num" title={`${rec.ttl} seconds`}>{ttlText(rec.ttl)}</td>
+              </tr>
+            )
+          })}
+          {more > 0 && <tr><td colSpan={3} className="hint">and {more} more</td></tr>}
+        </tbody>
+      </table>
       {records.some((rec) => dmarcIgnored(rec.value)) && (
         <p className="tool-warn">
           Mail servers ignore this DMARC record, because its version isn’t in capitals. It must start with <span className="mono">v=DMARC1</span>.
@@ -79,15 +80,32 @@ function DmarcCheck({ r }: { r: DnsReport }) {
     <>
       <p>The domain’s DMARC record is at a name of its own, <span className="mono txt-name">{name}</span>.</p>
       <p><button type="button" disabled={dmarc.state === 'busy'} onClick={() => void check()}>{dmarc.state === 'busy' ? 'Checking…' : 'Check DMARC'}</button></p>
-      {dmarc.state === 'found' && <Records host={name} records={dmarc.records} />}
-      {dmarc.state === 'none' && (
-        <p>No DMARC record at {name}.{subdomain && ' This looks like a subdomain, so the main domain’s DMARC policy may still apply.'}</p>
-      )}
-      {dmarc.state === 'no-answer' && <NoAnswer />}
-      {dmarc.state === 'error' && <Alert>{dmarc.message}</Alert>}
+      <div aria-live="polite">
+        {dmarc.state === 'found' && <Records host={name} records={dmarc.records} />}
+        {dmarc.state === 'none' && (
+          <p>No DMARC record at {name}.{subdomain && ' This looks like a subdomain, so the main domain’s DMARC policy may still apply.'}</p>
+        )}
+        {dmarc.state === 'no-answer' && <NoAnswer />}
+        {dmarc.state === 'error' && <Alert>{dmarc.message}</Alert>}
+      </div>
     </>
   )
 }
+
+function titleOf(r: DnsReport): string {
+  const txt = section(r, 'TXT')
+  if (!txt || txt.failed) return `We couldn’t read the TXT records of ${r.host}`
+  return txt.records.length === 0 ? `${r.host} has no TXT records` : `TXT records for ${r.host}`
+}
+
+const Sample = () => (
+  <ToolSample caption="Sample result for a made-up domain. Yours can also check its DMARC record.">
+    <div className="card tool-report">
+      <p className="tool-sample-title">{titleOf(SAMPLE_DNS)}</p>
+      <Records host={SAMPLE_DNS.host} records={section(SAMPLE_DNS, 'TXT')!.records} />
+    </div>
+  </ToolSample>
+)
 
 function Result({ r }: { r: DnsReport }) {
   const txt = section(r, 'TXT')
@@ -96,7 +114,7 @@ function Result({ r }: { r: DnsReport }) {
   const spfCount = records.filter((rec) => txtPurpose(rec.value, r.host).label === 'SPF').length
   return (
     <section className="card tool-report" aria-labelledby="txt-result-h">
-      <h2 id="txt-result-h">{!unanswered && records.length === 0 ? `${r.host} has no TXT records` : `TXT records for ${r.host}`}</h2>
+      <h2 id="txt-result-h">{titleOf(r)}</h2>
       {unanswered && <NoAnswer />}
       {records.length > 0 && <Records host={r.host} records={records} more={txt?.more} />}
       {spfCount > 1 && (
@@ -122,11 +140,13 @@ export function TxtLookupPage() {
         heading: 'Get an alert when a TXT record changes',
         text: 'HawkEye watches your TXT records and alerts you when one changes or disappears, with the record before and after. On every plan, including Free.',
       }}
+      form={<DnsLookupForm lookup={lookup} id="txt-form-h" heading="Look up TXT records" button="Look up TXT records" hint="A domain or subdomain, for example example.com or _dmarc.example.com." />}
+      result={(
+        <DnsLookupResult lookup={lookup} sample={<Sample />} outcome={titleOf}>
+          {(r) => <Result r={r} />}
+        </DnsLookupResult>
+      )}
     >
-      <DnsLookupForm lookup={lookup} id="txt-form-h" heading="Look up TXT records" button="Look up TXT records" hint="A domain or subdomain, for example example.com or _dmarc.example.com.">
-        {lookup.report && <Result r={lookup.report} />}
-      </DnsLookupForm>
-
       <section aria-labelledby="txt-what-h">
         <h2 id="txt-what-h">What is a TXT record?</h2>
         <p>
@@ -138,12 +158,25 @@ export function TxtLookupPage() {
       <section aria-labelledby="txt-email-h">
         <h2 id="txt-email-h">Where to find SPF, DKIM and DMARC records</h2>
         <p>All three are TXT records about email, but each is at a different name:</p>
-        <ul>
-          <li><strong>SPF</strong> is at the domain itself: <span className="mono">example.com</span>.</li>
-          <li><strong>DMARC</strong> is at <span className="mono">_dmarc.example.com</span>.</li>
+        <ul className="tool-points">
           <li>
-            <strong>DKIM</strong> is at <span className="mono">selector._domainkey.example.com</span>. Your email provider tells you the selector, and a domain can
-            have several.
+            <EnvelopeIcon aria-hidden="true" />
+            <div>
+              <strong>SPF</strong> is at the domain itself: <span className="mono">example.com</span>.
+            </div>
+          </li>
+          <li>
+            <ShieldCheckIcon aria-hidden="true" />
+            <div>
+              <strong>DMARC</strong> is at <span className="mono">_dmarc.example.com</span>.
+            </div>
+          </li>
+          <li>
+            <KeyIcon aria-hidden="true" />
+            <div>
+              <strong>DKIM</strong> is at <span className="mono">selector._domainkey.example.com</span>. Your email provider tells you the selector, and a domain can
+              have several.
+            </div>
           </li>
         </ul>
         <p>

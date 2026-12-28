@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, ApiError, type DnsReport } from '../api'
 import { trackEvent } from '../analytics'
+import { siteHost } from './securityReport'
 import { useHostParam } from './useHostParam'
 import { useToolUse } from './useToolTracking'
 
@@ -29,6 +30,7 @@ export const section = (r: DnsReport, type: string) => r.sections.find((s) => s.
 export function useDnsLookup(tool: string, isFound: (r: DnsReport) => boolean) {
   const used = useToolUse(tool)
   const [host, setHost] = useState(useHostParam())
+  const [asked, setAsked] = useState('')
   const [busy, setBusy] = useState(false)
   const [report, setReport] = useState<DnsReport | null>(null)
   const [error, setError] = useState<LookupError | null>(null)
@@ -38,6 +40,7 @@ export function useDnsLookup(tool: string, isFound: (r: DnsReport) => boolean) {
     if (busy) return
     used()
     setHost(name)
+    setAsked(siteHost(name))
     setBusy(true)
     setError(null)
     try {
@@ -53,5 +56,5 @@ export function useDnsLookup(tool: string, isFound: (r: DnsReport) => boolean) {
     }
   }
 
-  return { host, setHost, busy, report, error, lookUp }
+  return { host, setHost, /** The name being looked up. */ asked, busy, report, error, lookUp }
 }

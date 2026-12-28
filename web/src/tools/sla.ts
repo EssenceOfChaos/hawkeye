@@ -27,6 +27,13 @@ export function allowedDowntimeSeconds(uptimePercent: number, period: Period): n
   return (SECONDS_PER[period] * (100 - uptimePercent)) / 100
 }
 
+/** How `downtimeSeconds` of a period compares with what a target allows: whether it is met, and the seconds left over or beyond it. */
+export function budgetLeft(uptimePercent: number, downtimeSeconds: number, period: Period): { met: boolean; seconds: number } {
+  const left = allowedDowntimeSeconds(uptimePercent, period) - downtimeSeconds
+  if (Math.abs(left) < 1e-6) return { met: true, seconds: 0 } // 100 - 99.9 is a hair under 0.1 in floating point
+  return { met: left > 0, seconds: Math.abs(left) }
+}
+
 /** The uptime achieved when `downtimeSeconds` of a period were down. */
 export function uptimeFromDowntime(downtimeSeconds: number, period: Period): number {
   return ((SECONDS_PER[period] - downtimeSeconds) / SECONDS_PER[period]) * 100
