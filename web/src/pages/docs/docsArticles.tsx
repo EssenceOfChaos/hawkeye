@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { Callout } from '../../components/Callout'
 import { CodeBlock } from '../../components/CodeBlock'
 import { CodeTab, CodeTabs } from '../../components/CodeTabs'
 
@@ -27,23 +28,21 @@ export function GettingStarted() {
       <p>
         The quickest start is <strong>Set up from your domain</strong> (on the dashboard and the <strong>Monitors</strong> page). Enter your domain and
         HawkEye looks at your site from the outside and suggests monitors: your home page, a health endpoint such as <code>/healthz</code> if it has one, an
-        API on an <code>api.</code> subdomain, and your email’s MX records. Untick any you don’t want; nothing is added until you confirm. If you checked your site on our home page and chose <strong>Keep watching this
-        site</strong>, this page opens with the suggestions ready. If you use Claude Code, <Link to="/docs/claude#setup">HawkEye’s plugin</Link> goes further: it reads your repository, finds your cron jobs and scheduled tasks, and adds
-        a heartbeat for each one.
+        API on an <code>api.</code> subdomain, and your email’s MX records. Untick any you don’t want; nothing is added until you confirm.
       </p>
+      <p>
+        If you checked your site on our home page and chose <strong>Keep watching this
+        site</strong>, this page opens with the suggestions ready.
+      </p>
+      <Callout>
+        If you use Claude Code, <Link to="/docs/claude#setup">HawkEye’s plugin</Link> goes further: it reads your repository, finds your cron jobs and
+        scheduled tasks, and adds a heartbeat for each one.
+      </Callout>
       <p>To add one yourself, choose <strong>Add monitor</strong> on the <strong>Monitors</strong> page, then pick what to watch:</p>
       <ul>
         <li>
           <strong>Website or API.</strong> Enter its address. HawkEye requests it on a schedule (every 5 minutes on Free, every minute on Pro, as often as every 30 seconds on Agency)
-          and opens an incident when the failure is confirmed: a failed check is checked again 15 seconds later, so a single blip never alerts anyone. You can also
-          accept several status codes (such as 200 and 401, or any 2xx), check for words on the page (exactly, or with “Ignore case” ticked, in any capitals), check JSON values (see <a href="#json-checks">Checking what an API returns</a>), send headers or authentication, get warned about slow responses, and send a trace context header so each check shows up in your tracing tool. For an API, choose <strong>Paste a cURL command</strong>: paste one
-          from your API docs, a terminal or your browser’s developer tools (Copy as cURL), and HawkEye fills in the address, method, headers, body and
-          authentication. It is read in your browser, and a token it finds goes into the encrypted authentication field rather than a plain header. Have an
-          OpenAPI (3.x) or Swagger (2.0) file, or a Postman collection (v2.1)? Choose <strong>Quick Setup</strong>, then <strong>Import from OpenAPI or Postman</strong>, on the{' '}
-          <strong>Monitors</strong> page: HawkEye lists a check for each endpoint, with health endpoints and endpoints that read data ticked. Each checks the
-          status code, and from an OpenAPI spec also the fields it marks as required. From a collection, its variables, auth and saved example responses
-          are used, and you type the value of any variable the collection leaves empty, such as <code>{'{{baseUrl}}'}</code>. Endpoints that change data are listed but not ticked. Enter credentials once, fill in any values a path needs (such as a real ID), and
-          add them; they’re tagged with the API’s name so you can filter, pause or remove them together.
+          and opens an incident when the failure is confirmed: a failed check is checked again 15 seconds later, so a single blip never alerts anyone.
         </li>
         <li>
           <strong>Cron job.</strong> Your job or scheduled task pings HawkEye each time it runs, and HawkEye tells you when a ping is late or the job
@@ -54,13 +53,34 @@ export function GettingStarted() {
           See <Link to="/docs/dns-monitoring">DNS monitoring</Link>.
         </li>
       </ul>
+      <p>For a website or API, you can also:</p>
+      <ul>
+        <li>accept several status codes (such as 200 and 401, or any 2xx)</li>
+        <li>check for words on the page (exactly, or with “Ignore case” ticked, in any capitals)</li>
+        <li>check JSON values (see <a href="#json-checks">Checking what an API returns</a>)</li>
+        <li>send headers or authentication</li>
+        <li>get warned about slow responses</li>
+        <li>send a trace context header so each check shows up in your tracing tool</li>
+      </ul>
       <p>
         The form starts with what you need: the name, the address, how often to check and from where, and tags. Everything else keeps a sensible
-        default and is in four sections, each with a one-line summary of what is set: <strong>Request</strong> (method, headers, authentication),{' '}
-        <strong>What counts as up</strong> (page content, status code, JSON checks and a test request), <strong>Alerts</strong> (slow responses,
-        re-checks, alert delays, flapping and quiet hours) and <strong>Advanced</strong> (tracing and failure details).
+        default and is in four sections, each with a one-line summary of what is set:
       </p>
+      <ul>
+        <li><strong>Request</strong>: method, headers, authentication.</li>
+        <li><strong>What counts as up</strong>: page content, status code, JSON checks and a test request.</li>
+        <li><strong>Alerts</strong>: slow responses, re-checks, alert delays, flapping and quiet hours.</li>
+        <li><strong>Advanced</strong>: tracing and failure details.</li>
+      </ul>
       <p>Every monitor counts toward your plan’s monitor limit, whichever kind it is.</p>
+      <h3 id="import-api">Add an API from a cURL command or an API file</h3>
+      <p>For an API, choose <strong>Paste a cURL command</strong>: paste one from your API docs, a terminal or your browser’s developer tools (Copy as cURL), and HawkEye fills in the address, method, headers, body and authentication.</p>
+      <p>It is read in your browser, and a token it finds goes into the encrypted authentication field rather than a plain header.</p>
+      <p>Have an OpenAPI (3.x) or Swagger (2.0) file, or a Postman collection (v2.1)? Choose <strong>Quick Setup</strong>, then <strong>Import from OpenAPI or Postman</strong>, on the{' '} <strong>Monitors</strong> page: HawkEye lists a check for each endpoint, with health endpoints and endpoints that read data ticked.</p>
+      <ul>
+        <li>Each checks the status code, and from an OpenAPI spec also the fields it marks as required.</li><li>From a collection, its variables, auth and saved example responses are used, and you type the value of any variable the collection leaves empty, such as <code>{'{{baseUrl}}'}</code>.</li>
+        <li>Endpoints that change data are listed but not ticked.</li><li>Enter credentials once, fill in any values a path needs (such as a real ID), and add them; they’re tagged with the API’s name so you can filter, pause or remove them together.</li>
+      </ul>
       <h2 id="alerts">3. Decide who hears about it</h2>
       <p>
         Your own email address receives alerts from the start. On the <strong>Alerts</strong> page you can add more email addresses and connect
@@ -181,8 +201,10 @@ export function HeartbeatMonitoring() {
       <p>
         A schedule uses the same five fields as a crontab or a Kubernetes CronJob: minute, hour, day of month, month and day of week, with names
         (<code>MON</code>, <code>JAN</code>), ranges, lists and steps. <code>@hourly</code>, <code>@daily</code>, <code>@weekly</code>,{' '}
-        <code>@monthly</code> and <code>@yearly</code> work too. Pick the time zone the job’s scheduler uses; leave it at UTC for GitHub Actions and
-        most cloud schedulers. To build an expression, or check what one means first, use the free{' '}
+        <code>@monthly</code> and <code>@yearly</code> work too. Pick the time zone the job’s scheduler uses; leave it at UTC for GitHub Actions and most cloud schedulers.
+      </p>
+      <p>
+        To build an expression, or check what one means first, use the free{' '}
         <Link to="/tools/cron-expression-explainer">cron expression generator</Link>: it reads cron the same way.
       </p>
       <ul>
@@ -391,7 +413,10 @@ export function JaegerMonitoring() {
       </ol>
       <p>
         Every monitor with trace context turned on is then sent, a few seconds after each check. Only the method, host and path go with the spans:
-        never query strings, headers, bodies or credentials. The endpoint must be reachable from the internet on https port 443, such as an
+        never query strings, headers, bodies or credentials.
+      </p>
+      <p>
+        The endpoint must be reachable from the internet on https port 443, such as an
         OpenTelemetry Collector behind your ingress or a hosted service; a Jaeger collector reachable only inside your network, or only on port 4318,
         can’t receive them. If the endpoint stops answering, HawkEye tries again for up to an hour and shows the last error on the same page.
       </p>
@@ -413,17 +438,14 @@ export function JaegerMonitoring() {
           from its storage or no longer lists that service.
         </li>
         <li>
-          <strong>Trace intake.</strong> If you publish an OTLP/HTTP receiver over HTTPS, for example for browser or mobile apps, add an API monitor that
-          sends <code>POST</code> to <code>https://otlp.example.com/v1/traces</code> with the body <code>{'{}'}</code>. The OTLP specification asks
-          receivers to answer an empty request with 200, so the check confirms the receiver accepts data without adding a trace. Add the receiver’s
-          token as a header if it needs one. Checks that send <code>POST</code> need a verified email address and run every 5 minutes; this one is
-          safe to repeat, so on a paid plan you can say so and check it every minute.
+          <p><strong>Trace intake.</strong> If you publish an OTLP/HTTP receiver over HTTPS, for example for browser or mobile apps, add an API monitor that sends <code>POST</code> to <code>https://otlp.example.com/v1/traces</code> with the body <code>{'{}'}</code>. The OTLP specification asks receivers to answer an empty request with 200, so the check confirms the receiver accepts data without adding a trace.</p>
+          <p>Add the receiver’s token as a header if it needs one. Checks that send <code>POST</code> need a verified email address and run every 5 minutes; this one is safe to repeat, so on a paid plan you can say so and check it every minute.</p>
         </li>
       </ul>
-      <p>
+      <Callout warn>
         Don’t publish the health check on port 13133 (<code>/status</code>) to monitor it: it shows the collector’s internal state, and the
         OpenTelemetry documentation warns against exposing it outside the host.
-      </p>
+      </Callout>
 
       <h2 id="cron-jobs">Index cleaner and rollover jobs</h2>
       <p>
@@ -530,7 +552,10 @@ export function GraphQLMonitoring() {
       <h2 id="checks">What counts as up</h2>
       <p>
         Choosing GraphQL adds a JSON check that <code>errors[0]</code> does not exist. It fails when the answer has at least one error, and passes when{' '}
-        <code>errors</code> is missing, <code>null</code> or empty. Add JSON checks of your own under <strong>What counts as up</strong>, such as{' '}
+        <code>errors</code> is missing, <code>null</code> or empty.
+      </p>
+      <p>
+        Add JSON checks of your own under <strong>What counts as up</strong>, such as{' '}
         <code>data.status</code> equals <code>ok</code>, and the status codes you accept. Alerts name the check that failed (“JSON path errors[0] exists”)
         rather than the error text; turn on <strong>Keep the start of failed responses</strong> under <strong>Advanced</strong> to see the messages on the
         incident.
@@ -624,12 +649,9 @@ export function DnsMonitoring() {
       <ul>
         <li>The first lookup sets what’s normal, silently. A change must show up in two checks in a row, and from most locations when a monitor is checked from several, before you’re alerted.</li>
         <li>
-          Address records (A and AAAA) allow for rotation: CDNs and load balancers hand out addresses from a pool. HawkEye learns a record’s
-          addresses during its first day, and only an address it hasn’t seen in the last 7 days counts as a change. When new addresses keep
-          appearing (some CDNs, such as CloudFront and Akamai, hand out hundreds), the monitor page says the addresses rotate and HawkEye learns
-          them instead of alerting, until a week passes without a new one. Turn on <strong>Alert on any address change</strong> for a site with
-          one fixed address. Mail, name server and TXT records are always compared exactly, so an NS monitor still catches a hijack at the
-          registrar.
+          <p>Address records (A and AAAA) allow for rotation: CDNs and load balancers hand out addresses from a pool. HawkEye learns a record’s addresses during its first day, and only an address it hasn’t seen in the last 7 days counts as a change.</p>
+          <p>When new addresses keep appearing (some CDNs, such as CloudFront and Akamai, hand out hundreds), the monitor page says the addresses rotate and HawkEye learns them instead of alerting, until a week passes without a new one.</p>
+          <p>Turn on <strong>Alert on any address change</strong> for a site with one fixed address. Mail, name server and TXT records are always compared exactly, so an NS monitor still catches a hijack at the registrar.</p>
         </li>
         <li>
           The alert shows the record before and after. If the change was yours, open the monitor and choose <strong>This change was intended</strong>: the
@@ -641,8 +663,10 @@ export function DnsMonitoring() {
 
       <h2 id="alerts">How problems are confirmed</h2>
       <p>
-        A DNS problem is treated like a website outage: it opens an incident only after consecutive failed checks, and from most locations when a monitor is
-        checked from several. <Link to="/docs/alerts">Routing by tag</Link>, alert delay, quiet hours and maintenance windows all apply, and a DNS monitor
+        A DNS problem is treated like a website outage: it opens an incident only after consecutive failed checks, and from most locations when a monitor is checked from several.
+      </p>
+      <p>
+        <Link to="/docs/alerts">Routing by tag</Link>, alert delay, quiet hours and maintenance windows all apply, and a DNS monitor
         can appear on status pages and have an uptime badge. The domain it belongs to is also added to your <strong>Domains</strong> page, so you are warned
         before its registration lapses, up to your plan’s domain limit.
       </p>
@@ -762,10 +786,8 @@ export function Alerts() {
           <a href="#ntfy">ntfy alerts</a> below.
         </li>
         <li>
-          <strong>PagerDuty</strong> through a service’s integration key: in PagerDuty, open the service, choose <strong>Integrations → Add an
-          integration → Events API V2</strong>, and copy its Integration Key. An outage opens a PagerDuty incident (so whoever is on call is paged),
-          and its recovery resolves that incident by itself. Slowdowns work the same way. Certificate and domain warnings open an incident that stays
-          open until you resolve it in PagerDuty. When you add the key, HawkEye opens a test incident and resolves it at once.
+          <p><strong>PagerDuty</strong> through a service’s integration key: in PagerDuty, open the service, choose <strong>Integrations → Add an integration → Events API V2</strong>, and copy its Integration Key.</p>
+          <p>An outage opens a PagerDuty incident (so whoever is on call is paged), and its recovery resolves that incident by itself. Slowdowns work the same way. Certificate and domain warnings open an incident that stays open until you resolve it in PagerDuty. When you add the key, HawkEye opens a test incident and resolves it at once.</p>
         </li>
         <li><strong>Webhooks</strong>: a signed JSON request to your own endpoint, for anything else. See <Link to="/docs/webhooks">Webhooks</Link>.</li>
       </ul>
@@ -796,13 +818,13 @@ export function Alerts() {
           See <a href="#recheck">re-check before alerting</a>.</li>
         <li><strong>Cron jobs</strong> that miss a ping or report a failure (<Link to="/docs/cron-job-monitoring">heartbeat monitors</Link>).</li>
         <li><strong>DNS records</strong> that disappear or stop matching the value you expect (<Link to="/docs/dns-monitoring">DNS monitors</Link>).</li>
-        <li><strong>Slow responses</strong>, if you turn this on for a monitor, in one of two ways. Choose slower than usual and HawkEye learns how fast
-          the monitor usually responds at each hour of the day, then alerts when responses stay well above that, with no threshold to pick; it needs
-          about 3 days of response times before it can alert, and the monitor’s page says how long is left. Or choose a threshold in milliseconds.
-          Either way it takes several slow checks in a row, and the alert says what got slower (the DNS lookup, connecting, the TLS handshake or the
-          server’s wait) compared with the monitor’s past week. You get one message when it is back to normal; with slower than usual, if it is still
-          slower a week later, you get one saying this is the new normal, and HawkEye learns it. Once it has learned, the response-time chart shades
-          the usual range for each hour.</li>
+        <li>
+          <p><strong>Slow responses</strong>, if you turn this on for a monitor, in one of two ways.</p>
+          <p>Choose slower than usual and HawkEye learns how fast the monitor usually responds at each hour of the day, then alerts when responses stay well above that, with no threshold to pick; it needs about 3 days of response times before it can alert, and the monitor’s page says how long is left.</p>
+          <p>Or choose a threshold in milliseconds.</p>
+          <p>Either way it takes several slow checks in a row, and the alert says what got slower (the DNS lookup, connecting, the TLS handshake or the server’s wait) compared with the monitor’s past week.</p>
+          <p>You get one message when it is back to normal; with slower than usual, if it is still slower a week later, you get one saying this is the new normal, and HawkEye learns it. Once it has learned, the response-time chart shades the usual range for each hour.</p>
+        </li>
         <li><strong>Certificates</strong> 30, 14, 7 and 1 days before they expire, and <strong>domains</strong> before their registration lapses.</li>
       </ul>
       <p>
@@ -813,8 +835,10 @@ export function Alerts() {
       <h2 id="snapshot">What HawkEye saw</h2>
       <p>
         An outage alert for a website or API says what the confirming check actually got, so you can often tell the cause without opening a
-        browser: the status code, content type and size, the address it ended up at, the server’s IP address, the time each step took, and what each
-        location saw. It also lists <strong>what changed since the last good check</strong>, such as a new status code, a different server
+        browser: the status code, content type and size, the address it ended up at, the server’s IP address, the time each step took, and what each location saw.
+      </p>
+      <p>
+        It also lists <strong>what changed since the last good check</strong>, such as a new status code, a different server
         network, an HTML page where JSON used to be, a response much smaller than usual, or a server that is suddenly slower than its past week.
       </p>
       <p>
@@ -833,20 +857,30 @@ export function Alerts() {
       <h2 id="ai-analysis">AI incident analysis</h2>
       <p>
         HawkEye can read what its check saw and write the <strong>likely cause</strong> of an outage for you, such as “the origin server behind your
-        CDN is failing” or “the certificate expired,” with the facts that point to it and the first thing to check. The owner turns it on with{' '}
+        CDN is failing” or “the certificate expired,” with the facts that point to it and the first thing to check.
+      </p>
+      <p>
+        The owner turns it on with{' '}
         <strong>Find the likely cause of outages with AI</strong> on the Incidents page. From then on each confirmed outage of a website, API or
         multi-step check is analyzed within seconds, and anyone on the team can ask for a new analysis from the incident.
       </p>
       <p>
         It is written by Claude Haiku 5.5 from Anthropic, and HawkEye sends it only what is described above: the status code, timings, the kept
-        headers, what changed and what each location saw. It is also told how many of your other monitors failed at the same time, and when a{' '}
-        <Link to="/docs/deploys">deploy</Link> or maintenance window ended shortly before the outage (only when, never its name or note), and when one of your DNS monitors saw a record of the
-        same domain change (only its type and when, never the values). It also knows how often the monitor went down in the last 30 days, so it can
-        tell a recurring problem from a first one. Never the monitor’s
-        name or address, its credentials, or the response itself. The analysis
-        is labeled <strong>AI analysis · may be wrong</strong> wherever it appears: on the incident, in the API, through Claude and other assistants,
-        and in the recovery alert. Each plan includes a number of analyses a month (25 on Free, 250 on Pro, 1,000 on Agency); analyses that could not
-        be written don’t count.
+        headers, what changed and what each location saw. It is also told:
+      </p>
+      <ul>
+        <li>how many of your other monitors failed at the same time</li>
+        <li>
+          when a <Link to="/docs/deploys">deploy</Link> or maintenance window ended shortly before the outage (only when, never its name or note)
+        </li>
+        <li>when one of your DNS monitors saw a record of the same domain change (only its type and when, never the values)</li>
+        <li>how often the monitor went down in the last 30 days, so it can tell a recurring problem from a first one</li>
+      </ul>
+      <Callout>It is never sent the monitor’s name or address, its credentials, or the response itself.</Callout>
+      <p>
+        The analysis is labeled <strong>AI analysis · may be wrong</strong> wherever it appears: on the incident, in the API, through Claude and other
+        assistants, and in the recovery alert. Each plan includes a number of analyses a month (25 on Free, 250 on Pro, 1,000 on Agency); analyses that
+        could not be written don’t count.
       </p>
 
       <h2 id="routing">Send each client’s alerts to the right people</h2>
@@ -862,8 +896,10 @@ export function Alerts() {
       <h2 id="recheck">Re-check before alerting</h2>
       <p>
         When a healthy monitor fails a check, HawkEye checks it again from the same location 15 seconds later (10 seconds for 30-second checks)
-        instead of waiting for the next scheduled check. If that fails too, the outage is confirmed and you are alerted right away; if it passes, the
-        failure is forgotten. A five-minute monitor on Free therefore alerts in seconds, not minutes, and two unrelated blips in a row no longer add up
+        instead of waiting for the next scheduled check. If that fails too, the outage is confirmed and you are alerted right away; if it passes, the failure is forgotten.
+      </p>
+      <p>
+        A five-minute monitor on Free therefore alerts in seconds, not minutes, and two unrelated blips in a row no longer add up
         to an outage. With several locations, each failing location re-checks itself, and most locations must still agree.
       </p>
       <p>
@@ -889,14 +925,19 @@ export function Alerts() {
       <h2 id="grouping">Fewer alerts at once: grouping and flapping</h2>
       <p>
         <strong>Grouping.</strong> When one server hosting twenty client sites goes down, you don’t want twenty alerts. The first alert always goes out
-        at once. Any others of the same kind that follow within two minutes are held and sent together, as one message listing every monitor. Grouping
-        is per destination, so a client’s channel only ever lists that client’s monitors. Recoveries are grouped the same way. Webhooks and PagerDuty
+        at once. Any others of the same kind that follow within two minutes are held and sent together, as one message listing every monitor.
+      </p>
+      <p>
+        Grouping is per destination, so a client’s channel only ever lists that client’s monitors. Recoveries are grouped the same way. Webhooks and PagerDuty
         still get one event per alert, as integrations expect. The owner can turn grouping off for the whole team on the Alerts page.
       </p>
       <p>
         <strong>What they share.</strong> HawkEye notes what each outage might have in common with others: the server it reached, its network, its
         domain, the CDN or host that answered and how, and how the check failed. A grouped message names it when most of the monitors share it, such
-        as “20 monitors may be offline, all on the server at 203.0.113.7”. A single alert lists other monitors already offline on the same server, and
+        as “20 monitors may be offline, all on the server at 203.0.113.7”.
+      </p>
+      <p>
+        A single alert lists other monitors already offline on the same server, and
         on the Incidents page each outage shows the related outages that started within 30 minutes. Sites behind a CDN or host never count as sharing
         a server, because those providers share their addresses among many customers.
       </p>
@@ -990,8 +1031,10 @@ export function ApiWorkflows() {
       <h2 id="results">Reading a result</h2>
       <p>
         <strong>Run test</strong> and the monitor’s <strong>Latest run</strong> show each step with its status code and time, a ✕ where the run stopped,
-        and the reason. Alerts name the failing step, for example “Step 2 (Get account): Received HTTP 401, expected 200”. When the problem is the check
-        itself, such as a value that no earlier step saves, the result says the test needs fixing, so a broken test reads differently from a broken API.
+        and the reason. Alerts name the failing step, for example “Step 2 (Get account): Received HTTP 401, expected 200”.
+      </p>
+      <p>
+        When the problem is the check itself, such as a value that no earlier step saves, the result says the test needs fixing, so a broken test reads differently from a broken API.
         Slow-response alerts use the time of all the steps together.
       </p>
       <p>
@@ -1033,8 +1076,11 @@ export function ApiDocs() {
       <h2 id="keys">1. Create an API key</h2>
       <p>
         Open <strong>API keys</strong> from the account menu (the person icon) and choose <strong>Create a key</strong>. Give it a name you will recognize,
-        choose its access and when it expires, and copy the key. It starts with <code>hk_</code> and is shown only once: HawkEye keeps just a fingerprint of it.
+        choose its access and when it expires, and copy the key.
       </p>
+      <Callout warn>
+        The key starts with <code>hk_</code> and is shown only once: HawkEye keeps just a fingerprint of it.
+      </Callout>
       <ul>
         <li><strong>Read only</strong> keys can list and read everything below. They work on every plan, including Free.</li>
         <li><strong>Read and write</strong> keys can also make changes. On Free they can add monitors (within the plan’s limits) and nothing else; on Pro and Agency they can make every change the API offers. After a downgrade a key keeps reading and adding monitors, and stops making other changes.</li>
@@ -1151,8 +1197,10 @@ export function ClaudeDocs() {
       <p>
         HawkEye’s plugin for Claude Code sets up monitoring from your repository. It finds your production domain, your cron jobs and scheduled tasks (crontab,
         GitHub Actions schedules, Kubernetes CronJobs, platform crons and in-app schedulers) and your health endpoints, asks HawkEye to suggest monitors for
-        your live site, and shows you one plan. Once you approve it, Claude creates the monitors, including a heartbeat for each job, and adds the ping to the
-        end of each job. Ping addresses are read from environment variables or CI secrets, never written into your code, and Claude tells you which to set.
+        your live site, and shows you one plan. Once you approve it, Claude creates the monitors, including a heartbeat for each job, and adds the ping to the end of each job.
+      </p>
+      <p>
+        Ping addresses are read from environment variables or CI secrets, never written into your code, and Claude tells you which to set.
       </p>
       <p>
         It needs a <strong>Read and write</strong> key, which can add monitors on every plan, including Free. Run these in
@@ -1238,8 +1286,10 @@ codex mcp login hawkeye`}</Code>
       <p>
         Ask Codex to “set up monitoring for this project”. It finds your production domain, your cron jobs and scheduled tasks (crontab, GitHub Actions
         schedules, Kubernetes CronJobs, platform crons and in-app schedulers) and your health endpoints, asks HawkEye to suggest monitors for your live site,
-        and shows you one plan. Once you approve it, Codex creates the monitors, including a heartbeat for each job, and adds the ping to the end of each
-        job. Ping addresses are read from environment variables or CI secrets, never written into your code, and Codex tells you which to set.
+        and shows you one plan. Once you approve it, Codex creates the monitors, including a heartbeat for each job, and adds the ping to the end of each job.
+      </p>
+      <p>
+        Ping addresses are read from environment variables or CI secrets, never written into your code, and Codex tells you which to set.
       </p>
       <p>Nothing is created and no file is changed before you approve. Your code stays on your machine; HawkEye receives only the monitors you approve.</p>
 
@@ -1601,7 +1651,10 @@ export function PrivateLocations() {
     <>
       <p>
         HawkEye checks your sites from its own servers on the internet, so it can’t reach what only your network can: an intranet, an internal API, a
-        database on a private address, or a host name only your DNS knows. A private location is a small agent you run inside that network. Monitors
+        database on a private address, or a host name only your DNS knows.
+      </p>
+      <p>
+        A private location is a small agent you run inside that network. Monitors
         you assign to it are checked from there, with the same checks, alerts and incidents as any other monitor. Private locations are on the Pro (1
         location) and Agency (5 locations) plans, and each monitor can run from up to 5 of them.
       </p>
@@ -1688,15 +1741,19 @@ sha256sum --check --ignore-missing SHA256SUMS`}</CodeBlock>
       <p>
         If HawkEye hasn’t heard from the agent for 90 seconds, the location counts as offline. You get one alert, at the destinations of the
         monitors that run from it, and another when it’s back. While it’s offline, its monitors show <strong>Location offline</strong> instead of
-        reporting your services as down, no incidents open or close, and the time counts as no data in uptime rather than downtime. A monitor that
-        runs from several private locations is decided by the ones still online. It never falls back to HawkEye’s own locations.
+        reporting your services as down, no incidents open or close, and the time counts as no data in uptime rather than downtime.
+      </p>
+      <p>
+        A monitor that runs from several private locations is decided by the ones still online. It never falls back to HawkEye’s own locations.
       </p>
 
       <h2 id="keys">Agent keys</h2>
       <p>
         Agent keys don’t expire unless you set a date, because an expired key stops monitoring. To replace one without a gap, open{' '}
-        <strong>Keys</strong> on the location, create a second key, restart the agent with it, check the location is online, then revoke the old
-        key. If you set an expiry date, the organization’s owner is emailed a week before and again when it expires. Key changes, and an agent
+        <strong>Keys</strong> on the location, create a second key, restart the agent with it, check the location is online, then revoke the old key.
+      </p>
+      <p>
+        If you set an expiry date, the organization’s owner is emailed a week before and again when it expires. Key changes, and an agent
         calling in from a new address, are recorded in the security log.
       </p>
 

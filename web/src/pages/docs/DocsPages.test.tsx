@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { DNS_RECORD_TYPES } from '../../api'
@@ -41,6 +41,53 @@ describe('docs', () => {
     expect(PAGES.find((p) => p.path === path)?.index).toBe(true)
   })
 
+  it.each(DOCS.map((d) => d.path))('%s lists its own sections, in order, and says where it is', (path) => {
+    page(<DocPage path={path} />)
+    const main = within(screen.getByRole('main'))
+    const listed = within(main.getByRole('navigation', { name: 'On this page' })).getAllByRole('link').map((l) => [l.getAttribute('href'), l.textContent])
+    const headings = [...screen.getByRole('main').querySelectorAll('.docs-body :is(h2, h3)[id]')].map((h) => [`#${h.id}`, h.textContent])
+    expect(listed).toEqual(headings)
+    expect(listed.length).toBeGreaterThan(2)
+    expect(main.getByRole('link', { name: 'Docs' })).toHaveAttribute('href', '/docs')
+  })
+
+  it('links to the articles before and after, and to none past the ends', () => {
+    const around = (path: string) => {
+      const { unmount } = page(<DocPage path={path} />)
+      const links = within(screen.getByRole('navigation', { name: 'More articles' })).getAllByRole('link').map((l) => [l.textContent, l.getAttribute('href')])
+      unmount()
+      return links
+    }
+    expect(around(DOCS[0].path)).toEqual([[`Next${DOCS[1].title}`, DOCS[1].path]])
+    expect(around(DOCS[1].path)).toEqual([[`Previous${DOCS[0].title}`, DOCS[0].path], [`Next${DOCS[2].title}`, DOCS[2].path]])
+    expect(around(DOCS.at(-1)!.path)).toEqual([[`Previous${DOCS.at(-2)!.title}`, DOCS.at(-2)!.path]])
+  })
+
+  it('marks the section being read in the list as the page scrolls', () => {
+    page(<DocPage path="/docs/webhooks" />)
+    const tops: Record<string, number> = { add: -900, request: 40, events: 700 }
+    for (const h of document.querySelectorAll<HTMLElement>('.docs-body h2')) h.getBoundingClientRect = () => ({ top: tops[h.id] ?? 2000 }) as DOMRect
+    Object.defineProperty(document.documentElement, 'scrollHeight', { value: 5000, configurable: true })
+    fireEvent.scroll(window)
+    const nav = screen.getByRole('navigation', { name: 'On this page' })
+    expect(within(nav).getByRole('link', { current: 'location' })).toHaveTextContent('What HawkEye sends')
+    // At the end of the page a link to a short section can't scroll it to the top, so there is no scroll to follow.
+    for (const h of document.querySelectorAll<HTMLElement>('.docs-body h2')) h.getBoundingClientRect = () => ({ top: { retries: 200, 'good-to-know': 500 }[h.id] ?? -900 }) as DOMRect
+    Object.defineProperty(document.documentElement, 'scrollHeight', { value: 0, configurable: true })
+    vi.stubGlobal('scrollY', 4000)
+    window.location.hash = '#retries'
+    fireEvent(window, new HashChangeEvent('hashchange'))
+    expect(within(nav).getByRole('link', { current: 'location' })).toHaveTextContent('Answering, retries and duplicates')
+    window.location.hash = ''
+    vi.stubGlobal('scrollY', 0)
+  })
+
+  it.each(DOCS.map((d) => d.path))('%s has no paragraph or list item of more than 100 words', (path) => {
+    page(<DocPage path={path} />)
+    const long = [...document.querySelectorAll('.docs-body :is(p, li:not(:has(> p)))')].map((el) => el.textContent!.trim().split(/\s+/)).filter((w) => w.length > 100)
+    expect(long.map((w) => `${w.length}: ${w.slice(0, 8).join(' ')}`)).toEqual([])
+  })
+
   // JSX drops the space where a line ends next to a tag, which runs two words together.
   it.each(DOCS.map((d) => d.path))('%s keeps a space between bold words, links or code and the text around them', (path) => {
     page(<DocPage path={path} />)
@@ -73,7 +120,7 @@ describe('docs', () => {
 
   it('explains both slow-response modes: slower than usual, and a threshold', () => {
     page(<DocPage path="/docs/alerts" />)
-    expect(screen.getByText(/slower than usual/)).toBeInTheDocument()
+    expect(screen.getAllByText(/slower than usual/).length).toBeGreaterThan(0)
     expect(screen.getByText(/about 3 days/)).toBeInTheDocument()
     expect(screen.getByText(/the new normal/)).toBeInTheDocument()
   })

@@ -726,10 +726,11 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 @media (prefers-reduced-motion: reduce) { .scan-step:not(.is-done) .scan-mark { animation: none; } }
 /* Docs (/docs): a contents list beside the article on wide screens, above it on narrow ones. The list is sticky, which makes it a stacking
    context of its own: without its own z-index, code blocks (positioned, and later on the page) cover the search results that hang from it. */
-.docs { max-width: 64rem; width: 100%; box-sizing: border-box; padding-top: 2rem; }
-.docs-layout { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 2rem; align-items: start; }
+.docs { max-width: var(--page); width: 100%; box-sizing: border-box; padding: 2rem var(--gutter); }
+.docs-layout { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 3rem; align-items: start; }
+.docs-layout > main { max-width: none; padding: 0; }
 .docs-nav { position: sticky; z-index: 20; top: 1rem; display: flex; flex-direction: column; gap: .75rem; max-height: calc(100vh - 2rem); }
-.docs-nav .docs-browse { display: none; }
+.docs-nav .docs-browse, .docs-toc-title { display: none; }
 .docs-menu { min-height: 0; overflow-y: auto; box-sizing: border-box; padding: .25rem .5rem .5rem; background: var(--panel); border: 1px solid var(--line); border-radius: .75rem; } /* it scrolls by itself on a short screen, so the search box stays */
 .docs-menu-title { margin: .7rem .65rem .2rem; font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--gold-pale); }
 /* The search box (pages/docs/DocsSearch.tsx). Its results lie over the page, wider than the menu's column. */
@@ -763,8 +764,51 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .docs-nav .d-menu a:hover { background: var(--panel-hi); color: var(--text); }
 .docs-nav .d-menu a.d-menu-active { background: var(--panel-hi); color: var(--gold-hi); font-weight: 600; box-shadow: inset 3px 0 0 var(--gold); }
 .docs-nav .d-menu a:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
-.docs h2 { font-size: 1.3rem; margin-top: 2rem; }
-.docs h3 { font-size: 1.05rem; margin-top: 1.25rem; }
+/* An article (DocPage): where it is, its title, its sections ("On this page") and its text. The sections stand beside the text where there is room. */
+.docs-article { display: grid; grid-template-columns: minmax(0, 46rem); gap: 0 3rem; }
+.docs-crumbs { margin: 0 0 .6rem; font-size: .95rem; color: var(--muted); }
+.docs h1 { margin: 0; font-size: clamp(1.9rem, 4vw, 2.6rem); line-height: 1.1; letter-spacing: -.03em; text-wrap: balance; }
+.docs h2 { font-size: 1.45rem; line-height: 1.25; margin: 2.5rem 0 .9rem; padding-top: 2rem; border-top: 1px solid var(--line); text-wrap: balance; }
+.docs h3 { font-size: 1.12rem; margin: 2rem 0 .6rem; }
+.docs :is(h2, h3) { overflow-wrap: anywhere; }
+.docs-body { line-height: 1.65; }
+.docs-body > p:first-child { margin-top: 1.1rem; font-size: 1.12rem; color: #c3d0e3; text-wrap: pretty; }
+.docs-body p { margin: 0 0 1rem; }
+.docs-body :is(ul, ol) { margin: 0 0 1.25rem; padding-left: 1.3rem; }
+.docs-body li { margin: .5rem 0; padding-left: .25rem; }
+.docs-body li > p { margin: 0 0 .6rem; } .docs-body li > p:last-child { margin-bottom: 0; }
+.docs-body ul > li::marker { color: var(--gold); }
+.docs-body ol { list-style: none; padding: 0; counter-reset: step; }
+.docs-body ol > li { counter-increment: step; position: relative; margin: .8rem 0; padding-left: 2.5rem; }
+.docs-body ol > li::before { content: counter(step); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 1.65rem; height: 1.65rem; border-radius: 50%; background: var(--gold); color: var(--navy); font-size: .9rem; font-weight: 700; }
+.docs-body :not(pre) > code { padding: .1em .25em; border-radius: .3rem; background: #08172b; font-size: .9em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.docs-callout { display: flex; gap: .8rem; margin: 1.25rem 0; padding: .9rem 1.1rem; border-left: 3px solid var(--gold); border-radius: 0 .5rem .5rem 0; background: #08172b99; }
+.docs-callout svg { flex: none; width: 1.4rem; height: 1.4rem; margin-top: .1rem; color: var(--gold); }
+.docs-callout p { margin: 0; min-width: 0; }
+.docs-callout-warn { border-color: var(--warn); } .docs-callout-warn svg { color: var(--warn); }
+.docs-toc { margin-top: 1.25rem; }
+.docs-toc .docs-browse { display: flex; justify-content: space-between; width: 100%; min-height: 2.75rem; margin: 0; }
+.docs-toc ul { display: none; list-style: none; margin: .5rem 0 0; padding: 0; border-left: 1px solid var(--line); }
+.docs-toc ul.open { display: block; }
+.docs-toc a { display: block; margin-left: -1px; padding: .4rem .9rem; border-left: 2px solid transparent; color: var(--muted); font-size: .92rem; line-height: 1.35; text-decoration: none; }
+.docs-toc .docs-toc-sub a { padding-left: 1.8rem; }
+.docs-toc a:hover { color: var(--text); }
+.docs-toc a[aria-current] { border-color: var(--gold); color: var(--gold-hi); }
+.docs-end { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
+.docs-end > p { margin: 0 0 1.25rem; color: var(--muted); }
+.docs-around { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.docs-around a { display: block; padding: .8rem 1rem; border: 1px solid #5b7396; border-radius: .6rem; color: var(--text); font-weight: 600; text-decoration: none; }
+.docs-around a:hover { border-color: var(--gold); }
+.docs-around span { display: block; font-size: .85rem; font-weight: 400; color: var(--muted); }
+.docs-around .docs-next { grid-column: 2; text-align: right; }
+@media (min-width: 80rem) {
+  .docs-article { grid-template-columns: minmax(0, 46rem) minmax(0, 13rem); justify-content: space-between; }
+  .docs-article > :is(header, .docs-body, .docs-end) { grid-column: 1; }
+  .docs-toc { grid-column: 2; grid-row: 1 / span 3; margin: 0; position: sticky; top: 1rem; align-self: start; max-height: calc(100vh - 2rem); overflow-y: auto; }
+  .docs-toc .docs-browse { display: none; }
+  .docs-toc ul { display: block; }
+  .docs-toc-title { display: block; margin: 0 0 .6rem; font-size: .92rem; font-weight: 600; }
+}
 .docs :not(pre) > code { overflow-wrap: anywhere; } /* a long address in a sentence wraps on a phone instead of widening the page */
 .doc-code { background: #08172b; border: 1px solid var(--line); border-radius: .5rem; padding: .75rem 1rem; overflow-x: auto; font-size: .85rem; tab-size: 4; } /* Go is indented with tabs, which browsers draw 8 wide */
 /* The copy button (CodeBlock) sits in the box's top-right corner, on the wrapper so it doesn't scroll away; the code leaves room for it. */
