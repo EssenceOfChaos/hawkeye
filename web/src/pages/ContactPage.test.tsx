@@ -1,8 +1,9 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../AuthProvider'
+import { STATUS_URL } from '../brand'
 import { ContactPage } from './ContactPage'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -115,5 +116,50 @@ describe('ContactPage', () => {
     const trap = document.querySelector('.hp')!
     expect(trap).toHaveAttribute('aria-hidden', 'true')
     expect(trap.querySelector('input')).toHaveAttribute('tabindex', '-1')
+  })
+
+  it('says when a reply comes and what happens next before anything is sent', async () => {
+    mount()
+    expect(screen.getByRole('heading', { level: 1, name: 'Contact HawkEye' })).toBeInTheDocument()
+    const next = screen.getByRole('heading', { name: 'What happens next' }).closest('section')!
+    expect(next).toHaveTextContent('less than 24 hours')
+    expect(next).toHaveTextContent(/confirmation/)
+    expect(within(next).getAllByRole('listitem')).toHaveLength(3)
+  })
+
+  it('points to the places that answer common questions at once', () => {
+    mount()
+    const quick = screen.getByRole('heading', { name: 'Find an answer now' }).closest('section')!
+    expect(within(quick).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/docs', STATUS_URL, '/pricing', '/account'])
+  })
+
+  it('says what to include for the chosen topic, tied to the message box', async () => {
+    mount()
+    const message = screen.getByLabelText('Message')
+    await userEvent.click(screen.getByLabelText(/Report a bug/))
+    expect(message).toHaveAccessibleDescription(/what you expected/)
+    await userEvent.click(screen.getByLabelText(/Suggest a feature/))
+    expect(message).toHaveAccessibleDescription(/what you’re trying to do/)
+    expect(message).not.toHaveAccessibleDescription(/what you expected/)
+  })
+
+  it('moves to the first field that needs fixing, the topic included', async () => {
+    let fields: Record<string, string> = { category: 'Choose what your message is about.', email: 'Enter a valid email address so we can reply.' }
+    mount({ submit: () => json(400, { error: { code: 'VALIDATION_ERROR', message: 'x', details: { fields } } }) })
+    await userEvent.click(screen.getByRole('button', { name: 'Send message' }))
+    await waitFor(() => expect(screen.getAllByRole('radio')[0]).toHaveFocus())
+    // Above the cards: below seven of them it would be off the screen on a phone.
+    expect(screen.getByText('Choose what your message is about.').compareDocumentPosition(screen.getAllByRole('radio')[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fields = { email: 'Enter a valid email address so we can reply.' }
+    await userEvent.click(screen.getByRole('button', { name: 'Send message' }))
+    await waitFor(() => expect(screen.getByLabelText('Email address')).toHaveFocus())
+  })
+
+  it('moves to the thank-you message once sent, which replaces a much longer page', async () => {
+    mount()
+    await fillIn()
+    await userEvent.click(screen.getByRole('button', { name: 'Send message' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Thanks, your message is on its way' })).toHaveFocus())
+    expect(screen.queryByRole('heading', { name: 'What happens next' })).not.toBeInTheDocument()
   })
 })
