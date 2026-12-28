@@ -203,3 +203,13 @@ export function traceHref(link: string | null | undefined): string | undefined {
     return undefined
   }
 }
+
+/**
+ * How long ago something expired, from the server's `days_remaining`. That number is -1 from the moment it expires until a full day has passed
+ * (SSLDaysRemaining in internal/checks/ssl.go), so the days gone by are one fewer than it looks.
+ */
+export function expiredAgo(daysRemaining: number): string {
+  const days = -daysRemaining - 1
+  if (days < 1) return 'less than a day ago'
+  return `${days.toLocaleString('en-US')} day${days === 1 ? '' : 's'} ago`
+}
