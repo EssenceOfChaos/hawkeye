@@ -318,7 +318,13 @@ async function checkSite(text = 'example.com') {
 describe('WebsiteStatusPage', () => {
   it('asks for a website and will not submit an empty one', () => {
     renderPage(<WebsiteStatusPage />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Is My Website Down?' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Is My Website Down for Everyone or Just Me?' })).toBeInTheDocument()
+    for (const name of ['Check if a website is down', 'Is it down for everyone or just me?', 'Why is my website down?', 'What the HTTP status codes mean']) {
+      expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument()
+    }
+    expect(screen.getByRole('link', { name: 'when the domain expires' })).toHaveAttribute('href', '/tools/domain-expiry-checker')
+    expect(screen.getByRole('link', { name: 'its DNS records' })).toHaveAttribute('href', '/tools/dns-lookup')
+    expect(screen.getByRole('link', { name: 'the certificate' })).toHaveAttribute('href', '/tools/ssl-certificate-checker')
     expect(screen.getByRole('button', { name: 'Check website' })).toBeDisabled()
   })
 

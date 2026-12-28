@@ -142,15 +142,15 @@ export function WebsiteStatusPage() {
   return (
     <ToolShell
       tool="is-website-down"
-      title="Is My Website Down?"
-      intro="Check whether a website is up right now. Enter a domain to see whether it answers, its HTTP status code and how long it takes to respond."
+      title="Is My Website Down for Everyone or Just Me?"
+      intro="Use this free website down checker to see whether a site answers from outside your network, its HTTP status code and how long it takes to respond."
       cta={{
         heading: bad ? 'Be the first to know next time' : 'Do not wait for a customer to tell you',
         text: 'HawkEye checks your website or API on a schedule and alerts you by email, Slack, Teams, Discord, Telegram, ntfy, PagerDuty or webhook as soon as an outage is confirmed, then tells you when it is back.',
       }}
     >
       <form className="card" onSubmit={onSubmit} noValidate aria-labelledby="site-form-h">
-        <h2 id="site-form-h">Check a website</h2>
+        <h2 id="site-form-h">Check if a website is down</h2>
         <Field
           label="Website"
           type="text"
@@ -173,7 +173,7 @@ export function WebsiteStatusPage() {
       </div>
 
       <section aria-labelledby="site-help-h">
-        <h2 id="site-help-h">Down for everyone, or just you?</h2>
+        <h2 id="site-help-h">Is it down for everyone or just me?</h2>
         <p>
           This checks from our server, so it shows whether the website answers from outside your network. If it is <strong>up here but not for you</strong>, the problem is
           probably on your side. Things to try:
@@ -185,17 +185,39 @@ export function WebsiteStatusPage() {
           <li>Check your computer’s date and time: a wrong clock makes secure sites fail.</li>
         </ul>
         <p>
-          If it is <strong>down here too</strong> and the site is yours, look at your hosting provider’s status page, your server’s load and logs, and whether your domain
-          and certificate are still valid.
+          If it is <strong>down here too</strong>, the problem is probably with the website, not your connection. If it isn’t your site, all you can do is
+          try again later or look for a status page from its owner.
         </p>
-        <details className="explain">
-          <summary>What do the status codes mean?</summary>
-          <p>
-            <strong>2xx</strong> and <strong>3xx</strong> (for example 200 OK, 301 redirect) mean the site answered normally. <strong>4xx</strong> means the request was
-            refused or the page was not found: 404 is a missing page, and 403 or 429 often mean an automated visitor was turned away. <strong>5xx</strong> means the server
-            itself failed: 500 is a general error, 502 and 504 mean a gateway could not get an answer from the server behind it, and 503 means it is overloaded or in maintenance.
-          </p>
-        </details>
+      </section>
+
+      <section aria-labelledby="site-why-h">
+        <h2 id="site-why-h">Why is my website down?</h2>
+        <p>If the site is yours, run the check above and match its result:</p>
+        <ul>
+          <li>
+            <strong>We could not find it:</strong> the domain may have expired, or its DNS records may be missing or wrong. Check{' '}
+            <Link to="/tools/domain-expiry-checker">when the domain expires</Link> and <Link to="/tools/dns-lookup">its DNS records</Link>.
+          </li>
+          <li><strong>It is not accepting connections:</strong> the server may be off, restarting or behind a firewall. Look at your hosting provider’s status page first.</li>
+          <li>
+            <strong>The secure connection failed:</strong> the SSL certificate may have expired or not match the domain. Check{' '}
+            <Link to="/tools/ssl-certificate-checker">the certificate</Link>.
+          </li>
+          <li><strong>It did not answer in time:</strong> the server may be overloaded, or waiting on something slow such as a database.</li>
+          <li><strong>It answered with a 5xx error:</strong> the server is running, but the website’s code or a service behind it is failing. Read the server’s logs, and undo your last change if the timing fits.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="site-codes-h">
+        <h2 id="site-codes-h">What the HTTP status codes mean</h2>
+        <ul>
+          <li><strong>2xx and 3xx</strong> (such as 200 OK or 301 redirect): the site answered normally.</li>
+          <li><strong>4xx:</strong> the request was refused or the page was not found. 404 is a missing page, and 403 or 429 often mean an automated visitor was turned away.</li>
+          <li>
+            <strong>5xx:</strong> the server itself failed. 500 is a general error, 502 and 504 mean a gateway could not get an answer from the server behind it, and 503
+            means it is overloaded or in maintenance.
+          </li>
+        </ul>
         <details className="explain">
           <summary>How does this check work?</summary>
           <p>
