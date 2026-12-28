@@ -160,6 +160,34 @@ export const CRON_FAQ: readonly { q: string; a: string }[] = [
   },
 ]
 
+/** The Elixir page's questions. Keep the answers in step with the hawk_eye package's README. */
+export const ELIXIR_FAQ: readonly { q: string; a: string }[] = [
+  {
+    q: 'Do I have to change my Oban workers?',
+    a: 'No. The package listens to the telemetry events Oban already sends. You map each worker to its ping address in your config, and the workers stay as they are.',
+  },
+  {
+    q: 'How is this different from Oban Web?',
+    a: 'Oban Web shows your queues and jobs from inside your application. hawk_eye reports to a service outside it, so you are alerted even when the whole application, or the server it runs on, is down. They work well together.',
+  },
+  {
+    q: 'What does the package send to HawkEye?',
+    a: 'The worker’s name, the attempt number, how long the job took and, when it fails for good, the error message. Job arguments are never sent. Set include_error: false to leave the error message out too.',
+  },
+  {
+    q: 'Which workers should I monitor?',
+    a: 'The ones that run on a schedule, such as nightly reports, hourly syncs and cleanup jobs. For a busy queue, schedule a small job that checks the queue and monitor that one: HawkEye accepts about one ping a second for each monitor.',
+  },
+  {
+    q: 'Can HawkEye monitor my Phoenix app too?',
+    a: 'Yes. Add a website or API monitor for your app’s home page or health endpoint. HawkEye checks it from outside, and warns you before its SSL certificate or domain expires.',
+  },
+  {
+    q: 'Is Oban job monitoring free?',
+    a: 'Yes. The package is open source under the MIT license, and heartbeat monitors are on every HawkEye plan. The free plan has 5 monitors, and each worker you map to its own ping address uses one.',
+  },
+]
+
 /**
  * Checkly's plans as its own pages state them, for /compare/checkly. Prices are US dollars a month, billed monthly. The import's price comparison
  * uses them too: change them here and in internal/imports/checkly/prices.go, which writes checklyPrices.json (seo.test.ts checks this against it).
@@ -621,6 +649,12 @@ export const PAGES: readonly PageMeta[] = [
     title: 'Oban Job Monitoring for Elixir | HawkEye',
     description: 'Get alerted when an Oban job fails on its last attempt or stops running. An open-source Elixir package, no changes to your workers, free plan.',
     index: true,
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      url: `${SITE_URL}/elixir`,
+      mainEntity: ELIXIR_FAQ.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+    },
   },
   { path: '/contact', title: 'Contact HawkEye', description: 'Contact HawkEye for help with a monitor, billing or your account, to report a bug, or to ask about plans. Write to us and we’ll reply by email.', index: true },
   { path: '/privacy', title: 'Privacy Policy | HawkEye', description: 'What personal information HawkEye collects, how it is used and shared, how long it is kept, and your privacy rights.', index: true },

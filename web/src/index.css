@@ -1099,6 +1099,7 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 
 /* Type roles: Sora for headlines and brand moments, Inter for reading and UI, JetBrains Mono for data (URLs, figures, timestamps). */
 h1, h2, h3, .price strong, .step-no, .eyebrow { font-family: var(--font-display); }
+code, pre, kbd, .mono { font-variant-ligatures: none; } /* the code font draws ~> and => as arrows, which isn't what people have to type */
 h1, h2 { letter-spacing: -.02em; line-height: 1.2; }
 .eyebrow { letter-spacing: .1em; }
 .hero-value, .d-stat-value, .mono, code, td time { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
@@ -1709,7 +1710,13 @@ main.auth .card p a { font-weight: 600; }
 .cron-catches svg { flex: none; width: 1.6rem; height: 1.6rem; color: var(--gold); }
 .cron-catches h3 { margin: 0 0 .15rem; font-size: 1.05rem; }
 .cron-catches p { margin: 0; }
-.cron #cron-faq-h { text-align: center; }
+.cron #cron-faq-h, .elixir #elixir-faq-h { text-align: center; }
+.elixir .cron-caught { align-items: start; }
+.elixir-outcomes .outcome { display: flex; gap: .55rem; align-items: flex-start; }
+.elixir-outcomes svg { flex: none; width: 1.2rem; height: 1.2rem; margin-top: .15em; color: var(--muted); }
+.elixir-outcomes .success svg { color: var(--up); }
+.elixir-outcomes .failure svg { color: var(--down); }
+.elixir-outcomes .start svg { color: var(--gold); }
 @media (max-width: 52rem) { .cron-caught { grid-template-columns: minmax(0, 1fr); } }
 .setup-steps { list-style: none; margin: 1.5rem 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; counter-reset: step; }
 .setup-steps > li { counter-increment: step; min-width: 0; }
