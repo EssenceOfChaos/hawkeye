@@ -3,15 +3,15 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
 import { PageFooter } from '../../components/PageFooter'
 import { SiteHeader } from '../../components/SiteHeader'
-import { DOC_GROUPS, DOCS } from './docs'
+import { DOC_GROUPS, DOCS, type Doc, type DocGroup } from './docs'
 import { DocsSearch } from './DocsSearch'
 
 /** The menu: the search box, then the articles by group. On phones the articles are behind a button, so the page itself starts near the top. */
-function DocsNav({ search }: { search: boolean }) {
+function DocsNav() {
   const [open, setOpen] = useState(false)
   return (
-    <div className={search ? 'docs-nav' : 'docs-nav docs-nav-home'}>
-      {search && <DocsSearch />}
+    <div className="docs-nav">
+      <DocsSearch />
       <button type="button" className="docs-browse disclosure" aria-expanded={open} aria-controls="docs-menu" onClick={() => setOpen(!open)}>
         Browse docs <ChevronDownIcon className="disclosure-chevron" aria-hidden="true" />
       </button>
@@ -36,38 +36,98 @@ function DocsNav({ search }: { search: boolean }) {
   )
 }
 
-/** `home`: the docs home page, which has the search box in the page instead of the menu. */
-function DocsShell({ home = false, children }: { home?: boolean; children: ReactNode }) {
+/** Straight to the sections people come for, under the search box. DocsPages.test.tsx checks that each exists. */
+const JUMP_TO = [
+  { to: '/docs/alerts#channels', text: 'Slack, Teams and other channels' },
+  { to: '/docs/getting-started#certificates', text: 'SSL certificates' },
+  { to: '/docs/cron-job-monitoring#schedules', text: 'Cron schedules' },
+  { to: '/docs/alerts#timing', text: 'Quiet hours' },
+  { to: '/docs/alerts#maintenance', text: 'Maintenance windows' },
+  { to: '/docs/deploys#github', text: 'GitHub Actions' },
+  { to: '/docs/webhooks#verify', text: 'Webhook signatures' },
+]
+
+/** The numbered headings of the Getting started article. */
+const SETUP_STEPS = [
+  { id: 'account', text: 'Create your account' },
+  { id: 'monitor', text: 'Add a monitor' },
+  { id: 'alerts', text: 'Decide who hears about it' },
+  { id: 'share', text: 'Share the status (optional)' },
+]
+
+const [START, ...TOPICS] = DOC_GROUPS
+const GROUP_TEXT: Record<Exclude<DocGroup, typeof START>, string> = {
+  Monitors: 'What HawkEye can watch, and how to set each kind up.',
+  'Alerts and sharing': 'Who hears about a problem, when, and what your clients see.',
+  'API, AI and tracing': 'Use HawkEye from your code, your assistant and your other tools.',
+}
+
+/** An article as a row: its heading's link covers the whole row. */
+function DocRow({ doc, children }: { doc: Doc; children?: ReactNode }) {
   return (
-    <>
-      <SiteHeader />
-      <div className="legal docs">
-        <div className="docs-layout">
-          <DocsNav search={!home} />
-          <main>{children}</main>
-        </div>
+    <li className="docs-row">
+      <doc.icon aria-hidden="true" />
+      <div>
+        <h3><Link to={doc.path}>{doc.title}</Link></h3>
+        <p>{doc.summary}</p>
+        {children}
       </div>
-      <PageFooter home />
-    </>
+    </li>
   )
 }
 
+/** The docs home page. It has no side menu: the page lists every article itself, by the menu's groups. */
 export function DocsIndexPage() {
+  const inGroup = (group: DocGroup) => DOCS.filter((d) => d.group === group)
   return (
-    <DocsShell home>
-      <h1>HawkEye documentation</h1>
-      <p className="tool-intro">How to monitor websites, APIs, scheduled jobs and DNS records with HawkEye, and how to get the right alerts to the right people.</p>
-      <DocsSearch className="docs-search-large" />
-      <ul className="tool-list">
-        {DOCS.map((d) => (
-          <li key={d.path} className="card">
-            <h2><Link to={d.path}>{d.title}</Link></h2>
-            <p>{d.summary}</p>
-          </li>
-        ))}
-      </ul>
-      <p>Can’t find an answer? <Link to="/contact">Ask us</Link>.</p>
-    </DocsShell>
+    <>
+      <SiteHeader />
+      <div className="legal tool tool-wide docs-home">
+        <main>
+          <div className="tool-hero">
+            <div>
+              <h1>HawkEye documentation</h1>
+              <p className="tool-intro">How to monitor websites, APIs, scheduled jobs and DNS records with HawkEye, and how to get the right alerts to the right people.</p>
+              <DocsSearch className="docs-search-large" />
+              <p className="docs-jump-title" id="docs-jump-h">Jump to</p>
+              <ul className="docs-jump" aria-labelledby="docs-jump-h">
+                {JUMP_TO.map(({ to, text }) => <li key={to}><Link to={to}>{text}</Link></li>)}
+              </ul>
+            </div>
+            <section className="tool-hero-result" aria-labelledby="docs-start-h">
+              <div className="card">
+                <h2 id="docs-start-h">{START}</h2>
+                <ul className="docs-rows">
+                  {inGroup(START).map((d) => (
+                    <DocRow key={d.path} doc={d}>
+                      {d.path === '/docs/getting-started' && (
+                        <ol className="docs-steps" aria-label="Setup steps">
+                          {SETUP_STEPS.map(({ id, text }) => <li key={id}><Link to={`${d.path}#${id}`}>{text}</Link></li>)}
+                        </ol>
+                      )}
+                    </DocRow>
+                  ))}
+                </ul>
+              </div>
+            </section>
+          </div>
+          {TOPICS.map((group, i) => (
+            <section key={group} className="docs-group" aria-labelledby={`docs-topic-${i}`}>
+              <div>
+                <h2 id={`docs-topic-${i}`}>{group}</h2>
+                <p>{GROUP_TEXT[group]}</p>
+              </div>
+              <ul className="docs-rows">{inGroup(group).map((d) => <DocRow key={d.path} doc={d} />)}</ul>
+            </section>
+          ))}
+          <section className="docs-group" aria-labelledby="docs-ask-h">
+            <h2 id="docs-ask-h">Can’t find an answer?</h2>
+            <p><Link to="/contact">Ask us</Link> and we’ll help.</p>
+          </section>
+        </main>
+      </div>
+      <PageFooter home />
+    </>
   )
 }
 
@@ -86,12 +146,21 @@ export function DocPage({ path }: { path: string }) {
     else window.scrollTo(0, 0)
   }, [fromSearch, hash, key])
   return (
-    <DocsShell>
-      <article>
-        <h1>{doc.title}</h1>
-        <doc.body />
-        <p className="hint">Questions or something missing? <Link to="/contact">Tell us</Link>.</p>
-      </article>
-    </DocsShell>
+    <>
+      <SiteHeader />
+      <div className="legal docs">
+        <div className="docs-layout">
+          <DocsNav />
+          <main>
+            <article>
+              <h1>{doc.title}</h1>
+              <doc.body />
+              <p className="hint">Questions or something missing? <Link to="/contact">Tell us</Link>.</p>
+            </article>
+          </main>
+        </div>
+      </div>
+      <PageFooter home />
+    </>
   )
 }
