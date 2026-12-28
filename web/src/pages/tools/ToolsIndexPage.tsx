@@ -1,4 +1,4 @@
-import { BanknotesIcon, CalculatorIcon, CalendarDaysIcon, ClipboardDocumentCheckIcon, ClockIcon, GlobeAltIcon, LockClosedIcon, ShieldCheckIcon, ShieldExclamationIcon, SignalIcon } from '@heroicons/react/24/outline'
+import { BanknotesIcon, CalculatorIcon, CalendarDaysIcon, ClipboardDocumentCheckIcon, ClockIcon, DocumentTextIcon, GlobeAltIcon, LinkIcon, LockClosedIcon, ShieldCheckIcon, ShieldExclamationIcon, SignalIcon } from '@heroicons/react/24/outline'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { trackEvent } from '../../analytics'
@@ -15,6 +15,8 @@ const TOOLS: { to: string; Icon: typeof SignalIcon; title: string; text: string;
   { to: '/tools/is-website-down', Icon: SignalIcon, title: 'Is My Website Down?', text: 'Check whether a website answers right now, with its HTTP status code and response time.' },
   { to: '/tools/ssl-certificate-checker', Icon: LockClosedIcon, title: 'SSL Certificate Checker', text: 'Enter a domain to see when its SSL certificate expires, who issued it and whether browsers will trust it.' },
   { to: '/tools/dns-lookup', Icon: GlobeAltIcon, title: 'DNS Lookup', text: 'See a domain’s A, AAAA, CNAME, MX, NS, TXT, SOA and CAA records, with their TTLs, as a public resolver sees them.' },
+  { to: '/tools/cname-lookup', Icon: LinkIcon, title: 'CNAME Lookup', text: 'See where a CNAME record points and whether the alias leads to an address.' },
+  { to: '/tools/txt-record-lookup', Icon: DocumentTextIcon, title: 'TXT Record Lookup', text: 'See a domain’s TXT records and what each one is for, such as SPF, DMARC or verification.' },
   { to: '/tools/domain-expiry-checker', Icon: CalendarDaysIcon, title: 'Domain Expiry Checker', text: 'See when a domain’s registration expires, who it is registered with and its registry status, from the registry itself.' },
   { to: '/tools/security-headers-checker', Icon: ShieldCheckIcon, title: 'Security Headers Checker', text: 'Grade a website’s security headers (HSTS, Content Security Policy, clickjacking protection and more) and see what to add.' },
   { to: '/tools/cron-expression-explainer', Icon: ClockIcon, title: 'Cron Expression Generator and Explainer', text: 'Pick a schedule to build a cron expression, or paste one to read it in plain English and see its next runs.' },

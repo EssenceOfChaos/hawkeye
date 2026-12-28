@@ -1,6 +1,6 @@
 # Plan: CNAME and TXT record lookup pages
 
-Status: **approved** (2026-12-27). Not built yet. Build plan: `docs/superpowers/plans/2026-12-27-dns-record-pages.md`.
+Status: **built** (2026-12-27). Build plan: `docs/superpowers/plans/2026-12-27-dns-record-pages.md`.
 
 ## Why
 

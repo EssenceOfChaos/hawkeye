@@ -21,7 +21,9 @@ import { SslCheckerPage } from './pages/tools/SslCheckerPage'
 import { ToolsIndexPage } from './pages/tools/ToolsIndexPage'
 import { UptimeSlaCalculatorPage } from './pages/tools/UptimeSlaCalculatorPage'
 import { WebsiteStatusPage } from './pages/tools/WebsiteStatusPage'
+import { CnameLookupPage } from './pages/tools/CnameLookupPage'
 import { DnsLookupPage } from './pages/tools/DnsLookupPage'
+import { TxtLookupPage } from './pages/tools/TxtLookupPage'
 import { DomainExpiryPage } from './pages/tools/DomainExpiryPage'
 import { SecurityHeadersPage } from './pages/tools/SecurityHeadersPage'
 import { WebsiteAuditPage } from './pages/tools/WebsiteAuditPage'
@@ -143,6 +145,8 @@ export function AppRoutes() {
       <Route path="/tools/security-report" element={<SecurityReportPage />} />
       <Route path="/tools/is-website-down" element={<WebsiteStatusPage />} />
       <Route path="/tools/dns-lookup" element={<DnsLookupPage />} />
+      <Route path="/tools/cname-lookup" element={<CnameLookupPage />} />
+      <Route path="/tools/txt-record-lookup" element={<TxtLookupPage />} />
       <Route path="/tools/domain-expiry-checker" element={<DomainExpiryPage />} />
       <Route path="/tools/security-headers-checker" element={<SecurityHeadersPage />} />
       <Route path="/tools/ssl-certificate-checker" element={<SslCheckerPage />} />

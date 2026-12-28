@@ -106,16 +106,9 @@ export function DnsLookupPage() {
             </div>
           ))}
         </dl>
-        <h3>CNAME lookup</h3>
         <p>
-          Enter the full name that has the alias, such as <span className="mono">www.example.com</span>. A CNAME is normally on a subdomain, so looking up
-          the main domain won’t show the one on <span className="mono">www</span>.
-        </p>
-        <h3>TXT record lookup</h3>
-        <p>
-          Enter the domain to see its SPF record and most domain verification codes. Two email records have names of their own: DMARC is at{' '}
-          <span className="mono">_dmarc.example.com</span>, and DKIM is at <span className="mono">selector._domainkey.example.com</span>, where your email
-          provider tells you the selector.
+          To see where an alias leads, use the <Link to="/tools/cname-lookup">CNAME lookup</Link>. To see what each TXT record is for, including SPF, DKIM and
+          DMARC, use the <Link to="/tools/txt-record-lookup">TXT record lookup</Link>.
         </p>
         <h3>MX record lookup</h3>
         <p>

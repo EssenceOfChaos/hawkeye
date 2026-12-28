@@ -708,7 +708,7 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .tool-table.dns-table td.dns-value { white-space: normal; overflow-wrap: anywhere; font-size: .9rem; }
 .tool-table.dns-table th[scope="row"], .tool-table.dns-table .num { vertical-align: top; }
 .tool-table.txt-table th[scope="row"] { white-space: normal; min-width: 13rem; }
-.txt-purpose { display: block; margin-top: .15rem; font-size: .85rem; font-weight: 400; color: var(--muted); }
+.txt-purpose { display: block; text-transform: none; letter-spacing: normal; margin-top: .15rem; font-size: .85rem; font-weight: 400; color: var(--muted); }
 .txt-name { overflow-wrap: anywhere; }
 .dns-private { margin-left: .4rem; font-family: var(--font-body); font-size: .8rem; color: var(--warn); white-space: nowrap; }
 .dns-types { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: .6rem 1.5rem; }
@@ -720,6 +720,7 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
   .dns-table tr { display: grid; grid-template-columns: 1fr auto; padding: .45rem 0; border-bottom: 1px solid var(--line); }
   .tool-table.dns-table th, .tool-table.dns-table td { border-bottom: 0; padding: 0 .2rem; }
   .tool-table.dns-table td.dns-value, .tool-table.dns-table td[colspan] { grid-column: 1 / -1; grid-row: 2; padding-top: .2rem; }
+  .tool-table.txt-table th[scope="row"] { min-width: 0; }
   .tool-table.dns-table td.num { grid-column: 2; grid-row: 1; color: var(--muted); font-size: .85rem; }
 }
 /* Domain expiry checker (DomainExpiryPage). */
