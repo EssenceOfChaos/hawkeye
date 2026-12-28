@@ -618,7 +618,7 @@ export const PAGES: readonly PageMeta[] = [
     description: 'Get alerted when an Oban job fails on its last attempt or stops running. An open-source Elixir package, no changes to your workers, free plan.',
     index: true,
   },
-  { path: '/contact', title: 'Contact HawkEye', description: 'Questions about HawkEye website and API monitoring? Send us a message and we will get back to you.', index: true },
+  { path: '/contact', title: 'Contact HawkEye', description: 'Contact HawkEye for help with a monitor, billing or your account, to report a bug, or to ask about plans. Write to us and we’ll reply by email.', index: true },
   { path: '/privacy', title: 'Privacy Policy | HawkEye', description: 'What personal information HawkEye collects, how it is used and shared, how long it is kept, and your privacy rights.', index: true },
   { path: '/terms', title: 'Terms of Service | HawkEye', description: 'The terms that apply when you use HawkEye website and API monitoring, including plans, acceptable use and your authority to monitor sites.', index: true },
 
