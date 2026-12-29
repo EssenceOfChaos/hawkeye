@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type SubmitEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { api, ApiError, apiUpload, type Monitor, type StatusPageConfig, type StatusPageDomainState, type Usage } from '../api'
 import { readableTextOn } from '../color'
+import { StackedTable } from '../components/StackedTable'
 import { Alert } from '../components/Alert'
 import { ClientLinks } from '../components/ClientLinks'
 import { CustomDomainCard } from '../components/CustomDomain'
@@ -63,43 +64,41 @@ export function StatusPagesPage() {
         <p className="hint">{isOwner ? 'You have no status page yet. Create one to share your uptime with your customers.' : 'There are no status pages yet.'}</p>
       )}
       {pages !== null && pages.length > 0 && (
-        <div className="table-wrap">
-          <table>
-            <caption className="sr-only">Status pages</caption>
-            <thead>
-              <tr><th>Title</th><th>Address</th><th>Visibility</th><th>Monitors</th><th>Actions</th></tr>
-            </thead>
-            <tbody>
-              {pages.map((p) => (
-                <tr key={p.id}>
-                  <td>{p.title}</td>
-                  <td>
-                    {p.published ? (
-                      <a href={`/status/${encodeURIComponent(p.slug)}`} target="_blank" rel="noreferrer">/status/{p.slug}</a>
-                    ) : (
-                      <span className="hint">/status/{p.slug}</span>
-                    )}
-                    {p.custom_domain && (
-                      <div>
-                        {p.published && (p.custom_domain_state === 'active' || p.custom_domain_state === 'failing')
-                          ? <a href={`https://${p.custom_domain}/`} target="_blank" rel="noreferrer">{p.custom_domain}</a>
-                          : <span className="hint">{p.custom_domain}</span>}
-                        {p.custom_domain_state && p.custom_domain_state !== 'active' && <span className="hint"> ({DOMAIN_NOTE[p.custom_domain_state]})</span>}
-                      </div>
-                    )}
-                  </td>
-                  <td>
-                    {p.published
-                      ? <span className="d-badge d-badge-soft d-badge-success">Public</span>
-                      : <span className="d-badge d-badge-soft d-badge-ghost">Draft</span>}
-                  </td>
-                  <td>{p.monitors.length}</td>
-                  <td className="actions"><Link to={`/status-pages/${p.id}`}>{isOwner ? 'Edit' : 'View'}</Link></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <StackedTable>
+          <caption className="sr-only">Status pages</caption>
+          <thead>
+            <tr><th>Title</th><th>Address</th><th>Visibility</th><th>Monitors</th><th>Actions</th></tr>
+          </thead>
+          <tbody>
+            {pages.map((p) => (
+              <tr key={p.id}>
+                <td>{p.title}</td>
+                <td>
+                  {p.published ? (
+                    <a href={`/status/${encodeURIComponent(p.slug)}`} target="_blank" rel="noreferrer">/status/{p.slug}</a>
+                  ) : (
+                    <span className="hint">/status/{p.slug}</span>
+                  )}
+                  {p.custom_domain && (
+                    <div>
+                      {p.published && (p.custom_domain_state === 'active' || p.custom_domain_state === 'failing')
+                        ? <a href={`https://${p.custom_domain}/`} target="_blank" rel="noreferrer">{p.custom_domain}</a>
+                        : <span className="hint">{p.custom_domain}</span>}
+                      {p.custom_domain_state && p.custom_domain_state !== 'active' && <span className="hint"> ({DOMAIN_NOTE[p.custom_domain_state]})</span>}
+                    </div>
+                  )}
+                </td>
+                <td>
+                  {p.published
+                    ? <span className="d-badge d-badge-soft d-badge-success">Public</span>
+                    : <span className="d-badge d-badge-soft d-badge-ghost">Draft</span>}
+                </td>
+                <td>{p.monitors.length}</td>
+                <td className="actions"><Link to={`/status-pages/${p.id}`}>{isOwner ? 'Edit' : 'View'}</Link></td>
+              </tr>
+            ))}
+          </tbody>
+        </StackedTable>
       )}
       {pages !== null && (
         <p className="hint">

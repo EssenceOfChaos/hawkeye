@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../AuthProvider'
@@ -22,20 +22,61 @@ const base = {
 const points = [{ t: '2026-12-15T10:00:00Z', avg_ms: 200, max_ms: 260, checks: 15, failed: 0 }, { t: '2026-12-15T10:15:00Z', avg_ms: 210, max_ms: 270, checks: 15, failed: 0 }]
 const hourly = { p50_by_hour: Array(24).fill(180), p90_by_hour: Array(24).fill(420) }
 
-function mount(monitor: object, results: object[] = [], regions?: object[]) {
+function mount(monitor: object, results: object[] = [], regions?: object[], incidents: object[] = []) {
+  const calls: string[] = []
   vi.stubGlobal('fetch', vi.fn((url: string) => {
+    calls.push(url)
     if (url.includes('/auth/me')) return json(200, me)
     if (regions && url.endsWith('/regions')) return json(200, { regions })
     if (url.includes('/results')) return json(200, { results, total: results.length })
     if (url.includes('/usage')) return json(200, { usage: { plan, monitors_used: 1, monitor_limit: 50, over_limit: false, next_plan: null } })
     if (url.endsWith('/monitors/m1')) return json(200, { monitor })
     if (url.includes('/response-times')) return json(200, { range, bucket_seconds: 900, points })
-    if (url.includes('/incidents')) return json(200, { incidents: [], total: 0 })
+    if (url.includes('/incidents')) return json(200, { incidents, total: incidents.length })
     return json(404, {})
   }))
   render(<MemoryRouter initialEntries={['/monitors/m1']}><AuthProvider><Routes>
     <Route path="/monitors/:monitorID" element={<MonitorDetailPage />} /></Routes></AuthProvider></MemoryRouter>)
+  return calls
 }
+
+describe('MonitorDetailPage, offline', () => {
+  const outage = { id: 'i1', monitor_id: 'm1', monitor_name: 'Shop', started_at: '2026-12-15T10:00:00Z', resolved_at: null, status: 'open', cause_category: 'http_status', summary: 'Expected status 200, got 503', duration_seconds: 7200 }
+
+  it('says why, and for how long, before the numbers', async () => {
+    mount({ ...base, current_status: 'down' }, [], undefined, [outage])
+    const banner = await screen.findByText(/^Offline for 2h 0m/)
+    expect(banner).toHaveTextContent('Offline for 2h 0m: Expected status 200, got 503.')
+    expect(banner.compareDocumentPosition(screen.getByRole('radiogroup', { name: 'Time range' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(within(banner).getByRole('link', { name: 'See the incident' })).toHaveAttribute('href', '#inc-h')
+  })
+
+  it('says a cron job is failing, not offline', async () => {
+    mount({ ...base, type: 'heartbeat', current_status: 'down', heartbeat: { grace_seconds: 900, last_ping_at: null } }, [], undefined, [{ ...outage, cause_category: 'missed_ping', summary: null }])
+    expect(await screen.findByText(/^Failing for 2h 0m/)).toHaveTextContent('Failing for 2h 0m: Missed ping.')
+  })
+
+  it('says nothing while it is online or paused, or when the outage is over', async () => {
+    mount({ ...base, current_status: 'down', enabled: false }, [], undefined, [outage])
+    await screen.findByRole('link', { name: 'All incidents' })
+    await screen.findByText(/Expected status 200, got 503/)
+    expect(screen.queryByText(/^Offline for/)).not.toBeInTheDocument()
+  })
+})
+
+describe('MonitorDetailPage, a job that runs once a day', () => {
+  it('opens on 30 days, and asks only for those', async () => {
+    const calls = mount({ ...base, type: 'heartbeat', check_interval_seconds: 86400, effective_check_interval_seconds: 86400, heartbeat: { grace_seconds: 900, last_ping_at: null } })
+    expect(await screen.findByRole('radio', { name: 'Last 30 days' })).toBeChecked()
+    await waitFor(() => expect(calls.some((c) => c.includes('/uptime?range=30d'))).toBe(true))
+    expect(calls.some((c) => c.includes('/uptime?range=24h'))).toBe(false)
+  })
+
+  it('keeps 24 hours for a website', async () => {
+    mount(base)
+    expect(await screen.findByRole('radio', { name: 'Last 24 hours' })).toBeChecked()
+  })
+})
 
 describe('MonitorDetailPage, slower than usual', () => {
   it('says what is set, and how long learning has left, only when the alert is on', async () => {

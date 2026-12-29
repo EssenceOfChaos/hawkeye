@@ -45,6 +45,14 @@ export function availableRanges(retentionDays: number): string[] {
   return Object.keys(RANGE_DAYS).filter((k) => RANGE_DAYS[k] <= retentionDays)
 }
 
+/**
+ * The range a monitor's page opens on: the last 24 hours, or for a job that runs seldom, the shortest range with ten runs in it (30 days for a daily
+ * one), because a day of it says nothing. When the plan keeps less than that, all it keeps.
+ */
+export function openingRange(intervalSeconds: number, options: string[]): string {
+  return options.find((r) => (RANGE_DAYS[r] * 86400) / intervalSeconds >= 10) ?? options[options.length - 1] ?? '24h'
+}
+
 export interface ReportMonth {
   /** "2026-09", as the API takes it. */
   value: string

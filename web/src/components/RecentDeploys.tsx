@@ -1,3 +1,4 @@
+import { StackedTable } from './StackedTable'
 import { Link } from 'react-router'
 import type { Deploy } from '../api'
 import { formatShortDateTime } from '../format'
@@ -30,28 +31,26 @@ export function RecentDeploys() {
       </p>
       {deploys.data?.deploys.length === 0 && <p className="hint">No deploys in the last 30 days.</p>}
       {deploys.data && deploys.data.deploys.length > 0 && (
-        <div className="table-wrap">
-          <table>
-            <caption className="sr-only">Deploys in the last 30 days, newest first</caption>
-            <thead>
-              <tr><th>Started</th><th>For</th><th>Note</th><th>Alerts quiet until</th><th>Check</th></tr>
-            </thead>
-            <tbody>
-              {deploys.data.deploys.map((d) => (
-                <tr key={d.id}>
-                  <td className="nowrap"><time dateTime={d.started_at}>{formatShortDateTime(d.started_at)}</time></td>
-                  <td>{target(d)}{d.started_by_key && <div className="hint">Key: {d.started_by_key}</div>}</td>
-                  <td>{d.note ?? <span className="hint">—</span>}</td>
-                  <td className="nowrap">
-                    <time dateTime={d.ends_at}>{formatShortDateTime(d.ends_at)}</time>
-                    {d.active ? <div className="hint">Quiet now</div> : d.finished_at && <div className="hint">Finished by the pipeline</div>}
-                  </td>
-                  <td><Outcome d={d} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <StackedTable>
+          <caption className="sr-only">Deploys in the last 30 days, newest first</caption>
+          <thead>
+            <tr><th>Started</th><th>For</th><th>Note</th><th>Alerts quiet until</th><th>Check</th></tr>
+          </thead>
+          <tbody>
+            {deploys.data.deploys.map((d) => (
+              <tr key={d.id}>
+                <td className="nowrap"><time dateTime={d.started_at}>{formatShortDateTime(d.started_at)}</time></td>
+                <td>{target(d)}{d.started_by_key && <div className="hint">Key: {d.started_by_key}</div>}</td>
+                <td>{d.note ?? <span className="hint">—</span>}</td>
+                <td className="nowrap">
+                  <time dateTime={d.ends_at}>{formatShortDateTime(d.ends_at)}</time>
+                  {d.active ? <div className="hint">Quiet now</div> : d.finished_at && <div className="hint">Finished by the pipeline</div>}
+                </td>
+                <td><Outcome d={d} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </StackedTable>
       )}
     </section>
   )

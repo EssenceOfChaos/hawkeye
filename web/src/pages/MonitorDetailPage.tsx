@@ -21,8 +21,9 @@ import { FailureSnapshot } from '../components/FailureSnapshot'
 import { StatusBadge } from '../components/StatusBadge'
 import { AvgResponseTile, StatTile, UptimeHero } from '../components/Uptime'
 import { WorkflowRun } from '../components/WorkflowRun'
-import { availableRanges, everyInterval, formatDateTime, formatDuration, formatMs, formatPeriod, formatRunTime, RANGE_LABELS, reportMonths, reportPdfPath, formatShortDateTime, timingsLine, traceHref } from '../format'
+import { availableRanges, everyInterval, openingRange, formatDateTime, formatDuration, formatMs, formatPeriod, formatRunTime, RANGE_LABELS, reportMonths, reportPdfPath, formatShortDateTime, timingsLine, traceHref } from '../format'
 import { useApi } from '../hooks'
+import { incidentCause } from '../incidentCause'
 import { IncidentStatus } from './IncidentsPage'
 import { DnsChanges } from '../components/DnsChanges'
 import { browserZone, formatInZone, zoneName } from '../heartbeatSchedule'
@@ -66,15 +67,23 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
   const navigate = useNavigate()
   const { confirm, dialog } = useConfirm()
   const [restoreError, setRestoreError] = useState<string | null>(null)
-  const [range, setRange] = useState('24h')
+  const [picked, setPicked] = useState<string | null>(null)
   const [offset, setOffset] = useState(0)
   const [changed, setChanged] = useState<Monitor | null>(null) // after "Get a new ping address"
 
   const usage = useApi<{ usage: Usage }>('/usage')
   const monitor = useApi<{ monitor: Monitor }>(`/monitors/${monitorID}`)
-  const uptime = useApi<{ uptime: Uptime; range: RangeInfo }>(`/monitors/${monitorID}/uptime?range=${range}`)
-  const series = useApi<{ points: SeriesPoint[]; bucket_seconds: number; range: RangeInfo }>(`/monitors/${monitorID}/response-times?range=${range}`)
-  const results = useApi<{ results: CheckResult[]; total: number }>(`/monitors/${monitorID}/results?range=${range}&limit=${PAGE}&offset=${offset}`)
+  const m = changed?.id === monitorID ? changed : monitor.data?.monitor
+  const hb = m?.heartbeat ?? null
+  const dns = m?.dns ?? null
+  const options = availableRanges(usage.data?.usage.plan.history_retention_days ?? 7)
+  // Known once the monitor has loaded, and for a cron job the plan too, so the numbers are asked for once.
+  const opening = !m || (hb && usage.loading) ? null : hb ? openingRange(m.effective_check_interval_seconds, options) : '24h'
+  const range = picked ?? opening
+  const forRange = (path: string) => (range ? `/monitors/${monitorID}/${path}` : null)
+  const uptime = useApi<{ uptime: Uptime; range: RangeInfo }>(forRange(`uptime?range=${range}`))
+  const series = useApi<{ points: SeriesPoint[]; bucket_seconds: number; range: RangeInfo }>(forRange(`response-times?range=${range}`))
+  const results = useApi<{ results: CheckResult[]; total: number }>(forRange(`results?range=${range}&limit=${PAGE}&offset=${offset}`))
   const incidents = useApi<{ incidents: Incident[]; total: number }>(`/monitors/${monitorID}/incidents?limit=5`)
   const locations = useApi<{ regions: RegionStatus[] }>(`/monitors/${monitorID}/regions`)
   // Multi-step API checks: the latest run, whatever the range shown below.
@@ -91,12 +100,9 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
       </section>
     )
   }
-  const m = changed?.id === monitorID ? changed : monitor.data?.monitor
-  const hb = m?.heartbeat ?? null
-  const dns = m?.dns ?? null
+  const outage = m?.enabled && m.current_status === 'down' ? incidents.data?.incidents.find((i) => i.status === 'open') : undefined
   // A heartbeat whose job pings /start has run times: shown as their own column when any result in view has one.
   const timed = Boolean(hb) && (results.data?.results ?? []).some((r) => r.response_time_ms != null)
-  const options = availableRanges(usage.data?.usage.plan.history_retention_days ?? 7)
   const loading = uptime.loading || series.loading
   const u = usage.data?.usage
   const onChanged = (next?: Monitor) => {
@@ -115,7 +121,7 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
     }
   }
   const changeRange = (r: string) => {
-    setRange(r)
+    setPicked(r)
     setOffset(0)
   }
 
@@ -189,6 +195,12 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
               Learning what’s usual: about {m.usual_response.learning_days_left} day{m.usual_response.learning_days_left === 1 ? '' : 's'} left.
             </p>
           )}
+          {outage && (
+            <Alert>
+              {hb || dns ? 'Failing' : 'Offline'} for {formatDuration(outage.duration_seconds)}: {(incidentCause(outage) ?? 'the cause is not known').replace(/\.$/, '')}.{' '}
+              <a href="#inc-h">See the incident</a>
+            </Alert>
+          )}
           <PageCheckHint key={`hint-${m.id}`} monitor={m} />
           {m.slow_since && m.current_status === 'up' && m.slow_usual && (
             <Alert tone="warning" role="status">
@@ -238,12 +250,12 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
           {/* A new cron job's ping address is the first thing its owner needs, so it stays above the numbers. */}
           {hb && <PingSetup monitor={m} onChanged={setChanged} />}
 
-          <RangePicker value={range} options={options} onChange={changeRange} />
+          {range && <RangePicker value={range} options={options} onChange={changeRange} />}
 
           <div style={{ opacity: loading ? 0.55 : 1 }}>
             {uptime.data && (
               <>
-                <UptimeHero uptime={uptime.data.uptime} label={RANGE_LABELS[range] ?? range} />
+                <UptimeHero uptime={uptime.data.uptime} label={RANGE_LABELS[range ?? ''] ?? ''} />
                 {hb ? (
                   <div className="stats">
                     <StatTile label="Pings and missed runs" value={uptime.data.uptime.total_checks.toLocaleString()} />

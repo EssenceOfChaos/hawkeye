@@ -130,3 +130,5 @@ the contact form's error message got it reported as a soft 404.
 - A grid that can hold code or other long unbroken text needs `grid-template-columns: minmax(0, 1fr)`: the default column grows to the longest
   line and the whole page scrolls sideways. Check at 390 px with every panel open, not only as the page first loads.
 - In `repeat(auto-fit, minmax(20rem, 1fr))` write the minimum as `min(20rem, 100%)`, or the column is wider than a 320 px screen.
+- A table on a signed-in page uses `StackedTable` (`src/components/StackedTable.tsx`), which turns each row into a labeled card on phones. A
+  plain `.table-wrap` hides columns off-screen, and people don't scroll sideways to find them.

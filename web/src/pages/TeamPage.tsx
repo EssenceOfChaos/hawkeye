@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { api, ApiError, type Invitation, type Member, type Usage } from '../api'
+import { StackedTable } from '../components/StackedTable'
 import { Alert } from '../components/Alert'
 import { useAuth } from '../auth'
 import { brand } from '../brand'
@@ -154,65 +155,61 @@ export function TeamPage() {
             {used} of {seats} seat{seats === 1 ? '' : 's'} used{usage ? ` on the ${usage.plan.name} plan` : ''}.
             {invitations.length > 0 && ' An invitation holds a seat until it is accepted or canceled.'}
           </p>
-          <div className="table-wrap">
-            <table>
-              <caption className="sr-only">People on this team</caption>
-              <thead>
-                <tr><th>Email</th><th>Role</th><th>Joined</th>{isOwner && <th>Actions</th>}</tr>
-              </thead>
-              <tbody>
-                {members.map((m) => (
-                  <tr key={m.user_id}>
-                    <td>
-                      {m.email}
-                      {m.user_id === user?.id && <span className="hint"> (you)</span>}
+          <StackedTable>
+            <caption className="sr-only">People on this team</caption>
+            <thead>
+              <tr><th>Email</th><th>Role</th><th>Joined</th>{isOwner && <th>Actions</th>}</tr>
+            </thead>
+            <tbody>
+              {members.map((m) => (
+                <tr key={m.user_id}>
+                  <td>
+                    {m.email}
+                    {m.user_id === user?.id && <span className="hint"> (you)</span>}
+                  </td>
+                  <td>{m.role === 'owner' ? 'Owner' : 'Member'}</td>
+                  <td>{day(m.created_at)}</td>
+                  {isOwner && (
+                    <td className="actions">
+                      {m.role !== 'owner' && (
+                        <button type="button" className="danger" onClick={() => remove(m)} aria-label={`Remove ${m.email}`}>Remove</button>
+                      )}
                     </td>
-                    <td>{m.role === 'owner' ? 'Owner' : 'Member'}</td>
-                    <td>{day(m.created_at)}</td>
-                    {isOwner && (
-                      <td className="actions">
-                        {m.role !== 'owner' && (
-                          <button type="button" className="danger" onClick={() => remove(m)} aria-label={`Remove ${m.email}`}>Remove</button>
-                        )}
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </StackedTable>
         </>
       )}
 
       {isOwner && invitations.length > 0 && (
         <section aria-labelledby="pending-h">
           <h2 id="pending-h">Waiting to join</h2>
-          <div className="table-wrap">
-            <table>
-              <caption className="sr-only">Invitations that have not been accepted yet</caption>
-              <thead>
-                <tr><th>Email</th><th>Sent</th><th>Link works until</th><th>Actions</th></tr>
-              </thead>
-              <tbody>
-                {invitations.map((i) => (
-                  <tr key={i.id}>
-                    <td>{i.email}</td>
-                    <td>{day(i.created_at)}</td>
-                    <td>{day(i.expires_at)}</td>
-                    <td className="actions">
-                      <button type="button" onClick={() => void run(() => api('POST', `/organizations/${orgId}/invitations/${i.id}/resend`), `A new invitation was sent to ${i.email}.`)}>
-                        Resend
-                      </button>
-                      <button type="button" className="danger" aria-label={`Cancel the invitation to ${i.email}`}
-                        onClick={() => void run(() => api('DELETE', `/organizations/${orgId}/invitations/${i.id}`), `The invitation to ${i.email} was canceled.`)}>
-                        Cancel
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <StackedTable>
+            <caption className="sr-only">Invitations that have not been accepted yet</caption>
+            <thead>
+              <tr><th>Email</th><th>Sent</th><th>Link works until</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+              {invitations.map((i) => (
+                <tr key={i.id}>
+                  <td>{i.email}</td>
+                  <td>{day(i.created_at)}</td>
+                  <td>{day(i.expires_at)}</td>
+                  <td className="actions">
+                    <button type="button" onClick={() => void run(() => api('POST', `/organizations/${orgId}/invitations/${i.id}/resend`), `A new invitation was sent to ${i.email}.`)}>
+                      Resend
+                    </button>
+                    <button type="button" className="danger" aria-label={`Cancel the invitation to ${i.email}`}
+                      onClick={() => void run(() => api('DELETE', `/organizations/${orgId}/invitations/${i.id}`), `The invitation to ${i.email} was canceled.`)}>
+                      Cancel
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </StackedTable>
         </section>
       )}
 

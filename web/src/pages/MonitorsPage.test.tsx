@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -158,6 +158,11 @@ describe('MonitorsPage', () => {
     const row = (await screen.findByRole('link', { name: 'Nightly backup' })).closest('tr')!
     expect(row).not.toHaveTextContent('No SSL')
     expect(row.querySelector('td[title]')).toHaveAttribute('title', 'A ping is expected every day')
+  })
+
+  it('asks for the monitors that need attention first', async () => {
+    renderEmpty()
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes('/monitors?') && String(u).includes('sort=problems'))).toBe(true))
   })
 
   function renderEmpty() {

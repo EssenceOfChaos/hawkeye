@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { api, ApiError, type AlertCoverage, type NotificationSetting, type TagSummary, type TelegramLink } from '../api'
+import { StackedTable } from '../components/StackedTable'
 import { Alert } from '../components/Alert'
 import { useAuth } from '../auth'
 import { brand } from '../brand'
@@ -391,78 +392,76 @@ export function NotificationsPage() {
       {items === null && !error && <p role="status"><span className="d-loading d-loading-spinner d-loading-sm" aria-hidden="true" /> Loading…</p>}
 
       {items && (
-        <div className="table-wrap">
-          <table>
-            <caption className="sr-only">Alert recipients</caption>
-            <thead>
-              <tr><th>Destination</th><th>Status</th><th>Alerts for</th>{(isOwner || items.some(mine)) && <th>Actions</th>}</tr>
-            </thead>
-            <tbody>
-              {items.map((s) => (
-                <tr key={s.id}>
-                  <td>
-                    {s.channel !== 'email' && <span className="hint">{channelNames[s.channel]}: </span>}
-                    {s.destination}
-                    {mine(s) ? <span className="hint"> (you)</span> : s.user_id && <span className="hint"> (team member)</span>}
-                  </td>
-                  <td><StatusLabel s={s} /></td>
-                  <td>
-                    {routing === s.id ? (
-                      <RoutingEditor s={s} tags={tags} onCancel={() => setRouting(null)}
-                        onSave={(scope, tagIDs) => void run(async () => {
-                          await api('PUT', `/notification-settings/${s.id}/routing`, { monitor_scope: scope, tag_ids: tagIDs })
-                          setRouting(null)
-                        }, scope === 'all' ? 'Saved. This destination gets alerts for all monitors.' : 'Saved. This destination gets alerts only for monitors with those tags.')} />
-                    ) : (
-                      <>
-                        <RoutingSummary s={s} tags={tags} />
-                        {isOwner && (
-                          <div><button type="button" className="linklike" onClick={() => setRouting(s.id)} aria-label={`Change which monitors ${s.destination} gets alerts for`}>Change</button></div>
-                        )}
-                      </>
-                    )}
-                  </td>
-                  {!isOwner && items.some(mine) && (
-                    // A member may turn off or remove only their own address, added when they joined.
-                    <td className="actions">
-                      {mine(s) && (
-                        <>
-                          <button onClick={() => void run(() => api('PATCH', `/notification-settings/${s.id}`, { enabled: !s.enabled }))}>
-                            {s.enabled ? 'Turn off' : 'Turn on'}
-                          </button>
-                          <button className="danger" onClick={() => remove(s)} aria-label={`Remove ${s.destination}`}>Remove</button>
-                        </>
+        <StackedTable>
+          <caption className="sr-only">Alert recipients</caption>
+          <thead>
+            <tr><th>Destination</th><th>Status</th><th>Alerts for</th>{(isOwner || items.some(mine)) && <th>Actions</th>}</tr>
+          </thead>
+          <tbody>
+            {items.map((s) => (
+              <tr key={s.id}>
+                <td>
+                  {s.channel !== 'email' && <span className="hint">{channelNames[s.channel]}: </span>}
+                  {s.destination}
+                  {mine(s) ? <span className="hint"> (you)</span> : s.user_id && <span className="hint"> (team member)</span>}
+                </td>
+                <td><StatusLabel s={s} /></td>
+                <td>
+                  {routing === s.id ? (
+                    <RoutingEditor s={s} tags={tags} onCancel={() => setRouting(null)}
+                      onSave={(scope, tagIDs) => void run(async () => {
+                        await api('PUT', `/notification-settings/${s.id}/routing`, { monitor_scope: scope, tag_ids: tagIDs })
+                        setRouting(null)
+                      }, scope === 'all' ? 'Saved. This destination gets alerts for all monitors.' : 'Saved. This destination gets alerts only for monitors with those tags.')} />
+                  ) : (
+                    <>
+                      <RoutingSummary s={s} tags={tags} />
+                      {isOwner && (
+                        <div><button type="button" className="linklike" onClick={() => setRouting(s.id)} aria-label={`Change which monitors ${s.destination} gets alerts for`}>Change</button></div>
                       )}
-                    </td>
+                    </>
                   )}
-                  {isOwner && (
-                    <td className="actions">
-                      {s.verified && (
-                        <span className="d-tooltip" data-tip={s.channel === 'email' ? 'Email a test alert to this address now' : 'Deliver a test message to this destination now'}>
-                          <button type="button" disabled={testing !== null} onClick={() => void sendTest(s)}>
-                            {testing === s.id ? 'Sending…' : 'Send test alert'}
-                          </button>
-                        </span>
-                      )}
-                      {s.verified ? (
+                </td>
+                {!isOwner && items.some(mine) && (
+                  // A member may turn off or remove only their own address, added when they joined.
+                  <td className="actions">
+                    {mine(s) && (
+                      <>
                         <button onClick={() => void run(() => api('PATCH', `/notification-settings/${s.id}`, { enabled: !s.enabled }))}>
                           {s.enabled ? 'Turn off' : 'Turn on'}
                         </button>
-                      ) : (
-                        verified && (
-                          <button onClick={() => void run(() => api('POST', `/notification-settings/${s.id}/resend-confirmation`), 'Confirmation email sent.')}>
-                            Resend confirmation
-                          </button>
-                        )
-                      )}
-                      <button className="danger" onClick={() => remove(s)} aria-label={`Remove ${s.destination}`}>Remove</button>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                        <button className="danger" onClick={() => remove(s)} aria-label={`Remove ${s.destination}`}>Remove</button>
+                      </>
+                    )}
+                  </td>
+                )}
+                {isOwner && (
+                  <td className="actions">
+                    {s.verified && (
+                      <span className="d-tooltip" data-tip={s.channel === 'email' ? 'Email a test alert to this address now' : 'Deliver a test message to this destination now'}>
+                        <button type="button" disabled={testing !== null} onClick={() => void sendTest(s)}>
+                          {testing === s.id ? 'Sending…' : 'Send test alert'}
+                        </button>
+                      </span>
+                    )}
+                    {s.verified ? (
+                      <button onClick={() => void run(() => api('PATCH', `/notification-settings/${s.id}`, { enabled: !s.enabled }))}>
+                        {s.enabled ? 'Turn off' : 'Turn on'}
+                      </button>
+                    ) : (
+                      verified && (
+                        <button onClick={() => void run(() => api('POST', `/notification-settings/${s.id}/resend-confirmation`), 'Confirmation email sent.')}>
+                          Resend confirmation
+                        </button>
+                      )
+                    )}
+                    <button className="danger" onClick={() => remove(s)} aria-label={`Remove ${s.destination}`}>Remove</button>
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </StackedTable>
       )}
 
       {grouping !== null && <AlertGroupingSetting on={grouping} isOwner={isOwner} onChange={setGrouping} />}

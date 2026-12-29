@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { api, ApiError, type MaintenanceWindow, type Monitor } from '../api'
+import { StackedTable } from '../components/StackedTable'
 import { Alert } from '../components/Alert'
 import { useAuth } from '../auth'
 import { brand } from '../brand'
@@ -126,34 +127,32 @@ export function MaintenancePage() {
 
       {items && items.length === 0 && <p className="hint">No maintenance windows yet.</p>}
       {items && items.length > 0 && (
-        <div className="table-wrap">
-          <table>
-            <caption className="sr-only">Maintenance windows</caption>
-            <thead>
-              <tr><th>Name</th><th>When</th><th>Applies to</th><th>Status</th>{isOwner && <th>Actions</th>}</tr>
-            </thead>
-            <tbody>
-              {items.map((w) => (
-                <tr key={w.id}>
-                  <td>{w.name}</td>
-                  <td>
-                    {when(w.status === 'upcoming' && w.next_start ? w.next_start : w.starts_at)} · {DURATIONS.find((d) => d.minutes === w.duration_minutes)?.label ?? `${w.duration_minutes} minutes`}
-                    <span className="hint"> ({REPEAT_LABEL[w.repeat]})</span>
-                    {w.ended_at && <span className="hint"> · ended early at {new Date(w.ended_at).toLocaleTimeString([], { timeStyle: 'short' })}</span>}
-                    {w.status === 'active' && w.repeat !== 'none' && w.next_start && <span className="hint"> · next {when(w.next_start)}</span>}
+        <StackedTable>
+          <caption className="sr-only">Maintenance windows</caption>
+          <thead>
+            <tr><th>Name</th><th>When</th><th>Applies to</th><th>Status</th>{isOwner && <th>Actions</th>}</tr>
+          </thead>
+          <tbody>
+            {items.map((w) => (
+              <tr key={w.id}>
+                <td>{w.name}</td>
+                <td>
+                  {when(w.status === 'upcoming' && w.next_start ? w.next_start : w.starts_at)} · {DURATIONS.find((d) => d.minutes === w.duration_minutes)?.label ?? `${w.duration_minutes} minutes`}
+                  <span className="hint"> ({REPEAT_LABEL[w.repeat]})</span>
+                  {w.ended_at && <span className="hint"> · ended early at {new Date(w.ended_at).toLocaleTimeString([], { timeStyle: 'short' })}</span>}
+                  {w.status === 'active' && w.repeat !== 'none' && w.next_start && <span className="hint"> · next {when(w.next_start)}</span>}
+                </td>
+                <td>{covers(w)}</td>
+                <td><StatusLabel w={w} /></td>
+                {isOwner && (
+                  <td className="actions">
+                    <button className="danger" onClick={() => void remove(w)} aria-label={`Delete ${w.name}`}>Delete</button>
                   </td>
-                  <td>{covers(w)}</td>
-                  <td><StatusLabel w={w} /></td>
-                  {isOwner && (
-                    <td className="actions">
-                      <button className="danger" onClick={() => void remove(w)} aria-label={`Delete ${w.name}`}>Delete</button>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </StackedTable>
       )}
 
       {isOwner ? (

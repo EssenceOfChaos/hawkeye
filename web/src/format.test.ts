@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { availableRanges, everyInterval, formatMoney, formatShortDateTime, formatMs, formatUntil, formatPeriod, formatUptime, reportMonths, reportPdfPath, shortInterval, statusUptime, timeAgo, traceHref, expiredAgo } from './format'
+import { availableRanges, everyInterval, openingRange, formatMoney, formatShortDateTime, formatMs, formatUntil, formatPeriod, formatUptime, reportMonths, reportPdfPath, shortInterval, statusUptime, timeAgo, traceHref, expiredAgo } from './format'
 
 describe('format', () => {
   it('formats uptime without false precision or rounding up', () => {
@@ -86,6 +86,20 @@ describe('timeAgo', () => {
   it('treats a time slightly in the future, or nonsense, as now', () => {
     expect(ago(-30)).toBe('just now')
     expect(timeAgo('not a date', now)).toBe('just now')
+  })
+})
+
+describe('the range a monitor’s page opens on', () => {
+  const paid = ['24h', '7d', '30d', '90d']
+  it('is the last 24 hours, unless a job runs too seldom to say anything about a day', () => {
+    expect(openingRange(3600, paid)).toBe('24h')
+    expect(openingRange(6 * 3600, paid)).toBe('7d')
+    expect(openingRange(86400, paid)).toBe('30d')
+    expect(openingRange(7 * 86400, paid)).toBe('90d')
+  })
+  it('is never longer than the plan keeps', () => {
+    expect(openingRange(86400, ['24h', '7d'])).toBe('7d')
+    expect(openingRange(30 * 86400, paid)).toBe('90d')
   })
 })
 

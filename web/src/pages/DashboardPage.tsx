@@ -12,8 +12,12 @@ import { ResponseChart } from '../components/ResponseChart'
 import { AvgResponseTile, StatTile, UptimeHero } from '../components/Uptime'
 import { availableRanges, formatDuration, RANGE_LABELS } from '../format'
 import { useApi } from '../hooks'
+import { incidentCause } from '../incidentCause'
 import { IncidentStatus } from './IncidentsPage'
 import { MilestoneCard } from '../components/SharePrompt'
+
+/** How many ongoing incidents the alert at the top names. */
+const NAMED = 3
 
 export function DashboardPage() {
   const [range, setRange] = useState('24h')
@@ -24,6 +28,8 @@ export function DashboardPage() {
 
   const options = availableRanges(usage.data?.usage.plan.history_retention_days ?? 7)
   const s = summary.data?.summary
+  // What is down, by name: the newest few, with a link to the rest.
+  const ongoing = useApi<{ incidents: Incident[] }>(s && s.open_incidents > 0 ? `/incidents?status=open&limit=${NAMED}` : null)
   const loading = summary.loading || series.loading
 
   return (
@@ -54,7 +60,16 @@ export function DashboardPage() {
           {s.open_incidents > 0 && (
             <Alert>
               <span aria-hidden="true">✖</span> {s.open_incidents} ongoing incident{s.open_incidents === 1 ? '' : 's'}.{' '}
-              <Link to="/incidents">See what’s offline</Link>
+              <Link to="/incidents">{s.open_incidents > NAMED ? `See all ${s.open_incidents}` : 'See incidents'}</Link>
+              {ongoing.data && ongoing.data.incidents.length > 0 && (
+                <ul className="ongoing-list">
+                  {ongoing.data.incidents.map((i) => (
+                    <li key={i.id}>
+                      <Link to={`/monitors/${i.monitor_id}`}>{i.monitor_name}</Link>: {incidentCause(i) ?? 'Offline'}, for {formatDuration(i.duration_seconds)}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </Alert>
           )}
 

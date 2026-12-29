@@ -31,6 +31,8 @@ describe('DashboardPage', () => {
     if (url.includes('/usage')) return json(200, usage(7))
     if (url.includes('/dashboard/summary')) return json(200, { range, summary: { monitors, open_incidents: openIncidents, uptime, generated_at: range.to } })
     if (url.includes('/dashboard/response-times')) return json(200, { range, bucket_seconds: 900, points: [{ t: '2026-10-11T10:00:00Z', avg_ms: 180, max_ms: 300, checks: 3, failed: 0 }] })
+    if (url.includes('/incidents?status=open')) return json(200, { total: openIncidents, incidents: Array.from({ length: Math.min(3, openIncidents) }, (_, i) => (
+      { id: `o${i}`, monitor_id: `mon${i}`, monitor_name: `Site ${i}`, started_at: '2026-10-12T10:00:00Z', resolved_at: null, status: 'open', cause_category: i ? 'dns' : 'timeout', summary: i ? null : 'Request timed out', duration_seconds: 600 })) })
     if (url.includes('/recent-incidents')) return json(200, { incidents: [{ id: 'i1', monitor_id: 'm1', monitor_name: 'Client Site', started_at: '2026-10-12T10:00:00Z', resolved_at: null, status: 'open', cause_category: 'timeout', summary: 'Request timed out', duration_seconds: 600 }] })
     return json(404, {})
   }
@@ -49,6 +51,23 @@ describe('DashboardPage', () => {
     expect(icons[0].closest('.d-stat-value')).toHaveTextContent(/^2$/)
     expect(await screen.findByText('Client Site')).toBeInTheDocument()
     expect(screen.getAllByText(/Check-based uptime/)).toHaveLength(1) // exactly one hero figure
+  })
+
+  it('names what is offline, with the cause and how long, each leading to its monitor', async () => {
+    mount(<DashboardPage />, '/dashboard', '/dashboard', handler({ total: 9, up: 4, down: 5, pending: 0, paused: 0 }, 5))
+    const first = await screen.findByRole('link', { name: 'Site 0' })
+    expect(first).toHaveAttribute('href', '/monitors/mon0')
+    const alert = first.closest('[role="alert"]')!
+    expect(alert).toHaveTextContent('5 ongoing incidents')
+    expect(first.closest('li')).toHaveTextContent('Site 0: Request timed out, for 10m')
+    expect(alert).toHaveTextContent('Site 1: DNS lookup failed, for 10m')
+    expect(screen.getByRole('link', { name: 'See all 5' })).toHaveAttribute('href', '/incidents')
+  })
+
+  it('does not ask for ongoing incidents when there are none', async () => {
+    const calls = mount(<DashboardPage />, '/dashboard', '/dashboard', handler({ total: 1, up: 1, down: 0, pending: 0, paused: 0 }))
+    await screen.findByText('99.652%')
+    expect(calls.some((c) => c.includes('status=open'))).toBe(false)
   })
 
   it('only offers ranges the plan keeps, and re-queries everything when the range changes', async () => {
