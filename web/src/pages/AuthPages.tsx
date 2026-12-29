@@ -8,7 +8,7 @@ import { useAuth } from '../auth'
 import { BrandMark } from '../components/Brand'
 import { Field } from '../components/Field'
 import { PasswordField } from '../components/PasswordField'
-import { ForgotPasswordAside, ResetPasswordAside, SignInAside, SignUpAside } from '../components/AuthAside'
+import { ForgotPasswordAside, InviteAside, ResetPasswordAside, SignInAside, SignUpAside, VerifiedAside } from '../components/AuthAside'
 import { CodeInput } from '../components/CodeInput'
 import { Toggle } from '../components/Toggle'
 import { LastUsedBadge, SocialButtons } from '../components/SocialButtons'
@@ -44,6 +44,9 @@ function useTokenFromUrl(): string {
   return token
 }
 
+/** The address an earlier page already knows: an invitation's, or the one typed on the sign-in page. */
+const knownEmail = (state: unknown) => (state as { email?: string } | null)?.email ?? ''
+
 function useSubmit() {
   const [error, setError] = useState<ApiError | null>(null)
   const [busy, setBusy] = useState(false)
@@ -72,7 +75,7 @@ export function LoginPage() {
   const location = useLocation()
   const [params] = useSearchParams()
   const { error, busy, run } = useSubmit()
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(() => knownEmail(location.state))
   const [password, setPassword] = useState('')
   // After a provider, an account with two-factor sign-in comes back here with the code step in the fragment (#challenge=...&via=google).
   const [social] = useState(() => readSocialReturn(location.hash))
@@ -152,6 +155,7 @@ export function LoginPage() {
       <section className="card narrow">
         <BrandMark linkHome />
         <h1>Sign in</h1>
+        {next.startsWith('/verify-email') && <p>Sign in to finish verifying your email address.</p>}
         {providerError && <Alert>{providerError}</Alert>}
         <SocialChoice next={next} />
         <form onSubmit={onSubmit}>
@@ -176,7 +180,7 @@ export function RegisterPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const { error, busy, run } = useSubmit()
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(() => knownEmail(location.state))
   const [password, setPassword] = useState('')
   // The plan from a pricing card's "Start with Pro"; signing up then leads to the billing page (`from`), where it is paid for.
   const plan = (location.state as { plan?: string } | null)?.plan
@@ -219,7 +223,7 @@ export function ForgotPasswordPage() {
   const location = useLocation()
   const { error, busy, run } = useSubmit()
   // Whatever was typed on the sign-in page comes along, so nobody types it twice.
-  const [email, setEmail] = useState(() => (location.state as { email?: string } | null)?.email ?? '')
+  const [email, setEmail] = useState(() => knownEmail(location.state))
   const [sent, setSent] = useState(false)
 
   function onSubmit(e: SubmitEvent) {
@@ -310,32 +314,91 @@ export function ResetPasswordPage() {
   )
 }
 
+/** Sends the signed-in person a fresh verification link, and says whether it went. */
+function SendVerificationLink({ email, primary = false }: { email: string; primary?: boolean }) {
+  const { error, busy, run } = useSubmit()
+  const [sent, setSent] = useState(false)
+  const send = () => void run(async () => {
+    await api('POST', '/auth/resend-verification')
+    setSent(true)
+  })
+  if (sent) return <p role="status">A new link is on its way to <strong className="auth-email">{email}</strong>. Only the newest one works.</p>
+  return (
+    <>
+      <FormError error={error} />
+      <button type="button" className={primary ? 'primary auth-action' : 'auth-action'} disabled={busy} onClick={send}>Send a new link</button>
+    </>
+  )
+}
+
+/** Opened, signed in, from the link in the "verify your email address" email. */
 export function VerifyEmailPage() {
   const token = useTokenFromUrl()
-  const { refresh } = useAuth()
-  const [state, setState] = useState<'working' | 'ok' | 'failed'>('working')
+  const { user, refresh } = useAuth()
+  const [state, setState] = useState<'working' | 'ok' | 'dead' | 'offline'>(token ? 'working' : 'dead')
   const [payment] = useState(planChoicePath) // a plan picked before signing up, still to be paid for
 
-  useEffect(() => {
-    let canceled = false
-    api('POST', '/auth/verify-email', { token })
-      .then(() => {
-        if (!canceled) setState('ok')
-        void refresh()
-      })
-      .catch(() => !canceled && setState('failed'))
-    return () => {
-      canceled = true
+  const verify = useCallback(async (live: () => boolean = () => true) => {
+    try {
+      await api('POST', '/auth/verify-email', { token })
+      if (live()) setState('ok')
+      void refresh()
+    } catch (e) {
+      const dead = e instanceof ApiError && e.code === 'INVALID_TOKEN'
+      if (dead) await refresh() // the link may be dead because it already did its job, here or in another tab
+      if (live()) setState(dead ? 'dead' : 'offline')
     }
   }, [token, refresh])
 
+  useEffect(() => {
+    if (!token) return
+    let live = true
+    // oxlint-disable-next-line react/set-state-in-effect -- verify() sets state only after its request returns, never synchronously
+    void verify(() => live)
+    return () => {
+      live = false
+    }
+  }, [token, verify])
+
+  // Opening the link twice, or reloading this page, leaves a dead link and a verified address: that is good news, not an error.
+  if (state === 'ok' || (state === 'dead' && user?.email_verified_at)) {
+    return (
+      <div className="auth-split">
+        <section className="card narrow">
+          <BrandMark linkHome />
+          <h1>You’re verified</h1>
+          <p role="status">Your email address is verified. Thanks for confirming it.</p>
+          <p>{payment
+            ? <Link className="button primary auth-action" to={payment}>Continue to payment</Link>
+            : <Link className="button primary auth-action" to="/dashboard">Go to the dashboard</Link>}</p>
+        </section>
+        <VerifiedAside />
+      </div>
+    )
+  }
   return (
     <section className="card narrow">
       <BrandMark linkHome />
-      <h1>Email verification</h1>
-      {state === 'working' && <p role="status">Verifying…</p>}
-      {state === 'ok' && <p role="status">Your email address is verified. {payment ? <Link to={payment}>Continue to payment</Link> : <Link to="/monitors">Continue</Link>}</p>}
-      {state === 'failed' && <Alert>This link is invalid or has expired. Sign in and request a new one.</Alert>}
+      {state === 'working' && (
+        <>
+          <h1>Verifying your email</h1>
+          <p role="status"><span className="d-loading d-loading-spinner d-loading-sm" aria-hidden="true" /> This takes a second…</p>
+        </>
+      )}
+      {state === 'dead' && (
+        <>
+          <h1>This link doesn’t work</h1>
+          <p role="alert">A verification link works once, for 48 hours, and only the newest one works.</p>
+          <SendVerificationLink email={user?.email ?? 'your address'} primary />
+        </>
+      )}
+      {state === 'offline' && (
+        <>
+          <h1>We couldn’t verify your email</h1>
+          <p role="alert">HawkEye didn’t answer. Your link is still good, so try again in a moment.</p>
+          <button type="button" className="primary auth-action" onClick={() => { setState('working'); void verify() }}>Try again</button>
+        </>
+      )}
     </section>
   )
 }
@@ -422,100 +485,135 @@ export function AcceptInvitePage() {
   const { status, user, logout, refresh } = useAuth()
   const navigate = useNavigate()
   const [invite, setInvite] = useState<{ organization_name: string; email: string } | null>(null)
-  const [loaded, setLoaded] = useState(!token)
-  const [error, setError] = useState<ApiError | string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [state, setState] = useState<'loading' | 'ready' | 'dead' | 'offline'>(token ? 'loading' : 'dead')
+  const { error, busy, run } = useSubmit()
   const [alerts, setAlerts] = useState(true) // also receive the team's alerts at this address
   const [full, setFull] = useState(false) // joined, but the team's alert list had no room
+  const [stillUnverified, setStillUnverified] = useState(false)
+
+  const load = useCallback((live: () => boolean = () => true) =>
+    api<{ invitation: { organization_name: string; email: string } }>('POST', '/invitations/preview', { token }).then(
+      (r) => {
+        if (!live()) return
+        setInvite(r.invitation)
+        setState('ready')
+      },
+      (e: unknown) => live() && setState(e instanceof ApiError && e.code === 'INVALID_TOKEN' ? 'dead' : 'offline'),
+    ), [token])
 
   useEffect(() => {
     if (!token) return
     let live = true
-    api<{ invitation: { organization_name: string; email: string } }>('POST', '/invitations/preview', { token })
-      .then((r) => live && setInvite(r.invitation))
-      .catch(() => undefined)
-      .finally(() => live && setLoaded(true))
+    void load(() => live)
     return () => {
       live = false
     }
-  }, [token])
+  }, [token, load])
 
-  async function accept() {
-    setBusy(true)
-    setError(null)
-    try {
-      const r = await api<{ organization: { id: string }; alerts?: 'added' | 'already' | 'full' }>('POST', '/invitations/accept', { token, alerts })
-      await refresh(r.organization.id)
-      if (r.alerts === 'full') {
-        setFull(true)
-        setBusy(false)
-        return
-      }
-      navigate('/dashboard', { replace: true })
-    } catch (e) {
-      setError(e instanceof ApiError ? e : 'That did not work. Try again.')
-      setBusy(false)
-    }
+  // The verification link opens in another tab. Coming back to this one picks up that the address is verified now.
+  const unverified = Boolean(user && !user.email_verified_at)
+  useEffect(() => {
+    if (!unverified) return
+    const check = () => void refresh()
+    window.addEventListener('focus', check)
+    return () => window.removeEventListener('focus', check)
+  }, [unverified, refresh])
+
+  const accept = () => void run(async () => {
+    const r = await api<{ organization: { id: string }; alerts?: 'added' | 'already' | 'full' }>('POST', '/invitations/accept', { token, alerts })
+    await refresh(r.organization.id)
+    if (r.alerts === 'full') setFull(true)
+    else navigate('/dashboard', { replace: true })
+  })
+
+  if (state === 'loading' || status === 'loading') {
+    return (
+      <section className="card narrow">
+        <BrandMark linkHome />
+        <h1>Join a team on HawkEye</h1>
+        <p role="status"><span className="d-loading d-loading-spinner d-loading-sm" aria-hidden="true" /> Loading your invitation…</p>
+      </section>
+    )
+  }
+  if (state === 'dead') {
+    return (
+      <section className="card narrow">
+        <BrandMark linkHome />
+        <h1>This invitation doesn’t work</h1>
+        <div role="alert">
+          <p>An invitation works for 7 days, once, and only the newest one works. If you reloaded this page, open the link in the email again.</p>
+          <p>Still stuck? Ask the person who invited you to send a new one.</p>
+        </div>
+        {status === 'authenticated' && <p><Link className="button primary auth-action" to="/dashboard">Go to the dashboard</Link></p>}
+      </section>
+    )
+  }
+  if (state === 'offline' || !invite) {
+    return (
+      <section className="card narrow">
+        <BrandMark linkHome />
+        <h1>Join a team on HawkEye</h1>
+        <p role="alert">We couldn’t load your invitation. It’s still good, so try again in a moment.</p>
+        <button type="button" className="primary auth-action" onClick={() => { setState('loading'); void load() }}>Try again</button>
+      </section>
+    )
   }
 
-  const back = { from: `/accept-invite?token=${encodeURIComponent(token)}` }
-  const wrongAccount = invite && user && user.email.toLowerCase() !== invite.email.toLowerCase()
+  if (full) {
+    return (
+      <section className="card narrow">
+        <BrandMark linkHome />
+        <h1 className="auth-email">You joined {invite.organization_name}</h1>
+        <p role="status">The team’s alert list is full, so we couldn’t add your address. We’ve told the owner, who can make room.</p>
+        <p><Link className="button primary auth-action" to="/dashboard">Go to the dashboard</Link></p>
+      </section>
+    )
+  }
 
+  const back = { from: `/accept-invite?token=${encodeURIComponent(token)}`, email: invite.email }
+  const address = <strong className="auth-email">{invite.email}</strong>
+  const wrongAccount = user && user.email.toLowerCase() !== invite.email.toLowerCase()
   return (
-    <section className="card narrow">
-      <BrandMark linkHome />
-      <h1>Join a team on HawkEye</h1>
-      {!loaded || status === 'loading' ? (
-        <p role="status"><span className="d-loading d-loading-spinner d-loading-sm" aria-hidden="true" /> Loading…</p>
-      ) : !invite ? (
-        <Alert>This invitation link is not valid, or it has expired. Ask the person who invited you to send a new one.</Alert>
-      ) : (
-        <>
-          <p>
-            You have been invited to join <strong>{invite.organization_name}</strong> as <strong>{invite.email}</strong>.
-          </p>
-          {error && <Alert>{typeof error === 'string' ? error : error.message}</Alert>}
-          {status === 'anonymous' ? (
-            <>
-              <p>Sign in, or create a free account, using <strong>{invite.email}</strong> to accept.</p>
-              <p className="row">
-                <Link className="button primary" to="/login" state={back}>Sign in</Link>
-                <Link className="button" to="/register" state={back}>Create account</Link>
-              </p>
-            </>
-          ) : wrongAccount ? (
-            <>
-              <Alert tone="warning">You are signed in as {user.email}, but this invitation is for {invite.email}.</Alert>
-              <button type="button" onClick={() => void logout()}>Sign out and use {invite.email}</button>
-            </>
-          ) : (
-            <>
-              {user && !user.email_verified_at && (
-                <Alert tone="warning">Confirm your email address first, using the link we emailed you. Then come back to this page and accept.</Alert>
-              )}
-              {full ? (
-                <>
-                  <Alert tone="info" role="status">
-                    You joined {invite.organization_name}. Its alert list is full, so we could not add your address; the owner has been told and can make room.
-                  </Alert>
-                  <Link className="button primary" to="/dashboard">Go to the dashboard</Link>
-                </>
-              ) : (
-                <>
-                  <p>
-                    <Toggle checked={alerts} onToggle={setAlerts}>
-                      Also email me this team’s alerts (outages, recoveries, certificate and domain expiry) at {invite.email}
-                    </Toggle>
-                  </p>
-                  <p className="hint">You can turn these off at any time under Alerts.</p>
-                  <button type="button" onClick={() => void accept()} disabled={busy}>{busy ? 'Joining…' : 'Accept invitation'}</button>
-                </>
-              )}
-            </>
-          )}
-        </>
-      )}
-    </section>
+    <div className="auth-split">
+      <section className="card narrow">
+        <BrandMark linkHome />
+        <h1 className="auth-email">Join {invite.organization_name} on HawkEye</h1>
+        {status === 'anonymous' ? (
+          <>
+            <p>This invitation is for {address}. Sign in with that address, or create a free account with it.</p>
+            <p className="auth-actions">
+              <Link className="button primary auth-action" to="/register" state={back}>Create account</Link>
+              <Link className="button auth-action" to="/login" state={back}>Sign in</Link>
+            </p>
+          </>
+        ) : wrongAccount ? (
+          <>
+            <p>You’re signed in as <strong className="auth-email">{user.email}</strong>, but this invitation is for {address}.</p>
+            <button type="button" className="primary auth-action" onClick={() => void logout()}>Sign out and switch account</button>
+          </>
+        ) : unverified ? (
+          <>
+            <p>Verify your email address first. We sent a link to {address}: open it, then come back to this page.</p>
+            {stillUnverified && <Alert tone="warning">Your address isn’t verified yet. Check your spam folder for the email, or get a new link.</Alert>}
+            <div className="auth-actions">
+              <button type="button" className="primary auth-action" onClick={() => void refresh().then(() => setStillUnverified(true))}>I’ve verified it</button>
+              <SendVerificationLink email={invite.email} />
+            </div>
+          </>
+        ) : (
+          <>
+            <p>You’ve been invited as {address}.</p>
+            <div className="field auth-toggle">
+              <Toggle checked={alerts} onToggle={setAlerts}>Email me this team’s alerts</Toggle>
+              <span className="hint">Outages, recoveries, and certificates and domains about to expire. You can turn them off later under Alerts.</span>
+            </div>
+            <FormError error={error} />
+            <button type="button" className="primary auth-action" onClick={accept} disabled={busy}>{busy ? 'Joining…' : 'Accept invitation'}</button>
+          </>
+        )}
+      </section>
+      <InviteAside />
+    </div>
   )
 }
 

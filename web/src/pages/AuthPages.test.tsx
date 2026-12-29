@@ -80,6 +80,86 @@ describe('one-time tokens in links', () => {
   })
 })
 
+describe('VerifyEmailPage', () => {
+  const invalid = () => json(400, { error: { code: 'INVALID_TOKEN', message: 'This link is invalid or has expired.' } })
+  function open(path: string, o: { verified?: boolean; verify?: (() => Promise<Response>)[]; resend?: () => Promise<Response> }) {
+    const posts: string[] = []
+    const verify = [...(o.verify ?? [])]
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes('/auth/me')) return json(200, { user: { id: 'u', email: 'ada@example.com', email_verified_at: o.verified ? '2026-01-01T00:00:00Z' : null }, organizations: [] })
+      if (init?.method === 'POST') posts.push(url)
+      if (url.includes('/auth/verify-email')) return (verify.shift() ?? (() => Promise.resolve(new Response(null, { status: 204 }))))()
+      if (url.includes('/auth/resend-verification')) return o.resend?.() ?? Promise.resolve(new Response(null, { status: 202 }))
+      return json(404, {})
+    }))
+    render(<MemoryRouter initialEntries={[path]}><AuthProvider><VerifyEmailPage /></AuthProvider></MemoryRouter>)
+    return posts
+  }
+
+  it('says the address is verified and leads on to the dashboard', async () => {
+    open('/verify-email?token=T', {})
+    expect(await screen.findByRole('heading', { level: 1, name: 'You’re verified' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Go to the dashboard' })).toHaveAttribute('href', '/dashboard')
+  })
+
+  it('does not call a used link broken when the address is already verified (the link opened twice)', async () => {
+    open('/verify-email?token=USED', { verified: true, verify: [invalid] })
+    expect(await screen.findByRole('heading', { level: 1, name: 'You’re verified' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('does not call it broken after a reload either, and asks the server nothing', async () => {
+    const posts = open('/verify-email', { verified: true })
+    expect(await screen.findByRole('heading', { level: 1, name: 'You’re verified' })).toBeInTheDocument()
+    expect(posts).toEqual([])
+  })
+
+  it('sends a new link when this one is dead', async () => {
+    const posts = open('/verify-email?token=OLD', { verify: [invalid] })
+    expect(await screen.findByRole('heading', { level: 1, name: 'This link doesn’t work' })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(/for 48 hours/)
+    await userEvent.click(screen.getByRole('button', { name: 'Send a new link' }))
+    expect(await screen.findByText(/new link is on its way to/)).toHaveTextContent('ada@example.com')
+    expect(posts.at(-1)).toContain('/auth/resend-verification')
+  })
+
+  it('says why a new link could not be sent', async () => {
+    open('/verify-email', { resend: () => json(429, { error: { code: 'RATE_LIMITED', message: 'Too many attempts. Try again later.' } }) })
+    await userEvent.click(await screen.findByRole('button', { name: 'Send a new link' }))
+    expect(await screen.findByText('Too many attempts. Try again later.')).toBeInTheDocument()
+  })
+
+  it('can try again when the server could not be reached', async () => {
+    open('/verify-email?token=T', { verify: [() => Promise.reject(new TypeError('offline'))] })
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'You’re verified' })).toBeInTheDocument()
+  })
+})
+
+describe('arriving at sign-in or sign-up from an emailed link', () => {
+  function at(path: string, state: unknown) {
+    vi.stubGlobal('fetch', vi.fn((url: string) => (url.includes('/auth/me') ? json(401, {}) : json(200, { providers: [] }))))
+    render(<MemoryRouter initialEntries={[{ pathname: path, state }]}><AuthProvider><Routes><Route path="/login" element={<LoginPage />} /><Route path="/register" element={<RegisterPage />} /></Routes></AuthProvider></MemoryRouter>)
+  }
+
+  it('fills in the invited address, on both pages', async () => {
+    at('/login', { from: '/accept-invite?token=T', email: 'bob@example.com' })
+    expect(screen.getByLabelText('Email')).toHaveValue('bob@example.com')
+    await userEvent.click(screen.getByRole('link', { name: 'Sign up free' }))
+    expect(screen.getByLabelText('Email')).toHaveValue('bob@example.com')
+  })
+
+  it('says why a verification link asks for a sign-in', () => {
+    at('/login', { from: '/verify-email?token=T' })
+    expect(screen.getByText('Sign in to finish verifying your email address.')).toBeInTheDocument()
+  })
+
+  it('says nothing extra on an ordinary sign-in', () => {
+    at('/login', null)
+    expect(screen.queryByText(/finish verifying/)).not.toBeInTheDocument()
+  })
+})
+
 describe('unsubscribing from onboarding emails', () => {
   it('asks first, so a link scanner opening the page unsubscribes nobody, then uses the token without leaving it in the address bar', async () => {
     const posts = mount('/unsubscribe?token=UNSUB-1')
