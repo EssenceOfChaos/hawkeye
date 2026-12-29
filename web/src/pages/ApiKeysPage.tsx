@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { api, ApiError, type ApiKey, type Usage } from '../api'
+import { StackedTable } from '../components/StackedTable'
 import { Alert } from '../components/Alert'
 import { useAuth } from '../auth'
 import { CopyField } from '../components/BadgeCard'
@@ -148,31 +149,29 @@ export function ApiKeysPage() {
 
       {keys && keys.length === 0 && <p className="hint">No API keys yet.</p>}
       {keys && keys.length > 0 && (
-        <div className="table-wrap">
-          <table>
-            <caption className="sr-only">API keys</caption>
-            <thead>
-              <tr>
-                <th>Name</th><th>Access</th><th>Key</th>{isOwner && <th>Made by</th>}<th>Last used</th><th>Expires</th><th>Actions</th>
+        <StackedTable>
+          <caption className="sr-only">API keys</caption>
+          <thead>
+            <tr>
+              <th>Name</th><th>Access</th><th>Key</th>{isOwner && <th>Made by</th>}<th>Last used</th><th>Expires</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {keys.map((k) => (
+              <tr key={k.id}>
+                <td>{k.name}<div className="hint">Created {day(k.created_at)}</div></td>
+                <td>{accessLabel(k.scope)}</td>
+                <td><code>{k.prefix}…</code></td>
+                {isOwner && <td>{k.mine ? 'You' : k.owner_email}</td>}
+                <td>{k.last_used_at ? day(k.last_used_at) : <span className="hint">Not used yet</span>}</td>
+                <td><Expires k={k} now={now} /></td>
+                <td className="actions">
+                  <button className="danger" onClick={() => void revoke(k)} aria-label={`Revoke ${k.name}`}>Revoke</button>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {keys.map((k) => (
-                <tr key={k.id}>
-                  <td>{k.name}<div className="hint">Created {day(k.created_at)}</div></td>
-                  <td>{accessLabel(k.scope)}</td>
-                  <td><code>{k.prefix}…</code></td>
-                  {isOwner && <td>{k.mine ? 'You' : k.owner_email}</td>}
-                  <td>{k.last_used_at ? day(k.last_used_at) : <span className="hint">Not used yet</span>}</td>
-                  <td><Expires k={k} now={now} /></td>
-                  <td className="actions">
-                    <button className="danger" onClick={() => void revoke(k)} aria-label={`Revoke ${k.name}`}>Revoke</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </StackedTable>
       )}
       {keys && isOwner && <p className="hint">You see every key in this organization because you own it, and you can revoke any of them. Up to {max} keys.</p>}
       {keys && !isOwner && <p className="hint">These are your keys. The organization’s owner can also see them and revoke them.</p>}
@@ -296,28 +295,26 @@ function ConnectedApps({ isOwner }: { isOwner: boolean }) {
       {apps.length === 0 ? (
         <p className="hint">No connected apps.</p>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <caption className="sr-only">Connected apps</caption>
-            <thead>
-              <tr><th>App</th><th>Access</th>{isOwner && <th>Connected by</th>}<th>Connected</th><th>Last used</th><th>Actions</th></tr>
-            </thead>
-            <tbody>
-              {apps.map((a) => (
-                <tr key={a.id}>
-                  <td>{a.client_name}</td>
-                  <td>{a.scope === 'write' ? 'Read and write' : 'Read only'}</td>
-                  {isOwner && <td>{a.mine ? 'You' : a.owner_email}</td>}
-                  <td>{day(a.created_at)}</td>
-                  <td>{a.last_used_at ? day(a.last_used_at) : <span className="hint">Not used yet</span>}</td>
-                  <td className="actions">
-                    <button className="danger" onClick={() => void disconnect(a)} aria-label={`Disconnect ${a.client_name}`}>Disconnect</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <StackedTable>
+          <caption className="sr-only">Connected apps</caption>
+          <thead>
+            <tr><th>App</th><th>Access</th>{isOwner && <th>Connected by</th>}<th>Connected</th><th>Last used</th><th>Actions</th></tr>
+          </thead>
+          <tbody>
+            {apps.map((a) => (
+              <tr key={a.id}>
+                <td>{a.client_name}</td>
+                <td>{a.scope === 'write' ? 'Read and write' : 'Read only'}</td>
+                {isOwner && <td>{a.mine ? 'You' : a.owner_email}</td>}
+                <td>{day(a.created_at)}</td>
+                <td>{a.last_used_at ? day(a.last_used_at) : <span className="hint">Not used yet</span>}</td>
+                <td className="actions">
+                  <button className="danger" onClick={() => void disconnect(a)} aria-label={`Disconnect ${a.client_name}`}>Disconnect</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </StackedTable>
       )}
       {dialog}
     </section>

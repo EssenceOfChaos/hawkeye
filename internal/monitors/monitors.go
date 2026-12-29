@@ -418,8 +418,10 @@ type ListFilter struct {
 	Enabled *bool  // true: being checked; false: paused by the customer or by the plan
 	Query   string
 	TagID   *uuid.UUID // only monitors with this tag
-	Limit   int
-	Offset  int
+	// ProblemsFirst lists monitors that are offline first, then those that are slow, flapping or have a changed DNS record. Without it, newest first.
+	ProblemsFirst bool
+	Limit         int
+	Offset        int
 }
 
 type Service struct {
@@ -1514,6 +1516,15 @@ func (s *Service) Get(ctx context.Context, orgID, id uuid.UUID) (Monitor, error)
 	return m, nil
 }
 
+// problemsFirst ranks what needs attention for ORDER BY. A paused monitor keeps its last status but isn't being checked, so it never counts.
+const problemsFirst = `CASE
+		WHEN NOT enabled OR plan_paused THEN 2
+		WHEN current_status = 'down' THEN 0
+		WHEN EXISTS (SELECT 1 FROM slowdowns WHERE monitor_id = monitors.id AND status = 'open')
+			OR EXISTS (SELECT 1 FROM flap_episodes WHERE monitor_id = monitors.id AND status = 'open')
+			OR EXISTS (SELECT 1 FROM dns_changes WHERE monitor_id = monitors.id AND status = 'open') THEN 1
+		ELSE 2 END`
+
 // List returns one page of monitors and the total matching count.
 func (s *Service) List(ctx context.Context, orgID uuid.UUID, f ListFilter) ([]Monitor, int, error) {
 	minInterval, err := s.plans.GetMinimumCheckInterval(ctx, s.pool, orgID)
@@ -1545,9 +1556,13 @@ func (s *Service) List(ctx context.Context, orgID uuid.UUID, f ListFilter) ([]Mo
 	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM monitors WHERE `+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
+	order := `created_at DESC, id`
+	if f.ProblemsFirst {
+		order = problemsFirst + `, ` + order
+	}
 	args = append(args, f.Limit, f.Offset)
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`SELECT %s FROM monitors WHERE %s
-		ORDER BY created_at DESC, id LIMIT $%d OFFSET $%d`, cols, where, len(args)-1, len(args)), args...)
+		ORDER BY %s LIMIT $%d OFFSET $%d`, cols, where, order, len(args)-1, len(args)), args...)
 	if err != nil {
 		return nil, 0, err
 	}

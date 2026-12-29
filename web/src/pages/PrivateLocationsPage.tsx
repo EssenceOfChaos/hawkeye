@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { api, ApiError, type AgentKey, type PrivateLocation } from '../api'
 import { KeyIcon, PencilSquareIcon, TrashIcon } from '@heroicons/react/24/outline'
 import { ActionsMenu } from '../components/ActionsMenu'
+import { StackedTable } from '../components/StackedTable'
 import { Alert } from '../components/Alert'
 import { useAuth } from '../auth'
 import { CopyField } from '../components/BadgeCard'
@@ -170,20 +171,18 @@ export function PrivateLocationsPage() {
         <p className="hint">Private locations are part of the Pro and Agency plans. <Link to="/billing">See plans</Link></p>
       ))}
       {locations && locations.length > 0 && (
-        <div className="table-wrap">
-          <table>
-            <caption className="sr-only">Private locations</caption>
-            <thead>
-              <tr><th>Name</th><th>Status</th><th>Agent</th><th>Monitors</th>{isOwner && <th>Actions</th>}</tr>
-            </thead>
-            <tbody>
-              {locations.map((l) => (
-                <LocationRow key={l.id} l={l} isOwner={isOwner} open={open === l.id} onToggle={() => setOpen(open === l.id ? null : l.id)}
-                  onRename={(next) => rename(l, next)} onDelete={() => void remove(l)} />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <StackedTable>
+          <caption className="sr-only">Private locations</caption>
+          <thead>
+            <tr><th>Name</th><th>Status</th><th>Agent</th><th>Monitors</th>{isOwner && <th>Actions</th>}</tr>
+          </thead>
+          <tbody>
+            {locations.map((l) => (
+              <LocationRow key={l.id} l={l} isOwner={isOwner} open={open === l.id} onToggle={() => setOpen(open === l.id ? null : l.id)}
+                onRename={(next) => rename(l, next)} onDelete={() => void remove(l)} />
+            ))}
+          </tbody>
+        </StackedTable>
       )}
       {locations && max > 0 && <p className="hint">Your plan includes {max} private location{max === 1 ? '' : 's'}; each monitor can run from up to 5.</p>}
       {locations && !isOwner && <p className="hint">Only the organization’s owner can add private locations and manage their keys.</p>}
@@ -327,18 +326,16 @@ function AgentKeys({ location }: { location: PrivateLocation }) {
         </>
       )}
       {keys && (
-        <div className="table-wrap">
-          <table>
-            <caption className="sr-only">Agent keys</caption>
-            <thead><tr><th>Key</th><th>Created</th><th>Last used</th><th>Expires</th><th>Actions</th></tr></thead>
-            <tbody>
-              {keys.map((k) => (
-                <KeyRow key={k.id} k={k} now={now} onExpiry={(at) => act(() => api('PATCH', `${base}/${k.id}`, { expires_at: at }))}
-                  onRevoke={() => void revoke(k)} />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <StackedTable>
+          <caption className="sr-only">Agent keys</caption>
+          <thead><tr><th>Key</th><th>Created</th><th>Last used</th><th>Expires</th><th>Actions</th></tr></thead>
+          <tbody>
+            {keys.map((k) => (
+              <KeyRow key={k.id} k={k} now={now} onExpiry={(at) => act(() => api('PATCH', `${base}/${k.id}`, { expires_at: at }))}
+                onRevoke={() => void revoke(k)} />
+            ))}
+          </tbody>
+        </StackedTable>
       )}
       {keys && keys.length < maxKeys && (
         <div className="kv-row">

@@ -120,6 +120,13 @@ func (h *handlers) listMonitors(c *echo.Context) error {
 	default:
 		bad["status"] = "must be unknown, up or down"
 	}
+	switch c.QueryParam("sort") {
+	case "":
+	case "problems":
+		f.ProblemsFirst = true
+	default:
+		bad["sort"] = "must be problems, or left out for newest first"
+	}
 	if v := c.QueryParam("enabled"); v != "" {
 		b, err := strconv.ParseBool(v)
 		if err != nil {

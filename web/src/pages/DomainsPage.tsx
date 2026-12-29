@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { api, ApiError, type TrackedDomain } from '../api'
+import { StackedTable } from '../components/StackedTable'
 import { Alert } from '../components/Alert'
 import { useAuth } from '../auth'
 import { brand } from '../brand'
@@ -119,34 +120,32 @@ export function DomainsPage() {
             Tracking {tracked} of {limit} domain{limit === 1 ? '' : 's'} included in your plan.
             {over > 0 && <> {over} more {over === 1 ? 'is' : 'are'} listed but not looked up. <Link to="/billing">See plans</Link></>}
           </p>
-          <div className="table-wrap">
-            <table>
-              <caption className="sr-only">Tracked domains</caption>
-              <thead>
-                <tr><th>Domain</th><th>Registration expires</th><th>Status</th><th>Used by</th>{canRemove && <th>Actions</th>}</tr>
-              </thead>
-              <tbody>
-                {items.map((d) => (
-                  <tr key={d.id}>
-                    <td>
-                      {d.name}
-                      {d.manual && <div className="hint">Added by you</div>}
+          <StackedTable>
+            <caption className="sr-only">Tracked domains</caption>
+            <thead>
+              <tr><th>Domain</th><th>Registration expires</th><th>Status</th><th>Used by</th>{canRemove && <th>Actions</th>}</tr>
+            </thead>
+            <tbody>
+              {items.map((d) => (
+                <tr key={d.id}>
+                  <td>
+                    {d.name}
+                    {d.manual && <div className="hint">Added by you</div>}
+                  </td>
+                  <td><Expiry d={d} /></td>
+                  <td><DomainBadge domain={d} /></td>
+                  <td>{d.monitor_count > 0 ? <Link to="/monitors">{d.monitor_count} monitor{d.monitor_count === 1 ? '' : 's'}</Link> : <span className="hint">No monitors</span>}</td>
+                  {canRemove && (
+                    <td className="actions">
+                      {d.manual
+                        ? <button className="danger" onClick={() => void remove(d)} aria-label={`Stop tracking ${d.name}`}>Remove</button>
+                        : <span className="hint" title="Tracked for as long as a monitor uses it">—<span className="sr-only">Tracked for as long as a monitor uses it</span></span>}
                     </td>
-                    <td><Expiry d={d} /></td>
-                    <td><DomainBadge domain={d} /></td>
-                    <td>{d.monitor_count > 0 ? <Link to="/monitors">{d.monitor_count} monitor{d.monitor_count === 1 ? '' : 's'}</Link> : <span className="hint">No monitors</span>}</td>
-                    {canRemove && (
-                      <td className="actions">
-                        {d.manual
-                          ? <button className="danger" onClick={() => void remove(d)} aria-label={`Stop tracking ${d.name}`}>Remove</button>
-                          : <span className="hint" title="Tracked for as long as a monitor uses it">—<span className="sr-only">Tracked for as long as a monitor uses it</span></span>}
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </StackedTable>
         </>
       )}
 

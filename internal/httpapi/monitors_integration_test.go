@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -128,6 +129,54 @@ func TestMonitorTenantIsolationOverHTTP(t *testing.T) {
 	}
 	if got := alice.call("GET", "/api/v1/monitors/"+id, nil).Body["monitor"].(map[string]any); got["name"] != "secret" || got["enabled"] != true {
 		t.Fatalf("alice's monitor was changed: %v", got)
+	}
+}
+
+// The Monitors page lists what needs attention first; everyone else keeps the documented order, newest first.
+func TestMonitorsWithProblemsFirst(t *testing.T) {
+	e := newEnv(t, 1000)
+	c, _ := e.register(t, "sort@example.com")
+	ids := map[string]string{}
+	for i, name := range []string{"slow", "down", "paused while down", "fine"} {
+		ids[name] = c.call("POST", "/api/v1/monitors", monitorBody(name)).Body["monitor"].(map[string]any)["id"].(string)
+		if _, err := e.pool.Exec(t.Context(), `UPDATE monitors SET created_at = now() - make_interval(hours => $2) WHERE id = $1`, ids[name], 10-i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for q, id := range map[string]string{
+		`UPDATE monitors SET current_status = 'down' WHERE id = $1`:                  ids["down"],
+		`UPDATE monitors SET current_status = 'down', enabled = false WHERE id = $1`: ids["paused while down"],
+	} {
+		if _, err := e.pool.Exec(t.Context(), q, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO slowdowns (monitor_id, started_at, threshold_ms, peak_ms) VALUES ($1, now(), 1000, 2500)`, ids["slow"]); err != nil {
+		t.Fatal(err)
+	}
+	names := func(query string) string {
+		r := c.call("GET", "/api/v1/monitors"+query, nil)
+		if r.Status != 200 {
+			t.Fatalf("list %q: %d %v", query, r.Status, r.Body)
+		}
+		var out []string
+		for _, m := range r.Body["monitors"].([]any) {
+			out = append(out, m.(map[string]any)["name"].(string))
+		}
+		return strings.Join(out, ", ")
+	}
+	if got, want := names(""), "fine, paused while down, down, slow"; got != want {
+		t.Errorf("by default: %s, want %s", got, want)
+	}
+	if got, want := names("?sort=problems"), "down, slow, fine, paused while down"; got != want {
+		t.Errorf("problems first: %s, want %s", got, want)
+	}
+	// The order holds across pages.
+	if got, want := names("?sort=problems&limit=2&offset=1"), "slow, fine"; got != want {
+		t.Errorf("second page: %s, want %s", got, want)
+	}
+	if r := c.call("GET", "/api/v1/monitors?sort=name", nil); r.Status != 400 {
+		t.Errorf("unknown sort: %d, want 400", r.Status)
 	}
 }
 

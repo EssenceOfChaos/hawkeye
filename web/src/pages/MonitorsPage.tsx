@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 import { api, ApiError, MAX_TAG_NAME, type BulkAction, type Monitor, type MonitorStatus, type TagSummary, type Usage } from '../api'
 import { useLatestRequest } from '../hooks'
 import { formatDateTime, formatMoney, timeAgo } from '../format'
+import { StackedTable } from '../components/StackedTable'
 import { Alert } from '../components/Alert'
 import { brand } from '../brand'
 import { PageIcon } from '../components/Brand'
@@ -225,7 +226,7 @@ export function MonitorsPage() {
   const startRequest = useLatestRequest()
   const load = useCallback(async () => {
     const current = startRequest()
-    const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) })
+    const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset), sort: 'problems' }) // what is offline or needs a look first
     if (search) params.set('q', search)
     if (status) params.set('status', status)
     if (tag) params.set('tag', tag)
@@ -363,49 +364,48 @@ export function MonitorsPage() {
         <BulkBar count={selected.length} tags={tags} minMinutes={minMinutes} onRun={(a, x) => void bulk(a, x)} onClear={() => setSelected([])} />
       )}
       {monitors && monitors.length > 0 && (
-        <div className="table-wrap monitor-table">
-          <table>
-            <caption className="sr-only">Your monitors</caption>
-            <thead>
-              <tr>
-                <th className="select-col">
-                  <input type="checkbox" aria-label="Select all monitors on this page" checked={allOnPage}
-                    onChange={(e) => setSelected(e.target.checked ? monitors.map((m) => m.id) : [])} />
-                </th>
-                <th>Name</th><th>Status</th><th>SSL</th><th>Interval</th><th>Last check</th><th className="actions">Actions</th>
+        <StackedTable className="monitor-table">
+          <caption className="sr-only">Your monitors</caption>
+          <thead>
+            <tr>
+              <th className="select-col">
+                <input type="checkbox" aria-label="Select all monitors on this page" checked={allOnPage}
+                  onChange={(e) => setSelected(e.target.checked ? monitors.map((m) => m.id) : [])} />
+                  <span className="select-all-text" aria-hidden="true">Select all</span>
+              </th>
+              <th>Name</th><th>Status</th><th>SSL</th><th>Interval</th><th>Last check</th><th className="actions">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {monitors.map((m) => (
+              <tr key={m.id}>
+                <td className="select-col">
+                  <input type="checkbox" aria-label={`Select ${m.name}`} checked={selected.includes(m.id)}
+                    onChange={(e) => toggle(m.id, e.target.checked)} />
+                </td>
+                <td className="name">
+                  <Link to={`/monitors/${m.id}`}>{m.name}</Link>
+                  {m.type === 'heartbeat' ? <div className="hint">Cron job heartbeat</div>
+                    : m.workflow ? <div className="hint">Multi-step API check · {m.workflow.steps.length} step{m.workflow.steps.length === 1 ? '' : 's'}</div>
+                    : <div className="hint mono">{m.dns ? `${m.dns.record_type} ${m.url}` : m.tcp ? `${m.url}:${m.tcp.port}` : m.url}</div>}
+                  <TagList tags={m.tags ?? []} />
+                </td>
+                <td><StatusBadge monitor={m} /> <MaintenanceUntil monitor={m} /></td>
+                <td>{m.type === 'dns' || m.type === 'tcp' || m.type === 'heartbeat' ? <span className="hint">—</span> : <CertBadge monitor={m} />}</td>
+                <td title={m.heartbeat?.schedule ? `Runs on the schedule ${m.heartbeat.schedule} (${zoneName(m.heartbeat.timezone)})`
+                  : m.type === 'heartbeat' ? `A ping is expected ${everyInterval(m.effective_check_interval_seconds)}` : `Checked ${everyInterval(m.effective_check_interval_seconds)}`}>
+                  {m.heartbeat?.schedule ? <code className="schedule-cell">{m.heartbeat.schedule}</code> : shortInterval(m.effective_check_interval_seconds)}
+                </td>
+                <td>{m.type === 'heartbeat' && m.heartbeat
+                  ? m.heartbeat.last_ping_at ? <Ago iso={m.heartbeat.last_ping_at} now={now} what="Last ping" /> : 'No ping yet'
+                  : m.last_checked_at ? <Ago iso={m.last_checked_at} now={now} what="Last check" /> : 'Not yet'}</td>
+                <td className="actions">
+                  <MonitorActions monitor={m} canAdd={cloneable} maintenance={maintenance} onChanged={() => void load()} />
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {monitors.map((m) => (
-                <tr key={m.id}>
-                  <td className="select-col">
-                    <input type="checkbox" aria-label={`Select ${m.name}`} checked={selected.includes(m.id)}
-                      onChange={(e) => toggle(m.id, e.target.checked)} />
-                  </td>
-                  <td className="name">
-                    <Link to={`/monitors/${m.id}`}>{m.name}</Link>
-                    {m.type === 'heartbeat' ? <div className="hint">Cron job heartbeat</div>
-                      : m.workflow ? <div className="hint">Multi-step API check · {m.workflow.steps.length} step{m.workflow.steps.length === 1 ? '' : 's'}</div>
-                      : <div className="hint mono">{m.dns ? `${m.dns.record_type} ${m.url}` : m.tcp ? `${m.url}:${m.tcp.port}` : m.url}</div>}
-                    <TagList tags={m.tags ?? []} />
-                  </td>
-                  <td><StatusBadge monitor={m} /> <MaintenanceUntil monitor={m} /></td>
-                  <td>{m.type === 'dns' || m.type === 'tcp' || m.type === 'heartbeat' ? <span className="hint">—</span> : <CertBadge monitor={m} />}</td>
-                  <td title={m.heartbeat?.schedule ? `Runs on the schedule ${m.heartbeat.schedule} (${zoneName(m.heartbeat.timezone)})`
-                    : m.type === 'heartbeat' ? `A ping is expected ${everyInterval(m.effective_check_interval_seconds)}` : `Checked ${everyInterval(m.effective_check_interval_seconds)}`}>
-                    {m.heartbeat?.schedule ? <code className="schedule-cell">{m.heartbeat.schedule}</code> : shortInterval(m.effective_check_interval_seconds)}
-                  </td>
-                  <td>{m.type === 'heartbeat' && m.heartbeat
-                    ? m.heartbeat.last_ping_at ? <Ago iso={m.heartbeat.last_ping_at} now={now} what="Last ping" /> : 'No ping yet'
-                    : m.last_checked_at ? <Ago iso={m.last_checked_at} now={now} what="Last check" /> : 'Not yet'}</td>
-                  <td className="actions">
-                    <MonitorActions monitor={m} canAdd={cloneable} maintenance={maintenance} onChanged={() => void load()} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </StackedTable>
       )}
       {total > PAGE_SIZE && (
         <nav className="row" aria-label="Pagination">

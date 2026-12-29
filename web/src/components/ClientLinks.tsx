@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { api, ApiError, type ClientLink, type TagSummary } from '../api'
 import { useAuth } from '../auth'
 import { formatDateTime } from '../format'
+import { StackedTable } from './StackedTable'
 import { Alert } from './Alert'
 import { CopyField } from './BadgeCard'
 import { Field } from './Field'
@@ -190,37 +191,35 @@ export function ClientLinks() {
         <p className="hint">{isOwner ? 'No client links yet. Tag a client’s monitors, then make a link for that tag.' : 'There are no client links yet.'}</p>
       )}
       {links !== null && links.length > 0 && (
-        <div className="table-wrap">
-          <table>
-            <caption className="sr-only">Client links</caption>
-            <thead>
-              <tr><th>Client</th><th>Tag</th><th>Address</th><th>Last opened</th>{isOwner && <th>Actions</th>}</tr>
-            </thead>
-            <tbody>
-              {links.map((l) => (
-                <tr key={l.id}>
-                  <td>
-                    {l.name}
-                    <div className="hint">
-                      {l.show_reports ? 'Reports' : 'No reports'} · {l.show_causes ? 'Kind of failure shown' : 'Kind of failure hidden'}
-                      {l.expires_at && ` · until ${formatDateTime(l.expires_at)}`}
-                    </div>
+        <StackedTable>
+          <caption className="sr-only">Client links</caption>
+          <thead>
+            <tr><th>Client</th><th>Tag</th><th>Address</th><th>Last opened</th>{isOwner && <th>Actions</th>}</tr>
+          </thead>
+          <tbody>
+            {links.map((l) => (
+              <tr key={l.id}>
+                <td>
+                  {l.name}
+                  <div className="hint">
+                    {l.show_reports ? 'Reports' : 'No reports'} · {l.show_causes ? 'Kind of failure shown' : 'Kind of failure hidden'}
+                    {l.expires_at && ` · until ${formatDateTime(l.expires_at)}`}
+                  </div>
+                </td>
+                <td>{l.tag_name}<div className="hint">{l.monitors} monitor{l.monitors === 1 ? '' : 's'}</div></td>
+                <td><span className="mono">…/client#{l.token_hint}…</span></td>
+                <td>{l.last_viewed_at ? formatDateTime(l.last_viewed_at) : <span className="hint">Not yet</span>}</td>
+                {isOwner && (
+                  <td className="actions">
+                    <button type="button" className="linklike" onClick={() => { setEditing(l.id); setDraft(fromLink(l)); setErrors({}) }}>Edit</button>
+                    <button type="button" className="linklike" onClick={() => void replace(l)}>Make a new link</button>
+                    <button type="button" className="linklike danger" onClick={() => void revoke(l)}>Revoke</button>
                   </td>
-                  <td>{l.tag_name}<div className="hint">{l.monitors} monitor{l.monitors === 1 ? '' : 's'}</div></td>
-                  <td><span className="mono">…/client#{l.token_hint}…</span></td>
-                  <td>{l.last_viewed_at ? formatDateTime(l.last_viewed_at) : <span className="hint">Not yet</span>}</td>
-                  {isOwner && (
-                    <td className="actions">
-                      <button type="button" className="linklike" onClick={() => { setEditing(l.id); setDraft(fromLink(l)); setErrors({}) }}>Edit</button>
-                      <button type="button" className="linklike" onClick={() => void replace(l)}>Make a new link</button>
-                      <button type="button" className="linklike danger" onClick={() => void revoke(l)}>Revoke</button>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </StackedTable>
       )}
       {links !== null && limit > 0 && (
         <p className="hint">
