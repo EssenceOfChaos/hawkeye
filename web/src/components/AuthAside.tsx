@@ -121,3 +121,13 @@ export function UnsubscribeAside() {
     ]} />
   )
 }
+
+export function WaitlistAside() {
+  return (
+    <Aside title="What you’re agreeing to" pose="stand" points={[
+      { icon: EnvelopeIcon, title: 'One email', text: 'We send it when the feature is ready, then delete your address from the list.' },
+      { icon: NoSymbolIcon, title: 'Nothing else', text: 'We don’t use your address for newsletters or anything other than this.' },
+      { icon: ArrowRightStartOnRectangleIcon, title: 'Changed your mind later?', text: 'The email you came from has a link that takes you off the list.' },
+    ]} />
+  )
+}

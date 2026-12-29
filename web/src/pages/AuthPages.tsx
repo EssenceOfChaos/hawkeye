@@ -8,7 +8,7 @@ import { useAuth } from '../auth'
 import { BrandMark } from '../components/Brand'
 import { Field } from '../components/Field'
 import { PasswordField } from '../components/PasswordField'
-import { ConfirmAlertAside, ForgotPasswordAside, InviteAside, ResetPasswordAside, SignInAside, SignUpAside, UnsubscribeAside, VerifiedAside } from '../components/AuthAside'
+import { ConfirmAlertAside, ForgotPasswordAside, InviteAside, ResetPasswordAside, SignInAside, SignUpAside, UnsubscribeAside, VerifiedAside, WaitlistAside } from '../components/AuthAside'
 import { CodeInput } from '../components/CodeInput'
 import { Toggle } from '../components/Toggle'
 import { LastUsedBadge, SocialButtons } from '../components/SocialButtons'
@@ -657,68 +657,89 @@ export function AcceptInvitePage() {
 }
 
 /**
- * Opened from the link in a waitlist confirmation email ("Get notified" on the landing page and the website security report). Like unsubscribing, it asks before it acts: mail
- * scanners open every link in a message, and that alone must never sign anyone up.
+ * Opened from the link in a waitlist confirmation email ("Get notified" on the landing page and the website security report). Like unsubscribing, it
+ * asks before it acts: mail scanners open every link in a message, and that alone must never sign anyone up.
  */
 export function WaitlistConfirmPage() {
   const token = useTokenFromUrl()
-  const [state, setState] = useState<'ask' | 'working' | 'ok' | 'failed'>(token ? 'ask' : 'failed')
-  const [feature, setFeature] = useState('')
+  const { error, busy, run } = useSubmit()
+  const [feature, setFeature] = useState<string | null>(null) // set once confirmed
 
-  async function confirm() {
-    setState('working')
-    try {
-      const r = await api<{ feature: string }>('POST', '/waitlist/confirm', { token })
-      setFeature(r.feature)
-      setState('ok')
-    } catch {
-      setState('failed')
-    }
+  const confirm = () => void run(async () => {
+    const r = await api<{ feature: string }>('POST', '/waitlist/confirm', { token })
+    setFeature(r.feature)
+  })
+  if (feature !== null) {
+    return (
+      <section className="card narrow">
+        <BrandMark linkHome />
+        <h1>You’re on the list</h1>
+        <p role="status">We’ll email you once, when HawkEye launches {feature}.</p>
+        <p><Link className="button primary auth-action" to="/">See what HawkEye does today</Link></p>
+      </section>
+    )
   }
-
+  if (!token || error?.code === 'INVALID_TOKEN') {
+    return (
+      <section className="card narrow">
+        <BrandMark linkHome />
+        <h1>This link doesn’t work</h1>
+        <div role="alert">
+          <p>A confirmation link works once, for 48 hours, and only the newest one works. Already confirmed? Then you’re on the list.</p>
+          <p>If you reloaded this page, open the link in the email again. Otherwise, sign up again on the page where you asked to be notified.</p>
+        </div>
+      </section>
+    )
+  }
   return (
-    <section className="card narrow">
-      <BrandMark linkHome />
-      <h1>Confirm your spot</h1>
-      {(state === 'ask' || state === 'working') && (
-        <>
-          <p>Confirm and we’ll email you once, when the feature you asked about is ready. We won’t use your address for anything else.</p>
-          <button type="button" onClick={() => void confirm()} disabled={state === 'working'}>Confirm</button>
-        </>
-      )}
-      {state === 'ok' && <p role="status">You’re on the list for {feature}. We’ll email you when it’s ready. <Link to="/">Back to HawkEye</Link></p>}
-      {state === 'failed' && <Alert>This link is invalid or has expired. Sign up again on the page where you asked to be notified.</Alert>}
-    </section>
+    <div className="auth-split">
+      <section className="card narrow">
+        <BrandMark linkHome />
+        <h1>Tell you when it’s ready?</h1>
+        <p>You asked to hear when a new HawkEye feature launches. Confirm that this address is yours, and we’ll let you know.</p>
+        <p>Wasn’t you? Close this page, and you won’t hear from us.</p>
+        <FormError error={error} />
+        <button type="button" className="primary auth-action" onClick={confirm} disabled={busy}>Yes, email me</button>
+      </section>
+      <WaitlistAside />
+    </div>
   )
 }
 
 /** Opened from the "take this address off the list" link in a waitlist email. Asks first, for the same reason as above. */
 export function WaitlistLeavePage() {
   const token = useTokenFromUrl()
-  const [state, setState] = useState<'ask' | 'working' | 'ok' | 'failed'>(token ? 'ask' : 'failed')
+  const { error, busy, run } = useSubmit()
+  const [done, setDone] = useState(false)
 
-  async function leave() {
-    setState('working')
-    try {
-      await api('POST', '/waitlist/leave', { token })
-      setState('ok')
-    } catch {
-      setState('failed')
-    }
-  }
-
+  const leave = () => void run(async () => {
+    await api('POST', '/waitlist/leave', { token }) // succeeds for an address that is already off the list
+    setDone(true)
+  })
   return (
     <section className="card narrow">
       <BrandMark linkHome />
-      <h1>Leave the list?</h1>
-      {(state === 'ask' || state === 'working') && (
+      {done ? (
         <>
-          <p>We won’t email this address when the feature launches, and we’ll delete it from the list.</p>
-          <button type="button" onClick={() => void leave()} disabled={state === 'working'}>Take me off the list</button>
+          <h1>You’re off the list</h1>
+          <p role="status">We deleted your address from it, and won’t email you when the feature launches. You can close this page.</p>
+        </>
+      ) : !token ? (
+        <>
+          <h1>This link doesn’t work</h1>
+          <div role="alert">
+            <p>If you reloaded this page, open the link in the email again.</p>
+            <p>Still stuck? <Link to="/contact">Contact us</Link> and we’ll take you off the list.</p>
+          </div>
+        </>
+      ) : (
+        <>
+          <h1>Leave the list?</h1>
+          <p>We’ll delete your address from it, and won’t email you when the feature launches.</p>
+          <FormError error={error} />
+          <button type="button" className="primary auth-action" onClick={leave} disabled={busy}>Take me off the list</button>
         </>
       )}
-      {state === 'ok' && <p role="status">Done. This address is off the list.</p>}
-      {state === 'failed' && <Alert>This link is not valid. Please <Link to="/contact">contact us</Link> and we will remove you.</Alert>}
     </section>
   )
 }
