@@ -1,14 +1,13 @@
 import type { ComponentType, ReactNode, SVGProps } from 'react'
-import { ArrowRightStartOnRectangleIcon, BellAlertIcon, CalendarDaysIcon, ChatBubbleLeftRightIcon, ClockIcon, CommandLineIcon, CreditCardIcon, DevicePhoneMobileIcon, EnvelopeIcon, GlobeAltIcon, KeyIcon, NoSymbolIcon, RectangleStackIcon, SignalIcon, UserGroupIcon } from '@heroicons/react/24/outline'
+import { ArrowRightStartOnRectangleIcon, BellAlertIcon, CalendarDaysIcon, ClockIcon, CommandLineIcon, CreditCardIcon, DevicePhoneMobileIcon, EnvelopeIcon, GlobeAltIcon, KeyIcon, NoSymbolIcon, RectangleStackIcon, UserGroupIcon } from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
-import { STATUS_URL } from '../brand'
 import { formatPeriod } from '../format'
 import plans from '../plans.json'
 import { Scout, type ScoutPose } from './Scout'
 
 interface Point { icon: ComponentType<SVGProps<SVGSVGElement>>; title: string; text: ReactNode }
 
-/** The panel beside the sign-in and sign-up forms; on a narrow screen it goes below, so the form always comes first. */
+/** The panel beside the sign-up form and the other account pages; on a narrow screen it goes below, so the form always comes first. */
 function Aside({ title, pose, points }: { title: string; pose: ScoutPose; points: Point[] }) {
   return (
     <aside className="auth-aside" aria-labelledby="auth-aside-title">
@@ -43,16 +42,6 @@ export function SignUpAside({ planName = 'Free' }: { planName?: string }) {
       free
         ? { icon: ClockIcon, title: 'No end date', text: 'It isn’t a trial. Upgrade only when you need more.' }
         : { icon: UserGroupIcon, title: `${plan.max_team_members} team members`, text: 'Everyone sees the same monitors and incidents.' },
-    ]} />
-  )
-}
-
-export function SignInAside() {
-  return (
-    <Aside title="Trouble signing in?" pose="stand" points={[
-      { icon: KeyIcon, title: 'Never set a password?', text: 'Use the same “Continue with” button you signed up with.' },
-      { icon: SignalIcon, title: 'Is it us?', text: <>See whether HawkEye is up on <a href={STATUS_URL}>HawkEye status</a>.</> },
-      { icon: ChatBubbleLeftRightIcon, title: 'Still stuck?', text: <><Link to="/contact">Contact us</Link> and we’ll take a look.</> },
     ]} />
   )
 }
