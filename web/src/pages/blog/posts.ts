@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
-import { BackupWarning, CronJobNotRunning, ErrCertDateInvalid, Error520, WhatIsACronExpression } from './postBodies'
+import { BackupWarning, CronJobNotRunning, CrontabIntervals, ErrCertDateInvalid, Error520, WhatIsACronExpression } from './postBodies'
 
 /** The words of each post, by its path in BLOG_POSTS (src/blogPosts.ts). */
 export const POST_BODIES: Readonly<Record<string, () => ReactNode>> = {
+  '/blog/crontab-every-5-minutes': CrontabIntervals,
   '/blog/error-520': Error520,
   '/blog/err-cert-date-invalid': ErrCertDateInvalid,
   '/blog/cron-job-not-running': CronJobNotRunning,
