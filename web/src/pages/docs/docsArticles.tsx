@@ -1173,7 +1173,7 @@ export function ClaudeDocs() {
         <li>Choose <strong>Connect</strong>.</li>
         <li>
           Sign in to HawkEye (with your two-factor code if you use one), choose the organization Claude may use, and choose <strong>Read only</strong>, or{' '}
-          <strong>Read and write</strong> to let Claude make changes too (on Free, only adding monitors).
+          <strong>Read and write</strong> to let Claude make changes too (on Free, only adding or importing monitors).
         </li>
       </ol>
       <p>
@@ -1184,7 +1184,7 @@ export function ClaudeDocs() {
       <h2 id="connect">Connect Claude Code</h2>
       <p>
         Create an <Link to="/docs/api">API key</Link> (account menu, then <strong>API keys</strong>). Choose <strong>Read only</strong> to let Claude look but not
-        touch, or <strong>Read and write</strong> to let it make changes too (on Free, only adding monitors). Then run:
+        touch, or <strong>Read and write</strong> to let it make changes too (on Free, only adding or importing monitors). Then run:
       </p>
       <Code>{`claude mcp add --transport http hawkeye https://hawkeye.observer/mcp \\
   --header "Authorization: Bearer $HAWKEYE_API_KEY"`}</Code>
@@ -1275,7 +1275,7 @@ codex plugin add hawkeye@hawkeye
 codex mcp login hawkeye`}</Code>
       <p>
         The last command opens HawkEye’s sign-in page in your browser. Sign in (with your two-factor code if you use one), choose the organization Codex may
-        use, and choose <strong>Read only</strong>, or <strong>Read and make changes</strong> to let Codex make changes too (on Free, only adding monitors).
+        use, and choose <strong>Read only</strong>, or <strong>Read and write</strong> to let Codex make changes too (on Free, only adding or importing monitors).
         Then start a new Codex session. <code>codex mcp list</code> shows whether you’re signed in.
       </p>
       <p>
