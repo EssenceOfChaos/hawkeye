@@ -10,9 +10,10 @@ const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, d
 const page = await ctx.newPage()
 await page.goto(`${base}/login`, { waitUntil: 'networkidle' })
 await page.getByLabel('Email').fill('owner@example.com')
-await page.getByLabel('Password').fill(password)
+await page.getByLabel('Password', { exact: true }).fill(password)
 await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 await page.waitForURL('**/dashboard')
+await page.mouse.move(0, 0) // the pointer is where the button was, over the chart, which would show its tooltip
 await page.waitForSelector('text=Average response time', { timeout: 15000 })
 await page.waitForTimeout(1500)
 await page.screenshot({ path: `${out}/dashboard.png`, fullPage: true })
