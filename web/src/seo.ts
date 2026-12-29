@@ -27,6 +27,8 @@ export interface PageMeta {
   jsonLd?: Record<string, unknown>
   /** A blog post's date (YYYY-MM-DD): link previews are told the page is an article. */
   published?: string
+  /** A blog post's tags, for link previews. */
+  tags?: readonly string[]
 }
 
 /** The preview image for a page that has none of its own. */
@@ -687,6 +689,7 @@ export const PAGES: readonly PageMeta[] = [
     index: true,
     image: p.image,
     published: p.published,
+    tags: p.tags,
     jsonLd: {
       '@context': 'https://schema.org',
       '@type': 'BlogPosting',
@@ -695,6 +698,7 @@ export const PAGES: readonly PageMeta[] = [
       image: `${SITE_URL}${p.image}`,
       datePublished: p.published,
       dateModified: p.updated ?? p.published,
+      keywords: p.tags.join(', '),
       mainEntityOfPage: `${SITE_URL}${p.path}`,
       author: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL },
       publisher: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL, logo: { '@type': 'ImageObject', url: `${SITE_URL}/icon-192.png` } },

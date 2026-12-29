@@ -1,17 +1,18 @@
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../AuthProvider'
-import { BLOG_POSTS } from '../blogPosts'
+import { BLOG_POSTS, POST_TAGS, tagPath } from '../blogPosts'
 import { PAGES } from '../seo'
 import { BlogPage } from './BlogPage'
 
 afterEach(() => vi.unstubAllGlobals())
 
-function renderPage() {
+function renderPage(at = '/blog') {
   vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ error: { code: 'UNAUTHENTICATED', message: 'x' } }), { status: 401 }))))
   return render(
-    <MemoryRouter initialEntries={['/blog']}>
+    <MemoryRouter initialEntries={[at]}>
       <AuthProvider>
         <BlogPage />
       </AuthProvider>
@@ -30,17 +31,47 @@ describe('BlogPage', () => {
     expect(document.body.textContent).not.toMatch(/coming soon/i)
   })
 
-  it('lists every post with its topic, summary, date and reading time', () => {
+  it('lists every post with its tags, summary, date and reading time', () => {
     renderPage()
-    const cards = within(screen.getByRole('list', { name: 'Posts' })).getAllByRole('listitem')
+    const cards = [...screen.getByRole('list', { name: 'Posts' }).children] as HTMLElement[]
     expect(cards).toHaveLength(BLOG_POSTS.length)
     BLOG_POSTS.forEach((p, i) => {
       expect(within(cards[i]).getByRole('link', { name: p.title })).toHaveAttribute('href', p.path)
-      expect(cards[i]).toHaveTextContent(p.topic)
+      for (const t of p.tags) expect(within(cards[i]).getByRole('link', { name: t })).toHaveAttribute('href', tagPath(t))
       expect(cards[i]).toHaveTextContent(p.summary)
       expect(cards[i]).toHaveTextContent(`${p.minutes} min read`)
       expect(cards[i].querySelector('time')).toHaveAttribute('datetime', p.published)
     })
+  })
+
+  const listed = () => within(screen.getByRole('list', { name: 'Posts' })).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+  const tagged = (tag: string) => BLOG_POSTS.filter((p) => (p.tags as readonly string[]).includes(tag)).map((p) => p.title)
+  const filter = () => within(screen.getByRole('navigation', { name: 'Posts by tag' }))
+
+  it('offers every tag with its number of posts, and shows only the posts that have the chosen one', async () => {
+    renderPage()
+    expect(filter().getAllByRole('link').map((a) => a.textContent)).toEqual([`All ${BLOG_POSTS.length}`, ...POST_TAGS.map((t) => `${t} ${tagged(t).length}`)])
+    expect(filter().getByRole('link', { name: /^All/ })).toHaveAttribute('aria-current', 'true')
+    await userEvent.click(filter().getByRole('link', { name: /^Cloudflare/ }))
+    expect(listed()).toEqual(tagged('Cloudflare'))
+    expect(filter().getByRole('link', { name: /^Cloudflare/ })).toHaveAttribute('aria-current', 'true')
+    expect(filter().getByRole('link', { name: /^All/ })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('status')).toHaveTextContent(`${tagged('Cloudflare').length} posts tagged Cloudflare`)
+    await userEvent.click(filter().getByRole('link', { name: /^All/ }))
+    expect(listed()).toHaveLength(BLOG_POSTS.length)
+  })
+
+  it('opens on a tag from a link, and shows every post for a tag that doesn’t exist', () => {
+    const { unmount } = renderPage(tagPath('Uptime and incidents'))
+    expect(listed()).toEqual(tagged('Uptime and incidents'))
+    unmount()
+    renderPage('/blog?tag=nonsense')
+    expect(listed()).toHaveLength(BLOG_POSTS.length)
+  })
+
+  it('has no tag without a post, and no post without a tag', () => {
+    for (const t of POST_TAGS) expect(tagged(t), t).not.toHaveLength(0)
+    for (const p of BLOG_POSTS) expect(p.tags.length, p.path).toBeGreaterThan(0)
   })
 
   it('is linked from the header and the footer', () => {

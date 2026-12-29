@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderPage as renderHead } from '../../../build/render'
 import { AuthProvider } from '../../AuthProvider'
-import { BLOG_POSTS } from '../../blogPosts'
+import { BLOG_POSTS, tagPath } from '../../blogPosts'
 import { PAGES } from '../../seo'
 import { sectionsOf } from '../docs/sections'
 import { BlogPostPage } from './BlogPostPage'
@@ -21,11 +21,12 @@ const wordsIn = (path: string) => {
 }
 
 describe.each(BLOG_POSTS.map((p) => [p.path, p] as const))('%s', (path, post) => {
-  it('has its title as the only main heading, with its topic, date and reading time', () => {
+  it('has its title as the only main heading, with its tags, date and reading time', () => {
     show(path)
     expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual([post.title])
     const header = document.querySelector('.docs-article > header')!
-    expect(header).toHaveTextContent(post.topic)
+    const tags = within(within(header as HTMLElement).getByRole('list', { name: 'Tags' })).getAllByRole('link')
+    expect(tags.map((a) => [a.textContent, a.getAttribute('href')])).toEqual(post.tags.map((t) => [t, tagPath(t)]))
     expect(header).toHaveTextContent(`${post.minutes} min read`)
     expect(header.querySelector('time')).toHaveAttribute('datetime', post.published)
     expect(within(header as HTMLElement).getByRole('link', { name: 'Blog' })).toHaveAttribute('href', '/blog')
@@ -50,13 +51,15 @@ describe.each(BLOG_POSTS.map((p) => [p.path, p] as const))('%s', (path, post) =>
   it('offers the other posts and a way to start at the end', () => {
     show(path)
     const more = within(screen.getByRole('navigation', { name: 'More posts' }))
-    expect(more.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(BLOG_POSTS.filter((p) => p.path !== path).slice(0, 2).map((p) => p.path))
+    const links = more.getAllByRole('link').map((a) => a.getAttribute('href'))
+    expect(links).toHaveLength(2)
+    expect(links).not.toContain(path)
     expect(screen.getByRole('link', { name: 'Create Your Free Account' })).toHaveAttribute('href', '/register')
   })
 
-  it('ends with a prompt that fits its topic', () => {
+  it('ends with a prompt that fits its subject', () => {
     show(path)
-    const site = post.topic === 'Website errors'
+    const site = !post.tags.includes('Cron jobs')
     const start = within(screen.getByRole('region', { name: site ? 'Know when your site breaks.' : 'Know when a job doesn’t run.' }))
     expect(start.getByRole('link', { name: site ? 'See plans and pricing' : 'See cron job monitoring' })).toHaveAttribute('href', site ? '/pricing' : '/cron-job-monitoring')
   })
@@ -81,6 +84,8 @@ describe.each(BLOG_POSTS.map((p) => [p.path, p] as const))('%s', (path, post) =>
     expect(page.jsonLd).toMatchObject({ '@type': 'BlogPosting', headline: post.title, datePublished: post.published, dateModified: post.updated ?? post.published })
     const html = renderHead('<html><head><title>x</title><meta name="description" content="x" /></head><body><div id="root"></div></body></html>', page, '<h1>x</h1>')
     expect(html).toContain('<meta property="og:type" content="article" />')
+    for (const t of post.tags) expect(html).toContain(`<meta property="article:tag" content="${t}" />`)
+    expect(page.jsonLd!.keywords).toBe(post.tags.join(', '))
     expect(html).toContain(`<meta property="article:published_time" content="${post.published}" />`)
   })
 })
@@ -88,4 +93,22 @@ describe.each(BLOG_POSTS.map((p) => [p.path, p] as const))('%s', (path, post) =>
 it('the error 520 post links to the one on 521 and 522', () => {
   show('/blog/error-520')
   expect(within(document.querySelector<HTMLElement>('.docs-body')!).getByRole('link', { name: '522' })).toHaveAttribute('href', '/blog/error-522')
+})
+
+it('suggests the posts that share the most tags, not only the newest', () => {
+  show('/blog/what-is-a-cron-expression')
+  const more = within(screen.getByRole('navigation', { name: 'More posts' })).getAllByRole('link').map((a) => a.getAttribute('href'))
+  expect(more).toEqual(['/blog/crontab-every-5-minutes', '/blog/cron-job-not-running'])
+})
+
+it('the MTTR post’s example adds up', () => {
+  show('/blog/what-is-mttr')
+  const down = [6, 9, 12, 93]
+  const total = down.reduce((a, b) => a + b)
+  const text = document.querySelector('.docs-body')!.textContent!
+  for (const d of down) expect(text).toContain(`${d} minutes`)
+  expect(text).toContain(`${total} minutes ÷ ${down.length} outages = an MTTR of ${total / down.length} minutes`)
+  expect(text).toContain(`${((9 + 12) / 2).toString()} minutes, much closer`)
+  expect(text).toContain(`${(30 * 1440 - total).toLocaleString('en-US')} of the month’s ${(30 * 1440).toLocaleString('en-US')} minutes`)
+  expect(text).toContain(`${((30 * 1440 - total) / down.length).toLocaleString('en-US')} minutes`)
 })
