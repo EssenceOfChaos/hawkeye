@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it } from 'vitest'
@@ -45,6 +45,14 @@ describe('404 page', () => {
   it('returns to the homepage', () => {
     renderNotFound(['/nope'])
     expect(screen.getByRole('link', { name: /Return to Homepage/ })).toHaveAttribute('href', '/')
+  })
+
+  it('links to the places someone was most likely looking for', () => {
+    renderNotFound(['/nope'])
+    const links = within(screen.getByRole('navigation', { name: 'Popular pages' })).getAllByRole('link')
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['Free tools', '/tools'], ['Docs', '/docs'], ['Pricing', '/pricing'], ['Contact', '/contact'],
+    ])
   })
 
   it('goes back through history when the visitor navigated inside the app', async () => {

@@ -84,6 +84,12 @@ export function NotFoundPage() {
             <span aria-hidden="true">←</span> Previous Page
           </button>
         </nav>
+        <nav className="nf-links" aria-label="Popular pages">
+          <Link to="/tools">Free tools</Link>
+          <Link to="/docs">Docs</Link>
+          <Link to="/pricing">Pricing</Link>
+          <Link to="/contact">Contact</Link>
+        </nav>
         <section className="nf-info" aria-label="Error diagnostics">
           <div>
             <small>ERROR CODE</small>
