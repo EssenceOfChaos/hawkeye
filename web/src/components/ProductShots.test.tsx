@@ -23,6 +23,16 @@ describe('ProductShots', () => {
     expect(container.querySelectorAll('figcaption')).toHaveLength(3)
   })
 
+  it('shows phones the app’s phone layout, with its size known before it loads', () => {
+    const { container } = render(<ProductShots />)
+    const sources = [...container.querySelectorAll('.shot picture > source')]
+    expect(sources.map((s) => s.getAttribute('srcset'))).toEqual([expect.stringContaining('dashboard-phone'), expect.stringContaining('incidents-phone')])
+    sources.forEach((s) => {
+      expect(s).toHaveAttribute('media', '(max-width: 30rem)')
+      expect(Number(s.getAttribute('width'))).toBeLessThan(Number(s.getAttribute('height')))
+    })
+  })
+
   it('decorative motion pieces are hidden from assistive technology', () => {
     const { container } = render(<ProductShots />)
     container.querySelectorAll('.shot-sheen, .shot-ping').forEach((el) => expect(el).toHaveAttribute('aria-hidden', 'true'))

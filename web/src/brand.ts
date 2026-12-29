@@ -28,7 +28,9 @@ import iconSimple from './assets/brand/icon-simple.png'
 import emblem from './assets/brand/emblem.png'
 import screenAlertEmail from './assets/brand/screens/alert-email.webp'
 import screenDashboard from './assets/brand/screens/dashboard.webp'
+import screenDashboardPhone from './assets/brand/screens/dashboard-phone.webp'
 import screenIncidents from './assets/brand/screens/incidents.webp'
+import screenIncidentsPhone from './assets/brand/screens/incidents-phone.webp'
 import monitoringEarth from './assets/brand/monitoring-earth-network.webp'
 import monitoringHawkEye from './assets/brand/monitoring-hawk-eye.webp'
 import audienceFreelancer from './assets/brand/audience-freelancer.png'
@@ -70,8 +72,8 @@ export const brand = {
   scoutMotion: { rest: scoutRest, frames: scoutFrames, count: 11 },
   /** Background art for the /monitoring page: a gold hawk's eye on navy, and the night Earth with connection arcs. No text in either. */
   art: { hawkEye: monitoringHawkEye, earth: monitoringEarth },
-  /** Real screens of the app with sample data (scripts/screenshots): the dashboard, the incidents list and the alert email. */
-  screens: { dashboard: screenDashboard, incidents: screenIncidents, alertEmail: screenAlertEmail },
+  /** Real screens of the app with sample data (scripts/screenshots): the dashboard, the incidents list (each also as a phone shows it) and the alert email. */
+  screens: { dashboard: screenDashboard, dashboardPhone: screenDashboardPhone, incidents: screenIncidents, incidentsPhone: screenIncidentsPhone, alertEmail: screenAlertEmail },
   /** Who it is for: one person, a group and a storefront, as free-standing gold-edged glyphs on transparent backgrounds. */
   audience: { freelancer: audienceFreelancer, agency: audienceAgency, business: audienceBusiness, developer: audienceDeveloper },
   /** Glossy gold-ringed round badges: each carries its own navy, so they work on any background. */
