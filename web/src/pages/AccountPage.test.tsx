@@ -207,7 +207,7 @@ describe('AccountPage', () => {
 
 describe('legal pages', () => {
   it('the privacy policy is complete (no unfilled placeholders) and states the real retention periods and contact', () => {
-    const { container } = render(<MemoryRouter><PrivacyPage /></MemoryRouter>)
+    const { container } = render(<MemoryRouter><AuthProvider><PrivacyPage /></AuthProvider></MemoryRouter>)
     expect(screen.getByRole('heading', { level: 1, name: 'HawkEye Privacy Policy' })).toBeInTheDocument()
     expect(screen.queryByRole('note')).not.toBeInTheDocument()
     const text = container.textContent ?? ''
@@ -219,19 +219,19 @@ describe('legal pages', () => {
   })
 
   it('the privacy policy names every service provider and cookie the app really uses', () => {
-    const { container } = render(<MemoryRouter><PrivacyPage /></MemoryRouter>)
+    const { container } = render(<MemoryRouter><AuthProvider><PrivacyPage /></AuthProvider></MemoryRouter>)
     const text = container.textContent ?? ''
     for (const word of ['Vultr', 'Stripe', 'Resend', 'Cloudflare', 'Google Analytics', 'Google Ads', '_ga', '_gcl_au', 'hawkeye_session', 'csrf_token', 'at least 18']) expect(text).toContain(word)
   })
 
   it('the privacy policy explains imports from another service: a key not kept, credentials held briefly, counts kept 13 months', () => {
-    const { container } = render(<MemoryRouter><PrivacyPage /></MemoryRouter>)
+    const { container } = render(<MemoryRouter><AuthProvider><PrivacyPage /></AuthProvider></MemoryRouter>)
     const text = container.textContent ?? ''
     for (const t of ['UptimeRobot', 'read-only key', 'we do not keep the key', '13 months']) expect(text).toContain(t)
   })
 
   it('terms are complete, require authorization to monitor and disclaim guaranteed detection', () => {
-    const { container } = render(<MemoryRouter><TermsPage /></MemoryRouter>)
+    const { container } = render(<MemoryRouter><AuthProvider><TermsPage /></AuthProvider></MemoryRouter>)
     const text = container.textContent ?? ''
     expect(screen.getByRole('heading', { level: 1, name: 'HawkEye Terms and Conditions' })).toBeInTheDocument()
     expect(screen.queryByRole('note')).not.toBeInTheDocument()
@@ -245,7 +245,7 @@ describe('legal pages', () => {
   })
 
   it('terms license the private location agent and cover export rules', () => {
-    const { container } = render(<MemoryRouter><TermsPage /></MemoryRouter>)
+    const { container } = render(<MemoryRouter><AuthProvider><TermsPage /></AuthProvider></MemoryRouter>)
     const text = (container.textContent ?? '').replace(/\s+/g, ' ')
     expect(screen.getByRole('heading', { level: 3, name: 'Agent software' })).toBeInTheDocument()
     for (const want of [
@@ -258,7 +258,7 @@ describe('legal pages', () => {
   })
 
   it('terms state the refund policy: monthly non-refundable, 14 days on a first annual purchase, 7 days after an annual renewal', () => {
-    const { container } = render(<MemoryRouter><TermsPage /></MemoryRouter>)
+    const { container } = render(<MemoryRouter><AuthProvider><TermsPage /></AuthProvider></MemoryRouter>)
     const text = (container.textContent ?? '').replace(/\s+/g, ' ')
     expect(text).toMatch(/monthly subscriptions are billed in advance and are generally non-refundable/)
     expect(text).toMatch(/full refund if they request cancellation within 14 calendar days of their initial annual purchase/)
@@ -272,7 +272,7 @@ describe('legal pages', () => {
   })
 
   it('terms only promise what the product does today', () => {
-    const { container } = render(<MemoryRouter><TermsPage /></MemoryRouter>)
+    const { container } = render(<MemoryRouter><AuthProvider><TermsPage /></AuthProvider></MemoryRouter>)
     const text = container.textContent ?? ''
     // Plan limits mirror the seeded plans; unbuilt features must not be promised.
     for (const want of ['up to 5 monitors', 'up to 50 monitors', 'up to 200 monitors', '$19 per month', '$59 per month', 'SMS is not currently available', 'Maintenance windows are included in the Pro and Agency plans']) expect(text).toContain(want)

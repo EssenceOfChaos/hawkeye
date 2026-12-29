@@ -66,8 +66,13 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
 
 ## The public header
 
-- Home, docs, compare, contact, about, cron job monitoring, Elixir and the free tools share `src/components/SiteHeader.tsx`. A new link goes there once; check that the row still fits just above
+- Home, docs, blog, compare, contact, about, legal, cron job monitoring, Elixir and the free tools share `src/components/SiteHeader.tsx`. A new link goes there once; check that the row still fits just above
   860 px, where the links move behind the Menu button.
+
+## Legal pages
+
+- The wording of `src/pages/LegalPages.tsx` is counsel's. A design change leaves every word alone: compare the pages' text before and after. A new heading needs an
+  `id` without its number, and a mention of another section links to it (`LegalPages.test.tsx` checks both).
 
 ## Footers
 
