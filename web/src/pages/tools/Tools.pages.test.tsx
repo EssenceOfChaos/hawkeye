@@ -451,9 +451,16 @@ async function checkSite(text = 'example.com') {
 }
 
 describe('WebsiteStatusPage', () => {
-  it('points Cloudflare’s 520 to the guide that explains it', () => {
+  it('points Cloudflare’s 520 and 522 to the guides that explain them', () => {
     renderPage(<WebsiteStatusPage />)
     expect(screen.getByRole('link', { name: '520' })).toHaveAttribute('href', '/blog/error-520')
+    expect(screen.getByRole('link', { name: '522' })).toHaveAttribute('href', '/blog/error-522')
+  })
+
+  it('points a redirect loop to the guide that fixes it', async () => {
+    stubSite(ok({ host: 'example.com', url: 'https://example.com/', checked_at: site.checked_at, verdict: 'down', reason: 'redirect' }))
+    await checkSite()
+    expect(await screen.findByRole('link', { name: 'How to find and fix the loop' })).toHaveAttribute('href', '/blog/err-too-many-redirects')
   })
 
   it('asks for a website and will not submit an empty one', () => {

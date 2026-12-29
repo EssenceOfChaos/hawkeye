@@ -25,6 +25,28 @@ export interface BlogPost {
 
 export const BLOG_POSTS: readonly BlogPost[] = [
   {
+    path: '/blog/error-522',
+    title: 'Error 522: what it means and how to fix it',
+    searchTitle: 'Error 522: Connection Timed Out, How to Fix It | HawkEye',
+    description: 'Error 522 means Cloudflare tried to reach your server and got no reply in time. Find out if it’s the address, the firewall or the load, then fix it.',
+    summary: 'Cloudflare tried to reach your server and heard nothing back. Four checks tell you why. Covers error 521 too.',
+    topic: 'Website errors',
+    published: '2026-12-29',
+    minutes: 5,
+    image: '/share/blog-error-522.jpg',
+  },
+  {
+    path: '/blog/err-too-many-redirects',
+    title: 'ERR_TOO_MANY_REDIRECTS: what it means and how to fix it',
+    searchTitle: 'ERR_TOO_MANY_REDIRECTS: How to Fix the Loop | HawkEye',
+    description: 'Your browser was sent in circles and gave up. See the loop with one command, then fix the usual causes in Cloudflare, WordPress or your server.',
+    summary: 'Two settings disagree, and visitors go in circles. One command shows you the loop, and which one to change.',
+    topic: 'Website errors',
+    published: '2026-12-29',
+    minutes: 4,
+    image: '/share/blog-err-too-many-redirects.jpg',
+  },
+  {
     path: '/blog/crontab-every-5-minutes',
     title: 'Crontab every 5 minutes, every hour and other common intervals',
     searchTitle: 'Crontab Every 5 Minutes, Every Hour and More | HawkEye',
