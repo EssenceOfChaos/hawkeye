@@ -16,14 +16,16 @@ const json = (status: number, body: unknown) =>
 
 function Where() {
   const l = useLocation()
-  return <output data-testid="where">{l.pathname + l.search}</output>
+  return <output data-testid="where">{l.pathname + l.search + ((l.state as { email?: string } | null)?.email ?? '')}</output>
 }
 
 const PREVIEW = { invitation: { organization_name: 'Acme', email: 'bob@example.com' } }
 
-function mount(o: { signedInAs?: { email: string; verified?: boolean }; preview?: Promise<Response>; accept?: Promise<Response>; token?: string }) {
+function mount(o: { signedInAs?: { email: string; verified?: boolean }; preview?: Promise<Response>; accept?: Promise<Response>; resend?: Promise<Response>; token?: string }) {
   const calls: { m: string; url: string; body?: any }[] = []
   let signedIn = Boolean(o.signedInAs)
+  const account = { verified: o.signedInAs?.verified !== false }
+  let previews = 0
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init?: RequestInit) => {
@@ -32,13 +34,14 @@ function mount(o: { signedInAs?: { email: string; verified?: boolean }; preview?
       if (url.includes('/auth/me')) {
         if (!signedIn) return json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })
         const orgs = [{ id: 'own', name: 'Mine', role: 'owner' }, ...(calls.some((c) => c.url.endsWith('/invitations/accept')) ? [{ id: 'team', name: 'Acme', role: 'member' }] : [])]
-        return json(200, { user: { id: 'u', email: o.signedInAs!.email, email_verified_at: o.signedInAs!.verified === false ? null : '2026-01-01T00:00:00Z' }, organizations: orgs })
+        return json(200, { user: { id: 'u', email: o.signedInAs!.email, email_verified_at: account.verified ? '2026-01-01T00:00:00Z' : null }, organizations: orgs })
       }
       if (url.endsWith('/auth/logout')) {
         signedIn = false
         return Promise.resolve(new Response(null, { status: 204 }))
       }
-      if (url.endsWith('/invitations/preview')) return o.preview ?? json(200, PREVIEW)
+      if (url.endsWith('/invitations/preview')) return (previews++ === 0 && o.preview) || json(200, PREVIEW)
+      if (url.endsWith('/auth/resend-verification')) return o.resend ?? Promise.resolve(new Response(null, { status: 202 }))
       if (url.endsWith('/invitations/accept')) return o.accept ?? json(200, { organization: { id: 'team', name: 'Acme', role: 'member' } })
       return json(404, {})
     }),
@@ -55,13 +58,13 @@ function mount(o: { signedInAs?: { email: string; verified?: boolean }; preview?
       </AuthProvider>
     </MemoryRouter>,
   )
-  return calls
+  return Object.assign(calls, { account })
 }
 
 describe('AcceptInvitePage', () => {
   it('says who the invitation is for, keeps the token out of the address bar, and offers to log in or sign up', async () => {
     const calls = mount({})
-    expect(await screen.findByText('Acme')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Join Acme on HawkEye' })).toBeInTheDocument()
     expect(screen.getAllByText('bob@example.com').length).toBeGreaterThan(0)
     expect(screen.getByTestId('where')).not.toHaveTextContent('INVITE-1')
     expect(calls.find((c) => c.url.endsWith('/invitations/preview'))?.body).toEqual({ token: 'INVITE-1' })
@@ -81,7 +84,7 @@ describe('AcceptInvitePage', () => {
 
   it('lets the person join without receiving the team’s alerts', async () => {
     const calls = mount({ signedInAs: { email: 'bob@example.com' } })
-    const box = await screen.findByLabelText(/Also email me this team’s alerts/)
+    const box = await screen.findByLabelText(/Email me this team’s alerts/)
     expect(box).toBeChecked()
     await userEvent.click(box)
     await userEvent.click(screen.getByRole('button', { name: 'Accept invitation' }))
@@ -98,31 +101,65 @@ describe('AcceptInvitePage', () => {
 
   it('does not offer to accept as the wrong account, and lets the person log out', async () => {
     mount({ signedInAs: { email: 'someone-else@example.com' } })
-    expect(await screen.findByText(/signed in as someone-else@example.com, but this invitation is for bob@example.com/)).toBeInTheDocument()
+    expect(await screen.findByText(/signed in as/)).toHaveTextContent('someone-else@example.com, but this invitation is for bob@example.com')
     expect(screen.queryByRole('button', { name: 'Accept invitation' })).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Sign out and use bob@example.com' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out and switch account' }))
     expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument()
   })
 
-  it('shows the server’s message when the address is not verified yet', async () => {
-    mount({
-      signedInAs: { email: 'bob@example.com', verified: false },
-      accept: json(403, { error: { code: 'EMAIL_NOT_VERIFIED', message: 'Verify your email address to accept this invitation.' } }),
-    })
-    expect(await screen.findByText(/Confirm your email address first/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Accept invitation' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Verify your email address to accept this invitation.')
-    expect(screen.getByRole('button', { name: 'Accept invitation' })).toBeEnabled() // they can try again after verifying
+  it('fills in the invited address on the sign-in page, since only that one can accept', async () => {
+    mount({})
+    await userEvent.click(await screen.findByRole('link', { name: 'Sign in' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('/loginbob@example.com')
+  })
+
+  it('asks a new account to verify its address first, and offers to join as soon as it has', async () => {
+    const m = mount({ signedInAs: { email: 'bob@example.com', verified: false } })
+    expect(await screen.findByText(/Verify your email address first/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Accept invitation' })).not.toBeInTheDocument() // the server would refuse it
+    m.account.verified = true // in the tab the emailed link opened
+    window.dispatchEvent(new Event('focus'))
+    expect(await screen.findByRole('button', { name: 'Accept invitation' })).toBeEnabled()
+  })
+
+  it('can be told that the address is verified, for someone who did it on another device', async () => {
+    const m = mount({ signedInAs: { email: 'bob@example.com', verified: false } })
+    await userEvent.click(await screen.findByRole('button', { name: 'I’ve verified it' }))
+    expect(await screen.findByText(/isn’t verified yet/)).toBeInTheDocument()
+    m.account.verified = true
+    await userEvent.click(screen.getByRole('button', { name: 'I’ve verified it' }))
+    expect(await screen.findByRole('button', { name: 'Accept invitation' })).toBeEnabled()
+  })
+
+  it('sends the verification link again, and says when it could not', async () => {
+    mount({ signedInAs: { email: 'bob@example.com', verified: false }, resend: json(429, { error: { code: 'RATE_LIMITED', message: 'Too many attempts. Try again later.' } }) })
+    await userEvent.click(await screen.findByRole('button', { name: 'Send a new link' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many attempts. Try again later.')
+  })
+
+  it('shows the server’s message when it refuses, and lets them try again', async () => {
+    mount({ signedInAs: { email: 'bob@example.com' }, accept: json(403, { error: { code: 'PLAN_LIMIT', message: 'This team is full.' } }) })
+    await userEvent.click(await screen.findByRole('button', { name: 'Accept invitation' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('This team is full.')
+    expect(screen.getByRole('button', { name: 'Accept invitation' })).toBeEnabled()
   })
 
   it('says so when the link is no good', async () => {
     mount({ preview: json(400, { error: { code: 'INVALID_TOKEN', message: 'This invitation is invalid or has expired.' } }) })
-    expect(await screen.findByRole('alert')).toHaveTextContent(/not valid, or it has expired/)
+    expect(await screen.findByRole('heading', { level: 1, name: 'This invitation doesn’t work' })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(/works for 7 days/)
     expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument()
   })
 
-  it('says so when there is no token at all', async () => {
+  it('says so when there is no token at all, as after a reload', async () => {
     mount({ token: '' })
-    expect(await screen.findByRole('alert')).toHaveTextContent(/not valid, or it has expired/)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/open the link in the email again/)
+  })
+
+  it('does not blame the invitation when the server could not be reached', async () => {
+    mount({ preview: Promise.reject(new TypeError('offline')) })
+    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn’t load/)
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Join Acme on HawkEye' })).toBeInTheDocument()
   })
 })

@@ -1553,8 +1553,8 @@ main.auth .card { box-sizing: border-box; max-width: 29.5rem; margin: 0 auto; pa
 main.auth .card .brandmark { margin-bottom: 1rem; }
 main.auth h1 { margin-bottom: 1.25rem; color: #f4f7fb; }
 main.auth label { color: #d8e4f2; font-size: .92rem; }
-main.auth input:not(.d-otp > input) { background: #08172b; border-color: #3d516a; color: #f4f7fb; padding: .6rem .75rem; }
-main.auth input:not(.d-otp > input):focus-visible { outline: 3px solid #e8b95e80; outline-offset: 1px; border-color: var(--a-gold); }
+main.auth input:not(.d-otp > input, .d-toggle) { background: #08172b; border-color: #3d516a; color: #f4f7fb; padding: .6rem .75rem; }
+main.auth input:not(.d-otp > input, .d-toggle):focus-visible { outline: 3px solid #e8b95e80; outline-offset: 1px; border-color: var(--a-gold); }
 main.auth a { color: var(--a-gold); }
 main.auth a:hover { color: #f4d18d; }
 main.auth button[type='submit'] { width: 100%; padding: .7rem 1rem; font-weight: 700; color: #132139; border: 1px solid #f0ca7d; background: linear-gradient(135deg, #f1ce87, #d6a34e); }
@@ -1566,7 +1566,12 @@ main.auth .auth-forgot { margin: -.5rem 0 1rem; font-size: .9rem; }
 main.auth .auth-check label { display: flex; align-items: flex-start; gap: .6rem; }
 main.auth .auth-check input[type='checkbox'] { flex: none; width: 1.1rem; height: 1.1rem; margin: .15rem 0 0; padding: 0; accent-color: var(--a-gold); }
 main.auth .auth-email { color: #f4f7fb; overflow-wrap: anywhere; }
-main.auth .card a.auth-action { display: block; padding: .7rem 1rem; text-align: center; font-weight: 700; color: #132139; }
+main.auth .card .auth-action { display: block; box-sizing: border-box; width: 100%; padding: .7rem 1rem; text-align: center; font-weight: 700; }
+main.auth .card a.auth-action { color: #f4f7fb; }
+main.auth .card a.auth-action.primary { color: #132139; }
+main.auth .auth-actions { display: grid; gap: .75rem; }
+main.auth .auth-toggle { margin: 1.25rem 0; }
+main.auth .auth-toggle .hint { display: block; margin-top: .4rem; }
 .password-box { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
 .password-box input { padding-right: 4.25rem !important; }
 .password-box button { position: absolute; inset: 1px 1px 1px auto; min-width: 3.75rem; min-height: 0; margin: 0; padding: 0 .75rem; border: 0; background: none; color: var(--accent); font-size: .85rem; font-weight: 600; }

@@ -93,6 +93,8 @@ describe('routing', () => {
     await userEvent.type(screen.getByLabelText('Password'), 'a-long-password')
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(await screen.findByText(/Your email address is verified/)).toBeInTheDocument()
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument() // shown on its own, like the sign-in page
     expect(verified).toEqual([{ token: 'VERIFY456' }])
     await waitFor(() => expect(addresses.at(-1)).toBe('/verify-email'))
   })

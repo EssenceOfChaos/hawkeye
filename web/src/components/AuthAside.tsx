@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode, SVGProps } from 'react'
-import { ArrowRightStartOnRectangleIcon, BellAlertIcon, CalendarDaysIcon, ChatBubbleLeftRightIcon, ClockIcon, CommandLineIcon, DevicePhoneMobileIcon, EnvelopeIcon, GlobeAltIcon, KeyIcon, RectangleStackIcon, SignalIcon, UserGroupIcon } from '@heroicons/react/24/outline'
+import { ArrowRightStartOnRectangleIcon, BellAlertIcon, CalendarDaysIcon, ChatBubbleLeftRightIcon, ClockIcon, CommandLineIcon, CreditCardIcon, DevicePhoneMobileIcon, EnvelopeIcon, GlobeAltIcon, KeyIcon, RectangleStackIcon, SignalIcon, UserGroupIcon } from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
 import { STATUS_URL } from '../brand'
 import { formatPeriod } from '../format'
@@ -76,6 +76,28 @@ export function ResetPasswordAside({ keepAccess }: { keepAccess: boolean }) {
         ? { icon: CommandLineIcon, title: 'Your API keys and connected apps keep working', text: 'After you sign in, check on the API keys page that you know them all.' }
         : { icon: CommandLineIcon, title: 'Your API keys and connected apps stop working', text: 'In case someone else added them. Create new keys for your scripts, and connect apps such as Claude again.' },
       { icon: DevicePhoneMobileIcon, title: 'Two-factor sign-in stays on', text: 'If you use it, you still need your code or a recovery code.' },
+    ]} />
+  )
+}
+
+/** What accepting an invitation does (Accept in internal/invitations/invitations.go). */
+export function InviteAside() {
+  return (
+    <Aside title="When you join" pose="wave" points={[
+      { icon: GlobeAltIcon, title: 'You see what the team sees', text: 'Their websites, incidents and uptime. You can add and change monitors too.' },
+      { icon: CreditCardIcon, title: 'You don’t pay anything', text: 'The team’s owner looks after the plan and billing.' },
+      { icon: UserGroupIcon, title: 'Your own account stays separate', text: 'Switch between the two at the top of any page. The team can’t see your own monitors.' },
+      { icon: EnvelopeIcon, title: 'The owner is told', text: 'They get an email saying that you joined.' },
+    ]} />
+  )
+}
+
+export function VerifiedAside() {
+  return (
+    <Aside title="What you can do now" pose="check" points={[
+      { icon: GlobeAltIcon, title: 'Watch a website', text: <><Link to="/monitors">Add a monitor</Link>. If the site goes down, we email you at this address.</> },
+      { icon: BellAlertIcon, title: 'Choose where alerts go', text: <>Add Slack, Teams, Discord and more on the <Link to="/notifications">Alerts page</Link>.</> },
+      { icon: UserGroupIcon, title: 'Joining a team?', text: 'Go back to your invitation, or open the link in that email again, and accept it.' },
     ]} />
   )
 }

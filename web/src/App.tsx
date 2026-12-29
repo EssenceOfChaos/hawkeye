@@ -100,7 +100,7 @@ function RequireAuth() {
   return <Layout />
 }
 
-// The consent page for connecting an app (OAuth): signed in, but shown on its own like the sign-in pages, and the whole address (with the app's
+// The email verification page, and the consent page for connecting an app (OAuth): signed in, but shown on their own like the sign-in pages, and the whole address (with the app's
 // request in the query) is kept for after signing in.
 function RequireAuthStandalone() {
   const { status } = useAuth()
@@ -205,9 +205,9 @@ export function AppRoutes() {
       <Route path="/admin" element={<Lazy><AdminPage /></Lazy>} />
       <Route element={<RequireAuthStandalone />}>
         <Route path="/connect" element={<Lazy><ConnectPage /></Lazy>} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
       </Route>
       <Route element={<RequireAuth />}>
-        <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route path="/dashboard" element={<Lazy><DashboardPage /></Lazy>} />
         <Route path="/billing" element={<BillingPage />} />
         <Route path="/account" element={<AccountPage />} />
