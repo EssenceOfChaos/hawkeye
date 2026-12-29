@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode, SVGProps } from 'react'
-import { ArrowRightStartOnRectangleIcon, BellAlertIcon, CalendarDaysIcon, ChatBubbleLeftRightIcon, ClockIcon, CommandLineIcon, CreditCardIcon, DevicePhoneMobileIcon, EnvelopeIcon, GlobeAltIcon, KeyIcon, RectangleStackIcon, SignalIcon, UserGroupIcon } from '@heroicons/react/24/outline'
+import { ArrowRightStartOnRectangleIcon, BellAlertIcon, CalendarDaysIcon, ChatBubbleLeftRightIcon, ClockIcon, CommandLineIcon, CreditCardIcon, DevicePhoneMobileIcon, EnvelopeIcon, GlobeAltIcon, KeyIcon, NoSymbolIcon, RectangleStackIcon, SignalIcon, UserGroupIcon } from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
 import { STATUS_URL } from '../brand'
 import { formatPeriod } from '../format'
@@ -98,6 +98,26 @@ export function VerifiedAside() {
       { icon: GlobeAltIcon, title: 'Watch a website', text: <><Link to="/monitors">Add a monitor</Link>. If the site goes down, we email you at this address.</> },
       { icon: BellAlertIcon, title: 'Choose where alerts go', text: <>Add Slack, Teams, Discord and more on the <Link to="/notifications">Alerts page</Link>.</> },
       { icon: UserGroupIcon, title: 'Joining a team?', text: 'Go back to your invitation, or open the link in that email again, and accept it.' },
+    ]} />
+  )
+}
+
+/** For someone another person added; they may have no account, and only the owner can take the address off again. */
+export function ConfirmAlertAside() {
+  return (
+    <Aside title="Before you agree" pose="stand" points={[
+      { icon: BellAlertIcon, title: 'What you’ll get', text: 'An email when one of their websites goes down and when it’s back, and warnings before things such as certificates expire.' },
+      { icon: UserGroupIcon, title: 'No account needed', text: 'It’s free, and you don’t have to sign up for anything.' },
+      { icon: NoSymbolIcon, title: 'Changed your mind later?', text: 'Ask the person who added you to remove your address.' },
+    ]} />
+  )
+}
+
+export function UnsubscribeAside() {
+  return (
+    <Aside title="What you’ll still get" pose="stand" points={[
+      { icon: BellAlertIcon, title: 'Alerts about your monitors', text: 'Change where those go on the Alerts page.' },
+      { icon: KeyIcon, title: 'Account and security emails', text: 'Such as password resets and receipts.' },
     ]} />
   )
 }

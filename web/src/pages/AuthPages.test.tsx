@@ -38,8 +38,6 @@ function mount(path: string) {
         <Routes>
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
-          <Route path="/confirm-alert-address" element={<ConfirmAlertAddressPage />} />
-          <Route path="/unsubscribe" element={<UnsubscribePage />} />
           <Route path="*" element={<p>elsewhere</p>} />
         </Routes>
       </AuthProvider>
@@ -70,13 +68,6 @@ describe('one-time tokens in links', () => {
     mount('/verify-email?token=VERIFY456')
     expect(await screen.findByRole('link', { name: 'Continue to payment' })).toHaveAttribute('href', '/billing?plan=pro&interval=year')
     forgetPlanChoice()
-  })
-
-  it('removes the token and confirms the alert address', async () => {
-    const posts = mount('/confirm-alert-address?token=ALERT789')
-    expect(await screen.findByText(/will now receive HawkEye alerts/)).toBeInTheDocument()
-    expect(screen.getByTestId('where')).not.toHaveTextContent('ALERT789')
-    expect(posts[0].body).toEqual({ token: 'ALERT789' })
   })
 })
 
@@ -160,10 +151,62 @@ describe('arriving at sign-in or sign-up from an emailed link', () => {
   })
 })
 
-describe('unsubscribing from onboarding emails', () => {
+/** Opens a page from an emailed link, signed out, with the server's answers in turn (then 204). */
+function openLink(path: string, ...answers: (() => Promise<Response>)[]) {
+  const posts: { url: string; body: unknown }[] = []
+  vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+    if (init?.method !== 'POST') return json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })
+    posts.push({ url, body: init.body ? JSON.parse(init.body as string) : undefined })
+    return (answers.shift() ?? (() => Promise.resolve(new Response(null, { status: 204 }))))()
+  }))
+  render(<MemoryRouter initialEntries={[path]}><AuthProvider><Where /><Routes><Route path="/confirm-alert-address" element={<ConfirmAlertAddressPage />} /><Route path="/unsubscribe" element={<UnsubscribePage />} /></Routes></AuthProvider></MemoryRouter>)
+  return posts
+}
+const invalidLink = () => json(400, { error: { code: 'INVALID_TOKEN', message: 'This link is invalid or has expired.' } })
+const offline = () => Promise.reject(new TypeError('offline'))
+
+describe('ConfirmAlertAddressPage', () => {
+  it('asks first, so a mail scanner opening the link signs nobody up, then uses the token without leaving it in the address bar', async () => {
+    const posts = openLink('/confirm-alert-address?token=ALERT789')
+    const confirm = await screen.findByRole('button', { name: 'Yes, send me alerts' })
+    expect(posts).toHaveLength(0)
+    expect(screen.getByTestId('where')).not.toHaveTextContent('ALERT789')
+    await userEvent.click(confirm)
+    expect(await screen.findByRole('heading', { level: 1, name: 'You’re on the alert list' })).toBeInTheDocument()
+    expect(posts).toEqual([{ url: '/api/v1/notification-settings/confirm', body: { token: 'ALERT789' } }])
+  })
+
+  it('says before anyone agrees how to stop the alerts later', async () => {
+    openLink('/confirm-alert-address?token=T')
+    expect(await screen.findByRole('complementary', { name: 'Before you agree' })).toHaveTextContent(/person who added you/)
+  })
+
+  it('explains a dead link, including to someone who has already confirmed', async () => {
+    openLink('/confirm-alert-address?token=USED', invalidLink)
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes, send me alerts' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'This link doesn’t work' })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(/for 48 hours.*Already confirmed\?/)
+  })
+
+  it('explains a reload, which loses the link’s token', async () => {
+    openLink('/confirm-alert-address')
+    expect(await screen.findByRole('alert')).toHaveTextContent(/open the link in the email again/)
+    expect(screen.queryByRole('button', { name: 'Yes, send me alerts' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the button when the server could not be reached', async () => {
+    openLink('/confirm-alert-address?token=T', offline)
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes, send me alerts' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server. Try again.')
+    await userEvent.click(screen.getByRole('button', { name: 'Yes, send me alerts' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'You’re on the alert list' })).toBeInTheDocument()
+  })
+})
+
+describe('UnsubscribePage', () => {
   it('asks first, so a link scanner opening the page unsubscribes nobody, then uses the token without leaving it in the address bar', async () => {
-    const posts = mount('/unsubscribe?token=UNSUB-1')
-    expect(await screen.findByRole('heading', { name: 'Stop these emails?' })).toBeInTheDocument()
+    const posts = openLink('/unsubscribe?token=UNSUB-1')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Stop the getting-started emails?' })).toBeInTheDocument()
     expect(posts).toHaveLength(0)
     expect(screen.getByTestId('where')).not.toHaveTextContent('UNSUB-1')
     await userEvent.click(screen.getByRole('button', { name: 'Stop these emails' }))
@@ -171,44 +214,45 @@ describe('unsubscribing from onboarding emails', () => {
     expect(posts).toEqual([{ url: '/api/v1/lifecycle/unsubscribe?token=UNSUB-1&list=onboarding', body: undefined }])
   })
 
-  it('stops only the weekly summary from the summary’s own link', async () => {
-    const posts = mount('/unsubscribe?token=UNSUB-2&list=weekly_summary')
-    expect(await screen.findByText(/stop receiving the weekly summary/)).toBeInTheDocument()
+  it('stops only the weekly summary from the summary’s own link, and says how to get it back', async () => {
+    const posts = openLink('/unsubscribe?token=UNSUB-2&list=weekly_summary')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Stop the weekly summary?' })).toBeInTheDocument()
     expect(screen.getByTestId('where')).not.toHaveTextContent('UNSUB-2')
     await userEvent.click(screen.getByRole('button', { name: 'Stop these emails' }))
-    expect(await screen.findByText(/turn it back on under Account → Email preferences/)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'You’re unsubscribed' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Email preferences' })).toHaveAttribute('href', '/account')
     expect(posts).toEqual([{ url: '/api/v1/lifecycle/unsubscribe?token=UNSUB-2&list=weekly_summary', body: undefined }])
   })
 
-  it('treats a list it does not know as the getting-started emails', async () => {
-    mount('/unsubscribe?token=UNSUB-3&list=everything')
-    expect(await screen.findByText(/stop receiving getting-started emails/)).toBeInTheDocument()
+  it('says that alerts and security emails keep coming', async () => {
+    openLink('/unsubscribe?token=T')
+    expect(await screen.findByRole('complementary', { name: 'What you’ll still get' })).toHaveTextContent(/Alerts.*security/)
   })
 
-  it('says so when the link is not valid', async () => {
-    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
-      if (url.includes('/auth/me')) return json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })
-      if (init?.method === 'POST') return json(400, { error: { code: 'INVALID_TOKEN', message: 'This link is invalid or has expired.' } })
-      return json(404, {})
-    }))
-    render(
-      <MemoryRouter initialEntries={['/unsubscribe?token=WRONG']}>
-        <AuthProvider>
-          <Routes>
-            <Route path="/unsubscribe" element={<UnsubscribePage />} />
-            <Route path="*" element={<p>elsewhere</p>} />
-          </Routes>
-        </AuthProvider>
-      </MemoryRouter>,
-    )
+  it('treats a list it does not know as the getting-started emails', async () => {
+    openLink('/unsubscribe?token=UNSUB-3&list=everything')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Stop the getting-started emails?' })).toBeInTheDocument()
+  })
+
+  it('offers help when the link is not valid', async () => {
+    openLink('/unsubscribe?token=WRONG', invalidLink)
     await userEvent.click(await screen.findByRole('button', { name: 'Stop these emails' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(/This link is not valid/)
+    expect(await screen.findByRole('heading', { level: 1, name: 'This link doesn’t work' })).toBeInTheDocument()
+    expect(within(screen.getByRole('alert')).getByRole('link', { name: 'Contact us' })).toHaveAttribute('href', '/contact')
   })
 
   it('does not offer to unsubscribe when the link has no token', async () => {
-    mount('/unsubscribe')
-    expect(await screen.findByRole('alert')).toHaveTextContent(/This link is not valid/)
+    openLink('/unsubscribe')
+    expect(await screen.findByRole('alert')).toHaveTextContent(/open the link in the email again/)
     expect(screen.queryByRole('button', { name: 'Stop these emails' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the button when the server could not be reached, rather than calling the link bad', async () => {
+    openLink('/unsubscribe?token=T', offline)
+    await userEvent.click(await screen.findByRole('button', { name: 'Stop these emails' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server. Try again.')
+    await userEvent.click(screen.getByRole('button', { name: 'Stop these emails' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'You’re unsubscribed' })).toBeInTheDocument()
   })
 })
 

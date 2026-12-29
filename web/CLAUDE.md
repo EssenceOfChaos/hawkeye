@@ -103,6 +103,7 @@ the contact form's error message got it reported as a soft 404.
   needs `font: inherit`), and broad page rules (`main.auth input`, `main.auth label`) must exclude it or be outranked. Check it in a browser on
   each page it appears: `src/components/CodeInput.tsx` looked right on the account page and broken on the sign-in page.
 - `RequireAuthStandalone` already wraps its pages in `<main className="auth">`; the signed-out routes add their own.
+- A page opened from an emailed link by someone signed out asks before it acts: mail scanners open every link.
 - `main.auth` hides its overflow, so a card wider than a phone is cut off without any sideways scrolling. Measure the card's right edge at 320 px,
   not the page's scroll width (found 2026-12-28).
 

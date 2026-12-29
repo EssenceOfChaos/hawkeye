@@ -8,7 +8,7 @@ import { useAuth } from '../auth'
 import { BrandMark } from '../components/Brand'
 import { Field } from '../components/Field'
 import { PasswordField } from '../components/PasswordField'
-import { ForgotPasswordAside, InviteAside, ResetPasswordAside, SignInAside, SignUpAside, VerifiedAside } from '../components/AuthAside'
+import { ConfirmAlertAside, ForgotPasswordAside, InviteAside, ResetPasswordAside, SignInAside, SignUpAside, UnsubscribeAside, VerifiedAside } from '../components/AuthAside'
 import { CodeInput } from '../components/CodeInput'
 import { Toggle } from '../components/Toggle'
 import { LastUsedBadge, SocialButtons } from '../components/SocialButtons'
@@ -403,42 +403,65 @@ export function VerifyEmailPage() {
   )
 }
 
-/** Opened from the link in an alert-address confirmation email; the visitor may not have an account. */
+/**
+ * Opened from the link in an alert-address confirmation email; the visitor may not have an account. It asks before it acts: some mail systems open
+ * every link in a message to scan it, and that must never sign anyone up for someone else's alerts.
+ */
 export function ConfirmAlertAddressPage() {
   const token = useTokenFromUrl()
-  const [state, setState] = useState<'working' | 'ok' | 'failed'>('working')
+  const { error, busy, run } = useSubmit()
+  const [done, setDone] = useState(false)
 
-  useEffect(() => {
-    let canceled = false
-    api('POST', '/notification-settings/confirm', { token })
-      .then(() => !canceled && setState('ok'))
-      .catch(() => !canceled && setState('failed'))
-    return () => {
-      canceled = true
-    }
-  }, [token])
-
+  const confirm = () => void run(async () => {
+    await api('POST', '/notification-settings/confirm', { token })
+    setDone(true)
+  })
+  if (done) {
+    return (
+      <section className="card narrow">
+        <BrandMark linkHome />
+        <h1>You’re on the alert list</h1>
+        <p role="status">This address will now receive HawkEye alerts. You can close this page.</p>
+      </section>
+    )
+  }
+  if (!token || error?.code === 'INVALID_TOKEN') {
+    return (
+      <section className="card narrow">
+        <BrandMark linkHome />
+        <h1>This link doesn’t work</h1>
+        <div role="alert">
+          <p>A confirmation link works once, for 48 hours, and only the newest one works. Already confirmed? Then there’s nothing left to do.</p>
+          <p>If you reloaded this page, open the link in the email again. Otherwise, ask the person who added you to send a new one.</p>
+        </div>
+      </section>
+    )
+  }
   return (
-    <section className="card narrow">
-      <BrandMark linkHome />
-      <h1>Alert address confirmation</h1>
-      {state === 'working' && <p role="status">Confirming…</p>}
-      {state === 'ok' && <p role="status">Thanks — this address will now receive HawkEye alerts. You can close this page.</p>}
-      {state === 'failed' && <Alert>This link is invalid or has expired. Ask the person who added you to send a new confirmation.</Alert>}
-    </section>
+    <div className="auth-split">
+      <section className="card narrow">
+        <BrandMark linkHome />
+        <h1>Get alerts at this address?</h1>
+        <p>Someone asked HawkEye to email you when their websites go down. The email we sent you says who.</p>
+        <p>Don’t want them? Close this page, and we won’t send any.</p>
+        <FormError error={error} />
+        <button type="button" className="primary auth-action" onClick={confirm} disabled={busy}>Yes, send me alerts</button>
+      </section>
+      <ConfirmAlertAside />
+    </div>
   )
 }
 
-/**
- * Opened from the footer of an onboarding email; the visitor need not be signed in. It asks before it acts: some mail systems open every link in a
- * message to scan it, and that must never unsubscribe anyone. (A mail client's own "Unsubscribe" button uses the API directly.)
- */
 /** What each unsubscribe link stops. An email names its own list in its link; links without one are from the getting-started emails. */
-const LISTS: Record<string, { what: string; done: string }> = {
-  onboarding: { what: 'getting-started emails', done: 'We won’t send you any more getting-started emails.' },
-  weekly_summary: { what: 'the weekly summary', done: 'We won’t send you the weekly summary any more. You can turn it back on under Account → Email preferences.' },
+const LISTS: Record<string, { what: string; about: string }> = {
+  onboarding: { what: 'getting-started emails', about: 'They’re a few short tips for your first days with HawkEye.' },
+  weekly_summary: { what: 'weekly summary', about: 'It’s the Monday email with last week’s uptime and incidents, and what’s about to expire.' },
 }
 
+/**
+ * Opened from the footer of an optional email; the visitor need not be signed in. Like confirming an alert address, it asks before it acts. (A mail
+ * client's own "Unsubscribe" button uses the API directly.)
+ */
 export function UnsubscribePage() {
   const [params] = useSearchParams()
   // Read once, before the token hook tidies the address bar.
@@ -447,31 +470,47 @@ export function UnsubscribePage() {
     return l in LISTS ? l : 'onboarding'
   })
   const token = useTokenFromUrl()
-  const [state, setState] = useState<'ask' | 'working' | 'ok' | 'failed'>(token ? 'ask' : 'failed')
+  const { error, busy, run } = useSubmit()
+  const [done, setDone] = useState(false)
+  const { what, about } = LISTS[list]
 
-  async function unsubscribe() {
-    setState('working')
-    try {
-      await api('POST', `/lifecycle/unsubscribe?token=${encodeURIComponent(token)}&list=${encodeURIComponent(list)}`)
-      setState('ok')
-    } catch {
-      setState('failed')
-    }
+  const unsubscribe = () => void run(async () => {
+    await api('POST', `/lifecycle/unsubscribe?token=${encodeURIComponent(token)}&list=${encodeURIComponent(list)}`)
+    setDone(true)
+  })
+  if (!token || error?.code === 'INVALID_TOKEN') {
+    return (
+      <section className="card narrow">
+        <BrandMark linkHome />
+        <h1>This link doesn’t work</h1>
+        <div role="alert">
+          <p>If you reloaded this page, open the link in the email again.</p>
+          <p>Still stuck? <Link to="/contact">Contact us</Link> and we’ll stop the emails for you.</p>
+        </div>
+      </section>
+    )
   }
-
   return (
-    <section className="card narrow">
-      <BrandMark linkHome />
-      <h1>Stop these emails?</h1>
-      {(state === 'ask' || state === 'working') && (
-        <>
-          <p>You will stop receiving {LISTS[list].what} from HawkEye. Alerts about your monitors, and account and security emails, are not affected.</p>
-          <button type="button" onClick={() => void unsubscribe()} disabled={state === 'working'}>Stop these emails</button>
-        </>
-      )}
-      {state === 'ok' && <p role="status">Done. {LISTS[list].done}</p>}
-      {state === 'failed' && <Alert>This link is not valid. Please <Link to="/contact">contact us</Link> and we will stop them for you.</Alert>}
-    </section>
+    <div className="auth-split">
+      <section className="card narrow">
+        <BrandMark linkHome />
+        {done ? (
+          <>
+            <h1>You’re unsubscribed</h1>
+            <p role="status">We won’t send you {list === 'onboarding' ? 'any more' : 'the'} {what}{list === 'onboarding' ? '' : ' anymore'}.</p>
+            <p>Changed your mind? Turn {list === 'onboarding' ? 'them' : 'it'} back on under <Link to="/account">Email preferences</Link> in your account.</p>
+          </>
+        ) : (
+          <>
+            <h1>Stop the {what}?</h1>
+            <p>{about}</p>
+            <FormError error={error} />
+            <button type="button" className="primary auth-action" onClick={unsubscribe} disabled={busy}>Stop these emails</button>
+          </>
+        )}
+      </section>
+      <UnsubscribeAside />
+    </div>
   )
 }
 

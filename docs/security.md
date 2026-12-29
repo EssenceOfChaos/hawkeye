@@ -56,6 +56,7 @@ Limits are enforced in the service layer inside the same transaction as the writ
   can't be guessed from a database copy. The server must be a
   public host name on port 443 and is reached through the same `safehttp` client as webhooks. Anonymous posts to ntfy.sh are paced below its per-IP
   limit, since every customer shares HawkEye's address there (`docs/operations.md#ntfy-alerts-are-delayed`).
+- **Emailed links that ask first:** confirming an alert address, unsubscribing, and joining or leaving the waitlist all wait for a click on the page. Some mail systems open every link to scan it, and that alone must not act for the recipient.
 - **Not yet implemented:** one-click unsubscribe links in alert emails (recipients can only be removed by an owner), and bounce/complaint handling (needs a real email provider).
 
 ## SSRF controls (Phase 4)
