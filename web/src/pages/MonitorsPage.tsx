@@ -18,7 +18,7 @@ import { useConfirm } from '../components/useConfirm'
 import { MaintenanceUntil, MonitorActions } from '../components/MonitorActions'
 import { maintenanceAllowed } from '../monitorActions'
 import { useAuth } from '../auth'
-import { formatPeriod, shortInterval } from '../format'
+import { everyInterval, formatPeriod, shortInterval } from '../format'
 import { zoneName } from '../heartbeatSchedule'
 
 const PAGE_SIZE = 25
@@ -390,9 +390,9 @@ export function MonitorsPage() {
                     <TagList tags={m.tags ?? []} />
                   </td>
                   <td><StatusBadge monitor={m} /> <MaintenanceUntil monitor={m} /></td>
-                  <td>{m.type === 'dns' || m.type === 'tcp' ? <span className="hint">—</span> : <CertBadge monitor={m} />}</td>
+                  <td>{m.type === 'dns' || m.type === 'tcp' || m.type === 'heartbeat' ? <span className="hint">—</span> : <CertBadge monitor={m} />}</td>
                   <td title={m.heartbeat?.schedule ? `Runs on the schedule ${m.heartbeat.schedule} (${zoneName(m.heartbeat.timezone)})`
-                    : m.type === 'heartbeat' ? `A ping is expected every ${formatPeriod(m.effective_check_interval_seconds)}` : `Checked every ${formatPeriod(m.effective_check_interval_seconds)}`}>
+                    : m.type === 'heartbeat' ? `A ping is expected ${everyInterval(m.effective_check_interval_seconds)}` : `Checked ${everyInterval(m.effective_check_interval_seconds)}`}>
                     {m.heartbeat?.schedule ? <code className="schedule-cell">{m.heartbeat.schedule}</code> : shortInterval(m.effective_check_interval_seconds)}
                   </td>
                   <td>{m.type === 'heartbeat' && m.heartbeat

@@ -174,6 +174,11 @@ export function formatPeriod(seconds: number): string {
   return `${n} ${word}${n === 1 ? '' : 's'}`
 }
 
+/** How often something happens, for after a verb: "every minute", "every 5 minutes", "every day". */
+export function everyInterval(seconds: number): string {
+  return `every ${formatPeriod(seconds).replace(/^1 /, '')}`
+}
+
 /** A check interval short enough for one line: "30 sec", "10 min", "1 hour", "1 day". */
 export function shortInterval(seconds: number): string {
   if (seconds < 60) return `${seconds} sec`

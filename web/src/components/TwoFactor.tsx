@@ -296,7 +296,7 @@ export function RequireTwoFactorCard({ orgID }: { orgID: string }) {
         {state.required ? 'Stop requiring it' : 'Require two-factor sign-in'}
       </button>
       {state.members.length > 1 && (
-        <ul className="plain-list">
+        <ul className="plain-list two-factor-members">
           {state.members.map((m) => (
             <li key={m.user_id}>
               {m.email}:{' '}

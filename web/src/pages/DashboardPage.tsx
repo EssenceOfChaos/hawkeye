@@ -41,8 +41,11 @@ export function DashboardPage() {
         <section className="card empty">
           <h2>Add your first website</h2>
           <p>Your watch starts here. Enter your domain and HawkEye will suggest what to monitor, or add a website yourself.</p>
-          <Link className="button primary" to="/monitors/setup">Set up from your domain</Link>{' '}
-          <Link to="/monitors/new">Add a website yourself</Link>
+          <div className="empty-actions">
+            <Link className="button primary" to="/monitors/setup">Set up from your domain</Link>
+            <div className="d-divider sm:d-divider-horizontal">OR</div>
+            <Link to="/monitors/new">Add a website yourself</Link>
+          </div>
         </section>
       )}
 

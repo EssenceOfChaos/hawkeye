@@ -132,7 +132,7 @@ export function IncidentsPage() {
           <table>
             <caption className="sr-only">Incidents, newest first</caption>
             <thead>
-              <tr><th>Website</th><th>Status</th><th>Started</th><th>Duration</th><th>Cause</th><th>Updates</th></tr>
+              <tr><th>Monitor</th><th>Status</th><th>Started</th><th>Duration</th><th>Cause</th><th>Updates</th></tr>
             </thead>
             <tbody>
               {items.map((i) => {
@@ -142,7 +142,7 @@ export function IncidentsPage() {
                 return (
                   <Fragment key={i.id}>
                     <tr>
-                      <td><Link to={`/monitors/${i.monitor_id}/edit`}>{i.monitor_name}</Link></td>
+                      <td><Link to={`/monitors/${i.monitor_id}`}>{i.monitor_name}</Link></td>
                       <td>
                         <IncidentStatus status={i.status} />
                         {i.alerts_paused && <>{' '}<small className="hint" title="It was flapping: one “flapping” alert covered this outage">· no alert (flapping)</small></>}
@@ -167,7 +167,7 @@ export function IncidentsPage() {
                         )}
                       </td>
                       <td>
-                        <DetailsToggle id={i.id} shown={shown} onToggle={toggle}>
+                        <DetailsToggle id={i.id} shown={shown} onToggle={toggle} nowrap>
                           {n > 0 ? `${n} update${n === 1 ? '' : 's'}` : isOwner ? 'Add update' : 'None'}
                         </DetailsToggle>
                       </td>

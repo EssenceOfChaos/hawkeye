@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { type BillingInterval } from '../api'
 import { useSignedIn } from '../auth'
@@ -10,6 +10,7 @@ import { ProductShots } from '../components/ProductShots'
 import { Reveal } from '../components/Reveal'
 import { SampleIncident } from '../components/SampleIncident'
 import { usePlans } from '../hooks'
+import { inScope, parallax, prefersReducedMotion } from '../motion'
 import { PlanCard } from './LandingPage'
 
 // The campaign landing page (/monitoring) for paid ads: one message, one call to action, no site navigation. The copy follows the claims on the home page
@@ -18,11 +19,13 @@ import { PlanCard } from './LandingPage'
 // The copyright year, worked out once when the page loads rather than on every render (render code must not read the clock).
 const year = new Date().getFullYear()
 
-const BENEFITS = [
-  { icon: brand.icons.websites, title: 'Uptime monitoring', text: 'Know when a website or API stops responding.' },
-  { icon: brand.icons.responseTime, title: 'Response-time tracking', text: 'Spot slowdowns early and review trends over time.' },
-  { icon: brand.icons.notifications, title: 'Alerts where you work', text: 'One alert when an outage is confirmed, one when it ends. Email, Slack, Teams, Discord, Telegram, ntfy, PagerDuty or webhook.' },
-  { icon: brand.icons.ssl, title: 'SSL and domain expiry warnings', text: 'Get warned 30, 14, 7 and 1 days before a certificate or domain registration expires.' },
+const WATCHES = [
+  { icon: brand.icons.websites, title: 'Websites and APIs', text: 'Know when a site or API stops responding, or loads with the wrong content.' },
+  { icon: brand.icons.responseTime, title: 'Response times', text: 'Spot slowdowns early, and see whether DNS, the connection or your server is to blame.' },
+  { icon: brand.icons.cron, title: 'Cron jobs', text: 'Get an alert when a backup, report or other scheduled job doesn’t run on time.' },
+  { icon: brand.icons.ssl, title: 'SSL and domain expiry', text: 'Get warned 30, 14, 7 and 1 days before a certificate or domain registration expires.' },
+  { icon: brand.icons.notifications, title: 'Alerts where you work', text: 'One alert when an outage is confirmed and one when it ends, by email, Slack, Teams and more.' },
+  { icon: brand.icons.statusPage, title: 'Status pages', text: 'Show customers what’s working, on a page that never reveals your addresses or error details.' },
 ]
 
 const AUDIENCES = [
@@ -31,13 +34,31 @@ const AUDIENCES = [
   { icon: brand.audience.business, title: 'Business owners', text: 'Hear about downtime before your customers do.' },
 ]
 
+// What could still stop someone from signing up. No links: the page has one place to go.
+const QUESTIONS = [
+  { q: 'Is the free plan really free?', a: 'Yes. It’s a plan, not a trial, so it doesn’t run out, and it never asks for a credit card. You only add a payment method if you choose a paid plan.' },
+  { q: 'Do I have to install anything on my site?', a: 'No. HawkEye checks your site from the outside: enter its address and the checks start. Only a cron job needs something added, one line that tells HawkEye it ran.' },
+  { q: 'How will I hear about an outage?', a: 'By email, Slack, Microsoft Teams, Discord, Telegram, ntfy, PagerDuty or a signed webhook, on every plan. SMS is not available yet.' },
+  { q: 'Can I cancel a paid plan?', a: 'Yes, any time, from your billing page. You keep the paid plan until the end of the time you’ve paid for, and your monitors are never deleted automatically.' },
+]
+
 export function MonitoringLandingPage() {
   const { plans, billingEnabled, annualEnabled } = usePlans()
   const [period, setPeriod] = useState<BillingInterval>('month')
   const signedIn = useSignedIn()
   const multiLocation = plans.some((p) => (p.max_regions ?? 1) > 1)
-  const cta = signedIn ? 'Open dashboard' : 'Create Your Free Account'
+  const cta = signedIn ? 'Open dashboard' : 'Create free account'
   const ctaTo = signedIn ? '/dashboard' : '/register'
+  const hero = useRef<HTMLElement>(null)
+  const art = useRef<HTMLDivElement>(null)
+
+  // The home page's hero motion: the sample incident drifts slower than the page. No rotating line, because an ad promises one message.
+  useEffect(() => {
+    const root = hero.current
+    const card = art.current
+    if (!root || !card || prefersReducedMotion()) return
+    return inScope(root, () => parallax(card, root))
+  }, [])
 
   return (
     <div className="landing mon bleed" data-theme="light">
@@ -48,7 +69,7 @@ export function MonitoringLandingPage() {
         <Link className="button primary" to={ctaTo}>{signedIn ? 'Open dashboard' : 'Sign up free'}</Link>
       </header>
 
-      <section className="mon-hero hero-bleed" aria-labelledby="mon-h1">
+      <section className="mon-hero hero-bleed" aria-labelledby="mon-h1" ref={hero}>
         <img className="mon-hero-bg" src={brand.art.hawkEye} alt="" width={1672} height={941} decoding="async" />
         <div className="mon-hero-inner">
           <p className="eyebrow"><span className="eyebrow-part">Website monitoring,</span> <span className="eyebrow-part">without the guesswork</span></p>
@@ -60,17 +81,18 @@ export function MonitoringLandingPage() {
             </p>
             <div className="row">
               <Link className="button primary large" to={ctaTo}>{cta}</Link>
-              <a className="button large" href="#pricing-h">View Pricing</a>
+              <a className="button large" href="#pricing-h">See pricing</a>
             </div>
-            <p className="hint">No credit card required · Set up in seconds</p>
+            {!signedIn && <p className="hint">No credit card required · Set up in seconds</p>}
           </div>
-          <div className="mon-hero-art"><SampleIncident /></div>
+          <div className="mon-hero-art" ref={art}><SampleIncident /></div>
         </div>
       </section>
 
-      <section className="section" aria-label="What HawkEye does">
+      <section className="section" aria-labelledby="mon-watches-h">
+        <h2 id="mon-watches-h">What HawkEye watches for you</h2>
         <Reveal as="ul" className="features mon-benefits">
-          {BENEFITS.map((b) => (
+          {WATCHES.map((b) => (
             <li key={b.title} className="feature" data-reveal>
               <img src={b.icon} alt="" width={64} height={64} />
               <h3>{b.title}</h3>
@@ -85,10 +107,10 @@ export function MonitoringLandingPage() {
         <div className="mon-earth-copy">
           <p className="eyebrow">Reduce false alarms</p>
           <h2 id="mon-truth-h">A failed check is <span className="gold">not <span className="nowrap">an incident.</span></span></h2>
+          <p>When a check fails, HawkEye tries again 15 seconds later. Your site counts as offline only if that fails too.</p>
           <p>
-            A failed check is checked again 15 seconds later, and a site counts as offline only when that fails too; it counts as recovered only after
-            consecutive successful checks. HawkEye also verifies its own
-            connection before reporting an outage: if other trusted websites are unreachable too, it disregards the failed check to help prevent false alarms.
+            It also checks its own connection first. If other trusted websites are unreachable as well, it disregards the failed check, which helps prevent
+            false alarms.
           </p>
           {multiLocation && (
             <p className="mon-earth-note">
@@ -125,6 +147,18 @@ export function MonitoringLandingPage() {
         <PlanComparison plans={plans} />
       </section>
 
+      <section aria-labelledby="mon-faq-h" className="section">
+        <h2 id="mon-faq-h">Before you sign up</h2>
+        <Reveal className="faq">
+          {QUESTIONS.map((f) => (
+            <details key={f.q} className="d-collapse d-collapse-arrow border border-base-300 bg-base-100" data-reveal>
+              <summary className="d-collapse-title font-semibold">{f.q}</summary>
+              <div className="d-collapse-content"><p>{f.a}</p></div>
+            </details>
+          ))}
+        </Reveal>
+      </section>
+
       <section className="mon-final" aria-labelledby="mon-final-h">
         <img className="mon-hero-bg" src={brand.art.hawkEye} alt="" width={1672} height={941} loading="lazy" decoding="async" />
         <div className="mon-final-inner">
@@ -135,7 +169,7 @@ export function MonitoringLandingPage() {
           <div className="row">
             <Link className="button primary large" to={ctaTo}>{cta}</Link>
           </div>
-          <p className="hint">No credit card required · Set up in seconds</p>
+          {!signedIn && <p className="hint">No credit card required · Set up in seconds</p>}
         </div>
       </section>
 

@@ -17,7 +17,9 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
   on sections, tables and cards. Comparison pages get it through `useHeroMotion(PHRASES)` in `src/pages/compare/compare.ts`.
 - The home page's hero (`src/components/LandingHero.tsx`) is the exception: the owner chose to drop the rotating line there. It keeps the parallax, on
   the sample incident.
-- Free tools (`src/components/ToolShell.tsx`) are the other exception: people come for an answer, so there is no rotating line and nothing fades in on scroll.
+- `/monitoring` (`src/pages/MonitoringLandingPage.tsx`), where ads lead, is a second exception: one message, so no rotating line, and no links that lead off the page
+  except sign in, sign up and the footer. It keeps the parallax.
+- Free tools (`src/components/ToolShell.tsx`) are the third exception: people come for an answer, so there is no rotating line and nothing fades in on scroll.
   Motion goes on the result (`Appear`, `pop`), about half a second at most. Scout is on the sign-up card (`ToolCta`), never beside a result. A tool with a
   report passes `form` and `result`: they stand side by side, and a labeled sample fills the result's place until a check starts. Build it with `src/components/ToolResult.tsx`, and draw the
   sample with the report's own code, without headings.

@@ -92,11 +92,14 @@ a { color: var(--accent); }
 .account-logout { margin-top: .25rem; border-top: 1px solid var(--line); border-radius: 0 0 .4rem .4rem; padding-top: .65rem; }
 .menu-toggle { display: none; position: relative; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; box-sizing: border-box; padding: 0; border-radius: .45rem; cursor: pointer; }
 .menu-toggle svg { width: 1.3rem; height: 1.3rem; }
-/* The open-incident count beside "Incidents" and on the phone menu button: an oval with room around the number. daisyUI sizes a badge's side padding from a
+/* A label in a table stays on one line inside its pill: daisyUI's has a fixed height, so a second line hung out of it. */
+td .d-badge { white-space: nowrap; }
+/* The open-incident count after "Incidents" and on the phone menu button: an oval with room around the number. daisyUI sizes a badge's side padding from a
    variable this theme does not define (so it came out as none, and the count looked like a sliver); the geometry is set here, as for .step-no. */
 .incident-count.d-badge { border: 0; height: 1.25rem; min-width: 1.25rem; padding-inline: .4rem; border-radius: 999px; font-size: .75rem; font-weight: 700; line-height: 1; }
-.topbar nav .d-indicator-item.incident-count { --d-indicator-x: 62%; --d-indicator-y: -58%; }
-.topbar nav a:has(.incident-count) { margin-right: .4rem; }
+/* In the menu it follows the word instead of sitting on its corner, where it covered the last letter. */
+.topbar nav .d-indicator:has(.incident-count) { align-items: center; gap: .35rem; }
+.topbar nav .d-indicator-item.incident-count { position: static; translate: none; transform: none; order: 1; }
 .menu-toggle .menu-count { position: absolute; top: -.45rem; right: -.45rem; }
 .org-switch { max-width: 14rem; font-size: .9rem; }
 .banner { padding: .6rem 1rem; background: color-mix(in srgb, #f0b429 18%, transparent); border-bottom: 1px solid var(--line); }
@@ -156,8 +159,11 @@ fieldset.group legend { font-weight: 600; padding: 0 .35rem; }
 .hint { opacity: .75; font-size: .85rem; }
 .badge { white-space: nowrap; font-weight: 600; }
 .badge.up { color: var(--up); } .badge.down { color: var(--down); } .badge.slow, .badge.changed, .badge.flapping { color: var(--warn); }
-/* A status badge beside a page heading: the row centers each item with its margins, and the heading's 1rem bottom margin left the badge sitting low. */
-.row > h1 + .badge { margin-bottom: 12px; }
+/* A heading in a row lines up with the icon, badge, button or link beside it: the space below belongs to the row, or the heading sits high by half of it. */
+.row > h1, .row > h2 { margin-top: 0; margin-bottom: 0; }
+.row:has(> h1) { margin-bottom: 1rem; }
+.row:has(> h2) { margin-bottom: .6rem; }
+.plain-list.two-factor-members { margin-top: 1rem; }
 /* The uptime badge's size choice and code, under the switch that turns the badge on. */
 .badge-options { margin-top: 10px; }
 .table-wrap { overflow-x: auto; }
@@ -195,6 +201,8 @@ progress::-moz-progress-bar { background: linear-gradient(90deg, var(--gold-lo),
 .topbar nav a { text-decoration: none; padding: .25rem 0; border-bottom: 2px solid transparent; color: var(--muted); font-size: .95rem; }
 .topbar nav a:hover { color: var(--text); }
 .topbar nav a.active { border-bottom-color: var(--gold); font-weight: 600; color: var(--text); }
+/* Just above the widths where the links collapse (below), they sit closer, so the open-incident count ("9+" at most) fits on the row too. */
+@media (max-width: 80rem) { .topbar nav { column-gap: .75rem; } }
 /* This block must stay AFTER the base `.topbar nav` rules above: it has the same specificity, so the later rule wins.
    The links need about 60rem on one row (about 75rem beside the organization switcher), plus room for a scrollbar. Narrower than that they sit behind the menu button, so they never wrap into
    several rows. Measured with the longest realistic organization name; keep in step if a link is added. */
@@ -1632,14 +1640,21 @@ main.auth .auth-aside li p { margin: .15rem 0 0; color: var(--a-muted); font-siz
 .mon-hero-art .home-incident figcaption { color: #c3d0e3; text-shadow: 0 1px 8px #020b17, 0 0 3px #020b17; } /* it sits on the artwork */
 .mon .row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin: 1.25rem 0 .5rem; }
 .mon a.button:not(.primary) { text-decoration: none; background: #07162acc; color: var(--text); border: 1px solid var(--gold-lo); }
-.mon .mon-benefits { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 0; }
+.mon .mon-benefits { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 /* Three cards, three columns. The selector is as specific as the general `.section .features.audiences` rule (24rem columns, which only fits two), which a plain
    `.mon .audiences` loses to. */
 .mon .section .features.audiences { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 60rem) { .mon .mon-benefits { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* The three audience cards read as a centered row: icon, name and one line each, under a centered heading. (The four benefit cards above stay left-aligned.) */
-#mon-audience-h, .mon .section .features.audiences .feature { text-align: center; }
-@media (max-width: 40rem) { .mon .mon-benefits, .mon .section .features.audiences { grid-template-columns: 1fr; } }
+#mon-audience-h, #mon-faq-h, .mon .section .features.audiences .feature { text-align: center; }
+@media (max-width: 40rem) {
+  .mon .mon-benefits, .mon .section .features.audiences { grid-template-columns: 1fr; }
+  /* One card a row: the icon goes beside the words, so six cards don't take three screens. */
+  .mon .mon-benefits .feature, .mon .section .features.audiences .feature { display: grid; grid-template-columns: 3.25rem minmax(0, 1fr); column-gap: 1rem; align-content: center; text-align: left; }
+  .mon .features .feature > img { grid-row: 1 / span 2; width: 3.25rem; height: 3.25rem; margin: 0; align-self: center; }
+  .mon .features .feature > h3 { margin: 0 0 .2rem; }
+  .mon .features .feature > p { margin: 0; }
+}
 @media (min-width: 40.01rem) and (max-width: 52rem) { .mon .section .features.audiences { grid-template-columns: 1fr; } }
 .mon-earth { padding: clamp(1.5rem, 4vw, 3.5rem); min-height: 22rem; display: flex; align-items: center; }
 .mon-earth-copy { max-width: none; }
