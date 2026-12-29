@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState, type SubmitEvent } from 'react'
-import { useLocation } from 'react-router'
+import { useCallback, useEffect, useMemo, useState, type SubmitEvent } from 'react'
+import { Link, useLocation } from 'react-router'
 import { api, ApiError } from '../api'
+import { useAuth } from '../auth'
 import { Alert } from '../components/Alert'
 import { BrandMark } from '../components/Brand'
 import { CodeInput } from '../components/CodeInput'
@@ -28,6 +29,24 @@ interface ConsentInfo {
 }
 
 /**
+ * What write access lets an app do in an organization, which must match what the server lets it (access and check in internal/mcpserver): adding and
+ * importing work on every plan, pausing and testing need a plan with API changes, and updates and maintenance also need the owner.
+ */
+function changes(org: ConsentOrganization): string[] {
+  const list = ['Add monitors, or import a setup from UptimeRobot or Checkly']
+  if (org.can_write) list.push('Pause and resume monitors, and test multi-step API checks')
+  if (org.can_write && org.role === 'owner') list.push('Post and delete incident updates on your public status pages', 'Schedule and delete maintenance')
+  return list
+}
+
+/** What write access leaves out in this organization, and why; null when it leaves out nothing. */
+function leftOut(org: ConsentOrganization, app: string): string | null {
+  if (!org.can_write) return `Making other changes through an app needs Pro or Agency. ${org.name} is on a plan without them.`
+  if (org.role !== 'owner') return `Only ${org.name}’s owner can post updates and schedule maintenance, so ${app} can’t do that for you.`
+  return null
+}
+
+/**
  * The consent page for connecting an app (such as Claude) through OAuth: /oauth/authorize sends people here with the request's parameters. They see
  * which app is asking, choose the organization and the access it gets, confirm with a two-factor code if they use it, and are sent back to the app.
  */
@@ -35,13 +54,15 @@ export function ConnectPage() {
   const { search } = useLocation()
   const params = useMemo(() => Object.fromEntries(new URLSearchParams(search)), [search])
   const [info, setInfo] = useState<ConsentInfo | null>(null)
+  const { user, logout } = useAuth()
   const [error, setError] = useState<string | null>(null)
+  const [failed, setFailed] = useState<{ invalid: boolean; message: string } | null>(null)
   const [orgID, setOrgID] = useState('')
   const [access, setAccess] = useState<'read' | 'write'>('read')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => {
+  const load = useCallback(() =>
     api<ConsentInfo>('GET', `/oauth/authorize${search}`).then(
       (r) => {
         if (r.error_redirect) {
@@ -52,12 +73,15 @@ export function ConnectPage() {
         const first = r.organizations.find((o) => !o.blocked)
         if (first) setOrgID(first.id)
       },
-      (e) => setError(e instanceof ApiError ? e.message : 'This connection request could not be loaded.'),
-    )
-  }, [search])
+      (e: unknown) => setFailed(e instanceof ApiError
+        ? { invalid: e.code === 'INVALID_AUTHORIZATION_REQUEST', message: e.message }
+        : { invalid: false, message: 'The connection request could not be loaded. Check your connection, then try again.' }),
+    ), [search])
+
+  useEffect(() => void load(), [load])
 
   const org = info?.organizations.find((o) => o.id === orgID)
-  // Write access can be granted on every plan; without API changes in the plan it only adds monitors (the hint says so).
+  // Write access can be granted on every plan; `changes` says what it means there.
   const canWrite = Boolean(info?.requests_write)
 
   async function allow(e: SubmitEvent) {
@@ -75,28 +99,62 @@ export function ConnectPage() {
     }
   }
 
+  if (failed) {
+    return (
+      <section className="card narrow">
+        <BrandMark />
+        <h1>{failed.invalid ? 'This connection can’t go ahead' : 'That didn’t load'}</h1>
+        <Alert>{failed.message}</Alert>
+        {failed.invalid
+          ? <p>Nothing was connected. Go back to the app and start again.</p>
+          : <button type="button" className="primary auth-action" onClick={() => { setFailed(null); void load() }}>Try again</button>}
+      </section>
+    )
+  }
   if (!info) {
     return (
       <section className="card narrow">
         <BrandMark />
-        {error ? <Alert>{error}</Alert> : <p role="status"><span className="d-loading d-loading-spinner d-loading-sm" aria-hidden="true" /> Loading…</p>}
+        <p role="status"><span className="d-loading d-loading-spinner d-loading-sm" aria-hidden="true" /> Loading…</p>
       </section>
     )
   }
   const name = info.client.name
-  const usable = info.organizations.filter((o) => !o.blocked)
+  const account = user && (
+    <p className="connect-account">
+      Signed in as <strong>{user.email}</strong>.{' '}
+      <button type="button" className="linklike" disabled={busy} onClick={() => void logout().catch(() => setError('That did not work. Try again.'))}>
+        Use a different account
+      </button>
+    </p>
+  )
+  if (!org) {
+    return (
+      <section className="card narrow">
+        <BrandMark />
+        <h1>Connect {name} to HawkEye</h1>
+        {account}
+        <Alert>Your {info.organizations.length === 1 ? 'organization requires' : 'organizations require'} two-factor sign-in, and you haven’t set it up yet.</Alert>
+        <p>Set it up, then connect again from {name}.</p>
+        {error && <Alert>{error}</Alert>}
+        <div className="auth-actions">
+          <Link className="button primary auth-action" to="/account#two-factor">Set up two-factor sign-in</Link>
+          <button type="button" className="auth-action" onClick={() => leave.to(info.deny_redirect)}>Back to {name}</button>
+        </div>
+      </section>
+    )
+  }
+  const limits = leftOut(org, name)
   return (
     <section className="card narrow">
       <BrandMark />
       <h1>Connect {name} to HawkEye</h1>
-      <p>
-        {name} wants to use HawkEye as you. It will see the monitors, uptime, incidents, status pages and maintenance windows of the organization you
-        choose{info.requests_write ? ', and can make changes there if you allow it' : ''}. It never sees your password, billing, team or alert settings.
-      </p>
-      {usable.length === 0 ? (
-        <Alert>You can’t connect apps to any of your organizations right now. Set up two-factor sign-in on your account page first.</Alert>
-      ) : (
-        <form onSubmit={allow}>
+      {account}
+      <p>{name} will act as you in the organization you choose. It can’t see your password, billing, team or alert settings.</p>
+      <form onSubmit={allow}>
+        {info.organizations.length === 1 ? (
+          <p className="connect-org">Organization: <strong>{org.name}</strong></p>
+        ) : (
           <div className="field">
             <label htmlFor="org">Organization</label>
             <select id="org" value={orgID} onChange={(e) => setOrgID(e.target.value)}>
@@ -107,40 +165,42 @@ export function ConnectPage() {
               ))}
             </select>
           </div>
-          <fieldset className="field">
-            <legend>Access</legend>
-            <label>
-              <input type="radio" name="access" checked={!canWrite || access === 'read'} onChange={() => setAccess('read')} /> Read only
-            </label>
-            {info.requests_write && (
-              <label>
-                <input type="radio" name="access" checked={canWrite && access === 'write'} disabled={!canWrite} onChange={() => setAccess('write')} />{' '}
-                Read and make changes (pause and add monitors, post incident updates, schedule maintenance)
-              </label>
-            )}
-            {info.requests_write && org && !org.can_write && (
-              <small className="hint">On {org.name}’s plan, changes are limited to adding monitors. Upgrade to Pro or Agency to allow the rest.</small>
-            )}
-          </fieldset>
-          {info.two_factor_code_needed && (
-            <CodeInput label="Code from your authenticator app" value={code} onChange={setCode} hint="To confirm it’s you connecting this app." />
-          )}
-          {error && <Alert>{error}</Alert>}
-          <div className="row">
-            <button type="submit" className="primary" disabled={busy || !orgID}>Allow</button>
-            <button type="button" disabled={busy} onClick={() => leave.to(info.deny_redirect)}>Deny</button>
+        )}
+        <fieldset className="field connect-access">
+          <legend>What {name} can do</legend>
+          <div className="connect-option">
+            <label><input type="radio" name="access" aria-describedby="access-read" checked={!canWrite || access === 'read'} onChange={() => setAccess('read')} /> Read only</label>
+            <p id="access-read">See your monitors, uptime, incidents, status pages, maintenance windows and private locations.</p>
           </div>
-          {info.redirect_host && (
-            <p className="hint">After you choose, you’ll go back to <strong>{info.redirect_host}</strong>.</p>
+          {canWrite && (
+            <div className="connect-option">
+              <label><input type="radio" name="access" aria-describedby="access-write" checked={access === 'write'} onChange={() => setAccess('write')} /> Read and write</label>
+              <div id="access-write">
+                <p>See all of that, and:</p>
+                <ul>{changes(org).map((c) => <li key={c}>{c}</li>)}</ul>
+              </div>
+              {limits && <p className="hint">{limits}</p>}
+            </div>
           )}
-          {info.redirect_loopback && (
-            <Alert tone="warning" role="status">
-              This app runs on your own computer. Only allow it if you just started connecting {name} yourself.
-            </Alert>
-          )}
-          <p className="hint">You can disconnect {name} at any time on the API keys page. HawkEye emails you when an app is connected.</p>
-        </form>
-      )}
+        </fieldset>
+        {info.two_factor_code_needed && (
+          <CodeInput label="Code from your authenticator app" value={code} onChange={setCode} hint="To confirm it’s you connecting this app." />
+        )}
+        {info.redirect_loopback && (
+          <Alert tone="warning" role="status">
+            This app runs on your own computer. Only allow it if you just started connecting {name} yourself.
+          </Alert>
+        )}
+        {error && <Alert>{error}</Alert>}
+        <div className="connect-buttons">
+          <button type="submit" className="primary" disabled={busy}>Allow</button>
+          <button type="button" className="auth-action" disabled={busy} onClick={() => leave.to(info.deny_redirect)}>Deny</button>
+        </div>
+        {info.redirect_host && (
+          <p className="hint">After you choose, you’ll go back to <strong>{info.redirect_host}</strong>.</p>
+        )}
+        <p className="hint">You can disconnect {name} at any time on the API keys page. HawkEye emails you when an app is connected.</p>
+      </form>
     </section>
   )
 }

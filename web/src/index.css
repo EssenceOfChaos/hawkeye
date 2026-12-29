@@ -1586,7 +1586,7 @@ fieldset.field { min-width: 0; }
    dark whatever the system theme. Scoped to main.auth so nothing inside the app is affected. */
 main.auth { --a-navy: #091c33; --a-gold: #e8b95e; --a-muted: #a9b9cd;
   max-width: none; margin: 0; padding: 2rem 1rem; min-height: 100svh; display: grid; place-items: center; position: relative; overflow: hidden;
-  background: var(--a-navy); color: #eaf1fa; color-scheme: dark; --accent: #e8b95e; --line: #ffffff26; --down: #ff8a80; }
+  background: var(--a-navy); color: #eaf1fa; color-scheme: dark; --accent: #e8b95e; --line: #ffffff26; --down: #ff8a80; grid-template-columns: minmax(0, 1fr); /* or a long option in a list makes the card wider than a phone */ }
 main.auth::before { content: ""; position: absolute; inset: 0; pointer-events: none;
   background-image: linear-gradient(#a3bdd20a 1px, transparent 1px), linear-gradient(90deg, #a3bdd20a 1px, transparent 1px); background-size: 45px 45px;
   mask-image: radial-gradient(ellipse at center, #000 30%, transparent 80%); }
@@ -1616,6 +1616,19 @@ main.auth .card .auth-action { display: block; box-sizing: border-box; width: 10
 main.auth .card a.auth-action { color: #f4f7fb; }
 main.auth .card a.auth-action.primary { color: #132139; }
 main.auth .auth-actions { display: grid; gap: .75rem; }
+/* Connecting an app (/connect) */
+main.auth .connect-account { margin-top: -.5rem; font-size: .9rem; overflow-wrap: anywhere; }
+main.auth .connect-account strong, main.auth .connect-org strong { color: #f4f7fb; }
+main.auth .connect-account .linklike { color: var(--a-gold); font: inherit; }
+main.auth .connect-access { border: 0; padding: 0; margin: 0 0 1rem; gap: .6rem; }
+main.auth .connect-access legend { padding: 0; margin-bottom: .4rem; color: #d8e4f2; font-size: .92rem; }
+main.auth .connect-option { padding: .7rem .9rem; border: 1px solid #3d516a; border-radius: .6rem; }
+main.auth .connect-option:has(:checked) { border-color: var(--a-gold); background: #e8b95e0d; }
+main.auth .connect-option label { display: flex; align-items: center; gap: .5rem; color: #f4f7fb; font-weight: 600; cursor: pointer; }
+main.auth .connect-option input { margin: 0; padding: 0; }
+main.auth .connect-option p, main.auth .connect-option ul { margin: .25rem 0 0; color: var(--a-muted); font-size: .92rem; }
+main.auth .connect-option ul { padding-left: 1.2rem; }
+main.auth .connect-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin: 1rem 0; }
 main.auth .auth-toggle { margin: 1.25rem 0; }
 main.auth .auth-toggle .hint { display: block; margin-top: .4rem; }
 .password-box { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }

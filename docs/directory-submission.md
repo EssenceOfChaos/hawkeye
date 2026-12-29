@@ -151,8 +151,8 @@ As submitted (each example works on the reviewer account's data):
 **Prerequisites** (shown to reviewers):
 
 > A HawkEye account (sign up free at https://hawkeye.observer/register; no credit card). Connecting opens HawkEye's sign-in and consent page, where
-> you choose the organization and the access Claude gets. Read only works on every plan, including Free. Read and make changes (pausing and adding
-> monitors, setting up multi-step API checks, scheduling maintenance, posting incident updates) needs a Pro or Agency plan. Posting incident updates and scheduling or deleting
+> you choose the organization and the access Claude gets. Read only works on every plan, including Free. Read and write can add
+> monitors, including multi-step API checks, on every plan; pausing monitors, testing multi-step checks, scheduling maintenance and posting incident updates need a Pro or Agency plan. Posting incident updates and scheduling or deleting
 > maintenance windows also need the organization's owner; members can read, pause, resume and add monitors. People who use two-factor sign-in
 > confirm the connection with a code from their authenticator app. No other setup is needed. For review: the test account in the Test & launch
 > step is the owner of an Agency organization with example data, and has two-factor sign-in turned off.
@@ -181,7 +181,7 @@ HawkEye, `https://hawkeye.observer`, and the primary contact for review updates.
 
 Reviewer instructions (fill in the account):
 
-> In Claude, add a connector with the server URL **https://hawkeye.observer/mcp** (it's an MCP server address for Claude, not a web page; opening it in a browser shows an "UNAUTHENTICATED" error). When you connect, HawkEye's sign-in page opens: sign in with the test account below, choose the organization "<organization name>" and **Read and make changes**, and select **Allow**. You're then returned to Claude, connected.
+> In Claude, add a connector with the server URL **https://hawkeye.observer/mcp** (it's an MCP server address for Claude, not a web page; opening it in a browser shows an "UNAUTHENTICATED" error). When you connect, HawkEye's sign-in page opens: sign in with the test account below, choose the organization "<organization name>" and **Read and write**, and select **Allow**. You're then returned to Claude, connected.
 >
 > Email: directory-reviewer@hawkeye.observer
 > Password: <password>

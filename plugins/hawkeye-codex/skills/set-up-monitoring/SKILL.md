@@ -20,7 +20,7 @@ Call `get_account_overview`.
     plugin's API key (or run `claude plugin configure hawkeye` in a terminal to set or change it) and restart Claude Code.
   - **Cursor:** create a key with **Read and write** access at https://hawkeye.observer/api-keys, enter it as the API key in Cursor under
     **Customize** > **Plugins** > **HawkEye** > **Configure**, and start a new chat.
-  - **Codex:** run `codex mcp login hawkeye` in a terminal, sign in to HawkEye, choose the organization and **Read and make changes**, and start a
+  - **Codex:** run `codex mcp login hawkeye` in a terminal, sign in to HawkEye, choose the organization and **Read and write**, and start a
     new Codex session.
 
   Read and write access can add monitors on every plan, including Free. Never ask the person to paste a key into the conversation.

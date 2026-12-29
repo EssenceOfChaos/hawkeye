@@ -233,7 +233,8 @@ Rules:
   limited to `/mcp` (the resource they were issued for). Phase 1's middleware therefore handles them with no new code path.
 - **Refresh tokens** last 30 days and rotate on every use. If a refresh token is used twice, the whole grant is revoked (reuse
   means it leaked).
-- A Free organization can only grant `read`; the consent page doesn't offer `write`.
+- A Free organization can grant `write` too, but it only allows adding and importing monitors. The consent page lists what write access allows
+  for the chosen organization's plan and the person's role (`changes` in `web/src/pages/ConnectPage.tsx`, kept in step with `internal/mcpserver`).
 - **Connected apps** appear in the API keys page with a revoke button, and connecting a new app emails the user.
 - The consent page is already protected from framing by the `frame-ancestors 'none'` and `X-Frame-Options: DENY` headers.
 

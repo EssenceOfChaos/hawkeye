@@ -20,7 +20,7 @@ codex plugin add hawkeye@hawkeye
 codex mcp login hawkeye
 ```
 
-The last command opens HawkEye's sign-in page in your browser. Choose the organization and **Read and make changes** (read and write access can add
+The last command opens HawkEye's sign-in page in your browser. Choose the organization and **Read and write** (read and write access can add
 monitors on every plan, including Free), and confirm with your two-factor code if you use one. Then start a new Codex session. `codex mcp list` shows
 whether you're signed in. You can disconnect Codex at any time from your HawkEye account.
 
