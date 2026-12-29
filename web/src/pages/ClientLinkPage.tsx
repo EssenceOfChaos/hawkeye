@@ -1,17 +1,30 @@
 import { useEffect, useState } from 'react'
 import { api, ApiError, type ClientLinkPage as Page } from '../api'
 import { Alert } from '../components/Alert'
+import { DailyBars } from '../components/DailyBars'
 import { UpdateStatusBadge } from '../components/UpdateStatusBadge'
 import { formatDuration, formatMs, formatRunTime, statusUptime } from '../format'
 
 // A client view-only link (docs/plan-client-links.md): /client#<token>. The token is in the fragment, which the browser never sends to any
 // server (requests, referrers, access logs, analytics); this page reads it and asks the API with ?token=, which the access log redacts.
 
-const OVERALL: Record<Page['overall'], string> = {
-  operational: '✔ Everything is up',
-  partial_outage: '✖ Something is down',
-  major_outage: '✖ Everything is down',
-  maintenance: '🛠 Scheduled maintenance in progress',
+type Monitor = Page['monitors'][number]
+type Incident = Page['incidents'][number]
+
+const nameList = (names: string[]) => (names.length < 2 ? names.join() : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
+
+/** The answer to "is everything all right?", naming what isn't while the names still fit on a line. */
+function headline(overall: Page['overall'], monitors: Monitor[]): string {
+  if (overall === 'operational') return '✔ Everything is up'
+  if (overall === 'maintenance') return '🛠 Scheduled maintenance in progress'
+  const down = monitors.filter((m) => m.state === 'down')
+  if (down.length === 0) return '✖ Something is down'
+  if (down.length > 1 && down.length === monitors.length) return '✖ Everything is down'
+  if (down.length > 3) return `✖ ${down.length} of ${monitors.length} are down`
+  // A website is "down"; a scheduled job or a DNS record isn't, it has a problem.
+  const one = down.length === 1
+  const says = down.every((m) => m.kind === 'website' || m.kind === 'tcp') ? (one ? 'is down' : 'are down') : one ? 'has a problem' : 'have problems'
+  return `✖ ${nameList(down.map((m) => m.name))} ${says}`
 }
 
 const BANNER: Record<Page['overall'], 'success' | 'error' | 'info'> = {
@@ -30,6 +43,13 @@ const STATE: Record<Page['monitors'][number]['state'], { text: string; cls: stri
   unknown: { text: 'No recent data', cls: 'd-badge d-badge-soft d-badge-ghost' },
 }
 
+/** The state's badge. A scheduled job runs on time or fails, as in the app; it is never "online". */
+function stateBadge(m: Monitor) {
+  const { text, cls } = STATE[m.state]
+  if (m.kind !== 'heartbeat') return <span className={cls}>{text}</span>
+  return <span className={cls}>{m.state === 'up' ? '✔ On time' : m.state === 'down' ? '✖ Failing' : text}</span>
+}
+
 const KIND: Record<Page['monitors'][number]['kind'], string> = {
   website: 'Website or API',
   heartbeat: 'Scheduled job',
@@ -41,7 +61,7 @@ const KIND: Record<Page['monitors'][number]['kind'], string> = {
 const PERIODS: [string, string][] = [['24h', '24 hours'], ['7d', '7 days'], ['30d', '30 days'], ['90d', '90 days']]
 
 /** What a monitor's 30-day average measures, and how to show it. */
-function averageLine(m: Page['monitors'][number]): string | null {
+function averageLine(m: Monitor): string | null {
   if (m.avg_ms == null) return null
   if (m.kind === 'heartbeat') return `Average run time ${formatRunTime(m.avg_ms)}`
   return `${m.kind === 'dns' ? 'Average lookup time' : 'Average response time'} ${formatMs(m.avg_ms)}`
@@ -53,15 +73,47 @@ function tokenFromHash(hash: string): string {
 }
 
 const when = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+/** "Dec 25, 2026, 1:15 PM to 1:46 PM", with the second date only when it's another day. */
+function span(from: string, to: string): string {
+  const sameDay = new Date(from).toDateString() === new Date(to).toDateString()
+  return `${when(from)} to ${sameDay ? new Date(to).toLocaleTimeString([], { timeStyle: 'short' }) : when(to)}`
+}
+
+const seconds = (from: string, to: string) => Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / 1000))
+
 const monthName = (m: string) => new Date(`${m}-01T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const shortMonth = (m: string) => new Date(`${m}-01T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })
 
-function tipEdge(i: number, n: number): string {
-  if (i < n / 3) return ' tip-start'
-  if (i >= (2 * n) / 3) return ' tip-end'
-  return ''
+function IncidentList({ incidents, now }: { incidents: Incident[]; now: string }) {
+  return (
+    <ul className="incident-list">
+      {incidents.map((i) => (
+        <li key={`${i.monitor_id}-${i.started_at}`}>
+          <strong>{i.monitor}</strong>
+          {i.cause && <span className="client-cause"> · {i.cause}</span>}
+          <div className="hint">
+            {i.resolved_at
+              ? `${span(i.started_at, i.resolved_at)} (${formatDuration(seconds(i.started_at, i.resolved_at))})`
+              : `Since ${when(i.started_at)} (${formatDuration(seconds(i.started_at, now))} so far)`}
+          </div>
+          {/* Plain text from the agency: React shows it as text, so nothing in it can become markup or a link. */}
+          {i.updates.length > 0 && (
+            <ol className="update-list" aria-label={`Updates on ${i.monitor}, newest first`}>
+              {i.updates.map((u) => (
+                <li key={`${u.posted_at}-${u.status}`}>
+                  <div className="update-head"><UpdateStatusBadge status={u.status} /><time dateTime={u.posted_at}>{when(u.posted_at)}</time></div>
+                  <p className="update-message">{u.message}</p>
+                </li>
+              ))}
+            </ol>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
 }
 
+// No links to places on this page (#incidents): the address's # part is the token, and such a link would replace it.
 export function ClientLinkPage() {
   const [token] = useState(() => tokenFromHash(window.location.hash))
   const [data, setData] = useState<Page | null>(null)
@@ -91,16 +143,31 @@ export function ClientLinkPage() {
   if (state === 'loading') return <p role="status" className="center"><span className="d-loading d-loading-spinner d-loading-sm" aria-hidden="true" /> Loading…</p>
   if (state === 'missing') {
     return (
-      <main className="status-wrap">
-        <h1>This link isn’t available</h1>
-        <p>It may have been replaced or turned off. Ask whoever sent it to you for a new one.</p>
+      <main className="auth">
+        <section className="card narrow">
+          <h1>This link isn’t available</h1>
+          <p>It may have expired, or been replaced or turned off. Check that you copied the whole address, or ask whoever sent it to you for a new one.</p>
+        </section>
       </main>
     )
   }
-  if (state === 'error' || !data) return <main className="status-wrap"><Alert>This page could not be loaded. Try again in a moment.</Alert></main>
+  if (state === 'error' || !data) {
+    return (
+      <main className="auth">
+        <section className="card narrow">
+          <h1>This page didn’t load</h1>
+          <p>Your link is still fine. Check your connection, then try again.</p>
+          <button type="button" onClick={() => window.location.reload()}>Try again</button>
+        </section>
+      </main>
+    )
+  }
 
   const q = `token=${encodeURIComponent(token)}`
-  const ongoing = data.incidents.filter((i) => !i.resolved_at).length
+  const ongoing = data.incidents.filter((i) => !i.resolved_at)
+  const past = data.incidents.filter((i) => i.resolved_at)
+  // What has a problem comes first; the rest keep their order (by name).
+  const monitors = [...data.monitors].sort((a, b) => Number(b.state === 'down') - Number(a.state === 'down'))
   return (
     <main className="status-wrap client-page">
       <section className="d-hero status-hero">
@@ -118,23 +185,28 @@ export function ClientLinkPage() {
       ) : (
         <>
           <Alert tone={BANNER[data.overall]} role="status">
-            <strong>{OVERALL[data.overall]}</strong>
-            {ongoing > 0 && <> · {ongoing} ongoing incident{ongoing === 1 ? '' : 's'}</>}
+            <strong>{headline(data.overall, data.monitors)}</strong>
           </Alert>
 
-          {data.monitors.map((m) => {
-            const known = m.days.filter((d) => d.status !== 'none')
+          {ongoing.length > 0 && (
+            <section aria-labelledby="client-now" className="client-now">
+              <h2 id="client-now">Happening now</h2>
+              <IncidentList incidents={ongoing} now={data.generated_at} />
+            </section>
+          )}
+
+          {monitors.map((m) => {
             const average = averageLine(m)
             return (
               <section key={m.id} className="status-row client-monitor" aria-label={m.name}>
                 <div className="head">
                   <span>
                     {m.name}
-                    <span className="hint client-kind"> · {KIND[m.kind]}</span>
+                    <span className="hint client-kind">{KIND[m.kind]}</span>
                   </span>
-                  <span className={STATE[m.state].cls}>{STATE[m.state].text}</span>
+                  {stateBadge(m)}
                 </div>
-                <dl className="client-uptime">
+                <dl className="client-uptime" aria-label="Uptime">
                   {PERIODS.filter(([k]) => k in m.uptime).map(([k, label]) => (
                     <div key={k}>
                       <dt>{label}</dt>
@@ -142,49 +214,28 @@ export function ClientLinkPage() {
                     </div>
                   ))}
                 </dl>
-                <div className="status-bars" role="img"
-                  aria-label={`Daily uptime for the last ${data.history_days} days: ${known.length} days with data, ${known.filter((d) => d.status === 'down').length} days with an outage`}>
-                  {m.days.map((d, i) => (
-                    <span key={d.date} className={`d-tooltip${tipEdge(i, m.days.length)}`} data-tip={`${d.date}: ${d.uptime_percent === null ? 'no data' : `${statusUptime(d.uptime_percent)} uptime`}`}>
-                      <span className={d.status} />
-                    </span>
-                  ))}
-                </div>
-                <div className="scale" aria-hidden="true"><span>{data.history_days} days ago</span><span>Today</span></div>
+                <DailyBars days={m.days} historyDays={data.history_days} />
                 {average && <p className="hint client-average">{average} over the last 30 days</p>}
               </section>
             )
           })}
-
-          <h2>Incidents</h2>
-          {data.incidents.length === 0 ? (
-            <p className="hint">No incidents in the last {data.history_days} days.</p>
-          ) : (
-            <ul className="incident-list">
-              {data.incidents.map((i) => (
-                <li key={`${i.monitor_id}-${i.started_at}`}>
-                  <strong>{i.monitor}</strong>
-                  {i.cause && <span className="client-cause"> · {i.cause}</span>}
-                  <div className="hint">
-                    {i.resolved_at
-                      ? `${when(i.started_at)} to ${when(i.resolved_at)} (${formatDuration(Math.max(1, Math.round((Date.parse(i.resolved_at) - Date.parse(i.started_at)) / 1000)))})`
-                      : `Since ${when(i.started_at)} (ongoing)`}
-                  </div>
-                  {/* Plain text from the agency: React shows it as text, so nothing in it can become markup or a link. */}
-                  {i.updates.length > 0 && (
-                    <ol className="update-list" aria-label={`Updates on ${i.monitor}, newest first`}>
-                      {i.updates.map((u) => (
-                        <li key={`${u.posted_at}-${u.status}`}>
-                          <div className="update-head"><UpdateStatusBadge status={u.status} /><time dateTime={u.posted_at}>{when(u.posted_at)}</time></div>
-                          <p className="update-message">{u.message}</p>
-                        </li>
-                      ))}
-                    </ol>
-                  )}
-                </li>
-              ))}
+          {/* The server's bands (dayStatus in internal/clientlinks/view.go). */}
+          <div className="client-legend">
+            <span>Each bar is one day’s uptime:</span>
+            <ul>
+              <li><i className="ok" aria-hidden="true" />99.5% or more</li>
+              <li><i className="degraded" aria-hidden="true" />95% to 99.5%</li>
+              <li><i className="down" aria-hidden="true" />Below 95%</li>
+              <li><i aria-hidden="true" />No data</li>
             </ul>
-          )}
+          </div>
+
+          <section aria-labelledby="client-past">
+            <h2 id="client-past">Past incidents</h2>
+            {past.length === 0
+              ? <p className="hint">{ongoing.length > 0 ? 'No other incidents' : 'No incidents'} in the last {data.history_days} days.</p>
+              : <IncidentList incidents={past} now={data.generated_at} />}
+          </section>
 
           {data.reports.length > 0 && (
             <>

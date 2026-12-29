@@ -1410,6 +1410,7 @@ button.disclosure[aria-expanded="true"] > .disclosure-chevron { transform: rotat
 .update-form textarea { width: 100%; box-sizing: border-box; font-family: inherit; }
 .update-form button[type='submit'] { justify-self: start; }
 .status-bars { display: flex; gap: 2px; margin: .4rem 0 .2rem; }
+@media (max-width: 26rem) { .status-bars { gap: 1px; } } /* 90 bars and their gaps are wider than a small phone otherwise */
 .status-hero { justify-content: flex-start; }
 .status-hero .d-hero-content { padding-inline: 0; justify-content: flex-start; }
 .status-hero h1 { margin-bottom: .25rem; }
@@ -2150,8 +2151,24 @@ fieldset.heartbeat-timing legend { padding: 0; margin-bottom: .35rem; }
 .schedule-cell { font-size: .85em; white-space: nowrap; }
 
 /* A client view-only link's page (src/pages/ClientLinkPage.tsx), on the status page's layout. */
-.client-page .client-kind { font-weight: 400; }
+.client-page .client-kind { display: block; font-weight: 400; }
+.client-page .status-row .head { flex-wrap: nowrap; align-items: flex-start; }
+.client-page .status-row .head > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.client-page .status-row .head > .d-badge { flex: none; }
+.client-page .incident-list { list-style: none; margin: 0; padding: 0; }
+.client-page .incident-list > li { padding: .8rem 0; border-top: 1px solid var(--line); }
+.client-page .incident-list > li + li { margin-top: 0; }
+.client-page h2 { margin-top: 2rem; }
+.client-page .client-now { margin-bottom: 1.5rem; padding: 1rem 1.25rem .25rem; border: 1px solid var(--line); border-left: 3px solid var(--down); border-radius: .6rem; }
+.client-page .client-now .incident-list > li:first-child { padding-top: 0; border-top: 0; }
+.client-page .client-now h2 { margin: 0 0 .5rem; font-size: 1.15rem; }
+.client-legend { color: var(--muted); font-size: .875rem; display: flex; flex-wrap: wrap; gap: .25rem 1rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+.client-legend ul { display: flex; flex-wrap: wrap; gap: .25rem 1rem; list-style: none; margin: 0; padding: 0; }
+.client-legend i { display: inline-block; width: .5rem; height: .9rem; margin-right: .4rem; border-radius: 2px; background: var(--line); vertical-align: -.1rem; }
+.client-legend .ok { background: var(--up); } .client-legend .degraded { background: #d9a400; } .client-legend .down { background: var(--down); }
 .client-uptime { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin: .5rem 0 .6rem; }
+@media (max-width: 30rem) { .client-uptime { flex-wrap: nowrap; justify-content: space-between; gap: .5rem; } .client-uptime dd { font-size: .95rem; } }
+@media (max-width: 23rem) { .client-page .client-uptime { display: grid; grid-template-columns: 1fr 1fr; } }
 .client-uptime dt { color: var(--muted); font-size: .8rem; }
 .client-uptime dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
 .client-average { margin: .35rem 0 0; }
