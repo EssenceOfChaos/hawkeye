@@ -67,7 +67,7 @@
 >
 > **Open items for counsel (settled 2026-12-17; counsel approved the rest as they stand):** (1) whether an EU/UK representative (GDPR Art. 27) and/or a UK representative is required, since the Service is offered to EU/UK users from the US: **not until HawkEye has EU or UK customers**; (2) which US state privacy laws apply as the business grows; (3) the exact LLC name and state to show in Section 1; (4) data-processing agreements to offer business customers (the policy says one is available on request); (5) whether Gmail-as-support-mailbox and Cloudflare Email Routing need DPAs listed.
 
-The app's `/privacy` and `/terms` pages are the reviewed text (see the status at the top); the "PLACEHOLDER — DRAFT FOR LEGAL REVIEW" banner is off on both (`draft={false}` in `web/src/pages/LegalPages.tsx`). This file lists the facts the documents must reflect, so they stay true as the product changes.
+The app's `/privacy` and `/terms` pages are the reviewed text (see the status at the top) (`web/src/pages/LegalPages.tsx`). This file lists the facts the documents must reflect, so they stay true as the product changes.
 
 ## Personal data inventory
 

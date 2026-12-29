@@ -1,23 +1,27 @@
 import { Link } from 'react-router'
-import { brand } from '../brand'
 import { PageFooter } from '../components/PageFooter'
+import { SiteHeader } from '../components/SiteHeader'
+import { DocToc } from './docs/DocToc'
+import type { Article } from './docs/sections'
 
-function Shell({ title, children, draft = true }: { title: string; children: React.ReactNode; draft?: boolean }) {
+/**
+ * The wording is counsel's: see docs/legal-placeholders.md before changing any. The contents list is made from the numbered headings, so the bodies are
+ * plain functions without hooks. An id leaves its section's number out, so a link to a section still works after renumbering; a mention of another section links to it.
+ */
+function LegalPage({ doc, effective, updated }: { doc: Article; effective: string; updated: string }) {
   return (
     <>
-      <div className="legal">
-        <header className="legal-header">
-          <Link to="/" aria-label="HawkEye home"><img src={brand.logoWhite} alt="HawkEye" width={160} height={32} /></Link>
-        </header>
+      <SiteHeader />
+      <div className="legal docs legal-doc">
         <main>
-          {draft && (
-            <p role="note" className="placeholder-banner">
-            <strong>PLACEHOLDER — DRAFT FOR LEGAL REVIEW.</strong> This text describes how the service is built today so a lawyer can review it. It is not legal advice and
-            is not yet a binding policy. Items in [square brackets] must be completed before launch.
-          </p>
-          )}
-          <h1>{title}</h1>
-          {children}
+          <article className="docs-article">
+            <header>
+              <h1>{doc.title}</h1>
+              <p className="post-meta"><strong>Effective date:</strong> {effective}<br /><strong>Last updated:</strong> {updated}</p>
+            </header>
+            <DocToc key={doc.path} doc={doc} numbered />
+            <div className="docs-body"><doc.body /></div>
+          </article>
         </main>
       </div>
       <PageFooter home />
@@ -27,16 +31,15 @@ function Shell({ title, children, draft = true }: { title: string; children: Rea
 
 const SUPPORT = 'customer_support@hawkeye.observer'
 
-export function PrivacyPage() {
+function Privacy() {
   return (
-    <Shell title="HawkEye Privacy Policy" draft={false}>
-      <p><strong>Effective date:</strong> October 14, 2026<br /><strong>Last updated:</strong> December 26, 2026</p>
+    <>
       <p>
         HawkEye Observer (“HawkEye,” “we,” “us,” or “our”) respects your privacy. This Privacy Policy explains how we collect, use, disclose, and retain information when you
         visit our website, create an account, or use our website-monitoring service (together, the “Service”).
       </p>
 
-      <h2>1. Who We Are</h2>
+      <h2 id="who-we-are">1. Who We Are</h2>
       <p>The Service is operated by <strong>HawkEye Observer</strong>, a limited liability company.</p>
       <ul>
         <li><strong>Legal business name:</strong> HawkEye Observer</li>
@@ -45,10 +48,10 @@ export function PrivacyPage() {
       </ul>
       <p>For privacy inquiries, requests concerning your personal information, or questions about this Policy, contact us at <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a>.</p>
 
-      <h2>2. Information We Collect</h2>
+      <h2 id="information-we-collect">2. Information We Collect</h2>
       <p>The information we collect depends on how you use the Service.</p>
 
-      <h3>A. Account and contact information</h3>
+      <h3 id="account-and-contact-information">A. Account and contact information</h3>
       <p>When you create or manage an account, we collect or generate:</p>
       <ul>
         <li>Your email address.</li>
@@ -67,10 +70,10 @@ export function PrivacyPage() {
       </ul>
       <p>
         We do not ask for your name when you create an account. HawkEye runs its own sign-in system: we do not use a third-party sign-in provider. You can turn on two-factor
-        sign-in with an authenticator app (see Section 2B for what we store).
+        sign-in with an authenticator app (see <a href="#website-monitoring-information">Section 2B</a> for what we store).
       </p>
 
-      <h3>B. Website-monitoring information</h3>
+      <h3 id="website-monitoring-information">B. Website-monitoring information</h3>
       <p>When you configure a website or endpoint for monitoring, we process information needed to operate the Service, which includes:</p>
       <ul>
         <li>Monitor name and URL, and your monitoring settings (such as check interval and accepted status codes).</li>
@@ -99,7 +102,7 @@ export function PrivacyPage() {
         information you are not authorized to share.
       </p>
 
-      <h3>Information you choose to publish</h3>
+      <h3 id="information-you-choose-to-publish">Information you choose to publish</h3>
       <p>
         If you create a public status page, anyone who has its address can see the page title and description you enter, any logo, accent color and website link you add to it, the names you give the monitors you add to it, each one’s current state (up, down, or under maintenance),
         daily and overall uptime percentages, the start and end times of recent incidents, and any updates you post on those incidents (their text, status and time, but not who posted them). We do not show monitored web addresses, error messages, or the causes of incidents on the page. The page is not visible until you
@@ -112,7 +115,7 @@ export function PrivacyPage() {
         and, once published, may be copied or indexed by others, which we cannot control.
       </p>
 
-      <h3>C. Technical and security information</h3>
+      <h3 id="technical-and-security-information">C. Technical and security information</h3>
       <p>
         When you access the Service, our systems process technical information such as your IP address, browser type, timestamps, the pages and API paths requested, response
         codes, and security events. We keep these in server logs to run and secure the Service and diagnose problems. Our web server removes one-time tokens from logged addresses and does
@@ -132,7 +135,7 @@ export function PrivacyPage() {
       <p>
         We use <strong>Google Analytics</strong> (provided by Google LLC) to understand how people use our website, for example which pages are visited and from what kind of device. Google receives the
         page address (without any query string or fragment, so one-time links and tokens are not shared; the one exception is campaign tags such as <code>utm_source</code> and advertising click identifiers, which tell us which of our ads or links brought you here and contain no personal information), the page title, whether you created an account (an event with no name or email attached), your IP address, browser and device information, and an identifier stored in a cookie, and it processes
-        them for us under its own terms. We turn off Google’s advertising features and ad personalization, and we do not send your name, email address, or monitoring data to Google. You can turn analytics off at any time (see Section E), and we also treat a Global Privacy Control signal from your browser as a choice to opt out. When analytics is off, no Google script is loaded and nothing is sent to Google. We also use <strong>Google Ads</strong> conversion measurement, which tells us whether a visit that began with one of our ads ended in a paid subscription. When a payment is confirmed, Google receives a
+        them for us under its own terms. We turn off Google’s advertising features and ad personalization, and we do not send your name, email address, or monitoring data to Google. You can turn analytics off at any time (see <a href="#cookies-and-similar-technologies">Section E</a>), and we also treat a Global Privacy Control signal from your browser as a choice to opt out. When analytics is off, no Google script is loaded and nothing is sent to Google. We also use <strong>Google Ads</strong> conversion measurement, which tells us whether a visit that began with one of our ads ended in a paid subscription. When a payment is confirmed, Google receives a
         “purchase” event with the price you paid (the plan’s monthly or yearly price) and a timestamp that identifies the purchase, together with the same technical information described above; it contains no name, email address, or card details. We use this only to measure our own advertising, not to build audiences or show you ads elsewhere. Google Ads conversion measurement is covered by the same opt-out: when analytics is off, nothing is sent to Google Ads either.
       </p>
       <p>
@@ -158,7 +161,7 @@ export function PrivacyPage() {
         nothing is remembered or sent, and turning analytics off deletes what your browser kept.
       </p>
 
-      <h3>D. Subscription and payment information</h3>
+      <h3 id="subscription-and-payment-information">D. Subscription and payment information</h3>
       <p>
         We use <strong>Stripe</strong> to process paid subscriptions. When you subscribe, you enter your payment details on a page hosted by Stripe, and Stripe processes your name,
         email address, billing details, payment method information, transaction details, and fraud-prevention signals. <strong>Your card details are sent to Stripe and never pass through or
@@ -166,14 +169,14 @@ export function PrivacyPage() {
       </p>
       <p>
         We receive and store from Stripe your Stripe customer and subscription identifiers, plan, subscription status, renewal and cancellation dates, and related billing events. We keep copies of
-        Stripe’s event notifications (which can include billing contact details) for a limited time, described in Section 5. Stripe processes information under its own terms and
+        Stripe’s event notifications (which can include billing contact details) for a limited time, described in <a href="#data-retention">Section 5</a>. Stripe processes information under its own terms and
         privacy notice, and acts as an independent controller for some activities, such as fraud prevention and compliance with financial regulation.
       </p>
 
-      <h3>E. Cookies and similar technologies</h3>
+      <h3 id="cookies-and-similar-technologies">E. Cookies and similar technologies</h3>
       <p>HawkEye always uses the cookies it needs to work. Google Analytics cookies, which measure how the site is used, are set by default, and you can turn them off at any time (see below). We do not use advertising cookies for ad targeting or remarketing; the only advertising-related cookies are the Google and OpenAI conversion-measurement cookies in the table below, and we host our fonts ourselves so your browser does not contact a font provider.</p>
       <div className="table-wrap">
-        <table>
+        <table className="doc-table cookie-table">
           <thead><tr><th>Cookie</th><th>Purpose</th><th>Category</th><th>Lifetime</th></tr></thead>
           <tbody>
             <tr><td><code>hawkeye_session</code></td><td>Keeps you signed in. HTTP-only, SameSite=Lax, and Secure.</td><td>Strictly necessary</td><td>Up to 14 days, or until you sign out</td></tr>
@@ -186,7 +189,7 @@ export function PrivacyPage() {
             <tr><td><code>_ga</code>, <code>_ga_ZNT8EMTFGY</code></td><td>Set by Google Analytics, unless you turn analytics off, to tell visitors and sessions apart and measure site usage.</td><td>Analytics (opt-out)</td><td>Up to 2 years</td></tr>
             <tr><td><code>_gcl_au</code>, <code>_gcl_aw</code></td><td>Set by the Google tag for Google Ads conversion measurement, unless you turn analytics off, to connect a visit that began with one of our ads to a later purchase. <code>_gcl_aw</code> is set only when you arrive from a Google ad.</td><td>Advertising measurement (opt-out)</td><td>Up to 90 days</td></tr>
             <tr><td><code>__oppref</code></td><td>Set by the OpenAI Ads pixel, unless you turn analytics off, when you arrive from an ad in ChatGPT, to connect that visit to a later sign-up or purchase. Our servers read it when you sign up or go to checkout, to report those events to OpenAI.</td><td>Advertising measurement (opt-out)</td><td>30 days from your last visit from an OpenAI ad</td></tr>
-            <tr><td><code>hawkeye_first_touch</code> (local storage)</td><td>Remembers how you first arrived (campaign tags, the kind of ad, the linking site and your first page) until you create an account, unless you turn analytics off. Kept by HawkEye only; see “How you found us” in Section C.</td><td>Analytics (opt-out)</td><td>Up to 90 days, or until you create an account</td></tr>
+            <tr><td><code>hawkeye_first_touch</code> (local storage)</td><td>Remembers how you first arrived (campaign tags, the kind of ad, the linking site and your first page) until you create an account, unless you turn analytics off. Kept by HawkEye only; see “How you found us” in <a href="#technical-and-security-information">Section C</a>.</td><td>Analytics (opt-out)</td><td>Up to 90 days, or until you create an account</td></tr>
             <tr><td><code>__obref</code></td><td>Set by the OpenAI Ads pixel, unless you turn analytics off: a random reference for your browser on our site, used for the same measurement (our servers include it in the same reports).</td><td>Advertising measurement (opt-out)</td><td>1 year</td></tr>
           </tbody>
         </table>
@@ -201,7 +204,7 @@ export function PrivacyPage() {
       </p>
       <p>If we add other non-essential cookies, we will update this Policy and, where the law requires, ask for your consent before using them.</p>
 
-      <h2>3. How We Use Information</h2>
+      <h2 id="how-we-use-information">3. How We Use Information</h2>
       <p>We use information to:</p>
       <ul>
         <li>Create, authenticate, and administer accounts.</li>
@@ -226,10 +229,10 @@ export function PrivacyPage() {
         information to target advertising at you and we do not make decisions about you by automated means that have legal or similarly significant effects.
       </p>
 
-      <h2>4. How We Share Information</h2>
+      <h2 id="how-we-share-information">4. How We Share Information</h2>
       <p>We do not sell your personal information. We share information only in the following circumstances.</p>
 
-      <h3>A. Service providers</h3>
+      <h3 id="service-providers">A. Service providers</h3>
       <p>We use these providers to operate HawkEye. They may process information only to provide their services to us.</p>
       <ul>
         <li><strong>Vultr</strong>: server hosting. Our application and database run on servers in the United States. We also run checks from servers in the Netherlands and in the western United States; for monitors checked from those locations, the servers there temporarily handle your monitor settings and credentials while they perform your checks, and send the results back to our database.</li>
@@ -239,9 +242,9 @@ export function PrivacyPage() {
         <li><strong>Google (Gmail)</strong>: the mailbox where we read and answer support messages.</li>
         <li><strong>Google, GitHub and X</strong>: signing in, only if you choose “Continue with Google,” “Continue with GitHub” or “Continue with X.” They confirm who you are and share your account ID and email address with us; they also learn that you signed in to HawkEye, under their own privacy policies.</li>
         <li><strong>Sentry</strong>: error tracking. When something unexpected goes wrong in our software, a technical error report is sent from our servers to Sentry so we can find and fix the problem. A report contains the error message, the software version and the part of the service that failed, and may include technical identifiers or a web address that appeared in the error. We remove email addresses, passwords, tokens and keys from it before it leaves our servers, and we do not send request contents, cookies, or the names of the people using the Service.</li>
-        <li><strong>Google (Analytics and Ads)</strong>: website usage analytics and measurement of our own advertising, unless you opt out, as described in Section 2.C and E. Google receives page addresses without query strings or fragments, your IP address, browser and device information, and, when a payment is confirmed, a purchase event with the price paid.</li>
+        <li><strong>Google (Analytics and Ads)</strong>: website usage analytics and measurement of our own advertising, unless you opt out, as described in <a href="#technical-and-security-information">Section 2.C</a> and <a href="#cookies-and-similar-technologies">E</a>. Google receives page addresses without query strings or fragments, your IP address, browser and device information, and, when a payment is confirmed, a purchase event with the price paid.</li>
         <li><strong>Anthropic</strong>: AI-drafted incident updates, only for organizations whose owner turns them on (Pro and Agency). When the owner asks for a draft, we send Anthropic’s Claude model the incident’s details: the monitor’s name and kind, when the incident started and ended, the kind of failure and its summary, HTTP status codes, the locations of failed checks, the updates already posted, and, when an AI incident analysis of it was written, the general kind of cause it found (such as “a domain name problem”). We never send the monitored address, request settings, credentials, or response content, and we do not store the drafts. Anthropic processes this to return the draft and does not use it to train its models under its commercial terms. Anthropic also writes AI incident analyses, only for organizations whose owner turns that on: when an outage of a website or API is confirmed, we send the Claude model what our check saw (the HTTP status code, response headers from a fixed list, timings, the certificate’s issuer and expiry date, what changed since the last good check, and what each check location saw). We never send the monitor’s name or address, request settings, credentials, or response content. The analysis, and the facts we sent, are stored with the incident and deleted with it. If a member of your organization tells us whether an analysis was helpful, we keep that answer, any reason and note they add, and a copy of the analysis (and, when it wasn’t helpful, the facts it was given) for up to a year, deleted sooner with your organization or that member’s account. HawkEye staff read these to improve the feature; the facts can include the names you gave the steps of a multi-step check and text sent by the monitored site, but never the monitor’s name or address or your organization’s name.</li>
-        <li><strong>OpenAI (Ads measurement)</strong>: measurement of our own advertising in ChatGPT, unless you opt out, as described in Section 2.C and E. OpenAI receives page addresses that contain no personal information, page-view, sign-up and checkout events, your IP address, browser and device information, and, when a payment is confirmed, a subscription event with the plan and the price paid. From our servers it also receives the sign-up, checkout and purchase events with OpenAI’s own cookie values and a one-way hash of your account identifier.</li>
+        <li><strong>OpenAI (Ads measurement)</strong>: measurement of our own advertising in ChatGPT, unless you opt out, as described in <a href="#technical-and-security-information">Section 2.C</a> and <a href="#cookies-and-similar-technologies">E</a>. OpenAI receives page addresses that contain no personal information, page-view, sign-up and checkout events, your IP address, browser and device information, and, when a payment is confirmed, a subscription event with the plan and the price paid. From our servers it also receives the sign-up, checkout and purchase events with OpenAI’s own cookie values and a one-way hash of your account identifier.</li>
       </ul>
       <p>
         To find when a domain’s registration expires, for your monitors and in our free tools, we ask the public registry that runs the domain’s top-level domain (and the Internet Assigned Numbers Authority, which tells us which registry to ask). Those requests contain the domain name
@@ -252,24 +255,24 @@ export function PrivacyPage() {
         enter. Those requests contain the domain name and our server’s address, but nothing about you, and Cloudflare and Google handle them under their own policies.
       </p>
 
-      <h3>B. Payment processing</h3>
+      <h3 id="payment-processing">B. Payment processing</h3>
       <p>
         Information is shared with Stripe and relevant financial institutions and payment networks as necessary to complete transactions, manage subscriptions, prevent fraud, and meet legal requirements.
       </p>
 
-      <h3>C. Legal, safety, and security reasons</h3>
+      <h3 id="legal-safety-and-security-reasons">C. Legal, safety, and security reasons</h3>
       <p>
         We may disclose information when reasonably necessary to comply with applicable law, respond to lawful legal process, protect the rights or safety of HawkEye or others, investigate suspected fraud or abuse,
         or enforce our agreements.
       </p>
 
-      <h3>D. Business transfers</h3>
+      <h3 id="business-transfers">D. Business transfers</h3>
       <p>If HawkEye is involved in a merger, acquisition, financing, reorganization, or sale of assets, information may be transferred as part of that transaction, subject to applicable legal requirements.</p>
 
-      <h3>E. At your direction</h3>
+      <h3 id="at-your-direction">E. At your direction</h3>
       <p>We may disclose information when you request or authorize us to do so, for example by adding an alert recipient.</p>
 
-      <h3>F. Chat and webhook destinations</h3>
+      <h3 id="chat-and-webhook-destinations">F. Chat and webhook destinations</h3>
       <p>
         If you add a Slack, Discord, Microsoft Teams, Telegram, ntfy, PagerDuty or webhook destination, we send alert content to the address you provide: the monitor’s name and web address, the time of the event, a short description of the failure (or the certificate
         or domain expiry date), for outages what the check saw (status, timings, server address, what changed since the last successful check and, for email and webhooks, the kept response headers; never the response itself), and a link back to HawkEye. That destination is operated by you or by a third party you chose (for example Slack, Discord, Microsoft, Telegram, the ntfy.sh service or PagerDuty), and its handling of the information is governed by its own terms and policies, not this
@@ -282,14 +285,14 @@ export function PrivacyPage() {
         service), and its handling of the information is governed by its own terms and policies, not this Policy.
       </p>
 
-      <h3>G. Information on a public status page</h3>
-      <p>Information you publish on a status page or share through a client link (see Section 2) is visible to anyone with its address.</p>
+      <h3 id="information-on-a-public-status-page">G. Information on a public status page</h3>
+      <p>Information you publish on a status page or share through a client link (see <a href="#information-we-collect">Section 2</a>) is visible to anyone with its address.</p>
 
       <p>
         We do not sell personal information or share it for cross-context behavioral advertising, and we do not use it for targeted advertising. Google Ads and the OpenAI Ads pixel are used only to measure whether our ads led to a sign-up or purchase, with Google’s ad personalization turned off.
       </p>
 
-      <h2>5. Data Retention</h2>
+      <h2 id="data-retention">5. Data Retention</h2>
       <p>Monitoring results and related history are kept for the period included in your subscription plan, then deleted automatically (our systems check hourly):</p>
       <ul>
         <li><strong>Free:</strong> 7 days.</li>
@@ -311,14 +314,14 @@ export function PrivacyPage() {
         <li><strong>Two-factor sign-in</strong> data is deleted when you turn it off or close your account; the sign-in step expires after 10 minutes.</li>
         <li><strong>Copies of Stripe event notifications</strong> are deleted after 90 days (180 days if processing failed).</li>
         <li><strong>Rate-limit counters</strong> are deleted within 24 hours.</li>
-        <li><strong>Imports from another service</strong> (Section 2B): the preview, and the encrypted credentials not yet imported, are deleted about a day after the preview expires; the counts of what couldn’t move are deleted after 13 months.</li>
-        <li><strong>How you found us</strong> (Section 2C): kept in your browser for up to 90 days or until you create an account; once you sign up, kept with your account until you delete it.</li>
+        <li><strong>Imports from another service</strong> (<a href="#website-monitoring-information">Section 2B</a>): the preview, and the encrypted credentials not yet imported, are deleted about a day after the preview expires; the counts of what couldn’t move are deleted after 13 months.</li>
+        <li><strong>How you found us</strong> (<a href="#technical-and-security-information">Section 2C</a>): kept in your browser for up to 90 days or until you create an account; once you sign up, kept with your account until you delete it.</li>
         <li><strong>Security log</strong> entries are deleted after one year. Your own entries are deleted at once when you close your account; a workspace’s entries are deleted with the workspace, and entries about changes you made in someone else’s workspace (with your email address) stay in that workspace’s log until they are a year old.</li>
         <li><strong>Report name and logo</strong> are deleted when you remove them or close your account. Reports themselves are generated when you ask for them or on the 1st of the month, are not stored by us, and, once emailed, are in your mailbox.</li>
         <li><strong>Feature sign-ups</strong> that are not confirmed are deleted once the 48-hour confirmation link expires. Confirmed sign-ups are kept until we have emailed you about that feature’s launch, you remove yourself with the link in our email, or you close your account, whichever is first.</li>
         <li><strong>Support messages</strong> are kept in our support mailbox for as long as needed to help you and to keep a record of the request.</li>
         <li><strong>Backups:</strong> we keep routine backups for disaster recovery for up to about 60 days. Data you delete from the live Service can remain in backups until they expire, and is not used for any other purpose. Stored monitor credentials remain encrypted in backups, and the encryption key is kept separately from them.</li>
-        <li><strong>Billing records:</strong> Stripe keeps the transaction records it is legally required to keep. We keep only the identifiers and subscription state described in Section 2D, and delete them when you delete your account.</li>
+        <li><strong>Billing records:</strong> Stripe keeps the transaction records it is legally required to keep. We keep only the identifiers and subscription state described in <a href="#subscription-and-payment-information">Section 2D</a>, and delete them when you delete your account.</li>
       </ul>
       <p>
         <strong>Closing your account.</strong> You can delete your account at any time under <Link to="/account">Account</Link>. Deletion is immediate: your account, your workspaces and monitoring history, your alert destinations (including stored Slack and webhook addresses), maintenance windows and
@@ -332,7 +335,7 @@ export function PrivacyPage() {
         We may keep information longer where the law requires it or where it is reasonably necessary for security, fraud prevention, dispute resolution, or legal compliance.
       </p>
 
-      <h2>6. Security</h2>
+      <h2 id="security">6. Security</h2>
       <p>
         We use reasonable administrative, technical, and organizational measures designed to protect information against unauthorized access, loss, misuse, alteration, or disclosure. These include:
       </p>
@@ -350,7 +353,7 @@ export function PrivacyPage() {
         sensitive information in monitor configurations. If a security incident affects your personal information, we will notify you and the relevant authorities as the law requires.
       </p>
 
-      <h2>7. International Processing</h2>
+      <h2 id="international-processing">7. International Processing</h2>
       <p>
         Our application and database servers are in the United States. Monitors checked from our European location are checked from a server in the Netherlands, which handles their settings and credentials only while performing those checks. Our service providers may process information in the United States and other countries where they operate. If you use the Service from outside the United States, your information
         will be transferred to, stored, and processed in the United States, where privacy laws may differ from those where you live.
@@ -360,7 +363,7 @@ export function PrivacyPage() {
         a provider’s participation in the EU–U.S. Data Privacy Framework and its UK extension. Contact us if you would like more information.
       </p>
 
-      <h2>8. Your Privacy Rights</h2>
+      <h2 id="your-privacy-rights">8. Your Privacy Rights</h2>
       <p>Depending on where you live and the laws that apply, you may have the right to:</p>
       <ul>
         <li>Access the personal information we hold about you.</li>
@@ -382,30 +385,30 @@ export function PrivacyPage() {
         subject to legal conditions and exceptions: for example, we may need to keep certain records for legal compliance, security, billing, or dispute resolution.
       </p>
 
-      <h2>9. United States State Privacy Laws</h2>
+      <h2 id="united-states-state-privacy-laws">9. United States State Privacy Laws</h2>
       <p>
-        Certain U.S. state privacy laws give residents specific rights over their personal information, including the rights listed in Section 8. Whether a particular state law applies to HawkEye depends on its
+        Certain U.S. state privacy laws give residents specific rights over their personal information, including the rights listed in <a href="#your-privacy-rights">Section 8</a>. Whether a particular state law applies to HawkEye depends on its
         scope and thresholds. Where an applicable law gives you additional rights, we will honor them.
       </p>
       <p>
-        In the past 12 months we have collected the categories of information described in Section 2 (identifiers and contact details, account and subscription records, monitoring and usage data, and technical data such as IP addresses) for the
-        purposes described in Section 3, and disclosed them to the service providers described in Section 4. We have not sold personal information or shared it for cross-context behavioral advertising.
+        In the past 12 months we have collected the categories of information described in <a href="#information-we-collect">Section 2</a> (identifiers and contact details, account and subscription records, monitoring and usage data, and technical data such as IP addresses) for the
+        purposes described in <a href="#how-we-use-information">Section 3</a>, and disclosed them to the service providers described in <a href="#how-we-share-information">Section 4</a>. We have not sold personal information or shared it for cross-context behavioral advertising.
       </p>
       <p>
-        To exercise your rights, use the methods in Section 8. If we decline a request, you may appeal by replying to our response, or by emailing <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a> with the subject line
+        To exercise your rights, use the methods in <a href="#your-privacy-rights">Section 8</a>. If we decline a request, you may appeal by replying to our response, or by emailing <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a> with the subject line
         <strong> “Privacy Appeal.”</strong> We will respond to appeals within the time the applicable law requires. Because we do not engage in targeted advertising or sales of personal information, we do not need to honor opt-out preference signals for those activities.
       </p>
 
-      <h2>10. European Economic Area, United Kingdom, and Other Regions</h2>
+      <h2 id="european-economic-area-united-kingdom-and-other-regions">10. European Economic Area, United Kingdom, and Other Regions</h2>
       <p>If you are in the European Economic Area (EEA), the United Kingdom, or another region with comprehensive data-protection law, the following also applies.</p>
       <ul>
         <li><strong>Controller.</strong> HawkEye Observer is the controller of the personal information described in this Policy. For the website-monitoring data you ask us to process on your behalf, we act on your instructions as your service provider (processor); our Terms and this Policy describe that processing. Contact us if you need a data-processing agreement.</li>
-        <li><strong>Legal bases.</strong> We process personal information on the bases described in Section 3: contract, legitimate interests, legal obligation, and consent where we ask for it.</li>
-        <li><strong>Your rights.</strong> You have the rights described in Section 8, including access, rectification, erasure, restriction, objection, data portability, and the right to withdraw consent at any time. You may also complain to your local supervisory authority.</li>
-        <li><strong>Transfers.</strong> Your information is processed in the United States, using the safeguards described in Section 7.</li>
+        <li><strong>Legal bases.</strong> We process personal information on the bases described in <a href="#how-we-use-information">Section 3</a>: contract, legitimate interests, legal obligation, and consent where we ask for it.</li>
+        <li><strong>Your rights.</strong> You have the rights described in <a href="#your-privacy-rights">Section 8</a>, including access, rectification, erasure, restriction, objection, data portability, and the right to withdraw consent at any time. You may also complain to your local supervisory authority.</li>
+        <li><strong>Transfers.</strong> Your information is processed in the United States, using the safeguards described in <a href="#international-processing">Section 7</a>.</li>
       </ul>
 
-      <h2>11. Children</h2>
+      <h2 id="children">11. Children</h2>
       <p>
         HawkEye is intended for business and general website-monitoring use, not for children. You must be at least 18 years old to create an account or use the Service.
       </p>
@@ -413,30 +416,29 @@ export function PrivacyPage() {
         We do not knowingly collect personal information from anyone under 18. If you believe a child has provided personal information to HawkEye, contact <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a> so we can review the matter and delete it.
       </p>
 
-      <h2>12. Third-Party Websites and Services</h2>
+      <h2 id="third-party-websites-and-services">12. Third-Party Websites and Services</h2>
       <p>The Service may link to third-party websites or integrate with third-party services. Their privacy practices are governed by their own policies, not this Policy. Review their policies before providing information to them.</p>
 
-      <h2>13. Changes to This Policy</h2>
+      <h2 id="changes-to-this-policy">13. Changes to This Policy</h2>
       <p>
         We may update this Policy to reflect changes in the Service, our practices, or legal requirements. We will update the “Last updated” date when changes are made. For material changes, we will notify you by email or through the
         Service before they take effect, and where the law requires it we will obtain your consent. Continued use of the Service does not override any consent or notice requirements imposed by applicable law.
       </p>
 
-      <h2>14. Contact Us</h2>
+      <h2 id="contact-us">14. Contact Us</h2>
       <p>For privacy questions or requests, contact:</p>
       <p>
         <strong>HawkEye Observer</strong><br />
         Email: <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a><br />
         Contact form: <Link to="/contact">hawkeye.observer/contact</Link>
       </p>
-    </Shell>
+    </>
   )
 }
 
-export function TermsPage() {
+function Terms() {
   return (
-    <Shell title="HawkEye Terms and Conditions" draft={false}>
-      <p><strong>Effective date:</strong> October 14, 2026<br /><strong>Last updated:</strong> December 26, 2026</p>
+    <>
       <p>
         These Terms and Conditions (“Terms”) govern access to and use of the HawkEye website, applications, and website-monitoring services (together, the “Service”).
       </p>
@@ -445,14 +447,14 @@ export function TermsPage() {
         By creating an account, purchasing a subscription, or using the Service, you agree to these Terms. If you do not agree, do not use the Service.
       </p>
 
-      <h2>1. Business Information and Contact</h2>
+      <h2 id="business-information-and-contact">1. Business Information and Contact</h2>
       <ul>
         <li><strong>Legal business name:</strong> HawkEye Observer, a limited liability company</li>
         <li><strong>Email:</strong> <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a> (or use our <Link to="/contact">contact form</Link>)</li>
         <li><strong>Website:</strong> https://hawkeye.observer</li>
       </ul>
 
-      <h2>2. Eligibility and Accounts</h2>
+      <h2 id="eligibility-and-accounts">2. Eligibility and Accounts</h2>
       <p>
         You must be at least 18 years old and legally able to enter into a binding agreement under the laws that apply to you in order to use the Service.
       </p>
@@ -467,7 +469,7 @@ export function TermsPage() {
         <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a> if you suspect unauthorized access.
       </p>
 
-      <h2>3. Description of the Service</h2>
+      <h2 id="description-of-the-service">3. Description of the Service</h2>
       <p>
         HawkEye is a website-monitoring service designed to help users monitor website availability, record response times, track incidents, and receive configured notifications.
       </p>
@@ -479,7 +481,7 @@ export function TermsPage() {
         <li>SSL certificate expiry tracking for HTTPS monitors, with email warnings as the expiry date approaches (currently 30, 14, 7, and 1 days before, and when the certificate has expired).</li>
         <li>Domain expiry tracking, with email warnings as a domain’s registration expiry date approaches (currently 30, 14, 7, and 1 days before, and when it has expired).</li>
         <li>Incident detection, incident records, and recovery status.</li>
-        <li>Alert notifications by email, to a Slack, Discord, Microsoft Teams or Telegram channel, to an ntfy topic, to PagerDuty, or to a webhook address you provide, as described in Section 9.</li>
+        <li>Alert notifications by email, to a Slack, Discord, Microsoft Teams or Telegram channel, to an ntfy topic, to PagerDuty, or to a webhook address you provide, as described in <a href="#alerts-maintenance-windows-and-status-pages">Section 9</a>.</li>
         <li>Optional public status pages, each showing the monitors you choose, up to the number your plan includes.</li>
         <li>Maintenance windows, on the plans that include them, during which alerts and incidents are suppressed for the monitors you choose.</li>
         <li>Dashboard views and historical uptime and response-time reports.</li>
@@ -491,7 +493,7 @@ export function TermsPage() {
         entitlement will be handled subject to applicable law and the terms of your subscription.
       </p>
 
-      <h2>4. Your Authority to Monitor Websites</h2>
+      <h2 id="your-authority-to-monitor-websites">4. Your Authority to Monitor Websites</h2>
       <p>
         You may configure HawkEye to monitor only websites, domains, and endpoints that you own or are authorized to test or monitor. You are responsible for ensuring that your use of the Service complies with
         applicable laws, contracts, website terms, and third-party rights.
@@ -523,7 +525,7 @@ export function TermsPage() {
         permitted, we will provide notice and an opportunity to address the issue.
       </p>
 
-      <h2>5. Free and Paid Plans</h2>
+      <h2 id="free-and-paid-plans">5. Free and Paid Plans</h2>
       <p>
         HawkEye offers a free plan and paid subscription plans. Available features, monitor limits, check intervals, and retention periods are described on the pricing page and at checkout. At the time of these Terms:
       </p>
@@ -552,66 +554,66 @@ export function TermsPage() {
         using features reserved for a higher plan until you are within the limits, consistently with the plan terms and applicable law.
       </p>
 
-      <h2>6. Subscription Billing Through Stripe</h2>
+      <h2 id="subscription-billing-through-stripe">6. Subscription Billing Through Stripe</h2>
       <p>
         Paid subscriptions are processed using Stripe. By purchasing a subscription, you authorize the applicable charges through the payment method you select, subject to the terms presented at checkout.
       </p>
 
-      <h3>A. Prices and billing periods</h3>
+      <h3 id="prices-and-billing-periods">A. Prices and billing periods</h3>
       <p>
         The applicable price, billing interval, currency, taxes, and subscription terms are displayed before you complete your purchase. Current prices, in US dollars, are $19 per month or $190 per year for Pro, and $59 per month or
         $590 per year for Agency. You choose monthly or yearly billing at checkout; a yearly subscription is paid in advance for the whole year. We do not currently offer free
         trials of paid plans.
       </p>
 
-      <h3>B. Recurring payments</h3>
+      <h3 id="recurring-payments">B. Recurring payments</h3>
       <p>
         Unless the checkout offer states otherwise, a paid subscription renews automatically for the disclosed billing period until canceled. Before you authorize payment, HawkEye will provide the applicable price, billing
         frequency, renewal terms, and cancellation method as required by law. You authorize recurring charges until your subscription is canceled or otherwise ends. We will not rely on this provision to bypass any consent,
         disclosure, notification, or cancellation requirement imposed by applicable law.
       </p>
 
-      <h3>C. Stripe and payment information</h3>
+      <h3 id="stripe-and-payment-information">C. Stripe and payment information</h3>
       <p>
         Stripe processes payments and supports subscription management. Your payment information is also subject to the applicable terms and privacy disclosures of Stripe and any relevant financial institution or payment
         provider. HawkEye receives billing status, subscription identifiers, and related information needed to administer your account, as described in our <Link to="/privacy">Privacy Policy</Link>. Your card details are
         entered on Stripe’s pages and are not stored by HawkEye.
       </p>
 
-      <h3>D. Failed payments</h3>
+      <h3 id="failed-payments">D. Failed payments</h3>
       <p>
         If a payment fails, Stripe or HawkEye may notify you and Stripe may retry the charge. While a failed payment is being retried, your paid features remain available. If the payment remains unresolved and the subscription is
         ended, your account returns to the Free plan: your existing monitors and data are kept, subject to the Free plan’s limits and retention period. This is subject to applicable law and any required notice or grace period.
       </p>
 
-      <h3>E. Taxes</h3>
+      <h3 id="taxes">E. Taxes</h3>
       <p>
         Prices are presented with any applicable taxes or additional charges as required by law. You are responsible for taxes applicable to your purchase, except for taxes imposed on HawkEye’s income.
       </p>
 
-      <h3>F. Price changes</h3>
+      <h3 id="price-changes">F. Price changes</h3>
       <p>
         We may change subscription prices prospectively. We will provide advance notice and obtain any consent required by applicable law before charging a new price. If you do not accept a price change, you may cancel
         before the change takes effect, subject to your rights under applicable law.
       </p>
 
-      <h2>7. Cancellation, Renewal, and Refunds</h2>
+      <h2 id="cancellation-renewal-and-refunds">7. Cancellation, Renewal, and Refunds</h2>
 
-      <h3>A. Cancellation</h3>
+      <h3 id="cancellation">A. Cancellation</h3>
       <p>
         You may cancel your subscription at any time from the <Link to="/billing">Billing</Link> page in your account, or by contacting <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a>.
         When you cancel, your subscription remains active until the end of your current billing period (for an annual subscription, the end of your prepaid subscription term), it
         does not renew, and you will not be charged for subsequent periods.
       </p>
 
-      <h3>B. Automatic renewal</h3>
+      <h3 id="automatic-renewal">B. Automatic renewal</h3>
       <p>
         Monthly subscriptions renew automatically each month, and annual subscriptions renew automatically each year, unless canceled before the renewal date. HawkEye will provide
         the disclosures, acknowledgments, renewal reminders, and other notices required by applicable law, within the applicable time frame and through a permitted communication
         method.
       </p>
 
-      <h3>C. Refunds</h3>
+      <h3 id="refunds">C. Refunds</h3>
       <p>
         <strong>Monthly subscriptions.</strong> HawkEye monthly subscriptions are billed in advance and are generally non-refundable.
       </p>
@@ -639,10 +641,10 @@ export function TermsPage() {
         For billing questions, cancellations, or refund requests, contact <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a>.
       </p>
 
-      <h3>D. Cancellation confirmation</h3>
+      <h3 id="cancellation-confirmation">D. Cancellation confirmation</h3>
       <p>Where required, HawkEye will provide confirmation of cancellation and disclose the date on which renewal stops and any remaining access ends.</p>
 
-      <h2>8. Monitoring Accuracy and Service Limitations</h2>
+      <h2 id="monitoring-accuracy-and-service-limitations">8. Monitoring Accuracy and Service Limitations</h2>
       <p>
         HawkEye performs periodic checks. Monitoring results are observations made from the Service’s monitoring environment at particular times; they are not a guarantee of how a website will behave for every visitor,
         network, or location.
@@ -669,9 +671,9 @@ export function TermsPage() {
         safety-critical monitoring system, or a substitute for your own operational and security controls.
       </p>
 
-      <h2>9. Alerts, Maintenance Windows, and Status Pages</h2>
+      <h2 id="alerts-maintenance-windows-and-status-pages">9. Alerts, Maintenance Windows, and Status Pages</h2>
 
-      <h3>A. Alerts and notifications</h3>
+      <h3 id="alerts-and-notifications">A. Alerts and notifications</h3>
       <p>
         You may configure the Service to send notifications about incidents, recovery events, and approaching certificate and domain expiry to email addresses, to a Slack, Discord or Microsoft Teams channel through a webhook address that app gives you, to a Telegram chat
         through our bot or one you create, to an ntfy topic on ntfy.sh or on a server you run, to a PagerDuty service through its integration key, and to a webhook address of your choice. SMS is not currently available. You are responsible for providing valid destinations, confirming email addresses as the Service requires,
@@ -686,21 +688,21 @@ export function TermsPage() {
         time and then stop. You should not rely on any single alert as your sole means of detecting or responding to a critical event.
       </p>
 
-      <h3>B. Maintenance windows</h3>
+      <h3 id="maintenance-windows">B. Maintenance windows</h3>
       <p>
         During a maintenance window you schedule, the Service continues to run checks and record them, but does not open incidents, send alerts, or change a monitor’s status for the monitors the window covers, and excludes
         those checks from uptime figures. You are responsible for the times, repeat settings, and monitors you select. We do not alert you to problems that occur during a window. If a monitor is still unavailable when a window ends,
         alerting resumes only after the Service’s normal confirmation checks. Repeating windows run at fixed 24-hour or 7-day intervals in UTC and do not adjust for daylight saving time.
       </p>
 
-      <h3>C. Public status pages</h3>
+      <h3 id="public-status-pages">C. Public status pages</h3>
       <p>
         If you publish a status page, the information described in the Privacy Policy becomes visible to anyone with its address. You are solely responsible for what you publish and for choosing the monitors and names shown.
         You may add to a status page only a logo, name, or link you have the right to use; if a page shows a client’s brand, you are responsible for having their permission. Status pages are generated automatically from check results, which are periodic and may be incomplete, delayed, or wrong. A status page is not a guarantee, certification, or statement by HawkEye about the availability of
         your services, and you should not present it as one. We may unpublish or remove a status page that violates these Terms.
       </p>
 
-      <h2>10. Data, Monitoring History, and Retention</h2>
+      <h2 id="data-monitoring-history-and-retention">10. Data, Monitoring History, and Retention</h2>
       <p>
         You retain any rights you have in information and content that you submit to the Service. You grant HawkEye permission to process that information as reasonably necessary to provide, secure, and maintain the Service,
         administer your account, and comply with applicable law.
@@ -724,7 +726,7 @@ export function TermsPage() {
         the HawkEye <Link to="/privacy">Privacy Policy</Link>, which describes how personal information is handled.
       </p>
 
-      <h2>11. Intellectual Property</h2>
+      <h2 id="intellectual-property">11. Intellectual Property</h2>
       <p>
         The Service, including its software, design, branding, text, graphics, and other materials provided by HawkEye, is owned by HawkEye or its licensors and is protected by applicable intellectual-property laws.
       </p>
@@ -737,7 +739,7 @@ export function TermsPage() {
         other branding in a way that implies endorsement or affiliation without prior written permission.
       </p>
 
-      <h3>Agent software</h3>
+      <h3 id="agent-software">Agent software</h3>
       <p>
         Some features, such as private locations, require you to install software that HawkEye provides (the “Agent”). The Agent is proprietary software. HawkEye publishes its source code so that you can inspect it;
         publishing it grants no rights beyond those in this section, and all intellectual-property rights in the Agent remain with HawkEye.
@@ -749,28 +751,28 @@ export function TermsPage() {
         includes third-party components licensed under their own terms, listed in the notices provided with it; nothing in these Terms limits your rights under those licenses.
       </p>
       <p>
-        The Agent connects to the systems you configure it to check. You are responsible for its configuration, including what it is allowed to reach, for your authority to monitor those systems (Section 4), and for
+        The Agent connects to the systems you configure it to check. You are responsible for its configuration, including what it is allowed to reach, for your authority to monitor those systems (<a href="#your-authority-to-monitor-websites">Section 4</a>), and for
         use of the Agent by your personnel and anyone you allow to install it. When the feature is no longer included in your plan or your subscription ends, you must stop running the Agent.
       </p>
       <p>
         HawkEye will use commercially reasonable efforts to address identified security vulnerabilities affecting the Agent, publish security updates when appropriate, and notify affected customers of material
-        vulnerabilities that HawkEye becomes aware of. The Agent is part of the Service for the purposes of Sections 15 (Disclaimer of Warranties) and 16 (Limitation of Liability).
+        vulnerabilities that HawkEye becomes aware of. The Agent is part of the Service for the purposes of <a href="#disclaimer-of-warranties">Sections 15</a> (Disclaimer of Warranties) and <a href="#limitation-of-liability">16</a> (Limitation of Liability).
       </p>
 
-      <h2>12. Feedback</h2>
+      <h2 id="feedback">12. Feedback</h2>
       <p>
         If you provide suggestions, ideas, or feedback about the Service, you grant HawkEye permission to use that feedback to improve or develop the Service without compensation or restriction, except where prohibited by
         law. This provision does not transfer ownership of your pre-existing intellectual property.
       </p>
 
-      <h2>13. Third-Party Services</h2>
+      <h2 id="third-party-services">13. Third-Party Services</h2>
       <p>
         The Service relies on or links to third-party services, including Stripe and infrastructure and email providers. HawkEye does not control all third-party systems and is not responsible for their independent terms,
         policies, or availability, except to the extent applicable law provides otherwise. Your use of third-party services may be subject to separate agreements between you and the relevant provider.
       </p>
 
-      <h2>14. Suspension and Termination</h2>
-      <p>You may stop using the Service at any time and cancel paid subscriptions in accordance with Section 7.</p>
+      <h2 id="suspension-and-termination">14. Suspension and Termination</h2>
+      <p>You may stop using the Service at any time and cancel paid subscriptions in accordance with <a href="#cancellation-renewal-and-refunds">Section 7</a>.</p>
       <p>
         HawkEye may suspend or terminate access if reasonably necessary to address a material breach of these Terms, nonpayment, fraud, abuse, security threats, unlawful activity, or a risk to the Service or its users.
         Where reasonably practicable and legally permitted, we will provide notice and a reasonable opportunity to resolve the issue before taking action. We may act immediately when necessary to address urgent security
@@ -784,7 +786,7 @@ export function TermsPage() {
         Upon termination, your access to the Service may end. Data handling and retention are governed by the Privacy Policy, the applicable plan terms, and any mandatory legal requirements.
       </p>
 
-      <h2>15. Disclaimer of Warranties</h2>
+      <h2 id="disclaimer-of-warranties">15. Disclaimer of Warranties</h2>
       <p>
         To the maximum extent permitted by applicable law, the Service is provided on an “as is” and “as available” basis. HawkEye disclaims warranties that the law permits it to disclaim, including implied warranties of
         merchantability, fitness for a particular purpose, and non-infringement.
@@ -794,7 +796,7 @@ export function TermsPage() {
         lawfully be excluded.
       </p>
 
-      <h2>16. Limitation of Liability</h2>
+      <h2 id="limitation-of-liability">16. Limitation of Liability</h2>
       <p>
         To the maximum extent permitted by applicable law, HawkEye will not be liable for indirect, incidental, special, consequential, exemplary, or punitive damages, or for loss of profits, revenue, business
         opportunities, goodwill, data, or business interruption arising from or related to your use of or inability to use the Service.
@@ -806,7 +808,7 @@ export function TermsPage() {
       </ol>
       <p>This limitation applies to the extent permitted by law and does not limit liability that cannot lawfully be limited or excluded. It does not affect any non-waivable consumer rights.</p>
 
-      <h2>17. Indemnification</h2>
+      <h2 id="indemnification">17. Indemnification</h2>
       <p>
         To the extent permitted by applicable law, you agree to be responsible for third-party claims, losses, and reasonable costs arising from your unlawful use of the Service, your unauthorized monitoring of
         third-party systems, or your material breach of these Terms.
@@ -815,7 +817,7 @@ export function TermsPage() {
         This provision does not require you to indemnify HawkEye for losses caused by HawkEye’s own conduct where such indemnification would be unlawful or unenforceable.
       </p>
 
-      <h2>18. Governing Law and Disputes</h2>
+      <h2 id="governing-law-and-disputes">18. Governing Law and Disputes</h2>
       <p>
         These Terms are governed by the laws of the <strong>Commonwealth of Pennsylvania, United States</strong>, without regard to conflict-of-law principles, except where mandatory law requires otherwise.
       </p>
@@ -825,14 +827,14 @@ export function TermsPage() {
       </p>
       <p>Nothing in this section prevents a consumer from bringing a claim in a forum where applicable law gives that consumer a non-waivable right to do so.</p>
 
-      <h2>19. Changes to These Terms</h2>
+      <h2 id="changes-to-these-terms">19. Changes to These Terms</h2>
       <p>
         We may update these Terms to reflect changes in the Service, our business, or applicable law. We will update the “Last updated” date when changes are made. Where a change is material or applicable law requires it,
         we will provide appropriate notice, for example by email or through the Service, before it takes effect, and obtain any required consent. Continued use of the Service will not substitute for consent where consent is
         legally required.
       </p>
 
-      <h2>20. General Provisions</h2>
+      <h2 id="general-provisions">20. General Provisions</h2>
       <p>If any provision of these Terms is found unenforceable, the remaining provisions will remain in effect to the extent permitted by law.</p>
       <p>Our failure to enforce a provision does not waive our right to enforce it later.</p>
       <p>
@@ -850,13 +852,24 @@ export function TermsPage() {
         laws. You may not use the Service for any prohibited end use.
       </p>
 
-      <h2>21. Contact</h2>
+      <h2 id="contact">21. Contact</h2>
       <p>Questions about these Terms, subscriptions, or the Service can be sent to:</p>
       <p>
         <strong>HawkEye Observer</strong><br />
         Email: <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a><br />
         Contact form: <Link to="/contact">hawkeye.observer/contact</Link>
       </p>
-    </Shell>
+    </>
   )
+}
+
+const PRIVACY: Article = { path: '/privacy', title: 'HawkEye Privacy Policy', summary: '', body: Privacy }
+const TERMS: Article = { path: '/terms', title: 'HawkEye Terms and Conditions', summary: '', body: Terms }
+
+export function PrivacyPage() {
+  return <LegalPage doc={PRIVACY} effective="October 14, 2026" updated="December 26, 2026" />
+}
+
+export function TermsPage() {
+  return <LegalPage doc={TERMS} effective="October 14, 2026" updated="December 26, 2026" />
 }

@@ -625,8 +625,6 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 .danger-zone { border-color: var(--down); }
 .danger-zone h2 { color: var(--down); }
 .legal { flex: 1 0 auto; width: 100%; box-sizing: border-box; max-width: 46rem; margin: 0 auto; padding: 1rem; overflow-wrap: break-word; } /* flex: fills a short page, so the footer after it sits at the bottom; wrap: our email address is wider than a small phone */
-.legal-header { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; }
-.placeholder-banner { padding: .75rem 1rem; border: 2px solid var(--down); border-radius: .5rem; background: color-mix(in srgb, var(--down) 10%, transparent); font-weight: 600; }
 
 /* Free tools (/tools): a calculator form, its results, and the table of common targets. */
 .tool { width: 100%; box-sizing: border-box; max-width: 52rem; } /* width: a block with auto side margins in the page's flex column would size to its widest content (the nowrap table) instead of the screen */
@@ -2219,10 +2217,28 @@ fieldset.heartbeat-timing legend { padding: 0; margin-bottom: .35rem; }
 }
 .blog-next .feature > svg { width: 1.75rem; height: 1.75rem; color: var(--gold); }
 /* a post: the docs article's text and "On this page", without the docs menu */
-.legal.blog-post { max-width: 66rem; padding: 1.5rem var(--gutter) 3rem; }
-.blog-post > main { max-width: none; padding: 0; }
+.legal:is(.blog-post, .legal-doc) { max-width: 66rem; padding: 1.5rem var(--gutter) 3rem; }
+:is(.blog-post, .legal-doc) > main { max-width: none; padding: 0; }
 .blog-post h1 { text-wrap: balance; }
-.blog-post header .post-meta { margin: .75rem 0 0; }
+/* Privacy Policy and Terms (LegalPages.tsx). The main sections stand well apart, and on a phone the cookie table's last two columns keep their names. */
+.legal-doc .docs-body h2 { margin-top: 2.75rem; }
+.legal-doc .docs-body h3 { margin-top: 1.75rem; }
+.legal-doc .docs-body ol { list-style: decimal; padding-left: 1.6rem; } /* plain numbers: these are clauses, not steps to follow */
+.legal-doc .docs-body ol > li { margin: .5rem 0; padding-left: .25rem; }
+.legal-doc .docs-body ol > li::before { content: none; }
+.cookie-table { width: 100%; font-size: .92rem; }
+.cookie-table th { white-space: nowrap; }
+.cookie-table td { vertical-align: top; }
+@media (max-width: 40rem) {
+  .cookie-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cookie-table tr { display: block; padding: .9rem 0; border-bottom: 1px solid var(--line); }
+  .cookie-table td { display: block; padding: 0; border-bottom: 0; }
+  .cookie-table td + td { margin-top: .25rem; }
+  .cookie-table td:nth-child(n + 3) { color: var(--muted); }
+  .cookie-table td:nth-child(3)::before { content: "Category: "; }
+  .cookie-table td:nth-child(4)::before { content: "Lifetime: "; }
+}
+:is(.blog-post, .legal-doc) header .post-meta { margin: .75rem 0 0; }
 .post-table { margin: 1.25rem 0; overflow-x: auto; }
 .post-table .doc-table { width: 100%; }
 .post-table th { white-space: nowrap; }
