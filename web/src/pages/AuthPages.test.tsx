@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../AuthProvider'
-import { STATUS_URL } from '../brand'
 import plans from '../plans.json'
 import { ConfirmAlertAddressPage, ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage, UnsubscribePage, VerifyEmailPage } from './AuthPages'
 import { forgetPlanChoice, rememberPlanChoice } from '../planChoice'
@@ -307,12 +306,10 @@ describe('what the sign-up and sign-in pages say', () => {
     expect(screen.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', '/privacy')
   })
 
-  it('points someone who can’t sign in to the status page and to help', () => {
+  it('shows only the form on the sign-in page, with no panel about problems', () => {
     show('/login')
     expect(screen.getByRole('link', { name: 'Forgot your password?' })).toHaveAttribute('href', '/forgot-password')
-    const aside = within(screen.getByRole('complementary', { name: 'Trouble signing in?' }))
-    expect(aside.getByRole('link', { name: 'HawkEye status' })).toHaveAttribute('href', STATUS_URL)
-    expect(aside.getByRole('link', { name: 'Contact us' })).toHaveAttribute('href', '/contact')
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
   })
 
   it.each(['/login', '/register'])('lets people check the password they typed on %s', async (path) => {

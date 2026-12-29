@@ -8,7 +8,7 @@ import { useAuth } from '../auth'
 import { BrandMark } from '../components/Brand'
 import { Field } from '../components/Field'
 import { PasswordField } from '../components/PasswordField'
-import { ConfirmAlertAside, ForgotPasswordAside, InviteAside, ResetPasswordAside, SignInAside, SignUpAside, UnsubscribeAside, VerifiedAside, WaitlistAside } from '../components/AuthAside'
+import { ConfirmAlertAside, ForgotPasswordAside, InviteAside, ResetPasswordAside, SignUpAside, UnsubscribeAside, VerifiedAside, WaitlistAside } from '../components/AuthAside'
 import { CodeInput } from '../components/CodeInput'
 import { Toggle } from '../components/Toggle'
 import { LastUsedBadge, SocialButtons } from '../components/SocialButtons'
@@ -151,27 +151,24 @@ export function LoginPage() {
     )
   }
   return (
-    <div className="auth-split">
-      <section className="card narrow">
-        <BrandMark linkHome />
-        <h1>Sign in</h1>
-        {next.startsWith('/verify-email') && <p>Sign in to finish verifying your email address.</p>}
-        {providerError && <Alert>{providerError}</Alert>}
-        <SocialChoice next={next} />
-        <form onSubmit={onSubmit}>
-          <Field label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-          <PasswordField label="Password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-          <p className="auth-forgot"><Link to="/forgot-password" state={{ ...(location.state as object | null), email }}>Forgot your password?</Link></p>
-          <FormError error={error} />
-          <div className="row">
-            <button type="submit" disabled={busy}>Sign in</button>
-            {last === 'password' && <LastUsedBadge />}
-          </div>
-        </form>
-        <p>No account? <Link to="/register" state={location.state}>Sign up free</Link></p>
-      </section>
-      <SignInAside />
-    </div>
+    <section className="card narrow">
+      <BrandMark linkHome />
+      <h1>Sign in</h1>
+      {next.startsWith('/verify-email') && <p>Sign in to finish verifying your email address.</p>}
+      {providerError && <Alert>{providerError}</Alert>}
+      <SocialChoice next={next} />
+      <form onSubmit={onSubmit}>
+        <Field label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        <PasswordField label="Password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        <p className="auth-forgot"><Link to="/forgot-password" state={{ ...(location.state as object | null), email }}>Forgot your password?</Link></p>
+        <FormError error={error} />
+        <div className="row">
+          <button type="submit" disabled={busy}>Sign in</button>
+          {last === 'password' && <LastUsedBadge />}
+        </div>
+      </form>
+      <p>No account? <Link to="/register" state={location.state}>Sign up free</Link></p>
+    </section>
   )
 }
 
