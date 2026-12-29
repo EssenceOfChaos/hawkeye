@@ -431,8 +431,8 @@ export function Error520() {
       <p>They look alike, but each one points to a different place:</p>
       <Table head={['Error', 'What happened']} rows={[
         ['520', 'The server answered with something empty or unreadable'],
-        ['521', 'The server refused the connection'],
-        ['522', 'The connection timed out'],
+        [<Link key="521" to="/blog/error-522#error-521">521</Link>, 'The server refused the connection'],
+        [<Link key="522" to="/blog/error-522">522</Link>, 'The connection timed out'],
         ['524', 'The server connected, but took more than 125 seconds to answer'],
       ]} />
 
@@ -653,6 +653,269 @@ export function CrontabIntervals() {
       <p>
         Added the line and nothing happens? <Link to="/blog/cron-job-not-running">Here’s how to find out why</Link>.
       </p>
+    </>
+  )
+}
+
+export function Error522() {
+  return (
+    <>
+      <p>
+        Error 522 comes from Cloudflare, the service that sits between many websites and their visitors. It means Cloudflare tried to reach the
+        website’s server and heard nothing back in time. The full message is “Connection timed out.”
+      </p>
+      <p>
+        <strong>Just visiting the site?</strong> The problem is on the website’s side, not yours. Try again in a few minutes. Only the site’s owner
+        can fix it.
+      </p>
+      <p>
+        <strong>Is it your site?</strong> Something is swallowing Cloudflare’s requests. It’s usually a firewall, a server that is off or overloaded,
+        or an old address in your DNS settings. Four checks tell you which.
+      </p>
+
+      <h2 id="skip-cloudflare">Check 1: skip Cloudflare</h2>
+      <p>
+        From your own computer, not the server, send a request straight to it. Replace <code>203.0.113.10</code> with your server’s IP address,
+        and <code>example.com</code> with your domain:
+      </p>
+      <CodeBlock>{'curl -svo /dev/null --max-time 20 --resolve example.com:443:203.0.113.10 https://example.com/'}</CodeBlock>
+      <p>
+        If curl complains about the certificate, add <code>-k</code>. That’s normal when your server uses a certificate made only for Cloudflare. If
+        Cloudflare connects to your server without encryption (its <strong>Flexible</strong> mode), use port 80 and <code>http://</code> instead.
+      </p>
+      <Table head={['What you see', 'What it means']} rows={[
+        [<>A normal answer, such as <code>HTTP/1.1 200 OK</code></>, <>The server works, but may be blocking Cloudflare. Go to <a href="#firewall">check 3</a>.</>],
+        [<><code>Connection timed out</code> straight after <code>Trying</code></>, <>Nothing answered. Go to <a href="#address">check 2</a>.</>],
+        [<><code>Client hello</code>, then a timeout</>, <>The server picked up but never spoke. Go to <a href="#overloaded">check 4</a>.</>],
+        [
+          <><code>Connection refused</code></>,
+          <>The server is on, but nothing is listening. Cloudflare usually shows this as error 521, <a href="#error-521">covered below</a>.</>,
+        ],
+      ]} />
+      <p>
+        If your firewall lets in only Cloudflare, a timeout here is what you’d expect. Do
+        checks <a href="#address">2</a> and <a href="#firewall">3</a> anyway.
+      </p>
+
+      <h2 id="address">Check 2: is it the right address?</h2>
+      <p>
+        Servers get new addresses when they are rebuilt, moved or, with some hosts, restarted. Cloudflare keeps using the old one until you change it.
+      </p>
+      <p>If you can sign in to the server, ask it for its public address:</p>
+      <CodeBlock>{'curl -s4 https://www.cloudflare.com/cdn-cgi/trace | grep \'^ip=\''}</CodeBlock>
+      <p>
+        Compare that with the <strong>A</strong> record in Cloudflare’s DNS settings. If they differ, update the record. If your server is behind a
+        load balancer, the record should have the load balancer’s address instead.
+      </p>
+      <p>If you can’t sign in at all, open your host’s control panel. The server may be off, or the host may have suspended it.</p>
+
+      <h2 id="firewall">Check 3: is a firewall blocking Cloudflare?</h2>
+      <p>
+        Cloudflare says this is the most common cause. To your server, all your visitors seem to come from a small set of Cloudflare addresses. That
+        can look like an attack, so a firewall or security plugin blocks them.
+      </p>
+      <p>Look in each place that can block an address:</p>
+      <ul>
+        <li>
+          <strong>The server’s firewall.</strong> <code>sudo iptables -L INPUT -n -v</code> lists the rules, and the <code>pkts</code> column shows
+          which ones are catching traffic. With ufw, use <code>sudo ufw status</code>.
+        </li>
+        <li><strong>Fail2ban.</strong> <code>sudo fail2ban-client banned</code> lists every address it has blocked.</li>
+        <li><strong>Your host’s firewall.</strong> Many hosts have a separate one in their control panel, often called a security group.</li>
+        <li>
+          <strong>Security plugins</strong> in WordPress or your control panel, and any <code>Deny</code> or <code>Require</code> lines
+          in <code>.htaccess</code>.
+        </li>
+      </ul>
+      <p>
+        Allow every range on <a href="https://www.cloudflare.com/ips" rel="noopener">Cloudflare’s list</a>, not only the address you found blocked.
+        Requests come from all of them.
+      </p>
+      <Callout warn><strong>Careful:</strong> Unblocking the address without adding the ranges only fixes it until the next busy day.</Callout>
+
+      <h2 id="overloaded">Check 4: is the server overloaded?</h2>
+      <p>
+        A server that is out of memory or swamped can stop answering new connections. That often shows up as a 522 that comes and goes. While it’s
+        happening, run:
+      </p>
+      <CodeBlock>{'uptime\nfree -h\nss -ltn \'sport = :443\''}</CodeBlock>
+      <ul>
+        <li>
+          <strong><code>uptime</code></strong> ends with three load numbers. If they are well above the number of processor cores
+          (<code>nproc</code> prints it), the server can’t keep up.
+        </li>
+        <li><strong><code>free -h</code></strong> shows memory. Look at the <code>available</code> column: close to zero means trouble.</li>
+        <li>
+          <strong><code>ss</code></strong> shows the line of connections waiting to be picked up. If <code>Recv-Q</code> has
+          reached <code>Send-Q</code>, the line is full and new visitors are being dropped.
+        </li>
+      </ul>
+      <p>
+        Restarting the web server gets you breathing room. Then find out what used it up: a traffic spike, a slow database query, or a backup running
+        at a busy time.
+      </p>
+
+      <h2 id="error-521">Error 521 is the close cousin</h2>
+      <p>Error 521, “Web server is down,” means your server said no straight away instead of saying nothing. There are two usual reasons.</p>
+      <p><strong>The web server isn’t running.</strong> Check it, using <code>apache2</code> or <code>httpd</code> instead if that’s what you run:</p>
+      <CodeBlock>{'sudo systemctl status nginx'}</CodeBlock>
+      <p>
+        <strong>It isn’t listening where Cloudflare calls.</strong> Cloudflare uses port 443 when your encryption mode
+        is <strong>Full</strong> or <strong>Full (strict)</strong>, and port 80 when it’s <strong>Flexible</strong>. This shows what is listening on
+        443:
+      </p>
+      <CodeBlock>{'sudo ss -ltnp \'sport = :443\''}</CodeBlock>
+      <p>If you see only the column headings, nothing is. Set up HTTPS on the server. Cloudflare’s free origin certificate is enough.</p>
+      <p>A firewall can also cause a 521, if it refuses connections instead of ignoring them. <a href="#firewall">Check 3</a> covers that too.</p>
+
+      <h2 id="pages-and-workers">No server of your own?</h2>
+      <ul>
+        <li>
+          <strong>Cloudflare Pages:</strong> add your domain under the project’s custom domains. A DNS record pointing at the project isn’t enough by
+          itself.
+        </li>
+        <li>
+          <strong>Cloudflare Workers:</strong> a Worker on a custom domain gets a 522 when it fetches its own address. Use a route, or fetch a
+          different address.
+        </li>
+      </ul>
+
+      <h2 id="still-stuck">Still stuck?</h2>
+      <p>
+        Send your hosting provider the time of the error with its time zone, the page’s address, and the full error message. Ask them to check whether
+        anything between Cloudflare and your server drops connections. If they find nothing, Cloudflare’s support will want a traceroute from your
+        server to one of the Cloudflare addresses in its logs.
+      </p>
+      <p>Seeing a different number? Read <Link to="/blog/error-520">what error 520 means</Link>, which also compares it with 521, 522 and 524.</p>
+
+      <h2 id="next-time">Know before your visitors do</h2>
+      <p>
+        A 522 caused by load comes and goes, and it’s often gone by the time you look. Our free <Link to="/tools/is-website-down">website down
+        checker</Link> tests your home page from outside right now.
+      </p>
+      <Callout>
+        <Link to="/">HawkEye</Link> keeps checking, alerts you when it fails, and records the status code, headers and timing it got, so you can match
+        the outage to what your server was doing. Five monitors are free.
+      </Callout>
+    </>
+  )
+}
+
+export function ErrTooManyRedirects() {
+  return (
+    <>
+      <p>
+        A redirect tells your browser “this page is over there.” ERR_TOO_MANY_REDIRECTS means the new address sent it on again, and again, until the
+        browser gave up. Chrome stops after 20. Firefox says “The page isn’t redirecting properly.”
+      </p>
+      <p>Almost always, two settings disagree. One sends visitors from A to B, and the other sends them from B back to A.</p>
+
+      <h2 id="visiting">If you’re visiting the site</h2>
+      <ol>
+        <li>
+          <strong>Delete your cookies for that site.</strong> An old or damaged cookie can keep sending you back to a sign-in page. In Chrome, click
+          the icon to the left of the address to find the site’s cookies.
+        </li>
+        <li><strong>Try a private window.</strong> If it works there, it was the cookies.</li>
+        <li><strong>Still looping?</strong> The site is broken for everyone, and only its owner can fix it.</li>
+      </ol>
+
+      <h2 id="your-site">If it’s your site: look at the loop</h2>
+      <p>
+        Don’t guess, and don’t test in your browser: it remembers permanent redirects, so it can keep looping after you’ve fixed the problem. Ask with
+        curl instead:
+      </p>
+      <CodeBlock>{'curl -sL --max-redirs 5 -o /dev/null -D - https://example.com/ | grep -iE \'^(HTTP|location)\''}</CodeBlock>
+      <p>This prints each stop along the way. Here is a loop between the address with and without <code>www</code>:</p>
+      <CodeBlock>{'HTTP/1.1 301 Moved Permanently\nLocation: https://www.example.com/\nHTTP/1.1 301 Moved Permanently\nLocation: https://example.com/\nHTTP/1.1 301 Moved Permanently\nLocation: https://www.example.com/'}</CodeBlock>
+      <p>Read the <code>Location</code> lines and find what changes, or doesn’t, from one to the next:</p>
+      <Table head={['What the locations do', 'Go to']} rows={[
+        [<>The same <code>https://</code> address every time</>, <><a href="#https">HTTPS behind Cloudflare or a proxy</a></>],
+        [<>Switch between <code>http://</code> and <code>https://</code></>, <><a href="#https">HTTPS behind Cloudflare or a proxy</a></>],
+        [<>Switch between <code>www</code> and no <code>www</code></>, <><a href="#www">Two rules that disagree</a></>],
+        ['Keep going to a sign-in page', <><a href="#sign-in">Loops only when signed in</a></>],
+      ]} />
+
+      <h2 id="https">HTTPS behind Cloudflare or a proxy</h2>
+      <p>This is the classic one, and it often starts right after you add Cloudflare.</p>
+      <p>
+        In Cloudflare’s <strong>Flexible</strong> mode, visitors reach Cloudflare over HTTPS, but Cloudflare talks to your server over plain HTTP.
+        Your server sees HTTP and says “use HTTPS, please.” The visitor already is, so they come back the same way, forever.
+      </p>
+      <p>
+        <strong>The fix:</strong> in Cloudflare, open <strong>SSL/TLS</strong>, then <strong>Overview</strong>, select <strong>Configure</strong>, and
+        change the encryption mode to <strong>Full (strict)</strong>. Your server needs a certificate for that. Cloudflare’s free origin certificate
+        is enough.
+      </p>
+      <Callout warn>
+        <strong>Careful:</strong> Set up the certificate first. Without one, switching modes swaps the loop for a different error.
+      </Callout>
+      <p>
+        If the server can’t have a certificate, take the HTTPS redirect off the server and turn on <strong>Always Use HTTPS</strong> in Cloudflare
+        instead.
+      </p>
+      <p>
+        The opposite happens too. If your server sends HTTPS visitors to HTTP while Cloudflare sends HTTP visitors to HTTPS, remove the redirect on
+        your server.
+      </p>
+
+      <h3 id="proxy">The same problem without Cloudflare</h3>
+      <p>
+        Any load balancer or proxy that handles HTTPS for your server can cause this. Most pass along a header, <code>X-Forwarded-Proto</code>, that
+        says how the visitor arrived. Make your redirect check that header. In nginx:
+      </p>
+      <CodeBlock>{'if ($http_x_forwarded_proto != "https") {\n    return 301 https://$host$request_uri;\n}'}</CodeBlock>
+
+      <h2 id="www">Two rules that disagree</h2>
+      <p>Pick one address for your site, with <code>www</code> or without, and look for every place that has an opinion about it:</p>
+      <ul>
+        <li><strong>Cloudflare:</strong> redirect rules and page rules.</li>
+        <li><strong>Your host’s control panel:</strong> many have a “force www” or “force HTTPS” switch.</li>
+        <li>
+          <strong>The server:</strong> <code>return</code> and <code>rewrite</code> lines in nginx,
+          or <code>Redirect</code> and <code>RewriteRule</code> lines in Apache and <code>.htaccess</code>.
+        </li>
+        <li><strong>Your website’s own settings:</strong> WordPress has one, covered next.</li>
+      </ul>
+      <p>Leave the redirect in one of them and take it out of the rest.</p>
+
+      <h2 id="wordpress">WordPress</h2>
+      <p>
+        WordPress redirects everyone to the address in its own settings. If that says <code>https://www.example.com</code> and your server
+        says <code>https://example.com</code>, you get a loop.
+      </p>
+      <p>
+        You usually can’t open the dashboard to fix it, so set the address in <code>wp-config.php</code>, above the line that says to stop editing:
+      </p>
+      <CodeBlock>{'define( \'WP_HOME\', \'https://example.com\' );\ndefine( \'WP_SITEURL\', \'https://example.com\' );'}</CodeBlock>
+      <p>If WordPress is behind a proxy that handles HTTPS, it also needs to be told when a visitor arrived securely:</p>
+      <CodeBlock>{'if ( isset( $_SERVER[\'HTTP_X_FORWARDED_PROTO\'] ) && strpos( $_SERVER[\'HTTP_X_FORWARDED_PROTO\'], \'https\' ) !== false ) {\n    $_SERVER[\'HTTPS\'] = \'on\';\n}'}</CodeBlock>
+      <p>
+        Still looping? A redirect or HTTPS plugin may be doing it. Rename its folder in <code>wp-content/plugins</code> to switch it off, then try
+        again.
+      </p>
+
+      <h2 id="sign-in">Loops only when signed in</h2>
+      <p>
+        If the site works until someone signs in, the sign-in page and the page after it disagree about whether they’re signed in. The usual reason is
+        a cookie that never gets saved: it’s set for the wrong domain, or marked <code>Secure</code> on a site that loads over HTTP. Check
+        the <code>Set-Cookie</code> header in your browser’s developer tools, under <strong>Network</strong>.
+      </p>
+
+      <h2 id="fixed">Check that it’s fixed</h2>
+      <p>Run the curl command again. You want one redirect at most, then a <code>200</code>:</p>
+      <CodeBlock>{'HTTP/1.1 301 Moved Permanently\nLocation: https://example.com/\nHTTP/1.1 200 OK'}</CodeBlock>
+      <p>
+        Try all four addresses: <code>http</code> and <code>https</code>, each with and without <code>www</code>. Then test in a private window, so
+        your browser doesn’t replay the old redirect.
+      </p>
+      <p>
+        Our free <Link to="/tools/is-website-down">website down checker</Link> recognizes a redirect loop too, and checks from outside your network.
+      </p>
+      <Callout>
+        Redirect loops tend to appear right after a change to DNS, HTTPS or a plugin, when you think you’re done. <Link to="/">HawkEye</Link> keeps
+        checking your site and alerts you when it stops loading. Five monitors are free.
+      </Callout>
     </>
   )
 }

@@ -84,3 +84,8 @@ describe.each(BLOG_POSTS.map((p) => [p.path, p] as const))('%s', (path, post) =>
     expect(html).toContain(`<meta property="article:published_time" content="${post.published}" />`)
   })
 })
+
+it('the error 520 post links to the one on 521 and 522', () => {
+  show('/blog/error-520')
+  expect(within(document.querySelector<HTMLElement>('.docs-body')!).getByRole('link', { name: '522' })).toHaveAttribute('href', '/blog/error-522')
+})

@@ -1,7 +1,21 @@
-import { CheckIcon, XMarkIcon } from '@heroicons/react/24/outline'
+import { ArrowUturnDownIcon, CheckIcon, ClockIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import type { ReactNode } from 'react'
 
 const COVERS: Record<string, ReactNode> = {
+  '/blog/error-522': (
+    <span className="cover-log">
+      <span><i>1</i> browser <CheckIcon /></span>
+      <span><i>2</i> Cloudflare <CheckIcon /></span>
+      <span className="cover-missing"><i>3</i> no reply… <ClockIcon /></span>
+    </span>
+  ),
+  '/blog/err-too-many-redirects': (
+    <span className="cover-log">
+      <span><i>301</i> www.example.com <ArrowUturnDownIcon /></span>
+      <span><i>301</i> example.com <ArrowUturnDownIcon /></span>
+      <span className="cover-missing"><i>301</i> www.example.com <XMarkIcon /></span>
+    </span>
+  ),
   '/blog/crontab-every-5-minutes': (
     <span className="cover-cron">
       {[['*/5', 'minute'], ['*', 'hour'], ['*', 'day'], ['*', 'month'], ['*', 'weekday']].map(([value, name]) => <span key={name}><b>{value}</b>{name}</span>)}
