@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { availableRanges, formatMoney, formatShortDateTime, formatMs, formatUntil, formatPeriod, formatUptime, reportMonths, reportPdfPath, shortInterval, statusUptime, timeAgo, traceHref, expiredAgo } from './format'
+import { availableRanges, everyInterval, formatMoney, formatShortDateTime, formatMs, formatUntil, formatPeriod, formatUptime, reportMonths, reportPdfPath, shortInterval, statusUptime, timeAgo, traceHref, expiredAgo } from './format'
 
 describe('format', () => {
   it('formats uptime without false precision or rounding up', () => {
@@ -97,6 +97,14 @@ describe('check intervals', () => {
     expect(shortInterval(30)).toBe('30 sec')
     expect(shortInterval(600)).toBe('10 min')
     expect(shortInterval(3600)).toBe('1 hour')
+  })
+
+  it('says “every minute” after “every”, never “every 1 min”', () => {
+    expect(everyInterval(60)).toBe('every minute')
+    expect(everyInterval(3600)).toBe('every hour')
+    expect(everyInterval(86400)).toBe('every day')
+    expect(everyInterval(30)).toBe('every 30 seconds')
+    expect(everyInterval(300)).toBe('every 5 minutes')
   })
 })
 

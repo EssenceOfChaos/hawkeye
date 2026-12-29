@@ -35,7 +35,7 @@ export function RelatedOutages({ incidentID }: { incidentID: string }) {
           <ul>
             {g.incidents.map((i) => (
               <li key={i.id}>
-                <Link to={`/monitors/${i.monitor_id}/edit`}>{i.monitor_name}</Link>{' '}
+                <Link to={`/monitors/${i.monitor_id}`}>{i.monitor_name}</Link>{' '}
                 <IncidentStatus status={i.status} />{' '}
                 <span className="hint">from {time(i.started_at)}{i.resolved_at && <> to {time(i.resolved_at)}</>}</span>
               </li>

@@ -181,7 +181,7 @@ export function MaintenancePage() {
               </select>
               {repeat !== 'none' && <small className="hint">Repeats every {repeat === 'daily' ? '24 hours' : '7 days'} from the start time, so it shifts by an hour when your clocks change.</small>}
             </div>
-            <fieldset className="field">
+            <fieldset className="group">
               <legend>Applies to</legend>
               <Toggle checked={all} onToggle={setAll}>All monitors, including ones added later</Toggle>
               {!all &&

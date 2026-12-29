@@ -31,9 +31,40 @@ describe('MonitoringLandingPage', () => {
   it('leads with the campaign headline and one clear call to action to sign up', async () => {
     renderPage(anonymous)
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Know Before Your Customers Do.')
-    expect(await screen.findAllByRole('link', { name: 'Create Your Free Account' })).not.toHaveLength(0)
-    for (const link of screen.getAllByRole('link', { name: 'Create Your Free Account' })) expect(link).toHaveAttribute('href', '/register')
-    expect(screen.getByRole('link', { name: 'View Pricing' })).toHaveAttribute('href', '#pricing-h')
+    // The same words as on the Free plan's card, so the page asks for one thing.
+    expect((await screen.findAllByRole('link', { name: 'Create free account' })).length).toBeGreaterThanOrEqual(3)
+    for (const link of screen.getAllByRole('link', { name: 'Create free account' })) expect(link).toHaveAttribute('href', '/register')
+    expect(screen.getByRole('link', { name: 'See pricing' })).toHaveAttribute('href', '#pricing-h')
+    expect(screen.getAllByText(/No credit card required/).length).toBeGreaterThan(0)
+  })
+
+  it('leaves out the sign-up note for someone who is signed in', async () => {
+    renderPage((url) => (url.includes('/plans') ? json(200, { plans })
+      : json(200, { user: { id: 'u', email: 'me@example.com', email_verified_at: '2026-01-01T00:00:00Z' }, organizations: [{ id: 'o', name: 'Org', role: 'owner' }] })))
+    expect((await screen.findAllByRole('link', { name: 'Open dashboard' })).length).toBeGreaterThan(1)
+    expect(screen.queryByText(/No credit card required · /)).not.toBeInTheDocument()
+  })
+
+  it('says what HawkEye watches in six short cards, under a heading', () => {
+    renderPage(anonymous)
+    const section = screen.getByRole('heading', { level: 2, name: 'What HawkEye watches for you' }).closest('section')!
+    const cards = [...section.querySelectorAll('li.feature')]
+    expect(cards.map((c) => c.querySelector('h3')?.textContent)).toEqual([
+      'Websites and APIs', 'Response times', 'Cron jobs', 'SSL and domain expiry', 'Alerts where you work', 'Status pages'])
+    for (const c of cards) {
+      const words = c.querySelector('p')!.textContent!.split(/\s+/).length
+      expect(words, c.textContent!).toBeGreaterThanOrEqual(10)
+      expect(words, c.textContent!).toBeLessThanOrEqual(20)
+    }
+  })
+
+  it('answers the last questions before signing up, without leading off the page', () => {
+    renderPage(anonymous)
+    const section = screen.getByRole('heading', { name: 'Before you sign up' }).closest('section')!
+    const answers = [...section.querySelectorAll('details')]
+    expect(answers).toHaveLength(4)
+    for (const a of answers) expect(a.querySelector('.d-collapse-content')!.textContent!.split(/\s+/).length).toBeLessThanOrEqual(50)
+    expect(within(section).queryByRole('link')).not.toBeInTheDocument()
   })
 
   it('shows the three audiences, each with its own decorative icon', () => {

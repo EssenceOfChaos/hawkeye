@@ -74,7 +74,7 @@ export function TagPicker({ tags, selected, onChange, onCreated, error }: {
       )}
       {error && <small className="error">{error}</small>}
       <div className="kv-row">
-        <input aria-label="New tag name" placeholder="New tag, e.g. a client's name" maxLength={MAX_TAG_NAME} value={name}
+        <input aria-label="New tag name" placeholder="New tag, e.g. a client’s name" maxLength={MAX_TAG_NAME} value={name}
           aria-invalid={createError ? true : undefined}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {

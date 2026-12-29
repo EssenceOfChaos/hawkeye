@@ -21,7 +21,7 @@ import { FailureSnapshot } from '../components/FailureSnapshot'
 import { StatusBadge } from '../components/StatusBadge'
 import { AvgResponseTile, StatTile, UptimeHero } from '../components/Uptime'
 import { WorkflowRun } from '../components/WorkflowRun'
-import { availableRanges, formatDateTime, formatDuration, formatMs, formatPeriod, formatRunTime, RANGE_LABELS, shortInterval, reportMonths, reportPdfPath, formatShortDateTime, timingsLine, traceHref } from '../format'
+import { availableRanges, everyInterval, formatDateTime, formatDuration, formatMs, formatPeriod, formatRunTime, RANGE_LABELS, reportMonths, reportPdfPath, formatShortDateTime, timingsLine, traceHref } from '../format'
 import { useApi } from '../hooks'
 import { IncidentStatus } from './IncidentsPage'
 import { DnsChanges } from '../components/DnsChanges'
@@ -150,7 +150,7 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
           {hb ? (
             <p className="hint">
               Cron job heartbeat ·{' '}
-              {hb.schedule ? <>runs <code>{hb.schedule}</code> ({zoneName(hb.timezone)})</> : `expected every ${formatPeriod(m.effective_check_interval_seconds)}`}
+              {hb.schedule ? <>runs <code>{hb.schedule}</code> ({zoneName(hb.timezone)})</> : `expected ${everyInterval(m.effective_check_interval_seconds)}`}
               {' '}· grace {formatPeriod(hb.grace_seconds)} · {hb.last_ping_at ? `last ping ${formatDateTime(hb.last_ping_at)}` : 'no ping yet'}
               {hb.running_since && m.enabled && ` · running since ${formatDateTime(hb.running_since)}, must finish by ${formatDateTime(hb.due_by ?? hb.running_since)}`}
               {hb.due_by && m.enabled && !hb.running_since && (hb.schedule && hb.next_expected_at
@@ -160,25 +160,25 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
             </p>
           ) : m.workflow ? (
             <p className="hint">
-              Multi-step API check · {m.workflow.steps.length} step{m.workflow.steps.length === 1 ? '' : 's'} · every{' '}
-              {shortInterval(m.effective_check_interval_seconds)} ·{' '}
+              Multi-step API check · {m.workflow.steps.length} step{m.workflow.steps.length === 1 ? '' : 's'} ·{' '}
+              {everyInterval(m.effective_check_interval_seconds)} ·{' '}
               {m.last_checked_at ? `last run ${formatDateTime(m.last_checked_at)}` : 'not run yet'}
             </p>
           ) : m.tcp ? (
             <p className="hint">
-              TCP port {m.url}:{m.tcp.port} ({m.tcp.label}) · every {shortInterval(m.effective_check_interval_seconds)} ·{' '}
+              TCP port {m.url}:{m.tcp.port} ({m.tcp.label}) · {everyInterval(m.effective_check_interval_seconds)} ·{' '}
               {m.tcp.paused_for_plan ? 'Paused: TCP monitors need a paid plan'
                 : m.last_checked_at ? `last checked ${formatDateTime(m.last_checked_at)}` : 'not checked yet'}
             </p>
           ) : dns ? (
             <p className="hint">
-              {dns.record_type} record of {m.url} · {dns.expected ? `must match ${dns.expected}` : 'any answer will do'} · every{' '}
-              {shortInterval(m.effective_check_interval_seconds)} ·{' '}
+              {dns.record_type} record of {m.url} · {dns.expected ? `must match ${dns.expected}` : 'any answer will do'} ·{' '}
+              {everyInterval(m.effective_check_interval_seconds)} ·{' '}
               {m.last_checked_at ? `last checked ${formatDateTime(m.last_checked_at)}` : 'not checked yet'}
             </p>
           ) : (
             <p className="hint">
-              {m.method} {m.url} · every {shortInterval(m.effective_check_interval_seconds)} ·{' '}
+              {m.method} {m.url} · {everyInterval(m.effective_check_interval_seconds)} ·{' '}
               {m.last_checked_at ? `last checked ${formatDateTime(m.last_checked_at)}` : 'not checked yet'}
               {m.slow_threshold_ms != null && ` · slow-response alert over ${m.slow_threshold_ms.toLocaleString()} ms`}
               {m.slow_usual && ' · slow-response alert when slower than usual'}

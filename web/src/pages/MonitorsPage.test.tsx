@@ -145,6 +145,21 @@ describe('MonitorsPage', () => {
     vi.restoreAllMocks()
   })
 
+  it('shows a dash under SSL for a cron job, which has no certificate, like DNS records and ports', async () => {
+    const job = { id: 'm1', name: 'Nightly backup', url: '', type: 'heartbeat', enabled: true, current_status: 'up', effective_check_interval_seconds: 86400, tags: [],
+      heartbeat: { grace_seconds: 900, last_ping_at: null } }
+    const usage = { plan: { code: 'free', name: 'Free', max_monitors: 5, minimum_check_interval_seconds: 300, history_retention_days: 7 }, monitors_used: 1, monitor_limit: 5 }
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      const body = url.includes('/monitors?') ? { monitors: [job], total: 1 } : url.includes('/tags') ? { tags: [] } : url.includes('/usage') ? { usage } : null
+      return Promise.resolve(new Response(JSON.stringify(body ?? { error: { code: 'NOT_FOUND', message: 'x' } }),
+        { status: body ? 200 : 404, headers: { 'Content-Type': 'application/json' } }))
+    }))
+    render(<MemoryRouter><AuthProvider><MonitorsPage /></AuthProvider></MemoryRouter>)
+    const row = (await screen.findByRole('link', { name: 'Nightly backup' })).closest('tr')!
+    expect(row).not.toHaveTextContent('No SSL')
+    expect(row.querySelector('td[title]')).toHaveAttribute('title', 'A ping is expected every day')
+  })
+
   function renderEmpty() {
     vi.stubGlobal('fetch', vi.fn((url: string) => {
       const body = url.includes('/monitors?') ? { monitors: [], total: 0 } : url.includes('/tags') ? { tags: [] } : null

@@ -51,6 +51,13 @@ function renderPage(list: unknown[], o: { role?: 'owner' | 'member'; pages?: unk
 }
 
 describe('IncidentsPage', () => {
+  it('leads from an incident to its monitor’s page, not to the form that edits it', async () => {
+    renderPage([incident({})])
+    expect(await screen.findByRole('link', { name: 'Client Site' })).toHaveAttribute('href', '/monitors/m1')
+    // Cron jobs, DNS records and ports have incidents too.
+    expect(screen.getByRole('columnheader', { name: 'Monitor' })).toBeInTheDocument()
+  })
+
   it('shows other outages that share a cause, grouped by what they share', async () => {
     const related = [
       { key: 'ip:203.0.113.7', kind: 'server', shared: 'On the same server (203.0.113.7)', incidents: [
@@ -62,7 +69,7 @@ describe('IncidentsPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: '2 related' }))
     const section = await screen.findByRole('region', { name: 'Related outages' })
     expect(within(section).getByRole('heading', { name: 'On the same server (203.0.113.7)' })).toBeInTheDocument()
-    expect(within(section).getByRole('link', { name: 'Blog' })).toHaveAttribute('href', '/monitors/m2/edit')
+    expect(within(section).getByRole('link', { name: 'Blog' })).toHaveAttribute('href', '/monitors/m2')
     expect(within(section).getByRole('heading', { name: 'Also timing out' })).toBeInTheDocument()
     expect(calls.some((c) => c.url.endsWith('/incidents/i1/related'))).toBe(true)
   })
