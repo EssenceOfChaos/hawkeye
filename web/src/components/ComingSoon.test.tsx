@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -151,30 +151,71 @@ function mountPage(path: string) {
 }
 
 describe('waitlist links', () => {
+  const invalid = () => json(400, { error: { code: 'INVALID_TOKEN', message: 'x' } })
+  const ok = () => Promise.resolve(new Response(null, { status: 204 }))
+  const heading = (name: string) => screen.findByRole('heading', { level: 1, name })
+  /** The server can't be reached the first time, then answers with `then`. */
+  const offlineOnce = (then: () => Promise<Response>) => {
+    let first = true
+    return () => {
+      if (!first) return then()
+      first = false
+      return Promise.reject(new TypeError('offline'))
+    }
+  }
+
   it('confirms only when the button is pressed, never just by opening the link', async () => {
     const posts = stub({ reply: () => json(200, { feature: 'multi-step API checks' }) })
     mountPage('/waitlist/confirm?token=TOKEN1')
-    const button = await screen.findByRole('button', { name: 'Confirm' })
+    const button = await screen.findByRole('button', { name: 'Yes, email me' })
     expect(posts).toEqual([])
     await userEvent.click(button)
-    expect(await screen.findByText(/You’re on the list for multi-step API checks/)).toBeInTheDocument()
+    expect(await heading('You’re on the list')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('We’ll email you once, when HawkEye launches multi-step API checks.')
     expect(posts).toEqual([{ url: expect.stringContaining('/waitlist/confirm'), body: { token: 'TOKEN1' } }])
   })
 
-  it('says when a confirmation link has expired', async () => {
-    stub({ reply: () => json(400, { error: { code: 'INVALID_TOKEN', message: 'x' } }) })
+  it('explains a dead confirmation link, including to someone who has already confirmed', async () => {
+    stub({ reply: invalid })
     mountPage('/waitlist/confirm?token=OLD')
-    await userEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('This link is invalid or has expired. Sign up again on the page where you asked to be notified.')
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes, email me' }))
+    expect(await heading('This link doesn’t work')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(/for 48 hours.*Already confirmed\?.*sign up again/)
+  })
+
+  it('explains a reload, which loses the link’s token, on both pages', async () => {
+    stub()
+    mountPage('/waitlist/confirm')
+    expect(await screen.findByRole('alert')).toHaveTextContent(/open the link in the email again/)
+    cleanup()
+    mountPage('/waitlist/leave')
+    expect(await screen.findByRole('alert')).toHaveTextContent(/open the link in the email again/)
+    expect(screen.getByRole('link', { name: 'Contact us' })).toHaveAttribute('href', '/contact')
   })
 
   it('removes an address only when the button is pressed', async () => {
-    const posts = stub({ reply: () => Promise.resolve(new Response(null, { status: 204 })) })
+    const posts = stub({ reply: ok })
     mountPage('/waitlist/leave?token=00000000-0000-0000-0000-000000000001')
     const button = await screen.findByRole('button', { name: 'Take me off the list' })
     expect(posts).toEqual([])
     await userEvent.click(button)
-    expect(await screen.findByText(/This address is off the list/)).toBeInTheDocument()
+    expect(await heading('You’re off the list')).toBeInTheDocument()
     expect(posts[0].body).toEqual({ token: '00000000-0000-0000-0000-000000000001' })
+  })
+
+  it('keeps the button when the server could not be reached, rather than calling the link bad', async () => {
+    stub({ reply: offlineOnce(() => json(200, { feature: 'x' })) })
+    mountPage('/waitlist/confirm?token=T')
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes, email me' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server. Try again.')
+    await userEvent.click(screen.getByRole('button', { name: 'Yes, email me' }))
+    expect(await heading('You’re on the list')).toBeInTheDocument()
+    cleanup()
+    stub({ reply: offlineOnce(ok) })
+    mountPage('/waitlist/leave?token=T')
+    await userEvent.click(await screen.findByRole('button', { name: 'Take me off the list' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server. Try again.')
+    await userEvent.click(screen.getByRole('button', { name: 'Take me off the list' }))
+    expect(await heading('You’re off the list')).toBeInTheDocument()
   })
 })
