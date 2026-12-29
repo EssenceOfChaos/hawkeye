@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Crop and compress the captured screens into web/src/assets/brand/screens/*.webp.
 
-    python3 scripts/screenshots/process.py <dir with dashboard.png, incidents.png, alert-outage.png> [name ...]
+    python3 scripts/screenshots/process.py <dir with dashboard.png, incidents.png, their -phone.png versions and alert-outage.png> [name ...]
 
 With names (such as dashboard), only those images are made.
 
@@ -21,6 +21,9 @@ out.mkdir(parents=True, exist_ok=True)
 JOBS = [
     ("dashboard", "dashboard.png", (0, 0, 2560, 2340), 1700),
     ("incidents", "incidents.png", (0, 0, 2560, 912), 1400),
+    # What a phone shows, up to the end of the first four tiles and of the second incident.
+    ("dashboard-phone", "dashboard-phone.png", (0, 0, 780, 1738), 780),
+    ("incidents-phone", "incidents-phone.png", (0, 0, 780, 1558), 780),
     ("alert-email", "alert-outage.png", (0, 0, 1280, 1460), 960),
 ]
 only = sys.argv[2:]

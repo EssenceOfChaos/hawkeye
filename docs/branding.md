@@ -58,17 +58,17 @@ with ChatGPT and then cut out, cropped and resized outside the repository. **The
 The old blue icons, `alert-bell.png`, `cloud-security.png`, `website-magnifier.png` and `dashboard-laptop.png` were removed. So was the drawn laptop that replaced it: the heroes of the home page and
 `/monitoring` show a sample incident instead (`components/SampleIncident.tsx`), which is text, so it stays sharp at any size.
 
-**Screenshots** (the landing page's "See it in action" section: `web/src/assets/brand/screens/{dashboard,incidents,alert-email}.webp`) are real captures of the app with
+**Screenshots** (the landing page's "See it in action" section: `web/src/assets/brand/screens/{dashboard,incidents,alert-email}.webp`, and `dashboard-phone.webp` and `incidents-phone.webp` for phones) are real captures of the app with
 **sample data**, so they stay honest. To regenerate after the UI or the emails change (all local, nothing near production):
 1. Start a throwaway Postgres, run the migrations, start the API (`go run ./cmd/api`) and the web dev server (`npm run dev`), **without the worker**.
 2. Register `owner@example.com` / `correct-horse-battery-sample` in the app, then seed it: `psql ... -v org=<that organization's id> -f scripts/screenshots/seed.sql`
    (five fictional monitors on example.com, 24 hours of one-minute checks, one 14-minute outage that was confirmed and recovered, a few older incidents, two domains; it can be re-run).
 3. `node scripts/screenshots/capture.mjs <dir>` (needs `playwright-core` and Google Chrome; `BASE`, `PASSWORD` and `BROWSER` change the address, the password and the
-   browser) signs in through the real login page and captures the dashboard and the incidents list at 2x.
+   browser) signs in through the real login page and captures the dashboard and the incidents list at 2x, on a desktop and on a phone.
 4. The alert email comes from the real renderer: `ALERT_PREVIEW_DIR=<dir> ALERT_PREVIEW_BASE=https://hawkeye.observer go test ./internal/notifications -run TestWriteAlertPreview`,
    then screenshot `alert-outage.html` at 640 px wide, 2x (serve `web/public/email/hawkeye-logo.png` for its logo so the image never depends on what is deployed).
-5. `python3 scripts/screenshots/process.py <dir>` crops and compresses them into the `screens/` folder (about 220 KB in total).
-   Add names to make only some, such as `dashboard`. The alt texts quote numbers from the pictures (99.8% uptime, 26 days): update them if those change.
+5. `python3 scripts/screenshots/process.py <dir>` crops and compresses them into the `screens/` folder (about 210 KB for each visitor, on a desktop or a phone).
+   Add names to make only some, such as `dashboard`. The alt texts quote numbers from the pictures (99.8% uptime, 26 days): update them if those change, and keep them true of both the desktop and the phone picture.
 Every image's alt text says "sample data"; keep that if you change them.
 
 The in-app wordmark is HTML text with a
