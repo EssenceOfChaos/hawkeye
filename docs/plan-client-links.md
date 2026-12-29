@@ -124,7 +124,9 @@ A new public route (`web/src/App.tsx`, `deploy/Caddyfile` `@app`, a `seo.ts` ent
 - **Branding:** on plans with branded reports (Agency), the organization's report branding (`internal/branding`: its display name and logo, the
   same as on its PDF reports), and no "Powered by HawkEye". Otherwise the standard HawkEye look with the organization's name. One brand for
   everything an agency sends a client, set once in the app.
-- A row per monitor (state, kind, uptime numbers, daily bars); incidents below; reports at the end. A phone-width layout.
+- One line at the top names what is down, then *Happening now* shows the open incidents with the agency's updates. A row per monitor follows, the ones
+  that are down first (state, kind, uptime numbers, daily bars), then past incidents, and reports at the end. A phone-width layout.
+- No links to places on the page (`#incidents`): the fragment is the token, and such a link would replace it.
 - A short line at the bottom: "This page is private. Anyone with its address can see it; ask <organization name> if it should be replaced."
 
 ### Managing links

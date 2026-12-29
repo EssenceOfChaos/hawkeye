@@ -1442,10 +1442,11 @@ export function ClientLinksDocs() {
 
       <h2 id="what">What your client sees</h2>
       <ul>
+        <li>At the top, whether everything is up. If something is down, the page names it and shows the updates you post, before anything else.</li>
         <li>Each monitor’s name, what kind of check it is, and whether it is up, down, paused or in scheduled maintenance.</li>
         <li>Uptime over the last 24 hours, 7, 30 and 90 days (as far as your plan keeps history), with a bar for each day.</li>
         <li>The average response time over the last 30 days, or run time for scheduled jobs.</li>
-        <li>Incidents, with when they started and ended, and the updates you post on them.</li>
+        <li>Past incidents, with when they started and ended, and the updates you posted on them.</li>
         <li>
           <strong>Monthly reports</strong> (on by default): each monitor’s PDF report for the last three months, with your name and logo on Agency.
         </li>
