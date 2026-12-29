@@ -18,6 +18,7 @@ import { RangePicker } from '../components/RangePicker'
 import { ResponseChart } from '../components/ResponseChart'
 import { TimingBar } from '../components/TimingBar'
 import { FailureSnapshot } from '../components/FailureSnapshot'
+import { StackedTable } from '../components/StackedTable'
 import { StatusBadge } from '../components/StatusBadge'
 import { AvgResponseTile, StatTile, UptimeHero } from '../components/Uptime'
 import { WorkflowRun } from '../components/WorkflowRun'
@@ -321,26 +322,24 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
                 {(locations.data.regions.length > 1) && 'The monitor counts as offline only when most locations agree.'}
                 {ownLocations && <> <Link to="/private-locations">Manage private locations</Link></>}
               </p>
-              <div className="table-wrap">
-                <table>
-                  <caption className="sr-only">How each location currently sees this monitor</caption>
-                  <thead>
-                    <tr><th>Location</th><th>Status</th><th>Last checked</th><th>Latest problem</th></tr>
-                  </thead>
-                  <tbody>
-                    {locations.data.regions.map((r) => (
-                      <tr key={r.region}>
-                        <td><LocationName name={r.name} country={r.country} /></td>
-                        <td>
-                          <LocationBadge r={r} />
-                        </td>
-                        <td>{r.last_checked_at ? formatDateTime(r.last_checked_at) : '—'}</td>
-                        <td>{r.status === 'down' ? r.last_error ?? '' : ''}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <StackedTable>
+                <caption className="sr-only">How each location currently sees this monitor</caption>
+                <thead>
+                  <tr><th>Location</th><th>Status</th><th>Last checked</th><th>Latest problem</th></tr>
+                </thead>
+                <tbody>
+                  {locations.data.regions.map((r) => (
+                    <tr key={r.region}>
+                      <td><LocationName name={r.name} country={r.country} /></td>
+                      <td>
+                        <LocationBadge r={r} />
+                      </td>
+                      <td>{r.last_checked_at ? formatDateTime(r.last_checked_at) : '—'}</td>
+                      <td>{r.status === 'down' ? r.last_error ?? '' : ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </StackedTable>
             </section>
           )}
 
@@ -357,48 +356,46 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
             {hb && <p className="hint">Each ping and each missed run, which is what the uptime above is calculated from.</p>}
             {results.data?.results.length === 0 && <p>No {hb ? 'pings' : 'checks'} in this period yet.</p>}
             {results.data && results.data.results.length > 0 && (
-              <div className="table-wrap">
-                <table className="history-table">
-                  <caption className="sr-only">Individual checks, newest first</caption>
-                  <thead>
-                    <tr><th>When</th>{several && <th>Location</th>}<th>Result</th>{!hb && <>{!dns && <th className="num">HTTP</th>}<th className="num">{dns ? 'Lookup' : 'Response'}</th></>}{timed && <th className="num">Run time</th>}<th>Details</th></tr>
-                  </thead>
-                  <tbody>
-                    {results.data.results.map((r) => (
-                      <tr key={r.id}>
-                        <td className="nowrap"><time dateTime={r.checked_at} title={formatDateTime(r.checked_at)}>{formatShortDateTime(r.checked_at)}</time></td>
-                        {several && <td className="nowrap">{(() => {
-                          const loc = locations.data?.regions.find((x) => x.region === r.region)
-                          return <LocationName name={loc?.name ?? r.region} country={loc?.country} />
-                        })()}</td>}
-                        <td>
-                          {r.success
-                            ? <span className="badge up"><span aria-hidden="true">✔</span> {hb ? 'Ping' : 'Success'}</span>
-                            : <span className="badge down"><span aria-hidden="true">✖</span> {hb ? (r.error_category === 'missed_ping' ? 'Missed' : r.error_category === 'run_too_long' ? 'Too long' : 'Failed') : 'Failed'}</span>}
-                          {r.recheck && <div className="hint" title="Checked again right after a failure or a recovery. Not counted in uptime.">Re-check</div>}
-                        </td>
-                        {!hb && (
-                          <>
-                            {!dns && <td className="num">{r.http_status_code ?? '—'}</td>}
-                            <td className="num">{formatMs(r.response_time_ms)}</td>
-                          </>
+              <StackedTable className="history-table">
+                <caption className="sr-only">Individual checks, newest first</caption>
+                <thead>
+                  <tr><th>When</th>{several && <th>Location</th>}<th>Result</th>{!hb && <>{!dns && <th className="num">HTTP</th>}<th className="num">{dns ? 'Lookup' : 'Response'}</th></>}{timed && <th className="num">Run time</th>}<th>Details</th></tr>
+                </thead>
+                <tbody>
+                  {results.data.results.map((r) => (
+                    <tr key={r.id}>
+                      <td className="nowrap"><time dateTime={r.checked_at} title={formatDateTime(r.checked_at)}>{formatShortDateTime(r.checked_at)}</time></td>
+                      {several && <td className="nowrap">{(() => {
+                        const loc = locations.data?.regions.find((x) => x.region === r.region)
+                        return <LocationName name={loc?.name ?? r.region} country={loc?.country} />
+                      })()}</td>}
+                      <td className="result">
+                        {r.success
+                          ? <span className="badge up"><span aria-hidden="true">✔</span> {hb ? 'Ping' : 'Success'}</span>
+                          : <span className="badge down"><span aria-hidden="true">✖</span> {hb ? (r.error_category === 'missed_ping' ? 'Missed' : r.error_category === 'run_too_long' ? 'Too long' : 'Failed') : 'Failed'}</span>}
+                        {r.recheck && <div className="hint" title="Checked again right after a failure or a recovery. Not counted in uptime.">Re-check</div>}
+                      </td>
+                      {!hb && (
+                        <>
+                          {!dns && <td className="num">{r.http_status_code ?? '—'}</td>}
+                          <td className="num">{formatMs(r.response_time_ms)}</td>
+                        </>
+                      )}
+                      {timed && <td className="num">{formatRunTime(r.response_time_ms)}</td>}
+                      <td className="details">
+                        {r.error_summary ?? ''}
+                        {r.timings && <div className="hint timings">{timingsLine(r.timings)}</div>}
+                        {r.trace_id && (
+                          <div className="hint">
+                            Trace ID <code className="trace-id">{r.trace_id}</code>
+                            {traceHref(r.trace_url) && <> · <a href={traceHref(r.trace_url)} target="_blank" rel="noopener noreferrer">Open trace</a></>}
+                          </div>
                         )}
-                        {timed && <td className="num">{formatRunTime(r.response_time_ms)}</td>}
-                        <td>
-                          {r.error_summary ?? ''}
-                          {r.timings && <div className="hint timings">{timingsLine(r.timings)}</div>}
-                          {r.trace_id && (
-                            <div className="hint">
-                              Trace ID <code className="trace-id">{r.trace_id}</code>
-                              {traceHref(r.trace_url) && <> · <a href={traceHref(r.trace_url)} target="_blank" rel="noopener noreferrer">Open trace</a></>}
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </StackedTable>
             )}
             {results.data && results.data.total > PAGE && (
               <nav className="row" aria-label="Check history pagination">

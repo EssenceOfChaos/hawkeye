@@ -5,6 +5,7 @@ import { DURATION_UNITS, durationUnitFor, formatDateTime, formatRunTime, formatS
 import { pingExamples } from '../pingExamples'
 import { Alert } from './Alert'
 import { CopyField } from './BadgeCard'
+import { StackedTable } from './StackedTable'
 import { useConfirm } from './useConfirm'
 
 /** A number and a unit (minutes, hours or days), reported to the parent in seconds. */
@@ -115,35 +116,33 @@ export function PingLog({ monitorID, refresh }: { monitorID: string; refresh: nu
       {error && <Alert>{error}</Alert>}
       {pings?.length === 0 && <p>No pings yet.</p>}
       {pings && pings.length > 0 && (
-        <div className="table-wrap">
-          <table>
-            <caption className="sr-only">The latest pings from this job, newest first</caption>
-            <thead>
-              <tr><th>When</th><th>Result</th><th>From</th><th>Output</th></tr>
-            </thead>
-            <tbody>
-              {pings.map((p) => (
-                <tr key={p.id}>
-                  <td className="nowrap"><time dateTime={p.received_at} title={formatDateTime(p.received_at)}>{formatShortDateTime(p.received_at)}</time></td>
-                  <td>
-                    {p.kind === 'start'
-                      ? <span className="badge"><span aria-hidden="true">▶</span> Started</span>
-                      : p.kind === 'success'
-                        ? <span className="badge up"><span aria-hidden="true">✔</span> Success</span>
-                        : <span className="badge down"><span aria-hidden="true">✖</span> Failure{p.exit_status != null && ` (exit ${p.exit_status})`}</span>}
-                    {p.run_ms != null && <div className="hint">Ran for {formatRunTime(p.run_ms)}</div>}
-                    {p.ignored && <div className="hint">Paused: not counted</div>}
-                  </td>
-                  <td>
-                    <span className="mono">{p.source_ip}</span>
-                    <div className="hint">{p.method}{p.user_agent ? ` · ${p.user_agent}` : ''}</div>
-                  </td>
-                  <td>{p.body ? <pre className="ping-body">{p.body}</pre> : ''}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <StackedTable>
+          <caption className="sr-only">The latest pings from this job, newest first</caption>
+          <thead>
+            <tr><th>When</th><th>Result</th><th>From</th><th>Output</th></tr>
+          </thead>
+          <tbody>
+            {pings.map((p) => (
+              <tr key={p.id}>
+                <td className="nowrap"><time dateTime={p.received_at} title={formatDateTime(p.received_at)}>{formatShortDateTime(p.received_at)}</time></td>
+                <td>
+                  {p.kind === 'start'
+                    ? <span className="badge"><span aria-hidden="true">▶</span> Started</span>
+                    : p.kind === 'success'
+                      ? <span className="badge up"><span aria-hidden="true">✔</span> Success</span>
+                      : <span className="badge down"><span aria-hidden="true">✖</span> Failure{p.exit_status != null && ` (exit ${p.exit_status})`}</span>}
+                  {p.run_ms != null && <div className="hint">Ran for {formatRunTime(p.run_ms)}</div>}
+                  {p.ignored && <div className="hint">Paused: not counted</div>}
+                </td>
+                <td>
+                  <span className="mono">{p.source_ip}</span>
+                  <div className="hint">{p.method}{p.user_agent ? ` · ${p.user_agent}` : ''}</div>
+                </td>
+                <td>{p.body ? <pre className="ping-body">{p.body}</pre> : ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        </StackedTable>
       )}
     </section>
   )

@@ -204,6 +204,15 @@ td.actions > * { margin: 0 .4rem .25rem 0; }
   .monitor-table.stacked-table > table > thead > tr { display: block; }
   .monitor-table.stacked-table > table > thead > tr > th:not(.select-col) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .monitor-table.stacked-table > table > thead > tr > th.select-col { display: flex; align-items: center; gap: .6rem; width: auto; padding: 0 .9rem .6rem; border: 0; letter-spacing: 0; text-transform: none; }
+  /* A page of checks is 25 cards, so each is short: when and the result on the first line, the numbers in a row under them, then any details. */
+  .history-table.stacked-table > table > tbody > tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .6rem; margin-bottom: .5rem; padding: .6rem .8rem; }
+  .history-table.stacked-table > table > tbody > tr > td[data-label]:not([data-title]) { order: 2; padding: 0; min-height: 0; }
+  .history-table.stacked-table > table > tbody > tr > td[data-label]:not([data-title])::before { float: none; width: auto; margin: 0 .35rem 0 0; }
+  .history-table.stacked-table > table > tbody > tr > td[data-title] { flex: 1 0 auto; padding: 0; font-size: .9rem; }
+  .history-table.stacked-table > table > tbody > tr::after { content: ""; order: 1; flex-basis: 100%; } /* the numbers start a new line */
+  .history-table.stacked-table > table > tbody > tr > td.result[data-label]:not([data-title]) { order: 1; text-align: right; }
+  .history-table.stacked-table > table > tbody > tr > td.result::before, .history-table.stacked-table > table > tbody > tr > td.details::before { display: none; }
+  .history-table.stacked-table > table > tbody > tr > td.details[data-label]:not([data-title]) { order: 3; flex-basis: 100%; }
   .select-all-text { display: inline; font-size: .9rem; }
 }
 .ongoing-list { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .25rem; }
