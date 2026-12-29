@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -118,8 +118,11 @@ describe('AcceptInvitePage', () => {
     expect(await screen.findByText(/Verify your email address first/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Accept invitation' })).not.toBeInTheDocument() // the server would refuse it
     m.account.verified = true // in the tab the emailed link opened
-    window.dispatchEvent(new Event('focus'))
-    expect(await screen.findByRole('button', { name: 'Accept invitation' })).toBeEnabled()
+    // The page starts listening just after its text appears, so an event sent once can arrive too early and be missed.
+    await waitFor(() => {
+      window.dispatchEvent(new Event('focus'))
+      expect(screen.getByRole('button', { name: 'Accept invitation' })).toBeEnabled()
+    })
   })
 
   it('can be told that the address is verified, for someone who did it on another device', async () => {
