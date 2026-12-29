@@ -64,6 +64,21 @@ describe('MonitorDetailPage, offline', () => {
   })
 })
 
+describe('MonitorDetailPage, tables on a phone', () => {
+  it('turns the locations and the check history into cards, each value with its column’s name', async () => {
+    const at = '2026-12-15T11:59:00Z'
+    mount(base, [{ id: 'r1', checked_at: at, region: 'ewr', success: true, http_status_code: 200, response_time_ms: 341, error_category: null, error_summary: null }], [
+      { region: 'ewr', name: 'New York', status: 'up', last_checked_at: at, last_error: null },
+      { region: 'fra', name: 'Frankfurt', status: 'down', last_checked_at: at, last_error: 'Timed out' },
+    ])
+    const history = await screen.findByRole('table', { name: 'Individual checks, newest first' })
+    const locations = await screen.findByRole('table', { name: 'How each location currently sees this monitor' })
+    for (const t of [history, locations]) expect(t.parentElement).toHaveClass('stacked-table')
+    expect(within(history).getByRole('cell', { name: '200' })).toHaveAttribute('data-label', 'HTTP')
+    expect(within(locations).getByRole('cell', { name: 'Timed out' })).toHaveAttribute('data-label', 'Latest problem')
+  })
+})
+
 describe('MonitorDetailPage, a job that runs once a day', () => {
   it('opens on 30 days, and asks only for those', async () => {
     const calls = mount({ ...base, type: 'heartbeat', check_interval_seconds: 86400, effective_check_interval_seconds: 86400, heartbeat: { grace_seconds: 900, last_ping_at: null } })

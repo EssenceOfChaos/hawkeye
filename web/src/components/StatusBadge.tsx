@@ -21,9 +21,9 @@ const HEARTBEAT: Partial<Record<Kind, { text: string; tip: string }>> = {
   unknown: { text: 'Waiting for first ping', tip: 'Active · Add the ping to your job; no alerts until the first ping' },
 }
 
-/** A host name can answer perfectly well with the wrong record, so a DNS monitor says what it found rather than online or offline. */
+/** A host name can answer perfectly well with the wrong record, so a DNS monitor that is down is failing rather than offline. */
 const DNS: Partial<Record<Kind, { text: string; tip: string }>> = {
-  up: { text: 'Resolving', tip: 'Active · The record resolves as expected' },
+  up: { text: 'Online', tip: 'Active · The record resolves as expected' },
   down: { text: 'Failing', tip: 'Active · The record is missing or does not match' },
 }
 

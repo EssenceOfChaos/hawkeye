@@ -54,6 +54,7 @@ describe('PingLog', () => {
     expect(time.tagName).toBe('TIME')
     expect(time).toHaveAttribute('title', formatDateTime(at))
     expect(time.closest('td')).toHaveClass('nowrap')
+    expect(screen.getByText('203.0.113.7').closest('td')).toHaveAttribute('data-label', 'From') // a card on phones
   })
 })
 
