@@ -71,15 +71,15 @@ type Service struct {
 
 func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 
-// Next is the milestone the person should be shown now in this organization, or nil. Nothing is shown when they turned the cards off, during an
-// open incident, within Gap of their last card, or for a milestone older than ShowFor. The newest waiting milestone wins, and 30 days gives way to
+// Next is the milestone the person should be shown now in this organization, or nil. Nothing is shown when they turned the cards off, before
+// their address is verified (they get no alerts yet), during an open incident, within Gap of their last card, or for a milestone older than ShowFor. The newest waiting milestone wins, and 30 days gives way to
 // 100 days when both are waiting.
 func (s *Service) Next(ctx context.Context, userID, orgID uuid.UUID, now time.Time) (*Milestone, error) {
 	var m Milestone
 	var detail []byte
 	err := s.pool.QueryRow(ctx, `SELECT ms.id, ms.kind, ms.reached_at, ms.detail
 		FROM milestones ms JOIN users u ON u.id = $2
-		WHERE ms.organization_id = $1 AND u.share_prompts_off_at IS NULL AND ms.reached_at > $3::timestamptz - $4::interval
+		WHERE ms.organization_id = $1 AND u.share_prompts_off_at IS NULL AND u.email_verified_at IS NOT NULL AND ms.reached_at > $3::timestamptz - $4::interval
 		  AND NOT EXISTS (SELECT 1 FROM milestone_views v WHERE v.milestone_id = ms.id AND v.user_id = $2)
 		  AND NOT EXISTS (SELECT 1 FROM milestone_views v WHERE v.user_id = $2 AND v.shown_at > $3::timestamptz - $5::interval)
 		  AND NOT (ms.kind = $6 AND EXISTS (SELECT 1 FROM milestones h WHERE h.organization_id = ms.organization_id AND h.kind = $7))

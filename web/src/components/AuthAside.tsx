@@ -1,6 +1,8 @@
 import type { ComponentType, ReactNode, SVGProps } from 'react'
 import { ArrowRightStartOnRectangleIcon, BellAlertIcon, CalendarDaysIcon, ClockIcon, CommandLineIcon, CreditCardIcon, DevicePhoneMobileIcon, EnvelopeIcon, GlobeAltIcon, KeyIcon, NoSymbolIcon, RectangleStackIcon, UserGroupIcon } from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
+import type { Usage } from '../api'
+import { useApi } from '../hooks'
 import { formatPeriod } from '../format'
 import plans from '../plans.json'
 import { Scout, type ScoutPose } from './Scout'
@@ -81,10 +83,16 @@ export function InviteAside() {
   )
 }
 
+/** After verifying an address. Someone who came through the home page already has monitors: they hear that alerts work now, not to add one. */
 export function VerifiedAside() {
+  const usage = useApi<{ usage: Usage }>('/usage')
+  const monitors = usage.data?.usage.monitors_used ?? 0
+  if (usage.loading) return null
   return (
     <Aside title="What you can do now" pose="check" points={[
-      { icon: GlobeAltIcon, title: 'Watch a website', text: <><Link to="/monitors">Add a monitor</Link>. If the site goes down, we email you at this address.</> },
+      monitors > 0
+        ? { icon: GlobeAltIcon, title: 'Your alerts are on', text: <>If one of your <Link to="/monitors">{monitors === 1 ? 'monitors' : `${monitors} monitors`}</Link> goes down, we email you at this address.</> }
+        : { icon: GlobeAltIcon, title: 'Watch a website', text: <><Link to="/monitors">Add a monitor</Link>. If the site goes down, we email you at this address.</> },
       { icon: BellAlertIcon, title: 'Choose where alerts go', text: <>Add Slack, Teams, Discord and more on the <Link to="/notifications">Alerts page</Link>.</> },
       { icon: UserGroupIcon, title: 'Joining a team?', text: 'Go back to your invitation, or open the link in that email again, and accept it.' },
     ]} />

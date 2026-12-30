@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router'
-import { api, ApiError, type MaintenanceWindow, type Monitor } from '../api'
+import { api, ApiError, type MaintenanceWindow, type Monitor, type Usage } from '../api'
 import { StackedTable } from '../components/StackedTable'
 import { Alert } from '../components/Alert'
 import { useAuth } from '../auth'
@@ -9,6 +9,7 @@ import { PageIcon } from '../components/Brand'
 import { Field } from '../components/Field'
 import { Toggle } from '../components/Toggle'
 import { RecentDeploys } from '../components/RecentDeploys'
+import { useApi } from '../hooks'
 import { useConfirm } from '../components/useConfirm'
 
 const REPEAT_LABEL: Record<MaintenanceWindow['repeat'], string> = { none: 'One time', daily: 'Every day', weekly: 'Every week' }
@@ -41,6 +42,9 @@ export function MaintenancePage() {
   const { confirm, dialog } = useConfirm()
   const { organization } = useAuth()
   const isOwner = organization?.role === 'owner'
+  // The form waits for the plan, so someone whose plan doesn't include windows never fills it in. If the plan can't be read, the server decides.
+  const usage = useApi<{ usage: Usage }>('/usage')
+  const included = usage.data?.usage.plan.maintenance_enabled !== false
 
   const [items, setItems] = useState<MaintenanceWindow[] | null>(null)
   const [monitors, setMonitors] = useState<Monitor[]>([])
@@ -125,7 +129,12 @@ export function MaintenancePage() {
       )}
       {items === null && !error && <p role="status"><span className="d-loading d-loading-spinner d-loading-sm" aria-hidden="true" /> Loading…</p>}
 
-      {items && items.length === 0 && <p className="hint">No maintenance windows yet.</p>}
+      {!included && (
+        <Alert tone="info" role="note">
+          Maintenance windows, and quiet deploys from CI, are included in the Pro and Agency plans. <Link to="/billing">See plans</Link>
+        </Alert>
+      )}
+      {items && items.length === 0 && included && <p className="hint">No maintenance windows yet.</p>}
       {items && items.length > 0 && (
         <StackedTable>
           <caption className="sr-only">Maintenance windows</caption>
@@ -155,7 +164,7 @@ export function MaintenancePage() {
         </StackedTable>
       )}
 
-      {isOwner ? (
+      {!included || usage.loading ? null : isOwner ? (
         <section className="card narrow-left" aria-labelledby="add-h">
           <h2 id="add-h">Schedule a window</h2>
           <form onSubmit={add}>
@@ -199,7 +208,7 @@ export function MaintenancePage() {
         <p className="hint">Only the organization owner can schedule maintenance windows.</p>
       )}
 
-      <RecentDeploys />
+      {included && <RecentDeploys />}
       {dialog}
     </>
   )

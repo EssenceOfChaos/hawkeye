@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type SubmitEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, ApiError, type Usage } from '../api'
+import { useAuth } from '../auth'
 import { Alert } from '../components/Alert'
 import { brand } from '../brand'
 import { PageIcon } from '../components/Brand'
@@ -45,6 +46,7 @@ function target(s: MonitorSuggestion) {
  */
 export function SetupPage() {
   const [params] = useSearchParams()
+  const { user } = useAuth()
   const [domain, setDomain] = useState(params.get('domain') ?? '')
   const [usage, setUsage] = useState<Usage | null>(null)
   const [usageAsked, setUsageAsked] = useState(false)
@@ -183,13 +185,15 @@ export function SetupPage() {
         </section>
       )}
 
-      {addRuns > 0 && <MilestoneCard refresh={addRuns} />}
       {outcomes && (
         <section className="card" aria-labelledby="done-h" role="status">
           <h2 id="done-h">{added.length > 0 ? `Added ${added.length} monitor${added.length === 1 ? '' : 's'}` : 'No monitors were added'}</h2>
           {added.length > 0 && (
             <>
-              <p>HawkEye is running their first checks now.</p>
+              <p>HawkEye is running {added.length === 1 ? 'its first check' : 'their first checks'} now.</p>
+              {user && !user.email_verified_at && (
+                <p><strong>You won’t get alerts about {added.length === 1 ? 'it' : 'them'} until you verify your email address.</strong> Open the link we sent to {user.email}.</p>
+              )}
               <ul className="plain-list">
                 {added.map((o) => <li key={o.id}><span aria-hidden="true">✔</span> <Link to={`/monitors/${o.id}`}>{o.name}</Link></li>)}
               </ul>
@@ -207,6 +211,7 @@ export function SetupPage() {
           <p><Link className="button" to="/monitors">Go to your monitors</Link></p>
         </section>
       )}
+      {addRuns > 0 && <MilestoneCard refresh={addRuns} />}
 
       <p className="hint">
         Scheduled jobs such as backups and reports can’t be seen from outside. <Link to="/monitors/new?type=heartbeat">Add a heartbeat</Link> for each one, and

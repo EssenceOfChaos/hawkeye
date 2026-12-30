@@ -53,13 +53,16 @@ type User struct {
 func (u User) EmailVerified() bool { return u.EmailVerifiedAt != nil }
 
 type Config struct {
-	SessionTTL      time.Duration
-	ResetTokenTTL   time.Duration
-	VerifyTokenTTL  time.Duration
-	AppBaseURL      string
-	Hasher          Hasher
-	TwoFactor       *twofactor.Service // checks codes for accounts that use two-factor sign-in
-	Audit           *audit.Recorder    // the security log (sign-ins, password changes...); nil records nothing
+	SessionTTL     time.Duration
+	ResetTokenTTL  time.Duration
+	VerifyTokenTTL time.Duration
+	AppBaseURL     string
+	Hasher         Hasher
+	TwoFactor      *twofactor.Service // checks codes for accounts that use two-factor sign-in
+	Audit          *audit.Recorder    // the security log (sign-ins, password changes...); nil records nothing
+	// AlertsActivated runs when verifying an address turns on alert destinations (their ids), in the same transaction:
+	// notifications.AnnounceOpenOutages, which this package can't import. nil does nothing.
+	AlertsActivated func(ctx context.Context, tx pgx.Tx, settingIDs []uuid.UUID) error
 	lastSeenRefresh time.Duration
 }
 
@@ -456,7 +459,7 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string, 
 			email_verified_at = COALESCE(email_verified_at, now()) WHERE id = $1 RETURNING id, email`, userID, hash).Scan(&u.ID, &u.Email); err != nil {
 			return err
 		}
-		if err := activateOwnAlertAddress(ctx, tx, userID); err != nil {
+		if err := s.activateOwnAlertAddress(ctx, tx, userID); err != nil {
 			return err
 		}
 		// A reset is how people get back into an account they may have lost control of, so unless they say to keep them it also revokes their
@@ -511,7 +514,7 @@ func (s *Service) VerifyEmail(ctx context.Context, token string) error {
 			Scan(&u.ID, &u.Email); err != nil {
 			return err
 		}
-		return activateOwnAlertAddress(ctx, tx, userID)
+		return s.activateOwnAlertAddress(ctx, tx, userID)
 	})
 	if err != nil {
 		return err
@@ -520,11 +523,19 @@ func (s *Service) VerifyEmail(ctx context.Context, token string) error {
 	return nil
 }
 
-// activateOwnAlertAddress verifies the alert destinations that are the user's own email address.
-func activateOwnAlertAddress(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
-	_, err := tx.Exec(ctx, `UPDATE notification_settings s SET verified_at = now()
-		FROM users u WHERE u.id = $1 AND s.user_id = u.id AND s.destination = u.email AND s.verified_at IS NULL`, userID)
-	return err
+// activateOwnAlertAddress verifies the alert destinations that are the user's own email address, and has any outage already going on announced to
+// them (Config.AlertsActivated).
+func (s *Service) activateOwnAlertAddress(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
+	rows, err := tx.Query(ctx, `UPDATE notification_settings s SET verified_at = now()
+		FROM users u WHERE u.id = $1 AND s.user_id = u.id AND s.destination = u.email AND s.verified_at IS NULL RETURNING s.id`, userID)
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil || len(ids) == 0 || s.cfg.AlertsActivated == nil {
+		return err
+	}
+	return s.cfg.AlertsActivated(ctx, tx, ids)
 }
 
 // ResendVerification issues a fresh verification email (older links are invalidated).

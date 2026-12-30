@@ -129,6 +129,7 @@ func buildApp(t *testing.T, pool *pgxpool.Pool, mail *email.Memory, rateLimit in
 	}
 	svc, err := auth.NewService(pool, mail, log, auth.Config{
 		AppBaseURL: "http://app.test", Hasher: auth.Hasher{Memory: 8, Time: 1, Threads: 1}, TwoFactor: tf, Audit: auditLog,
+		AlertsActivated: notifications.AnnounceOpenOutages,
 	})
 	if err != nil {
 		t.Fatal(err)

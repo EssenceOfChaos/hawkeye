@@ -618,6 +618,11 @@ Provider failures return 502 `BILLING_PROVIDER_ERROR` with a generic message.
 Each owner's own address is a recipient from registration; it starts receiving alerts when the account email is verified.
 Alerts go only to destinations that are **enabled and verified**, and only for the monitors a destination is routed to (see *Alert routing* below).
 
+When an email address becomes verified (the owner's own, with the account; anyone else's, from its confirmation link) the outages still open at that
+moment are alerted to it, as if they had just been confirmed: routing, alert delays and quiet hours apply, and nothing is sent for a monitor that is
+flapping, paused or in maintenance. A recovery goes only to the destinations that were alerted about the outage, so a destination added during an
+outage doesn't hear about its end; the same goes for slow responses, DNS changes and flapping.
+
 | Method & path | Who | Notes |
 |---|---|---|
 | `GET /notification-settings` | any member | `{notification_settings: [{id, user_id, channel, destination, enabled, verified, monitor_scope, tag_ids, created_at}], max, telegram_bot, alert_grouping}`; `telegram_bot` is the @name (without @) of HawkEye's bot when chats can be connected through it, else `""`; `alert_grouping` is whether alerts that arrive together are grouped (default true) |

@@ -276,7 +276,8 @@ a.button.primary, button.primary, .button.primary { background: linear-gradient(
 /* ---- landing page: the same brand theme as the app, plus a stronger glow behind the hero ---- */
 .landing { min-height: 100vh; position: relative; }
 .landing::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 34rem; pointer-events: none; background: radial-gradient(ellipse 55% 70% at 50% 0%, #c18d2530, transparent 70%); }
-.landing > * { position: relative; }
+.landing > *, .public-main > * { position: relative; }
+.public-main { max-width: none; margin: 0; padding: 0; } /* the sections set their own width */
 .landing a:not(.button), .landing .link-button { color: var(--gold); }
 .landing-header, .section, .landing-footer { max-width: var(--page); margin: 0 auto; padding-left: var(--gutter); padding-right: var(--gutter); box-sizing: border-box; }
 .landing-header .button { white-space: nowrap; }
@@ -1502,6 +1503,7 @@ fieldset.body-format legend { padding: 0; font-weight: inherit; } /* outranks fi
 fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
 /* A fieldset is never narrower than its widest content unless told so: without this, the logo picker made the status page editor scroll sideways on a phone. */
 fieldset.field { min-width: 0; }
+fieldset.plain > label + .field { margin-top: 1rem; }
 .field input[type='file'] { max-width: 100%; }
 
 /* 404 page (src/pages/NotFoundPage.tsx). Always dark, whatever the system theme; every class is prefixed nf- so nothing else is affected. */

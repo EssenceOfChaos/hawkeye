@@ -307,3 +307,23 @@ func TestUptimeQualifies(t *testing.T) {
 		}
 	}
 }
+
+// Until someone verifies their address they get no alerts, so asking them to recommend HawkEye can wait.
+func TestNoCardBeforeTheAddressIsVerified(t *testing.T) {
+	pool := testutil.NewPool(t)
+	svc := milestones.NewService(pool)
+	o := org(t, pool, "o")
+	u := member(t, pool, o, "new@example.com")
+	if err := milestones.RecordFirstMonitor(t.Context(), pool, o); err != nil {
+		t.Fatal(err)
+	}
+	for _, verified := range []bool{false, true} {
+		if _, err := pool.Exec(t.Context(), `UPDATE users SET email_verified_at = CASE WHEN $2 THEN now() END WHERE id = $1`, u, verified); err != nil {
+			t.Fatal(err)
+		}
+		m, err := svc.Next(t.Context(), u, o, time.Now())
+		if err != nil || (m != nil) != verified {
+			t.Fatalf("verified %v: milestone %v, error %v", verified, m, err)
+		}
+	}
+}

@@ -16,7 +16,7 @@ const win = (o: Record<string, unknown> = {}) => ({
   status: 'upcoming', next_start: '2026-10-20T02:00:00Z', created_at: '2026-10-01T00:00:00Z', ...o,
 })
 
-function setup(opts: { role?: 'owner' | 'member'; windows: ReturnType<typeof win>[]; onPost?: () => Promise<Response> }) {
+function setup(opts: { role?: 'owner' | 'member'; windows: ReturnType<typeof win>[]; onPost?: () => Promise<Response>; included?: boolean }) {
   document.cookie = 'csrf_token=t; path=/'
   const calls: { m: string; url: string; body?: string }[] = []
   vi.stubGlobal(
@@ -26,6 +26,7 @@ function setup(opts: { role?: 'owner' | 'member'; windows: ReturnType<typeof win
       if (url.includes('/auth/me')) return json(200, { user: { id: 'u', email: 'me@example.com', email_verified_at: '2026-01-01T00:00:00Z' }, organizations: [{ id: 'o', name: 'Org', role: opts.role ?? 'owner' }] })
       if (url.endsWith('/maintenance-windows') && init?.method === 'POST') return opts.onPost?.() ?? json(201, { maintenance_window: win() })
       if (url.includes('/maintenance-windows')) return json(200, { maintenance_windows: opts.windows, max: 50 })
+      if (url.endsWith('/usage')) return json(200, { usage: { plan: { maintenance_enabled: opts.included ?? true } } })
       if (url.includes('/monitors')) return json(200, { monitors: [{ id: 'm1', name: 'Shop' }], total: 1 })
       return json(404, {})
     }),
@@ -59,8 +60,7 @@ describe('MaintenancePage', () => {
 
   it('sends the chosen monitors and a UTC start time', async () => {
     const calls = setup({ windows: [] })
-    await screen.findByText('No maintenance windows yet.')
-    await userEvent.type(screen.getByLabelText('Name'), 'Deploy')
+    await userEvent.type(await screen.findByLabelText('Name'), 'Deploy')
     await userEvent.click(screen.getByLabelText(/All monitors/))
     await userEvent.click(await screen.findByLabelText('Shop'))
     await userEvent.click(screen.getByRole('button', { name: 'Schedule window' }))
@@ -70,13 +70,20 @@ describe('MaintenancePage', () => {
     expect(body.starts_at).toMatch(/Z$/)
   })
 
-  it('points to the plans page when the plan does not include maintenance windows', async () => {
+  it('says up front that the plan does not include them, instead of showing a form that cannot work', async () => {
+    setup({ windows: [win()], included: false })
+    expect(await screen.findByText(/included in the Pro and Agency plans/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/billing')
+    expect(screen.queryByRole('button', { name: 'Schedule window' })).not.toBeInTheDocument()
+    expect(screen.getByText('Database upgrade')).toBeInTheDocument() // windows made before a downgrade keep working, so they stay listed
+  })
+
+  it('points to the plans page if the server refuses a window for the plan', async () => {
     setup({
       windows: [],
       onPost: () => json(403, { error: { code: 'PLAN_LIMIT_REACHED', message: 'Maintenance windows are not included in your Free plan.', details: {} } }),
     })
-    await screen.findByText('No maintenance windows yet.')
-    await userEvent.type(screen.getByLabelText('Name'), 'Deploy')
+    await userEvent.type(await screen.findByLabelText('Name'), 'Deploy')
     await userEvent.click(screen.getByRole('button', { name: 'Schedule window' }))
     expect(await screen.findByText(/not included in your Free plan/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/billing')

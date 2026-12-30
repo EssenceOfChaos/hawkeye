@@ -30,7 +30,7 @@ export function DomainsPanel({ domains, tracked }: { domains: DomainAlert[]; tra
         <Link to="/domains">All domains</Link>
       </div>
       {domains.length === 0 ? (
-        <p>All {tracked} tracked domain{tracked === 1 ? '' : 's'} {tracked === 1 ? 'has' : 'have'} more than 30 days left. 🌐</p>
+        <p>{tracked === 1 ? 'Your domain has' : `All ${tracked} tracked domains have`} more than 30 days left. 🌐</p>
       ) : (
         <ul className="plain-list cert-list">
           {domains.map((d) => {

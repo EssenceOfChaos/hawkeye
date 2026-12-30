@@ -152,6 +152,8 @@ describe('DomainsPanel', () => {
   it('reassures when nothing expires within 30 days', () => {
     wrap(<DomainsPanel domains={[]} tracked={3} />)
     expect(screen.getByText(/All 3 tracked domains have more than 30 days left/)).toBeInTheDocument()
+    wrap(<DomainsPanel domains={[]} tracked={1} />)
+    expect(screen.getByText(/Your domain has more than 30 days left/)).toBeInTheDocument()
   })
 
   it('lists domains that expire soon or already have', () => {

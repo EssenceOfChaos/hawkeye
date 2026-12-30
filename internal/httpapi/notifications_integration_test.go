@@ -45,6 +45,34 @@ func TestOwnerAddressIsTheDefaultRecipientAndActivatesOnVerification(t *testing.
 	}
 }
 
+// A site that goes down before its owner verifies their address alerts nobody, so verifying it (or confirming an added address) says what is down.
+func TestVerifyingAnAddressAnnouncesOpenOutages(t *testing.T) {
+	e := newEnv(t, 1000)
+	c, _ := e.register(t, "owner@example.com")
+	r := c.call("POST", "/api/v1/monitors", map[string]string{"name": "Shop", "url": "https://shop.example.com"})
+	if r.Status != 201 {
+		t.Fatalf("create: %d %v", r.Status, r.Body)
+	}
+	seedIncident(t, e, r.Body["monitor"].(map[string]any)["id"].(string), 5*time.Minute, true)
+	told := func(addr string) int {
+		return e.countRows(t, `SELECT count(*) FROM notification_deliveries d JOIN notification_settings s ON s.id = d.notification_setting_id
+			WHERE d.event_type = 'outage' AND s.destination = '`+addr+`'`)
+	}
+	e.verify(t, c, "owner@example.com")
+	if n := told("owner@example.com"); n != 1 {
+		t.Fatalf("verified owner has %d outage alerts, want 1", n)
+	}
+	if r := c.call("POST", "/api/v1/notification-settings", map[string]string{"destination": "client@example.com"}); r.Status != 201 {
+		t.Fatalf("add recipient: %d", r.Status)
+	}
+	if r := e.newClient(t).call("POST", "/api/v1/notification-settings/confirm", map[string]string{"token": e.lastToken(t, "client@example.com", "Confirm")}); r.Status != 204 {
+		t.Fatalf("confirm: %d", r.Status)
+	}
+	if n := told("client@example.com"); n != 1 {
+		t.Fatalf("confirmed recipient has %d outage alerts, want 1", n)
+	}
+}
+
 func TestAddingRecipientRequiresVerifiedEmail(t *testing.T) {
 	e := newEnv(t, 1000)
 	c, _ := e.register(t, "owner@example.com")

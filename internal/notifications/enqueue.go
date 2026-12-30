@@ -45,14 +45,14 @@ func hold(at time.Time) *time.Time {
 // worker, can never create a second notification for the same event and destination. `at` is the earliest time it may be sent (an alert delay or the
 // end of quiet hours); the dispatcher leaves it alone until then.
 
-// Enqueue queues an incident's outage or recovery alert. A recovery is not sent to a destination whose outage alert was held and then canceled because
-// the monitor recovered first: that destination never heard about the outage.
+// Enqueue queues an incident's outage or recovery alert. A recovery goes only to the destinations that were told about the outage: not to one added
+// or verified since, nor to one whose outage alert was held and then canceled because the monitor recovered first.
 func Enqueue(ctx context.Context, tx pgx.Tx, orgID, monitorID, incidentID uuid.UUID, event string, at time.Time) (int, error) {
 	tag, err := tx.Exec(ctx, routedRecipients+`
 		INSERT INTO notification_deliveries (incident_id, notification_setting_id, event_type, next_attempt_at)
 		SELECT $3, r.id, $4, COALESCE($5, now()) FROM recipients r
-		WHERE $4 <> 'recovery' OR NOT EXISTS (SELECT 1 FROM notification_deliveries o WHERE o.incident_id = $3 AND o.notification_setting_id = r.id
-			AND o.event_type = 'outage' AND o.suppressed = 'ended_while_held')
+		WHERE $4 <> 'recovery' OR EXISTS (SELECT 1 FROM notification_deliveries o WHERE o.incident_id = $3 AND o.notification_setting_id = r.id
+			AND o.event_type = 'outage' AND o.suppressed IS NULL)
 		ON CONFLICT (incident_id, notification_setting_id, event_type) WHERE incident_id IS NOT NULL DO NOTHING`,
 		orgID, monitorID, incidentID, event, hold(at))
 	if err != nil {
@@ -88,14 +88,14 @@ func EnqueueDomain(ctx context.Context, tx pgx.Tx, orgID, domainID uuid.UUID, ex
 	return int(tag.RowsAffected()), nil
 }
 
-// EnqueueSlowdown queues a slow-response alert (EventSlow or EventSlowRecovery). Like a recovery, "back to normal" skips a destination whose slow alert
-// was held and canceled because responses recovered first. It is idempotent per slowdown, recipient and event.
+// EnqueueSlowdown queues a slow-response alert (EventSlow or EventSlowRecovery). Like a recovery, "back to normal" goes only to destinations
+// that were told about the slowdown. It is idempotent per slowdown, recipient and event.
 func EnqueueSlowdown(ctx context.Context, tx pgx.Tx, orgID, monitorID, slowdownID uuid.UUID, event string, at time.Time) (int, error) {
 	tag, err := tx.Exec(ctx, routedRecipients+`
 		INSERT INTO notification_deliveries (slowdown_id, notification_setting_id, event_type, next_attempt_at)
 		SELECT $3, r.id, $4, COALESCE($5, now()) FROM recipients r
-		WHERE $4 <> 'slow_recovery' OR NOT EXISTS (SELECT 1 FROM notification_deliveries o WHERE o.slowdown_id = $3 AND o.notification_setting_id = r.id
-			AND o.event_type = 'slow' AND o.suppressed = 'ended_while_held')
+		WHERE $4 <> 'slow_recovery' OR EXISTS (SELECT 1 FROM notification_deliveries o WHERE o.slowdown_id = $3 AND o.notification_setting_id = r.id
+			AND o.event_type = 'slow' AND o.suppressed IS NULL)
 		ON CONFLICT (slowdown_id, notification_setting_id, event_type) WHERE slowdown_id IS NOT NULL DO NOTHING`,
 		orgID, monitorID, slowdownID, event, hold(at))
 	if err != nil {
@@ -104,14 +104,14 @@ func EnqueueSlowdown(ctx context.Context, tx pgx.Tx, orgID, monitorID, slowdownI
 	return int(tag.RowsAffected()), nil
 }
 
-// EnqueueDNSChange queues a DNS change alert (EventDNSChange or EventDNSChangeClosed). Like a recovery, "closed" skips a destination whose change
-// alert was held (quiet hours) and canceled because the change closed first. It is idempotent per change, recipient and event.
+// EnqueueDNSChange queues a DNS change alert (EventDNSChange or EventDNSChangeClosed). Like a recovery, "closed" goes only to destinations
+// that were told about the change. It is idempotent per change, recipient and event.
 func EnqueueDNSChange(ctx context.Context, tx pgx.Tx, orgID, monitorID, changeID uuid.UUID, event string, at time.Time) (int, error) {
 	tag, err := tx.Exec(ctx, routedRecipients+`
 		INSERT INTO notification_deliveries (dns_change_id, notification_setting_id, event_type, next_attempt_at)
 		SELECT $3, r.id, $4, COALESCE($5, now()) FROM recipients r
-		WHERE $4 <> 'dns_change_closed' OR NOT EXISTS (SELECT 1 FROM notification_deliveries o WHERE o.dns_change_id = $3 AND o.notification_setting_id = r.id
-			AND o.event_type = 'dns_change' AND o.suppressed = 'ended_while_held')
+		WHERE $4 <> 'dns_change_closed' OR EXISTS (SELECT 1 FROM notification_deliveries o WHERE o.dns_change_id = $3 AND o.notification_setting_id = r.id
+			AND o.event_type = 'dns_change' AND o.suppressed IS NULL)
 		ON CONFLICT (dns_change_id, notification_setting_id, event_type) WHERE dns_change_id IS NOT NULL DO NOTHING`,
 		orgID, monitorID, changeID, event, hold(at))
 	if err != nil {
@@ -120,8 +120,8 @@ func EnqueueDNSChange(ctx context.Context, tx pgx.Tx, orgID, monitorID, changeID
 	return int(tag.RowsAffected()), nil
 }
 
-// EnqueueFlap queues a flapping alert (EventFlapping or EventFlappingEnded) for a flap episode. "Ended" skips a destination whose flapping alert
-// was held (quiet hours) and canceled because the episode ended first. It is idempotent per episode, recipient and event.
+// EnqueueFlap queues a flapping alert (EventFlapping or EventFlappingEnded) for a flap episode. "Ended" goes only to destinations
+// that were told about the flapping. It is idempotent per episode, recipient and event.
 func EnqueueFlap(ctx context.Context, tx pgx.Tx, orgID, monitorID, episodeID uuid.UUID, event string, at time.Time) (int, error) {
 	if event == EventFlappingEnded {
 		if err := cancelHeld(ctx, tx, "flap_episode_id", episodeID, EventFlapping); err != nil {
@@ -131,8 +131,8 @@ func EnqueueFlap(ctx context.Context, tx pgx.Tx, orgID, monitorID, episodeID uui
 	tag, err := tx.Exec(ctx, routedRecipients+`
 		INSERT INTO notification_deliveries (flap_episode_id, notification_setting_id, event_type, next_attempt_at)
 		SELECT $3, r.id, $4, COALESCE($5, now()) FROM recipients r
-		WHERE $4 <> 'flapping_ended' OR NOT EXISTS (SELECT 1 FROM notification_deliveries o WHERE o.flap_episode_id = $3 AND o.notification_setting_id = r.id
-			AND o.event_type = 'flapping' AND o.suppressed = 'ended_while_held')
+		WHERE $4 <> 'flapping_ended' OR EXISTS (SELECT 1 FROM notification_deliveries o WHERE o.flap_episode_id = $3 AND o.notification_setting_id = r.id
+			AND o.event_type = 'flapping' AND o.suppressed IS NULL)
 		ON CONFLICT (flap_episode_id, notification_setting_id, event_type) WHERE flap_episode_id IS NOT NULL DO NOTHING`,
 		orgID, monitorID, episodeID, event, hold(at))
 	if err != nil {

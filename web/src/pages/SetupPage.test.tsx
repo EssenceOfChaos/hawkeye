@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AuthContext, type AuthState } from '../auth'
 import { SetupPage, type MonitorSuggestion } from './SetupPage'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -14,7 +15,7 @@ const s = (kind: MonitorSuggestion['kind'], url: string, o: Partial<MonitorSugge
   monitor: kind === 'mail' ? { type: 'dns', name: 'example.com mail (MX)', url, dns_record_type: 'MX' } : { type: 'http', name: url, url }, ...o,
 })
 
-function setup(opts: { suggestions: MonitorSuggestion[] | { status: number; body: unknown }; used?: number; limit?: number; onCreate?: (body: any) => Promise<Response>; at?: string; usageAfter?: Promise<void> }) {
+function setup(opts: { suggestions: MonitorSuggestion[] | { status: number; body: unknown }; used?: number; limit?: number; onCreate?: (body: any) => Promise<Response>; at?: string; usageAfter?: Promise<void>; unverified?: boolean }) {
   document.cookie = 'csrf_token=t; path=/'
   const created: any[] = []
   vi.stubGlobal(
@@ -41,7 +42,9 @@ function setup(opts: { suggestions: MonitorSuggestion[] | { status: number; body
   )
   render(
     <MemoryRouter initialEntries={[opts.at ?? '/monitors/setup']}>
-      <SetupPage />
+      <AuthContext.Provider value={{ user: { id: 'u', email: 'me@example.com', email_verified_at: opts.unverified ? null : '2026-01-01T00:00:00Z' } } as AuthState}>
+        <SetupPage />
+      </AuthContext.Provider>
     </MemoryRouter>,
   )
   return created
@@ -76,7 +79,17 @@ describe('SetupPage', () => {
     ])
     expect(screen.getByRole('link', { name: 'Go to your monitors' })).toHaveAttribute('href', '/monitors')
     // These are the organization's first monitors, so it is invited to share HawkEye.
-    expect(await screen.findByRole('heading', { name: 'Your first monitor is live 🎉' })).toBeInTheDocument()
+    const share = await screen.findByRole('heading', { name: 'Your first monitor is live 🎉' })
+    // What was added comes first; the invitation to share comes after it.
+    expect(screen.getByRole('heading', { name: 'Added 2 monitors' }).compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByText(/won’t get alerts/)).not.toBeInTheDocument()
+  })
+
+  it('says beside the new monitors that alerts wait for a verified address', async () => {
+    setup({ suggestions: [s('website', 'https://example.com/')], unverified: true })
+    await suggest()
+    await userEvent.click(await screen.findByRole('button', { name: 'Add 1 monitor' }))
+    expect((await screen.findByText(/You won’t get alerts about/)).closest('p')).toHaveTextContent('You won’t get alerts about it until you verify your email address. Open the link we sent to me@example.com.')
   })
 
   it('doesn’t invite sharing when the organization already had monitors', async () => {

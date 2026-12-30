@@ -21,7 +21,7 @@ export function GettingStarted() {
       <p>
         <Link to="/register">Sign up free</Link> with your email address, or choose <strong>Continue with Google</strong>,{' '}
         <strong>Continue with GitHub</strong> or <strong>Continue with X</strong>. The Free plan needs no card. With an email address, verify it when the
-        message arrives; Google, GitHub and X have already verified theirs. You can use any of them to sign in later, and add or remove them under <strong>Account</strong> →{' '}
+        message arrives: until you do, HawkEye can’t alert you. If something is already down when you verify it, you get that alert then. Google, GitHub and X have already verified theirs. You can use any of them to sign in later, and add or remove them under <strong>Account</strong> →{' '}
         <strong>Sign-in methods</strong>.
       </p>
       <h2 id="monitor">2. Add a monitor</h2>

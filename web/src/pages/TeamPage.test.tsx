@@ -25,6 +25,7 @@ interface Opts {
   extraOrg?: boolean
   seats?: number
   planName?: string
+  required?: boolean
   members?: unknown[]
   invitations?: unknown[]
   onPost?: (url: string) => Promise<Response> | undefined
@@ -36,7 +37,7 @@ function setup(o: Opts = {}) {
   if (o.role === 'member') window.localStorage.setItem('hawkeye_organization', 'org-1')
   const calls: { m: string; url: string; body?: unknown }[] = []
   const me = o.me ?? { id: 'u-owner', email: 'owner@example.com', verified: true }
-  const orgs = [{ id: 'org-1', name: 'Acme', role: o.role ?? 'owner' }, ...(o.extraOrg ? [{ id: 'org-2', name: 'Mine', role: 'owner' }] : [])]
+  const orgs = [{ id: 'org-1', name: 'Acme', role: o.role ?? 'owner', require_two_factor: o.required }, ...(o.extraOrg ? [{ id: 'org-2', name: 'Mine', role: 'owner' }] : [])]
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init?: RequestInit) => {
@@ -51,6 +52,7 @@ function setup(o: Opts = {}) {
       }
       if (m === 'POST' && url.endsWith('/invitations')) return json(201, { invitation: PENDING })
       if (m === 'POST' || m === 'DELETE') return noContent()
+      if (url.endsWith('/two-factor')) return json(200, { required: o.required ?? false, grace_days: 7, members: [] })
       if (url.endsWith('/members')) return json(200, { members: o.members ?? [OWNER, BOB] })
       if (url.endsWith('/invitations')) return json(200, { invitations: o.invitations ?? [PENDING] })
       if (url.endsWith('/usage')) return json(200, { usage: { plan: { code: 'agency', name: o.planName ?? 'Agency', max_team_members: o.seats ?? 5 }, monitors_used: 0, monitor_limit: 200, over_limit: false, next_plan: null } })
@@ -141,6 +143,18 @@ describe('TeamPage for the owner', () => {
     expect(screen.getByRole('link', { name: 'Upgrade' })).toHaveAttribute('href', '/billing')
     expect(screen.queryByLabelText('Email address')).not.toBeInTheDocument()
   })
+
+  it('offers to require two-factor sign-in only when there is, or can be, a team', async () => {
+    setup({ seats: 1, planName: 'Free', members: [OWNER], invitations: [] })
+    expect(await screen.findByText(/Your Free plan is for one person/)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Require two-factor sign-in' })).not.toBeInTheDocument()
+  })
+
+  it.each([['on a plan with seats', { seats: 5, members: [OWNER] }], ['with members kept after a downgrade', { seats: 1, members: [OWNER, BOB] }], ['when it is already required', { seats: 1, members: [OWNER], required: true }]])(
+    'keeps that setting %s', async (_, o) => {
+      setup({ invitations: [], ...o })
+      expect(await screen.findByRole('heading', { name: 'Require two-factor sign-in' })).toBeInTheDocument()
+    })
 
   it('asks the owner to verify their own address first', async () => {
     setup({ me: { id: 'u-owner', email: 'owner@example.com', verified: false } })

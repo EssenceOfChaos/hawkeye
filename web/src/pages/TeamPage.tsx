@@ -213,7 +213,8 @@ export function TeamPage() {
         </section>
       )}
 
-      {isOwner && orgId && <RequireTwoFactorCard orgID={orgId} />}
+      {/* Not for someone on their own: there is nobody to require it of. Members kept after a downgrade, or a requirement already on, keep it. */}
+      {isOwner && orgId && (!soloPlan || (members?.length ?? 0) > 1 || organization?.require_two_factor) && <RequireTwoFactorCard orgID={orgId} />}
 
       {isOwner && members && members.some((m) => m.role !== 'owner') && (
         <section className="card narrow-left" aria-labelledby="transfer-h">

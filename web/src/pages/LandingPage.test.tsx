@@ -127,6 +127,13 @@ describe('LandingPage', () => {
     expect(screen.getByRole('heading', { name: 'Agency', level: 3 })).toBeInTheDocument()
   })
 
+  it('marks its main content, with the header and footer outside it', async () => {
+    renderLanding(() => json(200, { plans, billing_enabled: false }))
+    const main = await screen.findByRole('main')
+    expect(main).toContainElement(screen.getByRole('heading', { level: 1 }))
+    expect(main).not.toContainElement(screen.getByRole('contentinfo'))
+  })
+
   it('gives each art panel its own background', async () => {
     renderLanding(() => json(200, { plans, billing_enabled: false }))
     await screen.findByRole('heading', { name: 'Just ask.' })

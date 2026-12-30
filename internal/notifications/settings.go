@@ -500,7 +500,10 @@ func (s *Service) Confirm(ctx context.Context, token string) error {
 			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE notification_settings SET verified_at = COALESCE(verified_at, now()) WHERE id = $1`, settingID)
-		return err
+		if err != nil {
+			return err
+		}
+		return AnnounceOpenOutages(ctx, tx, []uuid.UUID{settingID})
 	})
 }
 

@@ -78,6 +78,7 @@ describe('routing', () => {
         return Promise.resolve(new Response(null, { status: 204 }))
       }
       if (url.includes('/auth/me') && !signedIn) return jsonResponse(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })
+      if (url.includes('/usage')) return jsonResponse(200, { usage: { monitors_used: 0 } })
       return jsonResponse(200, { user, organizations: [], providers: [] })
     }))
     document.cookie = 'csrf_token=t; path=/'

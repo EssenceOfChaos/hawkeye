@@ -120,6 +120,8 @@ describe('CertificatesPanel', () => {
   it('says everything is fine when nothing is close, and hides itself when nothing is tracked', () => {
     const { container, rerender } = wrap(<CertificatesPanel tracked={3} certificates={[]} />)
     expect(container).toHaveTextContent('All 3 tracked certificates have more than 30 days left')
+    rerender(<MemoryRouter><CertificatesPanel tracked={1} certificates={[]} /></MemoryRouter>)
+    expect(container).toHaveTextContent('Your certificate has more than 30 days left')
     rerender(<MemoryRouter><CertificatesPanel tracked={0} certificates={[]} /></MemoryRouter>)
     expect(container).toBeEmptyDOMElement()
   })
