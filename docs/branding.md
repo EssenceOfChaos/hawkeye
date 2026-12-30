@@ -48,6 +48,10 @@ with ChatGPT and then cut out, cropped and resized outside the repository. **The
   originals are 1254x1254 transparent PNGs kept by the product owner; each was trimmed to his outline, placed on a 240x240 square with his feet at the
   bottom, given a soft gold glow behind him (email clients can't draw the web's CSS glow, and his navy feathers sink into the navy card without it) and
   saved as full-color PNG with alpha (90 to 96 KB). PNG, not WebP, because Outlook can't show WebP; full color because 256 colors lost the glow.
+- **`hawk-over-earth.webp`, `data-center-horizon.webp`, `data-center-network.webp`** (added 2026-12-29, 1733x907, 100 to 180 KB, from originals of about 2 MB):
+  backgrounds that vary the public pages. The hawk above the Earth is on About and Pricing, the servers with a heartbeat line on cron job monitoring and the
+  landing page's root cause panel, and the servers with a monitoring screen on Elixir. The compare pages share the night Earth. Pick one whose left side is dark
+  (the text goes there), and don't show the same one twice on a page.
 - **`monitoring-hawk-eye.webp`, `monitoring-earth-network.webp`:** the /monitoring page's background art (a gold hawk's eye on navy; the night Earth with connection arcs),
   lossy WebP at full width. No text in either. They are photographic gradients, so WebP is a fraction of a PNG's size with no visible banding.
 

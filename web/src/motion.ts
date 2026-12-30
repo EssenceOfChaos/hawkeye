@@ -174,7 +174,7 @@ export function animateShots(group: HTMLElement, add: (cleanup: () => void) => v
 }
 
 /**
- * The landing page's night-Earth panels (LandingShowcases), run inside a scope once the panel scrolls into view: the copy fades up, then the mockup plays
+ * The landing page's art panels (LandingShowcases), run inside a scope once the panel scrolls into view: the copy fades up, then the mockup plays
  * out in order. `[data-step]` marks each part: copy, card (the glass cards), draw (an SVG line drawn from start to end), item (shown one after another),
  * and turn (a chat exchange: its `[data-ask]`, then its `[data-answer]`). The glass cards tilt toward the pointer, and `.live-dot` dots ping while visible. The parts start
  * hidden by `.showcase-armed`, which the caller adds and removes.
