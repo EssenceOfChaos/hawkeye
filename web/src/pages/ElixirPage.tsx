@@ -94,7 +94,7 @@ export function ElixirPage() {
 
       <main>
         <section className="mon-earth hero-bleed about-hero" aria-labelledby="elixir-h1" ref={heroRef}>
-          <img className="mon-earth-bg" ref={artRef} src={brand.art.earth} alt="" width={1774} height={887} decoding="async" />
+          <img className="mon-earth-bg art-servers art-network" ref={artRef} src={brand.art.network} alt="" width={1733} height={907} decoding="async" />
           <div className="mon-earth-copy">
             <p className="eyebrow">For Elixir and Oban</p>
             <h1 id="elixir-h1">Know when an Oban job fails. <span className="gold nowrap">Or never runs.</span></h1>

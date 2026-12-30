@@ -4,12 +4,12 @@ import { brand } from '../brand'
 import { animateShowcase, inScope, prefersReducedMotion } from '../motion'
 
 /**
- * The landing page's two night-Earth panels (the /monitoring page's art): AI root cause analysis and working with AI agents. Full-bleed: the art runs
+ * The landing page's two art panels: AI root cause analysis (over a hall of servers) and working with AI agents (over the night Earth). Full-bleed: the art runs
  * edge to edge and fades into the page at top and bottom; copy on the left and a mockup on the right sit in the page's 70rem column, stacked on phones. Both mockups are sample data, labeled as such, and show only what HawkEye really does: the analysis
  * mirrors what internal/incidentanalysis returns (a category, evidence, the likely cause and a next step; a recent deploy is sent as "minutes
  * before the outage"), and the chat uses the MCP server's real tool names (internal/mcpserver/tools.go).
  */
-function EarthPanel({ id, eyebrow, title, children, art }: { id: string; eyebrow: string; title: ReactNode; children: ReactNode; art: ReactNode }) {
+function ArtPanel({ id, background, eyebrow, title, children, art }: { id: string; background: 'servers' | 'earth'; eyebrow: string; title: ReactNode; children: ReactNode; art: ReactNode }) {
   const ref = useRef<HTMLElement>(null)
   // anime.js (motion.ts): the copy fades up and the mockup plays out once the panel scrolls into view. Skipped with reduced motion, and in tests.
   useLayoutEffect(() => {
@@ -24,7 +24,7 @@ function EarthPanel({ id, eyebrow, title, children, art }: { id: string; eyebrow
   }, [])
   return (
     <section className="showcase" aria-labelledby={id} ref={ref}>
-      <img className="showcase-bg" src={brand.art.earth} alt="" width={1774} height={887} loading="lazy" decoding="async" />
+      <img className={`showcase-bg art-${background}`} src={brand.art[background]} alt="" width={background === 'earth' ? 1774 : 1733} height={background === 'earth' ? 887 : 907} loading="lazy" decoding="async" />
       <div className="showcase-inner">
         <div className="showcase-copy" data-step="copy">
           <p className="showcase-eyebrow">{eyebrow}</p>
@@ -66,8 +66,9 @@ function Sparkline() {
 
 export function RootCauseShowcase() {
   return (
-    <EarthPanel
+    <ArtPanel
       id="rca-h"
+      background="servers"
       eyebrow="AI incident response"
       title={<>Root cause, <span className="gold">not just alerts.</span></>}
       art={
@@ -100,7 +101,7 @@ export function RootCauseShowcase() {
         <strong>first thing to check</strong>.
       </p>
       <p className="showcase-note">On every plan. Labeled as AI analysis that may be wrong. Shown with sample data.</p>
-    </EarthPanel>
+    </ArtPanel>
   )
 }
 
@@ -114,8 +115,9 @@ const CHAT: Turn[] = [
 
 export function AgentShowcase() {
   return (
-    <EarthPanel
+    <ArtPanel
       id="agents-h"
+      background="earth"
       eyebrow="Works with your AI agents"
       title={<>Just <span className="gold">ask.</span></>}
       art={
@@ -154,6 +156,6 @@ export function AgentShowcase() {
         <Link to="/docs/codex">Set up with Codex</Link>
       </p>
       <p className="showcase-note">Shown with sample data.</p>
-    </EarthPanel>
+    </ArtPanel>
   )
 }

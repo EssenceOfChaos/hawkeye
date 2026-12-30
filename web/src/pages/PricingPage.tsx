@@ -94,7 +94,7 @@ export function PricingPage() {
 
       <main>
         <section className="mon-earth hero-bleed about-hero" aria-labelledby="pricing-h1" ref={heroRef}>
-          <img className="mon-earth-bg" ref={artRef} src={brand.art.earth} alt="" width={1774} height={887} decoding="async" />
+          <img className="mon-earth-bg art-hawk" ref={artRef} src={brand.art.hawk} alt="" width={1733} height={907} decoding="async" />
           <div className="mon-earth-copy">
             <h1 id="pricing-h1">Website monitoring pricing, <span className="gold">with a free plan that stays free.</span></h1>
             <p className="scramble-line">

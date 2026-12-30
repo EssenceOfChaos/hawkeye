@@ -127,6 +127,14 @@ describe('LandingPage', () => {
     expect(screen.getByRole('heading', { name: 'Agency', level: 3 })).toBeInTheDocument()
   })
 
+  it('gives each art panel its own background', async () => {
+    renderLanding(() => json(200, { plans, billing_enabled: false }))
+    await screen.findByRole('heading', { name: 'Just ask.' })
+    const art = [...document.querySelectorAll<HTMLImageElement>('.showcase-bg')].map((i) => i.src)
+    expect(art).toHaveLength(2)
+    expect(new Set(art).size).toBe(2)
+  })
+
   it('shows the dashboard once, in “See it in action”', () => {
     renderLanding(() => json(200, { plans: [] }))
     const shots = screen.getAllByRole('img', { name: /HawkEye dashboard/ })

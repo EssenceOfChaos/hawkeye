@@ -1156,7 +1156,7 @@ h1, h2 { letter-spacing: -.02em; line-height: 1.2; }
 .hero-value { letter-spacing: -.04em; }
 
 /* Landing page motion and daisyUI-based pieces */
-/* The landing page's night-Earth panels (LandingShowcases): copy on the left over a dark wash, a glass mockup on the right, stacked on phones. */
+/* The landing page's art panels (LandingShowcases): copy on the left over a dark wash, a glass mockup on the right, stacked on phones. */
 .showcase { position: relative; overflow: hidden; isolation: isolate; width: 100%; margin: 2rem 0; padding: clamp(4rem, 9vw, 7rem) 0;
   min-height: min(44rem, 92vh); display: flex; align-items: center; box-sizing: border-box; }
 .showcase-inner { width: 100%; max-width: var(--page); margin: 0 auto; padding: 0 var(--gutter); box-sizing: border-box; display: grid;
@@ -1754,6 +1754,14 @@ main.auth .auth-aside li p { margin: .15rem 0 0; color: var(--a-muted); font-siz
 .about-hero { padding: 9.75rem 0 5rem; min-height: min(46rem, 92vh); }
 .about-hero .mon-earth-copy { width: 100%; max-width: var(--page); margin: 0 auto; padding: 0 var(--gutter); box-sizing: border-box; }
 .about-hero .mon-earth-bg { object-position: 70% 35%; }
+/* What a narrow or tall panel keeps in view: the hawk at the top right, or the servers along the bottom right. */
+.about-hero .mon-earth-bg.art-hawk { object-position: 88% 0; }
+:is(.about-hero .mon-earth-bg, .showcase-bg).art-servers { object-position: 85% 100%; }
+/* Its screen, in the middle, moves clear of the text, and what is left behind the text fades out. */
+@media (min-width: 52.01rem) {
+  .about-hero .mon-earth-bg.art-network { width: 122%; max-width: none; object-position: 40% 100%;
+    -webkit-mask-image: linear-gradient(90deg, transparent 39%, #000 45%); mask-image: linear-gradient(90deg, transparent 39%, #000 45%); }
+}
 .mon-hero.hero-bleed { padding: 7rem 0 2.5rem; }
 .mon-hero.hero-bleed .mon-hero-inner { max-width: var(--page); margin: 0 auto; padding: 2.5rem var(--gutter) 2rem; box-sizing: border-box; }
 @media (max-width: 52rem) {

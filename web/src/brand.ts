@@ -32,6 +32,9 @@ import screenDashboardPhone from './assets/brand/screens/dashboard-phone.webp'
 import screenIncidents from './assets/brand/screens/incidents.webp'
 import screenIncidentsPhone from './assets/brand/screens/incidents-phone.webp'
 import monitoringEarth from './assets/brand/monitoring-earth-network.webp'
+import hawkOverEarth from './assets/brand/hawk-over-earth.webp'
+import dataCenterHorizon from './assets/brand/data-center-horizon.webp'
+import dataCenterNetwork from './assets/brand/data-center-network.webp'
 import monitoringHawkEye from './assets/brand/monitoring-hawk-eye.webp'
 import audienceFreelancer from './assets/brand/audience-freelancer.png'
 import audienceAgency from './assets/brand/audience-agency.png'
@@ -70,8 +73,11 @@ export const brand = {
    * a thumbs-up with a green check, and five steps of raising his wings.
    */
   scoutMotion: { rest: scoutRest, frames: scoutFrames, count: 11 },
-  /** Background art for the /monitoring page: a gold hawk's eye on navy, and the night Earth with connection arcs. No text in either. */
-  art: { hawkEye: monitoringHawkEye, earth: monitoringEarth },
+  /**
+   * Background art for the full-width panels, none with any text in it: a gold hawk's eye on navy, the night Earth with connection arcs, a hawk above the
+   * Earth, and two halls of servers (one with a heartbeat line, one with a monitoring screen). A page shows each at most once.
+   */
+  art: { hawkEye: monitoringHawkEye, earth: monitoringEarth, hawk: hawkOverEarth, servers: dataCenterHorizon, network: dataCenterNetwork },
   /** Real screens of the app with sample data (scripts/screenshots): the dashboard, the incidents list (each also as a phone shows it) and the alert email. */
   screens: { dashboard: screenDashboard, dashboardPhone: screenDashboardPhone, incidents: screenIncidents, incidentsPhone: screenIncidentsPhone, alertEmail: screenAlertEmail },
   /** Who it is for: one person, a group and a storefront, as free-standing gold-edged glyphs on transparent backgrounds. */

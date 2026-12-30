@@ -101,7 +101,7 @@ export function AboutPage() {
 
       <main>
         <section className="mon-earth hero-bleed about-hero" aria-labelledby="about-h1" ref={heroRef}>
-          <img className="mon-earth-bg" ref={artRef} src={brand.art.earth} alt="" width={1774} height={887} decoding="async" />
+          <img className="mon-earth-bg art-hawk" ref={artRef} src={brand.art.hawk} alt="" width={1733} height={907} decoding="async" />
           <div className="mon-earth-copy">
             <p className="eyebrow">Built by developers. For developers.</p>
             <h1 id="about-h1">Monitoring should be powerful. <span className="gold nowrap">Not complicated.</span></h1>

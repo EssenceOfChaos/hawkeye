@@ -91,7 +91,7 @@ export function CronMonitoringPage() {
 
       <main>
         <section className="mon-earth hero-bleed about-hero" aria-labelledby="cron-h1" ref={heroRef}>
-          <img className="mon-earth-bg" ref={artRef} src={brand.art.earth} alt="" width={1774} height={887} decoding="async" />
+          <img className="mon-earth-bg art-servers" ref={artRef} src={brand.art.servers} alt="" width={1733} height={907} decoding="async" />
           <div className="mon-earth-copy">
             <p className="eyebrow">For cron jobs and scheduled tasks</p>
             <h1 id="cron-h1">Cron job monitoring, <span className="gold nowrap">set up from your code.</span></h1>
