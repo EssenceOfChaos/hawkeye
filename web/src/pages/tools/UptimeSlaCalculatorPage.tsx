@@ -207,7 +207,8 @@ export function UptimeSlaCalculatorPage() {
           </p>
         </details>
         <p>
-          To put a price on an outage, use the <Link to="/tools/downtime-cost-calculator">Downtime Cost Calculator</Link>.
+          To put a price on an outage, use the <Link to="/tools/downtime-cost-calculator">Downtime Cost Calculator</Link>. To see how fast you
+          recover from one, work out your <Link to="/blog/what-is-mttr">MTTR</Link>.
         </p>
       </section>
     </ToolShell>

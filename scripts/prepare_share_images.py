@@ -37,6 +37,7 @@ DEFAULT_OUT = ROOT / "web/public/share"
 # name: (eyebrow, title with <em> for the gold part and <br> for line breaks, subtitle[, title size in px (default 56)])
 IMAGES = {
     "blog": ("Blog", "What Breaks<br><em>Quietly</em>", "Cron jobs, backups and monitoring, and what we learn running HawkEye."),
+    "blog-what-is-mttr": ("Blog", "What Is<br><em>MTTR?</em>", "The four meanings, the formula, and when the average misleads."),
     "blog-error-522": ("Blog", "Error 522:<br><em>How to Fix It</em>", "Connection timed out: four checks that find the cause."),
     "blog-err-too-many-redirects": ("Blog", "ERR_TOO_MANY_<br>REDIRECTS<br><em>How to Fix It</em>", "See the loop with one command, then break it.", 46),
     "blog-crontab-every-5-minutes": ("Blog", "Crontab Every<br><em>5 Minutes</em>", "Lines to copy for every common interval, and a few tricky ones.", 50),

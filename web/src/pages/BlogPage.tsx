@@ -1,12 +1,14 @@
 import { ArrowPathIcon, BookOpenIcon, ClockIcon } from '@heroicons/react/24/outline'
-import { Link } from 'react-router'
-import { BLOG_POSTS } from '../blogPosts'
+import { useEffect, useRef } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { BLOG_POSTS, POST_TAGS, tagPath, tagSlug, type PostTag } from '../blogPosts'
 import { brand } from '../brand'
 import { Reveal } from '../components/Reveal'
 import { SiteFooter } from '../components/SiteFooter'
 import { SiteHeader } from '../components/SiteHeader'
 import { PostCover } from './blog/PostCover'
 import { PostMeta } from './blog/PostMeta'
+import { PostTags } from './blog/PostTags'
 import { PostTitle } from './blog/PostTitle'
 import { useHeroMotion } from './compare/compare'
 
@@ -21,7 +23,17 @@ const NEXT = [
   { icon: BookOpenIcon, title: 'Documentation', to: '/docs', text: 'Set up monitors, alerts and status pages, one step at a time.' },
 ]
 
+const withTag = (tag: PostTag) => BLOG_POSTS.filter((p) => p.tags.includes(tag))
+
 export function BlogPage() {
+  const slug = useSearchParams()[0].get('tag')
+  const tag = POST_TAGS.find((t) => tagSlug(t) === slug)
+  const posts = tag ? withTag(tag) : BLOG_POSTS
+  const postsRef = useRef<HTMLHeadingElement>(null)
+  // A tag on a post opens this page, which may still be loading when the router looks for #posts-h.
+  useEffect(() => {
+    if (window.location.hash === '#posts-h') postsRef.current?.scrollIntoView?.()
+  }, [])
   const { rootRef, heroRef, artRef, scrambleRef } = useHeroMotion(PHRASES)
 
   return (
@@ -56,17 +68,23 @@ export function BlogPage() {
         </section>
 
         <section className="section" aria-labelledby="posts-h">
-          <h2 id="posts-h">Posts</h2>
-          <Reveal>
+          <h2 id="posts-h" ref={postsRef}>Posts</h2>
+          <nav className="tag-filter" aria-label="Posts by tag">
+            <Link to="/blog#posts-h" aria-current={tag ? undefined : 'true'}>All <span>{BLOG_POSTS.length}</span></Link>
+            {POST_TAGS.map((t) => <Link key={t} to={tagPath(t)} aria-current={t === tag ? 'true' : undefined}>{t} <span>{withTag(t).length}</span></Link>)}
+          </nav>
+          <p className="sr-only" role="status">{tag ? `${posts.length} ${posts.length === 1 ? 'post' : 'posts'} tagged ${tag}` : ''}</p>
+          {/* A new list for each tag: Reveal sets up its fade-in only when the number of cards changes. */}
+          <Reveal key={tag}>
             <ul className="post-cards" aria-labelledby="posts-h">
-              {BLOG_POSTS.map((p) => (
+              {posts.map((p) => (
                 <li key={p.path} className="feature post-card" data-reveal>
                   <PostCover path={p.path} />
                   <div>
-                    <p className="post-topic">{p.topic}</p>
                     <h3><Link to={p.path}><PostTitle title={p.title} /></Link></h3>
                     <p>{p.summary}</p>
                     <PostMeta post={p} />
+                    <PostTags post={p} />
                   </div>
                 </li>
               ))}

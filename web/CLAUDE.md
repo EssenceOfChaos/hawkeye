@@ -101,6 +101,7 @@ the contact form's error message got it reported as a soft 404.
 ## The blog
 
 - Posts are listed in `src/blogPosts.ts` (its top comment says what else publishing one needs) with their words in `src/pages/blog/postBodies.tsx` (and `posts.ts` beside it).
+- Tags come from the short list in `src/blogPosts.ts` (`POST_TAGS`) and filter `/blog` (`?tag=`). Reuse one before adding another; a test fails on a tag no post has.
 - Drafts live in `blog-drafts/` at the root, which git ignores: the repository is public, so never commit an unpublished post or put its text in the app.
 - Try a post's commands before publishing them. A draft said `crontab` refuses hour 30; Debian 12 saves it without an error (found 2026-12-28).
 

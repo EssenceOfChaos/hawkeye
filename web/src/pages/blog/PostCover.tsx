@@ -2,6 +2,11 @@ import { ArrowUturnDownIcon, CheckIcon, ClockIcon, XMarkIcon } from '@heroicons/
 import type { ReactNode } from 'react'
 
 const COVERS: Record<string, ReactNode> = {
+  '/blog/what-is-mttr': (
+    <span className="cover-cron cover-sum">
+      {[['120', 'minutes'], ['÷'], ['4', 'outages'], ['='], ['30', 'MTTR']].map(([value, name = '']) => <span key={value}><b>{value}</b>{name}</span>)}
+    </span>
+  ),
   '/blog/error-522': (
     <span className="cover-log">
       <span><i>1</i> browser <CheckIcon /></span>

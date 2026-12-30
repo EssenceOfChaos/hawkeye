@@ -175,6 +175,7 @@ export function AppRoutes() {
       <Route path="/docs/n8n" element={<DocPage path="/docs/n8n" />} />
       <Route path="/docs/deploys" element={<DocPage path="/docs/deploys" />} />
       <Route path="/blog" element={<Lazy><BlogPage /></Lazy>} />
+      <Route path="/blog/what-is-mttr" element={<Lazy><BlogPostPage path="/blog/what-is-mttr" /></Lazy>} />
       <Route path="/blog/error-522" element={<Lazy><BlogPostPage path="/blog/error-522" /></Lazy>} />
       <Route path="/blog/err-too-many-redirects" element={<Lazy><BlogPostPage path="/blog/err-too-many-redirects" /></Lazy>} />
       <Route path="/blog/crontab-every-5-minutes" element={<Lazy><BlogPostPage path="/blog/crontab-every-5-minutes" /></Lazy>} />

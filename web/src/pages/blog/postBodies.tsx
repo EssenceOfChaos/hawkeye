@@ -919,3 +919,141 @@ export function ErrTooManyRedirects() {
     </>
   )
 }
+
+export function WhatIsMttr() {
+  return (
+    <>
+      <p>
+        MTTR is the average time it takes to get something working again after it fails. If your website went down four times last month, for
+        two hours in total, your MTTR was 30 minutes.
+      </p>
+      <p>The formula is simple:</p>
+      <p><strong>MTTR = total downtime ÷ number of outages</strong></p>
+      <p>The confusing part is the letter R. It can stand for four different words, and each one starts or stops the clock somewhere else.</p>
+
+      <h2 id="meanings">The four meanings of MTTR</h2>
+      <Table head={['The R', 'The clock starts', 'The clock stops']} rows={[
+        [<><strong>Recovery</strong></>, 'The service fails', 'People can use it again'],
+        [<><strong>Repair</strong></>, 'Someone starts fixing it', 'The fix is in and working'],
+        [<><strong>Respond</strong></>, 'The first alert goes out', 'People can use it again'],
+        [<><strong>Resolve</strong></>, 'The service fails', 'The cause is fixed too, so it won’t happen again'],
+      ]} />
+      <p>These are the common definitions, but companies don’t all agree. PagerDuty, for example, uses MTTR to mean “resolve.”</p>
+      <p>
+        For a website or an app, <strong>mean time to recovery</strong> is usually the one to use. It measures what your customers felt: how
+        long the service was gone. Whichever you pick, write it down next to the number. A 10-minute repair time and a two-hour resolve time
+        can describe the same outage.
+      </p>
+
+      <h2 id="calculate">How to calculate MTTR</h2>
+      <p>Say a booking site had four outages in a 30-day month:</p>
+      <Table head={['Outage', 'Down for']} rows={[
+        ['1', '6 minutes'],
+        ['2', '9 minutes'],
+        ['3', '12 minutes'],
+        ['4', '93 minutes'],
+        [<><strong>Total</strong></>, <><strong>120 minutes</strong></>],
+      ]} />
+      <p>120 minutes ÷ 4 outages = <strong>an MTTR of 30 minutes</strong>.</p>
+      <p>Three rules keep the number honest:</p>
+      <ul>
+        <li><strong>Start at the failure, not at the first complaint.</strong> If nobody noticed for 40 minutes, those 40 minutes count.</li>
+        <li>
+          <strong>Stop when customers can use it again.</strong> A rollback or a restart counts as recovery, even if you find the real cause
+          next week.
+        </li>
+        <li><strong>Leave out planned maintenance.</strong> You chose that downtime, so it says nothing about how you handle surprises.</li>
+      </ul>
+
+      <h2 id="average">Why the average can mislead you</h2>
+      <p>Look at the example again. No outage lasted anywhere near 30 minutes. Three were short, and one was long enough to drag the average up.</p>
+      <p>
+        Now suppose next month brings three outages, of 8, 10 and 15 minutes. MTTR falls from 30 minutes to 11. It looks as if the team got
+        nearly three times faster, but the only real difference is that nothing big broke.
+      </p>
+      <p>
+        Google’s reliability engineers studied this and concluded that averages like MTTR are
+        “<a href="https://sre.google/resources/practices-and-processes/incident-metrics-in-sre/" rel="noopener">poorly
+        suited for decision making or trend analysis</a>.” Most teams don’t have enough outages for the average to settle down.
+      </p>
+      <p>That doesn’t make it useless. Put three more numbers beside it:</p>
+      <ul>
+        <li><strong>The median</strong>, which is the middle outage. In the example it’s 10.5 minutes, much closer to a typical one.</li>
+        <li><strong>The longest outage.</strong> The 93-minute one is where the lessons are.</li>
+        <li><strong>Total downtime.</strong> This is what customers remember, and what an uptime promise is measured on.</li>
+      </ul>
+
+      <h2 id="good-mttr">What is a good MTTR?</h2>
+      <p>
+        Like most things in life, the answer is “it depends.” An hour of downtime might be little more than an annoyance for a blog, but it
+        would cost high-traffic sites like Amazon or Walmart a significant amount of revenue. If you have a service level agreement, you can
+        use it to determine the maximum amount of downtime allowed.
+      </p>
+      <p>
+        Work backward from what you’ve promised. A promise of 99.9% uptime leaves about 43 minutes of downtime in a 30-day month. If you
+        usually have two outages a month, each one has to be over in about 21 minutes. Our <Link to="/tools/uptime-sla-calculator">uptime
+        calculator</Link> does that math for any percentage.
+      </p>
+      <p>
+        If you haven’t promised anything, start with the money. The <Link to="/tools/downtime-cost-calculator">downtime cost calculator</Link>{' '}
+        estimates what each hour offline costs you.
+      </p>
+
+      <h2 id="reduce">How to reduce MTTR</h2>
+      <p>
+        An outage has four parts: noticing it, starting on it, finding the cause and fixing it. Find out which one eats the most time, and
+        work on that first.
+      </p>
+      <ul>
+        <li>
+          <strong>Notice sooner.</strong> Have something outside your own servers check the site every few minutes. Otherwise the first
+          alert is a customer’s email.
+        </li>
+        <li>
+          <strong>Reach the right person.</strong> Send alerts somewhere people look at night, and have a second person in case the first
+          doesn’t answer.
+        </li>
+        <li>
+          <strong>Undo first, investigate later.</strong> If it broke right after a release, roll the release back. Practice that while
+          nothing is wrong.
+        </li>
+        <li>
+          <strong>Write down what worked.</strong> A short note for each kind of failure, with the commands to run, saves the next person
+          from starting at zero.
+        </li>
+        <li>
+          <strong>Look hard at the longest outage.</strong> Ask what would have halved it. One good answer there beats shaving a minute off
+          the short ones.
+        </li>
+      </ul>
+
+      <h2 id="related-terms">MTTR, MTTD, MTTA and MTBF</h2>
+      <p>They sound alike, but each measures a different stretch of time:</p>
+      <Table head={['Short for', 'What it measures']} rows={[
+        [<><strong>MTTD</strong>, mean time to detect</>, 'From the failure until you know about it'],
+        [<><strong>MTTA</strong>, mean time to acknowledge</>, 'From the alert until someone takes it on'],
+        [<><strong>MTTR</strong>, mean time to recovery</>, 'From the failure until it works again'],
+        [<><strong>MTBF</strong>, mean time between failures</>, 'How long it runs, on average, before it fails again'],
+      ]} />
+      <p>
+        MTBF is running time divided by the number of failures. The booking site ran for 43,080 of the month’s 43,200 minutes and failed four
+        times, so its MTBF is 10,770 minutes, or about seven and a half days.
+      </p>
+      <p>A low MTTR with a low MTBF means you’re quick at fixing something that keeps breaking.</p>
+      <p>
+        You may also see <strong>failed deployment recovery time</strong>. In 2023 the DORA research program, known for its software delivery
+        metrics, <a href="https://dora.dev/guides/dora-metrics/history/" rel="noopener">gave its version of MTTR
+        that name</a>. It counts only failures caused by your own changes, and not, say, a data center losing power.
+      </p>
+
+      <h2 id="times">You need the start and end times</h2>
+      <p>The math takes a minute. The hard part is knowing when each outage really began, because nobody was looking.</p>
+      <Callout>
+        <p>
+          <Link to="/">HawkEye</Link> checks your site from outside and records each outage from the first failed check to the first good
+          one. The Incidents page lists how long each one lasted, so you can add them up and divide. Five monitors are free.
+        </p>
+      </Callout>
+    </>
+  )
+}

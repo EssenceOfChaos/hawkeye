@@ -117,6 +117,7 @@ describe('UptimeSlaCalculatorPage', () => {
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       'Downtime allowed by an uptime SLA', 'Calculate your uptime from downtime', 'Downtime for three, four and five nines', 'How to calculate uptime', 'What is an uptime SLA?', 'Know your real uptime',
     ])
+    expect(screen.getByRole('link', { name: 'MTTR' })).toHaveAttribute('href', '/blog/what-is-mttr')
     const month = screen.getByText('Per month', { selector: 'dt' }).parentElement!
     expect(within(month).getByText('43m 48s')).toBeInTheDocument()
     expect(within(screen.getByText('Per year', { selector: 'dt' }).parentElement!).getByText('8h 45m 36s')).toBeInTheDocument()

@@ -2283,7 +2283,16 @@ fieldset.heartbeat-timing legend { padding: 0; margin-bottom: .35rem; }
 .post-card h3 a:focus-visible { outline: none; }
 .post-card h3 a::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
 .post-card p { margin: 0; }
-.post-card .post-topic { margin-bottom: .35rem; color: var(--gold-pale); font-size: .92rem; font-weight: 600; }
+/* Tags: small links on a card and under a post's heading (above the link that covers the card), and the row that filters the blog's list. */
+.post-tags { position: relative; display: flex; flex-wrap: wrap; gap: .4rem; list-style: none; margin: .75rem 0 0; padding: 0; width: fit-content; }
+.post-tags a, .tag-filter a { display: inline-block; border: 1px solid var(--line); border-radius: 999px; color: var(--gold-pale); text-decoration: none; }
+.post-tags a { padding: .2rem .7rem; font-size: .85rem; }
+.tag-filter { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0 0; }
+.tag-filter a { padding: .4rem .9rem; font-size: .95rem; }
+.tag-filter span { margin-left: .2rem; color: var(--muted); font-size: .85em; }
+.post-tags a:hover, .tag-filter a:hover { border-color: var(--gold); }
+.tag-filter a[aria-current] { background: var(--gold); border-color: var(--gold); color: var(--ink-on-gold); font-weight: 700; }
+.tag-filter a[aria-current] span { color: inherit; }
 .post-meta { color: var(--muted); font-size: .92rem; }
 .post-card .post-meta { margin-top: .9rem; }
 .post-cover { display: grid; place-items: center; box-sizing: border-box; min-height: 11rem; padding: 1rem; border-radius: .6rem; background: #08172b; color: #c3d0e3; font-family: var(--font-mono); }
