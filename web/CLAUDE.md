@@ -23,6 +23,7 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
   Motion goes on the result (`Appear`, `pop`), about half a second at most. Scout is on the sign-up card (`ToolCta`), never beside a result. A tool with a
   report passes `form` and `result`: they stand side by side, and a labeled sample fills the result's place until a check starts. Build it with `src/components/ToolResult.tsx`, and draw the
   sample with the report's own code, without headings.
+- The blog's scene comes into focus once it has loaded (`focusIn`). Start such an entrance on the image's `load`, not on mount, or a slow connection misses it.
 - Never leave the phrases empty, and check in a browser with motion on that it animates.
 - Reduced motion: `useHeroMotion` and `Reveal` skip it themselves. If you call `rotateScramble` or `parallax` directly, guard with
   `prefersReducedMotion()` and run them inside `inScope`, as `src/pages/CronMonitoringPage.tsx` does. `Reveal` animates only children marked

@@ -59,6 +59,31 @@ export function grow(el: HTMLElement) {
   animate(el, { scaleX: [0, 1], duration: 500, ease: 'outCubic' })
 }
 
+/**
+ * Brings a hero picture into focus once it has loaded, instead of it popping in: `.focus-wait` hides it until then and `.focus-in` plays (index.css).
+ * CSS properties of their own (scale, filter), so it can run together with `parallax`, which uses transform. Call it in a layout effect, before the
+ * first paint; returns its cleanup. A picture that can't load is not hidden, so its description still shows.
+ */
+export function focusIn(img: HTMLImageElement): () => void {
+  if (prefersReducedMotion()) return () => {}
+  const show = () => {
+    img.classList.remove('focus-wait')
+    img.classList.add('focus-in')
+  }
+  const giveUp = () => img.classList.remove('focus-wait')
+  if (img.complete) show()
+  else {
+    img.classList.add('focus-wait')
+    img.addEventListener('load', show, { once: true })
+    img.addEventListener('error', giveUp, { once: true })
+  }
+  return () => {
+    img.removeEventListener('load', show)
+    img.removeEventListener('error', giveUp)
+    img.classList.remove('focus-wait', 'focus-in')
+  }
+}
+
 /** Moves `el` slightly slower than the page while `trigger` is on screen. */
 export function parallax(el: HTMLElement, trigger: HTMLElement) {
   animate(el, {
