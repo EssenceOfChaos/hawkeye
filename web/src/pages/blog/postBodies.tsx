@@ -1057,3 +1057,239 @@ export function WhatIsMttr() {
     </>
   )
 }
+
+export function PostQuantum() {
+  return (
+    <>
+      <p>AI has cracked encryption. Quantum computers will finish it off. Sell your Bitcoin.</p>
+      <p>
+        That’s roughly how December sounded online. But how much of it is a legitimate concern, and how much is plain sensationalism?
+      </p>
+      <p>
+        We live in an attention-driven world, where an emotional reaction often matters more than accuracy. Sensational claims spread quickly, while the
+        truth struggles to find an audience. Put AI, quantum computing and cryptocurrency in the same headline, and it barely stands a chance.
+      </p>
+      <p>
+        So here’s the boring truth: <strong>no quantum computer can break the encryption that protects your website today.</strong>{' '}
+        <a href="https://www.cisa.gov/topics/risk-management/quantum" rel="noopener">CISA</a>, the US cybersecurity agency, says a machine that can do it “does not yet
+        exist.”
+      </p>
+      <p>
+        There is a real problem, though, and it gets fewer clicks. Somebody can record your encrypted traffic now, keep it, and read it years later when
+        that machine arrives. Post-quantum cryptography is the fix: new encryption that runs on ordinary computers and is designed to hold up against
+        quantum ones. You may already be using it.
+      </p>
+
+      <h2 id="threat">What quantum computers threaten, and what they don’t</h2>
+      <p>Encryption on the web does three jobs, and they aren’t equally at risk.</p>
+      <Table head={['The job', 'Used today', 'The risk']} rows={[
+        [<strong>Agreeing on a secret key</strong>, 'Elliptic curves, RSA', <>Traffic recorded today could be opened later. <strong>Fix this first.</strong></>],
+        [<><strong>Proving who you are</strong> (certificates, signatures)</>, 'RSA, elliptic curves', 'Could be forged once a machine exists. Nobody can go back and forge the past.'],
+        [<strong>Scrambling the data itself</strong>, 'AES', <><a href="https://www.ncsc.gov.uk/whitepaper/next-steps-preparing-for-post-quantum-cryptography" rel="noopener">Not significantly affected</a>, says the UK’s National Cyber Security Centre (NCSC).</>],
+      ]} />
+      <p>
+        The first row is called <strong>harvest now, decrypt later</strong>. It’s why there is work to do before the machine exists.
+      </p>
+
+      <h2 id="q-day">When is Q-Day? Nobody knows</h2>
+      <p>
+        Q-Day is the nickname for the day a quantum computer can break today’s encryption. Anyone who gives you the year is guessing. NIST, the US agency
+        that sets the new standards, <a href="https://www.nist.gov/cybersecurity/what-post-quantum-cryptography" rel="noopener">admits it doesn’t know</a>, and says
+        experts’ estimates run “from a few years to a few decades.”
+      </p>
+      <p>What has changed is the size of the machine needed, counted in qubits, the basic units of a quantum computer:</p>
+      <ul>
+        <li><strong>2019:</strong> 20 million qubits to break a common RSA key.</li>
+        <li><strong>2025:</strong> the same researcher <a href="https://arxiv.org/abs/2505.15917" rel="noopener">cuts that to under one million</a>.</li>
+        <li>
+          <strong>March 2026:</strong> Google puts a common elliptic curve key at{' '}
+          <a href="https://research.google/blog/safeguarding-cryptocurrency-by-disclosing-quantum-vulnerabilities-responsibly/" rel="noopener">under 500,000</a>.
+        </li>
+      </ul>
+      <p>
+        Those are estimates on paper, not demonstrations. But they keep falling, and moving the world to new encryption takes years. That’s the case for
+        starting now, and it doesn’t need any exaggeration.
+      </p>
+
+      <h2 id="december">Did AI break encryption in December?</h2>
+      <p>
+        Something happened. On December 2, US agencies said that AI companies had privately reported discoveries affecting “some cryptography currently in
+        use.” Read the next line too: the discoveries “<a href="https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities" rel="noopener">do
+        not present an immediate and widespread threat</a>.”
+      </p>
+      <p>
+        On December 30 they{' '}
+        <a href="https://www.cisa.gov/news-events/news/usg-follow-joint-statement-post-quantum-cryptography" rel="noopener">named the types to replace sooner</a>. They
+        credit “mathematical discoveries,” not a quantum computer.
+      </p>
+      <ul>
+        <li>
+          <strong>Deal with these immediately:</strong> DSA, old Diffie-Hellman groups that were already being phased out, and pairing-based cryptography.
+          Few ordinary websites use any of them.
+        </li>
+        <li>
+          <strong>Move on from these quickly:</strong> most elliptic curves other than P-384 and P-521. The statement names P-256 and Ed25519, and both
+          are everywhere.
+        </li>
+      </ul>
+      <p>
+        The second group sounds alarming, because a great many website certificates use P-256. Ours does. So do the ones on NIST’s and CISA’s own
+        websites.
+      </p>
+      <p>
+        The agencies haven’t published what was found or how practical it is. Anyone who tells you your certificate has been cracked is guessing, or
+        selling something. The NCSC says the update “<a href="https://www.ncsc.gov.uk/news/statement-on-algorithms-requiring-post-quantum-cryptography-migration" rel="noopener">does
+        not change the calculus</a>”: keep moving to the new standards, and do the important systems first.
+      </p>
+
+      <h2 id="bitcoin">Will quantum computers break Bitcoin?</h2>
+      <p>
+        Not today. But the worry isn’t silly, and Bitcoin has a harder job ahead than your website does.
+      </p>
+      <p>
+        The weak spot is ownership, not mining. You prove that coins are yours with an elliptic curve signature. A big enough quantum computer could
+        work out your private key from your public one, and then spend your coins as if it were you.
+      </p>
+      <ul>
+        <li>
+          <strong>Some coins are easier targets.</strong> Many addresses hide the public key until you spend from them. The oldest kind doesn’t, and{' '}
+          <a href="https://arxiv.org/abs/2603.28846" rel="noopener">Google’s researchers</a> count over 1.7 million bitcoin there. Reusing an address after spending
+          from it exposes the key too.
+        </li>
+        <li>
+          <strong>The December list touches it.</strong> The statement doesn’t mention Bitcoin, but Bitcoin’s curve belongs to the broad group it says to
+          move on from quickly.
+        </li>
+        <li>
+          <strong>There’s no fix in place yet.</strong> One proposal, <a href="https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki" rel="noopener">BIP
+          360</a>, is still a draft, and it says itself that it covers only part of the problem. A website owner can update a server this afternoon.
+          Bitcoin has to get a crowd of strangers to agree.
+        </li>
+      </ul>
+      <p>
+        If you hold any, Google’s advice is to stop reusing addresses. And take this line from{' '}
+        <a href="https://pq.ethereum.org/" rel="noopener">Ethereum’s own quantum page</a> to heart, whichever coin you own: “Ignore anyone asking you to ‘migrate’ or
+        ‘register’ your wallet keys.” That isn’t a security upgrade. It’s a robbery with good manners.
+      </p>
+      <p>Whether to buy or sell is a different question, and a monitoring company is the wrong place to ask it.</p>
+
+      <h2 id="exposed">Is your business exposed?</h2>
+      <p>Ask one question: <strong>would it still hurt if this were read in ten years?</strong></p>
+      <ul>
+        <li>
+          <strong>Probably yes:</strong> health and legal records, identity documents, trade secrets, long-term contracts, anything you promised to keep
+          private for good.
+        </li>
+        <li>
+          <strong>Probably no:</strong> a public website, a blog, a session that ends today, a password you’ll have changed by then.
+        </li>
+      </ul>
+      <p>If you’re in the first group, what matters is the traffic crossing the internet today. Stop reading headlines and test it.</p>
+
+      <h2 id="test">How to test your website</h2>
+      <h3 id="browser">In your browser</h3>
+      <p>
+        Open your site in Chrome, open the developer tools, and find the <strong>Security</strong> panel. In the connection details, look for{' '}
+        <strong>X25519MLKEM768</strong>. The <strong>MLKEM</strong> part is the new standard. If you see only <strong>X25519</strong> or{' '}
+        <strong>P-256</strong>, that connection didn’t use it.
+      </p>
+      <p>
+        Your browser has to support it too. Chrome and Edge have since version 131, Firefox since 132 on desktop, and{' '}
+        <a href="https://developers.cloudflare.com/ssl/post-quantum-cryptography/pqc-support/" rel="noopener">Safari since 26</a>.
+      </p>
+      <h3 id="command-line">From the command line</h3>
+      <p>You need OpenSSL 3.5 or newer. The version that comes with a Mac won’t do.</p>
+      <CodeBlock>{'openssl s_client -connect example.com:443 -servername example.com </dev/null 2>/dev/null | grep -E "Negotiated TLS|Temp Key"'}</CodeBlock>
+      <p>This is a pass:</p>
+      <CodeBlock>{'Negotiated TLS1.3 group: X25519MLKEM768'}</CodeBlock>
+      <p>This means the connection didn’t use it:</p>
+      <CodeBlock>{'Peer Temp Key: X25519, 253 bits'}</CodeBlock>
+      <p>We ran this on ten well-known websites while writing this post. Two of them failed, and you’d know both names.</p>
+      <h3 id="behind">Don’t stop at the front door</h3>
+      <p>
+        If your site sits behind a service like Cloudflare, the test covers only the visitor’s half of the trip. In September,{' '}
+        <a href="https://blog.cloudflare.com/post-quantum-visibility/" rel="noopener">Cloudflare said</a> about 70% of the browser traffic reaching it was protected this
+        way, but only about 15% of the servers behind it were. That’s a steel front door on a house with the back wall missing. Test your own server too.
+      </p>
+      <p>
+        For SSH, connect with OpenSSH 10.1 or newer. It <a href="https://www.openssh.org/pq.html" rel="noopener">warns you</a> when a server is behind: “connection is
+        not using a post-quantum key exchange algorithm.”
+      </p>
+
+      <h2 id="fix">What to do about it</h2>
+      <ol>
+        <li>
+          <strong>Update your software.</strong> For most small sites this is nearly the whole job. OpenSSL 3.5 and newer turn the new key exchange on by
+          default, and the NCSC <a href="https://www.ncsc.gov.uk/guidance/pqc-migration-timelines" rel="noopener">expects the change</a> to reach businesses that use
+          everyday software through normal updates.
+        </li>
+        <li><strong>Turn on TLS 1.3.</strong> The new key exchange needs it.</li>
+        <li><strong>Check your settings if the test still fails.</strong> An old line that lists allowed curves can keep the new one switched off.</li>
+        <li>
+          <strong>Ask your suppliers.</strong> Where does the sensitive data go, and when will that connection be post-quantum? Start with backups,
+          payments, email and your VPN. A supplier who can’t answer has told you something.
+        </li>
+        <li>
+          <strong>Leave your certificate alone for now, and keep its renewal automatic.</strong> Let’s Encrypt says “<a href="https://letsencrypt.org/2026/06/03/pq-certs" rel="noopener">nothing
+          changes today</a>.” It hopes to offer post-quantum certificates{' '}
+          <a href="https://letsencrypt.org/2026/12/03/crypto-algorithms" rel="noopener">in early February 2027</a>, and asks people to keep their renewal software up to
+          date.
+        </li>
+      </ol>
+
+      <h2 id="dates">The dates that matter</h2>
+      <ul>
+        <li>
+          <strong>2029:</strong> when <a href="https://blog.google/innovation-and-ai/technology/safety-security/cryptography-migration-timeline/" rel="noopener">Google</a>{' '}
+          and <a href="https://blog.cloudflare.com/post-quantum-roadmap/" rel="noopener">Cloudflare</a> aim to finish their own moves.
+        </li>
+        <li>
+          <strong>After 2030:</strong> NIST will <a href="https://csrc.nist.gov/pubs/ir/8547/final" rel="noopener">officially discourage RSA and elliptic curves</a>. The
+          UK wants the most important systems moved by the start of 2031.
+        </li>
+        <li><strong>After 2035:</strong> NIST’s standards will no longer allow them. The UK’s target for finishing is 2035 too.</li>
+      </ul>
+      <p>
+        These bind governments and large organizations more than a small business. They’re still a good guide to when your suppliers will change.
+      </p>
+
+      <h2 id="news">How to tell news from noise</h2>
+      <p>
+        We’ve been here before. In 2024, stories spread that Chinese scientists had cracked “military-grade encryption” with a quantum computer. The
+        security expert Bruce Schneier’s answer was short:
+        “<a href="https://www.schneier.com/blog/archives/2024/10/no-the-chinese-have-not-broken-modern-encryption-systems-with-a-quantum-computer.html" rel="noopener">No,
+        it’s not true</a>.”
+      </p>
+      <p>Four questions deal with most claims:</p>
+      <ul>
+        <li><strong>What exactly was broken?</strong> A real key of the size in use today, or a tiny one made for the test?</li>
+        <li><strong>Is it a result or an estimate?</strong> “Could be done with a million qubits” means it hasn’t been.</li>
+        <li><strong>Who else says so?</strong> Expect a real break to reach the sites below quickly.</li>
+        <li>
+          <strong>Are they selling something?</strong> Walk away from “quantum-proof” products that won’t name the standard they use. The ones to look for
+          are ML-KEM, ML-DSA and SLH-DSA.
+        </li>
+      </ul>
+      <p>Then check the source yourself:</p>
+      <Table head={['Where', 'What it’s good for']} rows={[
+        [<a href="https://csrc.nist.gov/projects/post-quantum-cryptography" rel="noopener">NIST’s post-quantum project</a>, 'The standards, and any change to them'],
+        [<a href="https://www.cisa.gov/topics/risk-management/quantum" rel="noopener">CISA</a>, 'US advice, including questions to ask your vendors'],
+        [<a href="https://www.ncsc.gov.uk/guidance/pqc-migration-timelines" rel="noopener">NCSC</a>, 'Plain-language advice and timelines from the UK'],
+        [<a href="https://letsencrypt.org/blog/" rel="noopener">Let’s Encrypt</a>, 'What is changing for website certificates'],
+        [<a href="https://radar.cloudflare.com/post-quantum" rel="noopener">Cloudflare Radar</a>, 'How much of the web has moved'],
+      ]} />
+      <p>If a scary post isn’t backed by at least one of these, give it a day before you act on it. Give it two before you share it.</p>
+
+      <h2 id="verdict">So, should you be worried?</h2>
+      <p>
+        Worried, no. Busy, yes, for about an afternoon. Run the test. If it passes, your visitors’ connections are already protected against being
+        recorded now and read later. If it doesn’t, update your server and run it again. Then keep your certificates renewing on their own, because
+        they’re the next thing to change.
+      </p>
+      <Callout>
+        While you’re checking, our free <Link to="/tools/ssl-certificate-checker">SSL certificate checker</Link> shows when your certificate expires and
+        whether browsers will trust it. <Link to="/">HawkEye</Link> can watch it for you and warn you before it runs out. Five monitors are free.
+      </Callout>
+    </>
+  )
+}

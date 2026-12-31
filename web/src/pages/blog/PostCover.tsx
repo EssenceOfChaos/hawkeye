@@ -2,6 +2,13 @@ import { ArrowUturnDownIcon, CheckIcon, ClockIcon, XMarkIcon } from '@heroicons/
 import type { ReactNode } from 'react'
 
 const COVERS: Record<string, ReactNode> = {
+  '/blog/post-quantum-cryptography': (
+    <span className="cover-log">
+      <span><i>AES</i> still fine <CheckIcon /></span>
+      <span><i>your site</i> test it <ClockIcon /></span>
+      <span className="cover-missing"><i>the hype</i> skip it <XMarkIcon /></span>
+    </span>
+  ),
   '/blog/what-is-mttr': (
     <span className="cover-cron cover-sum">
       {[['120', 'minutes'], ['÷'], ['4', 'outages'], ['='], ['30', 'MTTR']].map(([value, name = '']) => <span key={value}><b>{value}</b>{name}</span>)}
