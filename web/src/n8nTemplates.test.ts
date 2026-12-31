@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import guide from './pages/docs/docsArticles.tsx?raw'
-import { N8N_VERIFY } from './pages/docs/docsArticles'
+import { N8N_CHECK } from './pages/docs/docsArticles'
 
 // The n8n workflows served at /n8n/*.json and offered on /docs/n8n: they must import into n8n, check signatures exactly as the guide shows, and
 // carry no credentials or secrets of anyone's.
@@ -32,8 +32,8 @@ describe('n8n workflow templates', () => {
   it.each(files)('%s carries no credentials, keys or secrets', (f) => {
     for (const n of load(f).nodes) expect(n.credentials, n.name).toBeUndefined()
     expect(text(f)).not.toMatch(/hk_[A-Za-z0-9]/)
-    // The only signing secret in a template is the placeholder people replace with their own.
-    for (const secret of text(f).match(/whsec_\w+/g) ?? []) expect(secret).toBe('whsec_paste_your_signing_secret_here')
+    // The signing secret belongs in an n8n credential, which stays out of the file.
+    expect(text(f)).not.toMatch(/whsec_/)
   })
 
   it.each(files)('%s calls only HawkEye’s API, with a Bearer Auth credential to choose', (f) => {
@@ -64,7 +64,7 @@ describe('n8n workflow templates', () => {
     }
     expect(words(overview)).toBeGreaterThanOrEqual(100)
     expect(words(overview)).toBeLessThanOrEqual(300)
-    expect(String(overview.parameters.content)).toMatch(/^### How it works$[\s\S]*^### Setup$/m)
+    expect(String(overview.parameters.content)).toMatch(/^### How it works$[\s\S]*^### Setup( steps)?$/m)
 
     // White section notes (color 7), under 50 words with a heading, that don't overlap and together cover every node once.
     const sections = notes.filter((n) => n !== overview)
@@ -87,20 +87,52 @@ describe('n8n workflow templates', () => {
     }
   })
 
-  it('receives alerts as the guide says: raw body, answered at once, checked with the guide’s code, repeats skipped', () => {
+  it('receives alerts as the guide says: raw body, answered at once, signature checked by the Crypto node, repeats skipped', () => {
     const alertTemplates = files.map(load).filter((wf) => wf.nodes.some((n) => n.type === 'n8n-nodes-base.webhook'))
     expect(alertTemplates).toHaveLength(2)
     for (const wf of alertTemplates) {
       const hook = wf.nodes.find((n) => n.type === 'n8n-nodes-base.webhook')!
+      const node = (name: string) => wf.nodes.find((n) => n.name === name)!
+      const next = (n: TemplateNode, out = 0) => {
+        const to = wf.connections[n.name].main[out]
+        expect(to, `${n.name} output ${out}`).toHaveLength(1)
+        return node(to[0].node)
+      }
+      // The guide calls its Webhook node "Webhook"; each workflow has its own name for it.
+      const own = (expression: string) => '=' + expression.replaceAll("$('Webhook')", `$('${hook.name}')`)
       expect(hook.parameters).toMatchObject({ httpMethod: 'POST', options: { rawBody: true } })
       expect(hook.parameters.responseMode ?? 'onReceived').toBe('onReceived')
       expect(hook.webhookId).toBeTruthy()
-      const verify = wf.nodes.find((n) => n.name === 'Verify HawkEye')!
-      expect(verify.parameters.jsCode).toBe(N8N_VERIFY)
-      expect(wf.connections[hook.name].main[0].map((t) => t.node)).toEqual(['Verify HawkEye'])
-      const dedupe = wf.nodes.find((n) => n.type === 'n8n-nodes-base.removeDuplicates')!
-      expect(wf.connections['Verify HawkEye'].main[0].map((t) => t.node)).toEqual([dedupe.name])
-      expect(dedupe.parameters.dedupeValue).toBe(`={{ $('${hook.name}').first().json.headers['x-hawkeye-delivery'] ?? $execution.id }}`)
+
+      const read = next(hook)
+      expect(read).toMatchObject({ type: 'n8n-nodes-base.extractFromFile', parameters: { operation: 'text', binaryPropertyName: 'data', destinationKey: 'rawBody' } })
+      const sign = next(read)
+      expect(sign).toMatchObject({
+        type: 'n8n-nodes-base.crypto', typeVersion: 2,
+        parameters: { action: 'hmac', type: 'SHA256', encoding: 'hex', dataPropertyName: 'expectedSignature', value: own(N8N_CHECK.signed) },
+      })
+      const check = next(sign)
+      expect(check).toMatchObject({
+        type: 'n8n-nodes-base.if',
+        parameters: { conditions: { combinator: 'and', conditions: [
+          { leftValue: own(N8N_CHECK.recent), operator: { type: 'boolean', operation: 'true' } },
+          { leftValue: own(N8N_CHECK.signature), rightValue: own(N8N_CHECK.expected), operator: { type: 'string', operation: 'equals' } },
+        ] } },
+      })
+      expect(next(check, 1).type).toBe('n8n-nodes-base.stopAndError')
+      const keep = next(check, 0)
+      expect(keep).toMatchObject({ type: 'n8n-nodes-base.set', parameters: { mode: 'raw', jsonOutput: own(N8N_CHECK.body) } })
+      const dedupe = next(keep)
+      expect(dedupe).toMatchObject({ type: 'n8n-nodes-base.removeDuplicates', parameters: { dedupeValue: own(N8N_CHECK.delivery) } })
     }
+  })
+
+  it('needs no code for the signature check, in the workflows or the guide', () => {
+    for (const f of ['hawkeye-alerts-starter.json', 'hawkeye-outage-linear-slack.json']) {
+      expect(load(f).nodes.map((n) => n.type), f).not.toContain('n8n-nodes-base.code')
+      expect(text(f), f).not.toMatch(/NODE_FUNCTION_ALLOW_BUILTIN|code node/i)
+    }
+    const n8n = guide.slice(guide.indexOf('export function N8nDocs'))
+    expect(n8n).not.toMatch(/NODE_FUNCTION_ALLOW_BUILTIN|<strong>Code<\/strong>|Code node/)
   })
 })

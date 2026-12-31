@@ -20,17 +20,109 @@
       "webhookId": "2c57b427-22c8-5787-9a26-387e268ba907"
     },
     {
-      "parameters": {
-        "jsCode": "// Checks that this request came from HawkEye. Paste your webhook's signing secret below.\nconst crypto = require('crypto')\nconst secret = 'whsec_paste_your_signing_secret_here'\n\nconst { headers, body } = $input.first().json\nconst timestamp = headers['x-hawkeye-timestamp'] ?? ''\nconst signature = headers['x-hawkeye-signature'] ?? ''\nif (!/^\\d+$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) {\n  throw new Error('Not from HawkEye: the timestamp is missing or more than 5 minutes off')\n}\nconst rawBody = await this.helpers.getBinaryDataBuffer(0, 'data')\nconst expected = 'sha256=' + crypto.createHmac('sha256', secret).update(`${timestamp}.`).update(rawBody).digest('hex')\nif (signature.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) {\n  throw new Error('Not from HawkEye: the signature does not match')\n}\nreturn [{ json: body }]"
-      },
-      "id": "dd5af017-f5a4-5aa7-9ded-d30ddf377b1e",
-      "name": "Verify HawkEye",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
+      "id": "480a8e5d-a8da-5beb-a5a7-05419c1c6d9f",
+      "name": "Read the raw body",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
       "position": [
         220,
         300
-      ]
+      ],
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "data",
+        "destinationKey": "rawBody",
+        "options": {}
+      }
+    },
+    {
+      "id": "62913aed-76f6-5257-b6a6-1d102bd5d7a9",
+      "name": "Compute the signature",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "encoding": "hex",
+        "dataPropertyName": "expectedSignature",
+        "value": "={{ $('HawkEye alert').first().json.headers['x-hawkeye-timestamp'] }}.{{ $json.rawBody }}"
+      }
+    },
+    {
+      "id": "d734c6da-bd3a-5c7b-bb12-9d7f813fc641",
+      "name": "Is it from HawkEye?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "d01537ae-acd8-5522-92b7-1c322b8302bf",
+              "leftValue": "={{ /^\\d+$/.test($('HawkEye alert').first().json.headers['x-hawkeye-timestamp'] ?? '') && Math.abs($now.toSeconds() - Number($('HawkEye alert').first().json.headers['x-hawkeye-timestamp'])) <= 300 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "840d441b-2e0f-5a3c-8ea3-7a5ba432bf88",
+              "leftValue": "={{ $('HawkEye alert').first().json.headers['x-hawkeye-signature'] ?? '' }}",
+              "rightValue": "=sha256={{ $json.expectedSignature }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9ffb5921-0348-54b6-a6e3-7fe82d26140a",
+      "name": "Refuse the alert",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        880,
+        480
+      ],
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "Not from HawkEye: the signature does not match or the alert is more than 5 minutes old"
+      }
+    },
+    {
+      "id": "2e627713-be75-5b44-b63f-288d1a80ee3c",
+      "name": "Keep the alert",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1120,
+        300
+      ],
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ $('HawkEye alert').first().json.body }}",
+        "options": {}
+      }
     },
     {
       "parameters": {
@@ -43,7 +135,7 @@
       "type": "n8n-nodes-base.removeDuplicates",
       "typeVersion": 2,
       "position": [
-        440,
+        1340,
         300
       ]
     },
@@ -168,7 +260,7 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.5,
       "position": [
-        760,
+        1640,
         300
       ]
     },
@@ -179,7 +271,7 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        1000,
+        1880,
         60
       ]
     },
@@ -190,7 +282,7 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        1000,
+        1880,
         220
       ]
     },
@@ -201,7 +293,7 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        1000,
+        1880,
         380
       ]
     },
@@ -212,7 +304,7 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        1000,
+        1880,
         540
       ]
     },
@@ -223,13 +315,13 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        1000,
+        1880,
         700
       ]
     },
     {
       "parameters": {
-        "content": "## Act on HawkEye alerts, sorted by event\nFor teams that monitor their sites with [HawkEye](https://hawkeye.observer). Every alert HawkEye sends arrives here, checked and sorted, so each kind can do something different: page someone on an outage, close a ticket on a recovery, plan a certificate renewal.\n\n### How it works\n1. HawkEye posts each alert to **HawkEye alert**.\n2. **Verify HawkEye** checks the signature and stops anything HawkEye didn't send.\n3. **Skip repeats** drops an alert HawkEye sent again after a timeout.\n4. **Which event?** sends it down one branch: outage, recovery, expiring certificate or domain, test, or anything else.\n\n### Setup\n1. **Publish** this workflow and copy the Production URL from **HawkEye alert**. n8n must be reachable from the internet.\n2. In HawkEye, open **Alerts**, choose **Webhook**, paste the URL and choose **Add destination**. HawkEye sends a test alert and saves the webhook when n8n answers.\n3. Copy the signing secret HawkEye then shows into **Verify HawkEye** in place of `whsec_paste_your_signing_secret_here`, and publish again.\n4. Self-hosted n8n only: set `NODE_FUNCTION_ALLOW_BUILTIN=crypto`, or the signature check can't run.\n\n### Customization\nReplace each placeholder on the right with your own steps. The alert's fields are in `$json`, such as `event`, `monitor.name`, `incident.cause` and `url`. Tested with n8n 3.6. Guide: https://hawkeye.observer/docs/n8n",
+        "content": "## Act on HawkEye alerts, sorted by event\nFor teams that monitor their sites with [HawkEye](https://hawkeye.observer). Every alert HawkEye sends arrives here, checked and sorted, so each kind can do something different: page someone on an outage, close a ticket on a recovery, plan a certificate renewal.\n\n### How it works\n1. HawkEye posts each alert to **HawkEye alert**.\n2. **Compute the signature** recomputes the alert's signature with your signing secret, and **Is it from HawkEye?** stops any alert that doesn't match or is more than 5 minutes old.\n3. **Skip repeats** drops an alert HawkEye sent again after a timeout.\n4. **Which event?** sends it down one branch: outage, recovery, expiring certificate or domain, test, or anything else.\n\n### Setup\n1. In **Compute the signature**, create a Crypto credential. Put any text in Hmac Secret for now.\n2. **Publish** this workflow and copy the Production URL from **HawkEye alert**. n8n must be reachable from the internet.\n3. In HawkEye, open **Alerts**, choose **Webhook**, paste the URL and choose **Add destination**. HawkEye sends a test alert and, once n8n answers, shows the webhook's signing secret.\n4. Open the Crypto credential again and replace the Hmac Secret with that signing secret.\n\n### Customization\nReplace each placeholder on the right with your own steps. The alert's fields are in `$json`, such as `event`, `monitor.name`, `incident.cause` and `url`. Tested with n8n 3.8. Guide: https://hawkeye.observer/docs/n8n",
         "height": 600,
         "width": 560,
         "color": 1
@@ -245,9 +337,9 @@
     },
     {
       "parameters": {
-        "content": "## Receive and check\nStops alerts HawkEye didn't sign and drops repeats.",
-        "height": 320,
-        "width": 660,
+        "content": "## Receive and check\nRecomputes each alert's signature with your signing secret, stops alerts HawkEye didn't sign and drops repeats.",
+        "height": 490,
+        "width": 1540,
         "color": 7
       },
       "id": "8b45a6c9-1af8-5ad3-837c-1f22c546e649",
@@ -271,7 +363,7 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        700,
+        1580,
         -70
       ]
     }
@@ -282,14 +374,54 @@
       "main": [
         [
           {
-            "node": "Verify HawkEye",
+            "node": "Read the raw body",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Verify HawkEye": {
+    "Read the raw body": {
+      "main": [
+        [
+          {
+            "node": "Compute the signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute the signature": {
+      "main": [
+        [
+          {
+            "node": "Is it from HawkEye?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is it from HawkEye?": {
+      "main": [
+        [
+          {
+            "node": "Keep the alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refuse the alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep the alert": {
       "main": [
         [
           {

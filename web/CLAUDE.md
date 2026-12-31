@@ -63,7 +63,7 @@ Read with the root `CLAUDE.md` (spelling, "Every feature also updates").
   in `src/components/Callout.tsx`, at most one or two an article. The "On this page" list is made from the headings with an `id`.
 - The same example in several languages goes in `src/components/CodeTabs.tsx`. Run every one against real input before publishing it (the webhook
   checks were run against a request HawkEye's code built), and if a shown example is reformatted to read, say so: the webhook body arrives on one line.
-- The n8n workflows in `public/n8n/` carry the guide's signature check word for word (`src/n8nTemplates.test.ts`). Change one by importing it into a
+- The n8n workflows in `public/n8n/` carry the guide's signature check (`N8N_CHECK`, `src/n8nTemplates.test.ts`), with the secret in a Crypto credential and no Code node. Change one by importing it into a
   current n8n and running it, not by editing the JSON blind: the import menu and node options changed between n8n versions. Their notes follow n8n's
   template-library rules (a yellow overview with "How it works" and "Setup", white notes over each group of nodes), which the same test checks.
 
