@@ -128,7 +128,8 @@ export const PRICING_FAQ: readonly { q: string; a: string }[] = [
   },
   {
     q: 'What if I need more than the Agency plan?',
-    a: 'Tell us what you want to monitor through the contact page. Agency is the largest plan we sell today, and we’d like to hear what you need.',
+    // The owner announced Enterprise before it is built (2026-12-31). Update this with docs/plan-fifteen-second-checks.md when its limits are settled.
+    a: 'We’re creating an Enterprise plan for that. We’re planning 1,000 monitors, 15-second checks, 2 years of history, 5,000 AI root cause analyses a month, 15 private locations and checks from 8 or more regions. It isn’t on sale yet, and the details may change before its official release. Until then, Agency is our largest plan. Tell us what you need through the contact page.',
   },
 ]
 
