@@ -2265,6 +2265,10 @@ fieldset.heartbeat-timing legend { padding: 0; margin-bottom: .35rem; }
 .blog .about-hero::after { background: linear-gradient(180deg, #020b17d9 0%, #020b1700 16%); }
 .blog-scene { position: absolute; z-index: -2; top: 4rem; left: calc(50% - 26rem); width: var(--scene); max-width: none; height: auto;
   mask-image: linear-gradient(90deg, #0000 13%, #000 25%, #000 var(--right, 100%), #0000 100%), linear-gradient(180deg, #0000 0%, #000 14%, #000 82%, #0000 98%); mask-composite: intersect; }
+/* The lamp comes on: the picture starts dark, soft and a little close, and settles (focusIn in motion.ts, once it has loaded). */
+.focus-wait { opacity: 0; }
+.focus-in { animation: focus-in 1.4s cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes focus-in { from { opacity: 0; scale: 1.06; filter: blur(14px) brightness(.35); } 45% { opacity: 1; } to { opacity: 1; scale: 1; filter: blur(0) brightness(1); } }
 @media (min-width: 120rem) { .blog-scene { --right: 80%; } } /* wide enough to see where the picture ends */
 .blog .mon-earth-copy > * { max-width: 27rem; }
 @media (min-width: 45.01rem) and (max-width: 80rem) {

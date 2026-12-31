@@ -1,11 +1,12 @@
 import { ArrowPathIcon, BookOpenIcon, ClockIcon } from '@heroicons/react/24/outline'
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { BLOG_POSTS, POST_TAGS, tagPath, tagSlug, type PostTag } from '../blogPosts'
 import { brand } from '../brand'
 import { Reveal } from '../components/Reveal'
 import { SiteFooter } from '../components/SiteFooter'
 import { SiteHeader } from '../components/SiteHeader'
+import { focusIn } from '../motion'
 import { PostCover } from './blog/PostCover'
 import { PostMeta } from './blog/PostMeta'
 import { PostTags } from './blog/PostTags'
@@ -35,6 +36,7 @@ export function BlogPage() {
     if (window.location.hash === '#posts-h') postsRef.current?.scrollIntoView?.()
   }, [])
   const { rootRef, heroRef, artRef, scrambleRef } = useHeroMotion(PHRASES)
+  useLayoutEffect(() => (artRef.current ? focusIn(artRef.current) : undefined), [artRef])
 
   return (
     <div className="landing mon about blog bleed" data-theme="light" ref={rootRef}>

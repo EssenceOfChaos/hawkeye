@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -86,5 +86,37 @@ describe('BlogPage', () => {
     expect(page.index).toBe(true)
     expect(page.image).toBe('/share/blog.jpg')
     expect((page.jsonLd!.blogPost as { url: string }[]).map((p) => p.url)).toEqual(BLOG_POSTS.map((p) => `https://hawkeye.observer${p.path}`))
+  })
+})
+
+describe('the scene coming into focus', () => {
+  const show = (reduced: boolean, loaded = false) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: reduced, addEventListener() {}, removeEventListener() {} }))
+    vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(loaded)
+    renderPage()
+    return screen.getByRole('img', { name: /Scout, the HawkEye mascot/ })
+  }
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
+
+  it('waits for the picture to load, then plays', () => {
+    const scene = show(false)
+    expect(scene).toHaveClass('focus-wait')
+    fireEvent.load(scene)
+    expect(scene).not.toHaveClass('focus-wait')
+    expect(scene).toHaveClass('focus-in')
+  })
+
+  it('plays at once when the picture is already loaded', () => {
+    expect(show(false, true)).toHaveClass('focus-in')
+  })
+
+  it('never leaves the picture’s description hidden when it can’t load', () => {
+    const scene = show(false)
+    fireEvent.error(scene)
+    expect(scene).not.toHaveClass('focus-wait')
+  })
+
+  it('shows the picture plainly with reduced motion', () => {
+    expect(show(true).className).toBe('blog-scene')
   })
 })
