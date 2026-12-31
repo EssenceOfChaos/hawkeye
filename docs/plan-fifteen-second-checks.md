@@ -4,6 +4,11 @@ Status: **proposed** (2026-12-24). Meant for an Enterprise plan that doesn't exi
 that plan is sold. Enterprise itself (price, limits, whether it's bought online or through a conversation, its Stripe price) needs its own plan;
 this one covers only the faster checks it would include.
 
+**Announced early (2026-12-31, the owner's decision).** The pricing page's FAQ (`PRICING_FAQ` in `web/src/seo.ts`) now says an Enterprise plan is
+being created, isn't on sale and may change: 1,000 monitors, 15-second checks, 2 years of history, 5,000 AI root cause analyses a month, 15
+private locations and 8 or more regions. All 1,000 monitors at 15 seconds would be 67 checks a second per region, 533 from eight, against the 80
+in total measured as safe below, so the cap on 15-second monitors or the database must be settled before it is sold.
+
 Enterprise customers will be able to check a website, API or TCP port every 15 seconds, from HawkEye's regions and from their private
 locations. Free (5 minutes), Pro (1 minute) and Agency (30 seconds) stay as they are.
 

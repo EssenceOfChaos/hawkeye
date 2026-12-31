@@ -79,6 +79,18 @@ describe('PricingPage', () => {
     expect(graph.find((n) => n['@type'] === 'SoftwareApplication')!.offers!.map((o) => Number(o.price) * 100)).toEqual(plans.map((p) => p.monthly_price_cents))
   })
 
+  it('says the Enterprise plan is being built, isn’t on sale and may change', () => {
+    renderPage()
+    const { a } = PRICING_FAQ.find((f) => f.q === 'What if I need more than the Agency plan?')!
+    expect(screen.getByText(a)).toBeInTheDocument()
+    for (const planned of ['1,000 monitors', '15-second checks', '2 years of history', '5,000 AI root cause analyses a month', '15 private locations', '8 or more regions']) {
+      expect(a).toContain(planned)
+    }
+    expect(a).toMatch(/isn’t on sale yet.*may change before.*release/)
+    // Nothing on the page prices or sells it.
+    expect(plans.map((p) => p.code)).not.toContain('enterprise')
+  })
+
   it('never calls the free plan a trial, or offers what isn’t built', () => {
     renderPage()
     expect(document.body).not.toHaveTextContent(/free trial of|start your trial|priority support|csv export/i)
