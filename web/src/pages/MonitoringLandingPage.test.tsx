@@ -38,6 +38,14 @@ describe('MonitoringLandingPage', () => {
     expect(screen.getAllByText(/No credit card required/).length).toBeGreaterThan(0)
   })
 
+  it('marks its main content, with the header and footer outside it', () => {
+    renderPage(anonymous)
+    const main = screen.getByRole('main')
+    expect(main).toContainElement(screen.getByRole('heading', { level: 1 }))
+    expect(main).not.toContainElement(screen.getByRole('contentinfo'))
+    expect(main).not.toContainElement(screen.getByRole('banner'))
+  })
+
   it('leaves out the sign-up note for someone who is signed in', async () => {
     renderPage((url) => (url.includes('/plans') ? json(200, { plans })
       : json(200, { user: { id: 'u', email: 'me@example.com', email_verified_at: '2026-01-01T00:00:00Z' }, organizations: [{ id: 'o', name: 'Org', role: 'owner' }] })))

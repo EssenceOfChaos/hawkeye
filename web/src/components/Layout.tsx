@@ -111,7 +111,7 @@ export function Layout() {
       </header>
       {user && !user.email_verified_at && (
         <Alert tone="warning" role="status">
-          Please verify your email address — we sent you a link.{' '}
+          <strong>You won’t get alerts until you verify your email address.</strong> We sent a link to {user.email}.{' '}
           {resent ? (
             'A new link is on its way.'
           ) : (

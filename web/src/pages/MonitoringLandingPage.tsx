@@ -69,109 +69,111 @@ export function MonitoringLandingPage() {
         <Link className="button primary" to={ctaTo}>{signedIn ? 'Open dashboard' : 'Sign up free'}</Link>
       </header>
 
-      <section className="mon-hero hero-bleed" aria-labelledby="mon-h1" ref={hero}>
-        <img className="mon-hero-bg" src={brand.art.hawkEye} alt="" width={1672} height={941} decoding="async" />
-        <div className="mon-hero-inner">
-          <p className="eyebrow"><span className="eyebrow-part">Website monitoring,</span> <span className="eyebrow-part">without the guesswork</span></p>
-          <div className="mon-hero-copy">
-            <h1 id="mon-h1">Know Before <span className="gold">Your <span className="nowrap">Customers Do.</span></span></h1>
+      <main className="public-main">
+        <section className="mon-hero hero-bleed" aria-labelledby="mon-h1" ref={hero}>
+          <img className="mon-hero-bg" src={brand.art.hawkEye} alt="" width={1672} height={941} decoding="async" />
+          <div className="mon-hero-inner">
+            <p className="eyebrow"><span className="eyebrow-part">Website monitoring,</span> <span className="eyebrow-part">without the guesswork</span></p>
+            <div className="mon-hero-copy">
+              <h1 id="mon-h1">Know Before <span className="gold">Your <span className="nowrap">Customers Do.</span></span></h1>
+              <p>
+                HawkEye monitors your websites and APIs, tracks response times, and alerts you when an outage is confirmed, so you can investigate problems before
+                your customers have to tell you.
+              </p>
+              <div className="row">
+                <Link className="button primary large" to={ctaTo}>{cta}</Link>
+                <a className="button large" href="#pricing-h">See pricing</a>
+              </div>
+              {!signedIn && <p className="hint">No credit card required · Set up in seconds</p>}
+            </div>
+            <div className="mon-hero-art" ref={art}><SampleIncident /></div>
+          </div>
+        </section>
+
+        <section className="section" aria-labelledby="mon-watches-h">
+          <h2 id="mon-watches-h">What HawkEye watches for you</h2>
+          <Reveal as="ul" className="features mon-benefits">
+            {WATCHES.map((b) => (
+              <li key={b.title} className="feature" data-reveal>
+                <img src={b.icon} alt="" width={64} height={64} />
+                <h3>{b.title}</h3>
+                <p>{b.text}</p>
+              </li>
+            ))}
+          </Reveal>
+        </section>
+
+        <section className="mon-earth" aria-labelledby="mon-truth-h">
+          <img className="mon-earth-bg" src={brand.art.earth} alt="" width={1774} height={887} loading="lazy" decoding="async" />
+          <div className="mon-earth-copy">
+            <p className="eyebrow">Reduce false alarms</p>
+            <h2 id="mon-truth-h">A failed check is <span className="gold">not <span className="nowrap">an incident.</span></span></h2>
+            <p>When a check fails, HawkEye tries again 15 seconds later. Your site counts as offline only if that fails too.</p>
             <p>
-              HawkEye monitors your websites and APIs, tracks response times, and alerts you when an outage is confirmed, so you can investigate problems before
-              your customers have to tell you.
+              It also checks its own connection first. If other trusted websites are unreachable as well, it disregards the failed check, which helps prevent
+              false alarms.
             </p>
+            {multiLocation && (
+              <p className="mon-earth-note">
+                <strong>Checks from several locations.</strong> On paid plans, a monitor is offline only when most locations agree.
+              </p>
+            )}
+          </div>
+        </section>
+
+        <ProductShots />
+
+        <section aria-labelledby="mon-audience-h" className="section">
+          <h2 id="mon-audience-h">Built for the people who keep the web running</h2>
+          <Reveal as="ul" className="features audiences">
+            {AUDIENCES.map((a) => (
+              <li key={a.title} className="feature" data-reveal>
+                <img src={a.icon} alt="" width={64} height={64} />
+                <h3>{a.title}</h3>
+                <p>{a.text}</p>
+              </li>
+            ))}
+          </Reveal>
+        </section>
+
+        <section aria-labelledby="pricing-h" className="section">
+          <h2 id="pricing-h">Simple plans. Clear visibility.</h2>
+          <p className="hint">Use HawkEye free for as long as you like. Upgrade when your monitoring needs grow. The free plan is a real plan, not a trial.</p>
+          {billingEnabled && annualEnabled && <IntervalToggle value={period} onChange={setPeriod} plans={plans} />}
+          <Reveal as="ul" className="plans">
+            {plans.map((p, i) => (
+              <PlanCard key={p.code} plan={p} previous={plans[i - 1]} featured={p.code === 'pro'} billingEnabled={billingEnabled} signedIn={signedIn} interval={period} />
+            ))}
+          </Reveal>
+          <PlanComparison plans={plans} />
+        </section>
+
+        <section aria-labelledby="mon-faq-h" className="section">
+          <h2 id="mon-faq-h">Before you sign up</h2>
+          <Reveal className="faq">
+            {QUESTIONS.map((f) => (
+              <details key={f.q} className="d-collapse d-collapse-arrow border border-base-300 bg-base-100" data-reveal>
+                <summary className="d-collapse-title font-semibold">{f.q}</summary>
+                <div className="d-collapse-content"><p>{f.a}</p></div>
+              </details>
+            ))}
+          </Reveal>
+        </section>
+
+        <section className="mon-final" aria-labelledby="mon-final-h">
+          <img className="mon-hero-bg" src={brand.art.hawkEye} alt="" width={1672} height={941} loading="lazy" decoding="async" />
+          <div className="mon-final-inner">
+            <h2 id="mon-final-h">
+              <span className="line">Your website doesn’t <span className="nowrap">clock out.</span></span>
+              <span className="line gold">Neither should <span className="nowrap">your monitoring.</span></span>
+            </h2>
             <div className="row">
               <Link className="button primary large" to={ctaTo}>{cta}</Link>
-              <a className="button large" href="#pricing-h">See pricing</a>
             </div>
             {!signedIn && <p className="hint">No credit card required · Set up in seconds</p>}
           </div>
-          <div className="mon-hero-art" ref={art}><SampleIncident /></div>
-        </div>
-      </section>
-
-      <section className="section" aria-labelledby="mon-watches-h">
-        <h2 id="mon-watches-h">What HawkEye watches for you</h2>
-        <Reveal as="ul" className="features mon-benefits">
-          {WATCHES.map((b) => (
-            <li key={b.title} className="feature" data-reveal>
-              <img src={b.icon} alt="" width={64} height={64} />
-              <h3>{b.title}</h3>
-              <p>{b.text}</p>
-            </li>
-          ))}
-        </Reveal>
-      </section>
-
-      <section className="mon-earth" aria-labelledby="mon-truth-h">
-        <img className="mon-earth-bg" src={brand.art.earth} alt="" width={1774} height={887} loading="lazy" decoding="async" />
-        <div className="mon-earth-copy">
-          <p className="eyebrow">Reduce false alarms</p>
-          <h2 id="mon-truth-h">A failed check is <span className="gold">not <span className="nowrap">an incident.</span></span></h2>
-          <p>When a check fails, HawkEye tries again 15 seconds later. Your site counts as offline only if that fails too.</p>
-          <p>
-            It also checks its own connection first. If other trusted websites are unreachable as well, it disregards the failed check, which helps prevent
-            false alarms.
-          </p>
-          {multiLocation && (
-            <p className="mon-earth-note">
-              <strong>Checks from several locations.</strong> On paid plans, a monitor is offline only when most locations agree.
-            </p>
-          )}
-        </div>
-      </section>
-
-      <ProductShots />
-
-      <section aria-labelledby="mon-audience-h" className="section">
-        <h2 id="mon-audience-h">Built for the people who keep the web running</h2>
-        <Reveal as="ul" className="features audiences">
-          {AUDIENCES.map((a) => (
-            <li key={a.title} className="feature" data-reveal>
-              <img src={a.icon} alt="" width={64} height={64} />
-              <h3>{a.title}</h3>
-              <p>{a.text}</p>
-            </li>
-          ))}
-        </Reveal>
-      </section>
-
-      <section aria-labelledby="pricing-h" className="section">
-        <h2 id="pricing-h">Simple plans. Clear visibility.</h2>
-        <p className="hint">Use HawkEye free for as long as you like. Upgrade when your monitoring needs grow. The free plan is a real plan, not a trial.</p>
-        {billingEnabled && annualEnabled && <IntervalToggle value={period} onChange={setPeriod} plans={plans} />}
-        <Reveal as="ul" className="plans">
-          {plans.map((p, i) => (
-            <PlanCard key={p.code} plan={p} previous={plans[i - 1]} featured={p.code === 'pro'} billingEnabled={billingEnabled} signedIn={signedIn} interval={period} />
-          ))}
-        </Reveal>
-        <PlanComparison plans={plans} />
-      </section>
-
-      <section aria-labelledby="mon-faq-h" className="section">
-        <h2 id="mon-faq-h">Before you sign up</h2>
-        <Reveal className="faq">
-          {QUESTIONS.map((f) => (
-            <details key={f.q} className="d-collapse d-collapse-arrow border border-base-300 bg-base-100" data-reveal>
-              <summary className="d-collapse-title font-semibold">{f.q}</summary>
-              <div className="d-collapse-content"><p>{f.a}</p></div>
-            </details>
-          ))}
-        </Reveal>
-      </section>
-
-      <section className="mon-final" aria-labelledby="mon-final-h">
-        <img className="mon-hero-bg" src={brand.art.hawkEye} alt="" width={1672} height={941} loading="lazy" decoding="async" />
-        <div className="mon-final-inner">
-          <h2 id="mon-final-h">
-            <span className="line">Your website doesn’t <span className="nowrap">clock out.</span></span>
-            <span className="line gold">Neither should <span className="nowrap">your monitoring.</span></span>
-          </h2>
-          <div className="row">
-            <Link className="button primary large" to={ctaTo}>{cta}</Link>
-          </div>
-          {!signedIn && <p className="hint">No credit card required · Set up in seconds</p>}
-        </div>
-      </section>
+        </section>
+      </main>
 
       <footer className="mon-footer">
         <span>© {year} HawkEye Observer</span>

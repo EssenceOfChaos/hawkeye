@@ -18,14 +18,14 @@ const json = (status: number, body: unknown) =>
 
 const EMAIL = 'a-rather-long-address.for-a-small-screen@example-company.co.uk'
 
-function mount(o: { subscription?: object; openIncidents?: number; orgs?: { id: string; name: string; role: string }[] } = {}) {
+function mount(o: { subscription?: object; openIncidents?: number; orgs?: { id: string; name: string; role: string }[]; unverified?: boolean } = {}) {
   const calls: { m: string; url: string }[] = []
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init?: RequestInit) => {
       calls.push({ m: init?.method ?? 'GET', url })
       if (url.includes('/auth/me')) {
-        return json(200, { user: { id: 'u', email: EMAIL, email_verified_at: '2026-01-01T00:00:00Z' }, organizations: o.orgs ?? [{ id: 'o', name: 'Org', role: 'owner' }] })
+        return json(200, { user: { id: 'u', email: EMAIL, email_verified_at: o.unverified ? null : '2026-01-01T00:00:00Z' }, organizations: o.orgs ?? [{ id: 'o', name: 'Org', role: 'owner' }] })
       }
       if (url.includes('/incidents')) return json(200, { total: o.openIncidents ?? 0 })
       if (url.includes('/billing/subscription')) return json(200, { subscription: o.subscription })
@@ -52,6 +52,15 @@ function mount(o: { subscription?: object; openIncidents?: number; orgs?: { id: 
 }
 
 const accountButton = () => screen.findByRole('button', { name: `Account menu for ${EMAIL}` })
+
+describe('the notice for an unverified address', () => {
+  it('says that alerts are off until it is verified, and where the link went', async () => {
+    mount({ unverified: true })
+    const notice = (await screen.findByText(/You won’t get alerts/)).closest('[role=status]')!
+    expect(notice).toHaveTextContent(`You won’t get alerts until you verify your email address. We sent a link to ${EMAIL}.`)
+    expect(within(notice as HTMLElement).getByRole('button', { name: 'Resend email' })).toBeInTheDocument()
+  })
+})
 
 describe('the main navigation', () => {
   it('keeps the product pages, Reports included, and leaves account pages to the account menu', async () => {

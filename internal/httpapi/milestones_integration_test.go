@@ -12,6 +12,10 @@ func TestTheFirstMonitorCardIsOfferedOnce(t *testing.T) {
 	if r := c.call("POST", "/api/v1/monitors", map[string]any{"name": "Shop", "url": "https://shop.example.com"}); r.Status != 201 {
 		t.Fatalf("create: %d %v", r.Status, r.Body)
 	}
+	if r := c.call("GET", "/api/v1/milestones/next", nil); r.Status != 200 || r.Body["milestone"] != nil {
+		t.Fatalf("before the address is verified: %d %v", r.Status, r.Body)
+	}
+	e.verify(t, c, "owner@example.org")
 	r := c.call("GET", "/api/v1/milestones/next", nil)
 	m, _ := r.Body["milestone"].(map[string]any)
 	if m == nil || m["kind"] != "first_monitor" {

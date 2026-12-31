@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"hawkeye/internal/incidents"
+	"hawkeye/internal/notifications"
 	"hawkeye/internal/results"
 )
 
@@ -260,5 +261,77 @@ func TestQuietHoursHoldSlowAlertsToo(t *testing.T) {
 	}
 	if n := e.count(t, `SELECT count(*) FROM notification_deliveries WHERE event_type = 'slow_recovery'`); n != 0 {
 		t.Fatalf("back-to-normal sent for a slowdown nobody heard about: %d", n)
+	}
+}
+
+// Someone who starts receiving alerts during an outage (a new destination, or an address verified just now) was never told it began, so
+// "back online" would be the first they hear of it.
+func TestARecoveryGoesOnlyToThoseToldAboutTheOutage(t *testing.T) {
+	e := newEnv(t, 5)
+	e.recipient(t, "told@example.com", true, true)
+	e.downNow(t, e.monitor)
+	e.recipient(t, "late@example.com", true, true)
+	e.up(t, e.monitor)
+	if got := e.recipientsOf(t, "recovery"); len(got) != 1 || got["told@example.com"] == "" {
+		t.Fatalf("recovery went to %v", got)
+	}
+}
+
+func TestOpenOutagesAreAnnouncedToANewDestination(t *testing.T) {
+	e := newEnv(t, 5)
+	announce := func(id uuid.UUID) {
+		t.Helper()
+		if err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+			return notifications.AnnounceOpenOutages(t.Context(), tx, []uuid.UUID{id})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := e.newMonitor(t) // online: nothing to say about it
+	e.up(t, other)
+	e.downNow(t, e.monitor)
+	id := e.recipient(t, "late@example.com", true, true)
+	bystander := e.recipient(t, "bystander@example.com", true, true)
+	announce(id)
+	announce(id) // again changes nothing
+	if got := e.recipientsOf(t, "outage"); len(got) != 1 || got["late@example.com"] != "pending" {
+		t.Fatalf("outage announced to %v", got)
+	}
+	// A destination routed to other monitors isn't told about this one.
+	e.routeTo(t, bystander, e.tagged(t, other, "Other client"))
+	announce(bystander)
+	if got := e.recipientsOf(t, "outage"); len(got) != 1 {
+		t.Fatalf("a routed destination was told about another monitor: %v", got)
+	}
+	e.up(t, e.monitor)
+	if got := e.recipientsOf(t, "recovery"); len(got) != 1 || got["late@example.com"] == "" {
+		t.Fatalf("recovery went to %v", got)
+	}
+}
+
+// Nothing is announced that wouldn't alert if it happened now: during maintenance, for a paused monitor, or for a flapping one.
+func TestQuietOutagesAreNotAnnounced(t *testing.T) {
+	for name, quiet := range map[string]string{
+		"maintenance": `INSERT INTO maintenance_windows (organization_id, name, starts_at, duration_minutes, all_monitors)
+			SELECT organization_id, 'Upgrade', now() - interval '5 minutes', 60, true FROM monitors WHERE id = $1`,
+		"paused":   `UPDATE monitors SET enabled = false WHERE id = $1`,
+		"flapping": `UPDATE incidents SET alerts_paused = true WHERE monitor_id = $1`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, 5)
+			e.downNow(t, e.monitor)
+			if _, err := e.pool.Exec(t.Context(), quiet, e.monitor); err != nil {
+				t.Fatal(err)
+			}
+			id := e.recipient(t, "late@example.com", true, true)
+			if err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+				return notifications.AnnounceOpenOutages(t.Context(), tx, []uuid.UUID{id})
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if got := e.recipientsOf(t, "outage"); len(got) != 0 {
+				t.Fatalf("announced to %v", got)
+			}
+		})
 	}
 }

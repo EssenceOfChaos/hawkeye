@@ -60,7 +60,8 @@ func newStack(t *testing.T) *stack {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	mail := &email.Memory{}
 	m := metrics.New()
-	authSvc, err := auth.NewService(pool, mail, log, auth.Config{AppBaseURL: "https://app.test", Hasher: auth.Hasher{Memory: 8, Time: 1, Threads: 1}})
+	authSvc, err := auth.NewService(pool, mail, log, auth.Config{AppBaseURL: "https://app.test", Hasher: auth.Hasher{Memory: 8, Time: 1, Threads: 1},
+		AlertsActivated: notifications.AnnounceOpenOutages})
 	if err != nil {
 		t.Fatal(err)
 	}

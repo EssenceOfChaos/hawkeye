@@ -148,7 +148,7 @@ export function CertificatesPanel({ certificates, tracked }: { certificates: Cer
         <Link to="/monitors">All monitors</Link>
       </div>
       {certificates.length === 0 ? (
-        <p>All {tracked} tracked certificate{tracked === 1 ? '' : 's'} {tracked === 1 ? 'has' : 'have'} more than 30 days left. 🔒</p>
+        <p>{tracked === 1 ? 'Your certificate has' : `All ${tracked} tracked certificates have`} more than 30 days left. 🔒</p>
       ) : (
         <ul className="plain-list cert-list">
           {certificates.map((c) => {

@@ -128,7 +128,8 @@ func run() error {
 	}
 	twoFactorSvc := twofactor.NewService(pool, box, mailer, log, cfg.AppBaseURL)
 	auditLog := audit.New(pool, log).WithMetrics(apiMetrics.AuditWrites)
-	authSvc, err := auth.NewService(pool, mailer, log, auth.Config{SessionTTL: cfg.SessionTTL, AppBaseURL: cfg.AppBaseURL, TwoFactor: twoFactorSvc, Audit: auditLog})
+	authSvc, err := auth.NewService(pool, mailer, log, auth.Config{SessionTTL: cfg.SessionTTL, AppBaseURL: cfg.AppBaseURL, TwoFactor: twoFactorSvc, Audit: auditLog,
+		AlertsActivated: notifications.AnnounceOpenOutages})
 	if err != nil {
 		return err
 	}

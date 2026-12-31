@@ -72,7 +72,7 @@ describe('one-time tokens in links', () => {
 
 describe('VerifyEmailPage', () => {
   const invalid = () => json(400, { error: { code: 'INVALID_TOKEN', message: 'This link is invalid or has expired.' } })
-  function open(path: string, o: { verified?: boolean; verify?: (() => Promise<Response>)[]; resend?: () => Promise<Response> }) {
+  function open(path: string, o: { verified?: boolean; monitors?: number; verify?: (() => Promise<Response>)[]; resend?: () => Promise<Response> }) {
     const posts: string[] = []
     const verify = [...(o.verify ?? [])]
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
@@ -80,6 +80,7 @@ describe('VerifyEmailPage', () => {
       if (init?.method === 'POST') posts.push(url)
       if (url.includes('/auth/verify-email')) return (verify.shift() ?? (() => Promise.resolve(new Response(null, { status: 204 }))))()
       if (url.includes('/auth/resend-verification')) return o.resend?.() ?? Promise.resolve(new Response(null, { status: 202 }))
+      if (url.endsWith('/usage') && o.monitors !== undefined) return json(200, { usage: { monitors_used: o.monitors, monitor_limit: 5 } })
       return json(404, {})
     }))
     render(<MemoryRouter initialEntries={[path]}><AuthProvider><VerifyEmailPage /></AuthProvider></MemoryRouter>)
@@ -90,6 +91,19 @@ describe('VerifyEmailPage', () => {
     open('/verify-email?token=T', {})
     expect(await screen.findByRole('heading', { level: 1, name: 'You’re verified' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Go to the dashboard' })).toHaveAttribute('href', '/dashboard')
+  })
+
+  it('suggests adding a monitor only to someone without one, and says alerts are on to the rest', async () => {
+    open('/verify-email?token=T', { monitors: 2 })
+    expect(await screen.findByText('Your alerts are on')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '2 monitors' })).toHaveAttribute('href', '/monitors')
+    expect(screen.queryByText('Watch a website')).not.toBeInTheDocument()
+  })
+
+  it('suggests a first monitor to someone who has none', async () => {
+    open('/verify-email?token=T', { monitors: 0 })
+    expect(await screen.findByText('Watch a website')).toBeInTheDocument()
+    expect(screen.queryByText('Your alerts are on')).not.toBeInTheDocument()
   })
 
   it('does not call a used link broken when the address is already verified (the link opened twice)', async () => {

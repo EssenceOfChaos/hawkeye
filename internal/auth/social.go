@@ -234,7 +234,7 @@ func (s *Service) signInWith(ctx context.Context, id socialauth.Identity, attr *
 				u.ID).Scan(&u.EmailVerifiedAt); err != nil {
 				return err
 			}
-			if err := activateOwnAlertAddress(ctx, tx, u.ID); err != nil {
+			if err := s.activateOwnAlertAddress(ctx, tx, u.ID); err != nil {
 				return err
 			}
 		}
