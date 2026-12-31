@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
-import { BackupWarning, CronJobNotRunning, CrontabIntervals, ErrCertDateInvalid, Error520, Error522, ErrTooManyRedirects, WhatIsACronExpression, WhatIsMttr } from './postBodies'
+import { BackupWarning, CronJobNotRunning, CrontabIntervals, ErrCertDateInvalid, Error520, Error522, ErrTooManyRedirects, PostQuantum, WhatIsACronExpression, WhatIsMttr } from './postBodies'
 
 /** The words of each post, by its path in BLOG_POSTS (src/blogPosts.ts). */
 export const POST_BODIES: Readonly<Record<string, () => ReactNode>> = {
+  '/blog/post-quantum-cryptography': PostQuantum,
   '/blog/what-is-mttr': WhatIsMttr,
   '/blog/error-522': Error522,
   '/blog/err-too-many-redirects': ErrTooManyRedirects,

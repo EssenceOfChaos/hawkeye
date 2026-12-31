@@ -5,7 +5,7 @@
 
 /** Every tag, in the order /blog offers them. Reuse one before adding another: a tag is only useful once several posts share it. */
 export const POST_TAGS = [
-  'Website errors', 'Cloudflare', 'SSL certificates', 'Uptime and incidents', 'Cron jobs', 'Backups', 'Troubleshooting', 'Running HawkEye',
+  'Website errors', 'Cloudflare', 'SSL certificates', 'Uptime and incidents', 'Cron jobs', 'Backups', 'Security', 'Troubleshooting', 'Running HawkEye',
 ] as const
 export type PostTag = (typeof POST_TAGS)[number]
 
@@ -35,6 +35,17 @@ export interface BlogPost {
 }
 
 export const BLOG_POSTS: readonly BlogPost[] = [
+  {
+    path: '/blog/post-quantum-cryptography',
+    title: 'Post-quantum cryptography: real threat or hype?',
+    searchTitle: 'Post-Quantum Cryptography: Real Threat or Hype? | HawkEye',
+    description: 'Did AI break encryption? Is Bitcoin next? What quantum computers can and can’t do today, how to test your own site in a minute, and which sources to trust.',
+    summary: 'Did AI break encryption? Is Bitcoin next? What’s real, what isn’t, and a one-minute test for your own website.',
+    tags: ['Security', 'SSL certificates'],
+    published: '2026-12-31',
+    minutes: 8,
+    image: '/share/blog-post-quantum-cryptography.jpg',
+  },
   {
     path: '/blog/what-is-mttr',
     title: 'What is MTTR? The four meanings and how to calculate it',
