@@ -42,22 +42,32 @@ type Plan struct {
 	MaxClientLinks              int       `json:"max_client_links"`        // private view-only links for clients (docs/plan-client-links.md)
 	OTLPExportEnabled           bool      `json:"otlp_export_enabled"`     // each traced check's own spans sent to the organization's OTLP endpoint
 	MaxPrivateLocations         int       `json:"max_private_locations"`   // agents run inside the customer's network (docs/plan-private-locations.md)
+	MaxChecksPerMinute          *int      `json:"max_checks_per_minute"`   // all monitors together, counting each location (GuardCheckRate); null: no limit
 	Active                      bool      `json:"-"`
 }
 
 const planCols = `p.id, p.code, p.name, p.monthly_price_cents, p.annual_price_cents, p.max_monitors, p.minimum_check_interval_seconds,
 	p.history_retention_days, p.max_team_members, p.reports_enabled, p.branded_reports_enabled, p.maintenance_enabled, p.max_regions, p.max_domains, p.max_status_pages,
 	p.status_page_branding, p.status_page_white_label, p.api_write_enabled, p.active, p.max_workflows, p.max_workflow_steps, p.ai_drafts_enabled, p.max_status_page_domains, p.max_ai_analyses, p.tcp_enabled,
-	p.max_client_links, p.otlp_export_enabled, p.max_private_locations`
+	p.max_client_links, p.otlp_export_enabled, p.max_private_locations, p.max_checks_per_minute`
 
 func scanPlan(row pgx.Row, extra ...any) (Plan, error) {
 	var p Plan
 	dest := append([]any{&p.ID, &p.Code, &p.Name, &p.MonthlyPriceCents, &p.AnnualPriceCents, &p.MaxMonitors, &p.MinimumCheckIntervalSeconds,
 		&p.HistoryRetentionDays, &p.MaxTeamMembers, &p.ReportsEnabled, &p.BrandedReportsEnabled, &p.MaintenanceEnabled, &p.MaxRegions, &p.MaxDomains, &p.MaxStatusPages,
 		&p.StatusPageBranding, &p.StatusPageWhiteLabel, &p.APIWriteEnabled, &p.Active, &p.MaxWorkflows, &p.MaxWorkflowSteps, &p.AIDraftsEnabled, &p.MaxStatusPageDomains, &p.MaxAIAnalyses, &p.TCPEnabled,
-		&p.MaxClientLinks, &p.OTLPExportEnabled, &p.MaxPrivateLocations}, extra...)
+		&p.MaxClientLinks, &p.OTLPExportEnabled, &p.MaxPrivateLocations, &p.MaxChecksPerMinute}, extra...)
 	err := row.Scan(dest...)
 	return p, err
+}
+
+// withOwnLimits is the plan with one account's own limit in place of the plan's: only where the plan has that limit, so an account moved to a
+// plan without one isn't given it.
+func (p Plan) withOwnLimits(checksPerMinute *int) Plan {
+	if p.MaxChecksPerMinute != nil && checksPerMinute != nil {
+		p.MaxChecksPerMinute = checksPerMinute
+	}
+	return p
 }
 
 // Subscription statuses.
@@ -144,8 +154,9 @@ func byCode(ctx context.Context, db DB, code string) (Plan, error) {
 // EffectivePlan returns the plan whose entitlements currently apply to the organization.
 func EffectivePlan(ctx context.Context, db DB, orgID uuid.UUID) (Plan, error) {
 	var status string
-	p, err := scanPlan(db.QueryRow(ctx, `SELECT `+planCols+`, s.status
-		FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.organization_id = $1`, orgID), &status)
+	var checksPerMinute *int
+	p, err := scanPlan(db.QueryRow(ctx, `SELECT `+planCols+`, s.status, s.max_checks_per_minute
+		FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.organization_id = $1`, orgID), &status, &checksPerMinute)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return byCode(ctx, db, FreeCode)
 	}
@@ -155,7 +166,7 @@ func EffectivePlan(ctx context.Context, db DB, orgID uuid.UUID) (Plan, error) {
 	if !GrantsPaidAccess(status) {
 		return byCode(ctx, db, FreeCode)
 	}
-	return p, nil
+	return p.withOwnLimits(checksPerMinute), nil
 }
 
 // EffectivePlans is EffectivePlan for several organizations at once, in at most two queries, for callers that handle many organizations together
@@ -165,7 +176,7 @@ func EffectivePlans(ctx context.Context, db DB, orgIDs []uuid.UUID) (map[uuid.UU
 	if len(orgIDs) == 0 {
 		return out, nil
 	}
-	rows, err := db.Query(ctx, `SELECT `+planCols+`, s.status, s.organization_id
+	rows, err := db.Query(ctx, `SELECT `+planCols+`, s.status, s.organization_id, s.max_checks_per_minute
 		FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.organization_id = ANY($1)`, orgIDs)
 	if err != nil {
 		return nil, err
@@ -174,12 +185,13 @@ func EffectivePlans(ctx context.Context, db DB, orgIDs []uuid.UUID) (map[uuid.UU
 	for rows.Next() {
 		var status string
 		var org uuid.UUID
-		p, err := scanPlan(rows, &status, &org)
+		var checksPerMinute *int
+		p, err := scanPlan(rows, &status, &org, &checksPerMinute)
 		if err != nil {
 			return nil, err
 		}
 		if GrantsPaidAccess(status) {
-			out[org] = p
+			out[org] = p.withOwnLimits(checksPerMinute)
 		}
 	}
 	if err := rows.Err(); err != nil {

@@ -132,6 +132,8 @@ func monitorFailure(err error) (Reason, string) {
 	var limit *plans.LimitError
 	var bad *validation.Error
 	switch {
+	case errors.As(err, &limit) && limit.Kind == plans.LimitCheckRate:
+		return "", limit.Message()
 	case errors.As(err, &limit):
 		return ReasonOverMonitorLimit, "Your plan's monitor limit is reached."
 	case errors.As(err, &bad):

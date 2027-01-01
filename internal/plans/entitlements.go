@@ -3,6 +3,7 @@ package plans
 import (
 	"context"
 	"fmt"
+	"math"
 
 	"github.com/google/uuid"
 )
@@ -30,6 +31,7 @@ const (
 	LimitClientLinks    = "client_links"
 	LimitOTLPExport     = "otlp_export"
 	LimitPrivateLocs    = "private_locations"
+	LimitCheckRate      = "checks_per_minute"
 )
 
 // LimitError is returned when an operation exceeds the organization's plan.
@@ -55,6 +57,8 @@ func (e *LimitError) Message() string {
 		return fmt.Sprintf("Your %s plan includes up to %d monitors and all of them are in use.", e.Plan.Name, e.Limit)
 	case LimitCheckInterval:
 		return fmt.Sprintf("Your %s plan supports a check interval of at least %d seconds.", e.Plan.Name, e.Limit)
+	case LimitCheckRate:
+		return e.checkRateMessage()
 	case LimitTeamMembers:
 		if e.Limit <= 1 {
 			return fmt.Sprintf("Your %s plan is for one person. Upgrade to invite your team.", e.Plan.Name)
@@ -517,6 +521,9 @@ type Usage struct {
 	MonitorLimit int   `json:"monitor_limit"`
 	OverLimit    bool  `json:"over_limit"`
 	NextPlan     *Plan `json:"next_plan"`
+	// ChecksPerMinute is what the running monitors make together, counting each location; its limit is null when the plan has none.
+	ChecksPerMinute      int  `json:"checks_per_minute"`
+	ChecksPerMinuteLimit *int `json:"checks_per_minute_limit"`
 }
 
 func (s *Service) Usage(ctx context.Context, db DB, orgID uuid.UUID) (Usage, error) {
@@ -532,5 +539,10 @@ func (s *Service) Usage(ctx context.Context, db DB, orgID uuid.UUID) (Usage, err
 	if err != nil {
 		return Usage{}, err
 	}
-	return Usage{Plan: p, MonitorsUsed: used, MonitorLimit: p.MaxMonitors, OverLimit: used > p.MaxMonitors, NextPlan: next}, nil
+	rate, err := checksPerMinute(ctx, db, orgID, p)
+	if err != nil {
+		return Usage{}, err
+	}
+	return Usage{Plan: p, MonitorsUsed: used, MonitorLimit: p.MaxMonitors, OverLimit: used > p.MaxMonitors, NextPlan: next,
+		ChecksPerMinute: int(math.Ceil(rate)), ChecksPerMinuteLimit: p.MaxChecksPerMinute}, nil
 }

@@ -39,6 +39,8 @@ export interface Plan {
   max_regions?: number
   /** How many private locations (agents in the customer's own network) an organization may have on this plan (Pro 1, Agency 5). */
   max_private_locations?: number
+  /** Checks a minute all monitors may make together, counting each location; null when the plan has no such limit (every plan today). */
+  max_checks_per_minute?: number | null
   /** How many domains HawkEye looks up the registration expiry of on this plan. */
   max_domains?: number
   /** How many public status pages an organization may have on this plan. */
@@ -158,6 +160,9 @@ export interface Usage {
   monitor_limit: number
   over_limit: boolean
   next_plan: Plan | null
+  /** Checks the running monitors make a minute together, counting each location, and the account's limit (null: none). */
+  checks_per_minute?: number
+  checks_per_minute_limit?: number | null
 }
 
 export type MonitorStatus = 'unknown' | 'up' | 'down'

@@ -236,7 +236,7 @@ malformed ID gives 404) or, if absent, the organization the caller **owns** (the
 | Method & path | Notes |
 |---|---|
 | `GET /plans` | public price list (active plans, cheapest first) |
-| `GET /usage` | `{usage: {plan, monitors_used, monitor_limit, over_limit, next_plan}}` |
+| `GET /usage` | `{usage: {plan, monitors_used, monitor_limit, over_limit, next_plan, checks_per_minute, checks_per_minute_limit}}`. `checks_per_minute` is what the running monitors make together, counting each location a monitor is checked from (paused monitors and heartbeats make none), rounded up. `checks_per_minute_limit` is null when the plan has no such limit, as every plan today |
 | `GET /monitors` | filters `status` (unknown/up/down), `enabled`, `q` (name/URL substring), `tag` (a tag id); pagination `limit` (1–100, default 25) and `offset`; returns `{monitors, total, limit, offset}`, newest first; `sort=problems` puts offline monitors first, then slow, flapping or changed ones (what the Monitors page uses). `enabled=false` also returns TCP monitors paused by the plan (`tcp.paused_for_plan`), whose own `enabled` stays true |
 | `GET /tcp-ports` | the ports a TCP port monitor may check: `{ports: [{port, label, group, warning?}]}`, on every plan |
 | `POST /monitors` | `{name, url, method?, expected_status_codes?, check_interval_seconds?, timeout_seconds?, headers?, body? or graphql?, auth?, assertions?, slow_threshold_ms?, slow_usual?, slow_checks?, tag_ids?}` → 201. For a heartbeat (cron job) monitor: `{type: "heartbeat", name, check_interval_seconds?, schedule?, timezone?, grace_seconds?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *Heartbeat monitors*. For a DNS monitor: `{type: "dns", name, url, dns_record_type?, dns_expected?, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?}`; see *DNS monitors*. For a TCP port monitor: `{type: "tcp", name, url, tcp_port, check_interval_seconds?, timeout_seconds?, regions?, tag_ids?, alert_delay_minutes?, quiet_hours?, recheck?, flap_suppression?, slow_threshold_ms?, slow_usual?, slow_checks?}`; see *TCP port monitors* |
@@ -1172,7 +1172,7 @@ them, so another service's key is only ever typed on a HawkEye page.
               "next_plan": {"code": "pro", "name": "Pro", "max_monitors": 50, "monthly_price_cents": 1900}}}}
 ```
 
-`limit_type` is `monitors`, `check_interval` (limit = minimum seconds), `team_members`, `regions`, `domains`, `status_pages`, `status_page_branding`, `status_page_white_label`, `status_page_domains`, `maintenance_windows`, `reports`, `branded_reports`, `workflows`, `workflow_steps`, `api_write`, `ai_drafts`, `tcp_monitors` or `otlp_export`. If an organization is *above* its limit
+`limit_type` is `monitors`, `check_interval` (limit = minimum seconds), `team_members`, `regions`, `domains`, `status_pages`, `status_page_branding`, `status_page_white_label`, `status_page_domains`, `maintenance_windows`, `reports`, `branded_reports`, `workflows`, `workflow_steps`, `api_write`, `ai_drafts`, `tcp_monitors`, `otlp_export` or `checks_per_minute` (`used` is what the change would have made; a change that adds no checks is never refused). If an organization is *above* its limit
 after a downgrade, existing monitors (and status pages) are untouched, creation is refused, the message says how many to delete, and `usage.over_limit` is true.
 
 ## Known trade-offs

@@ -1440,6 +1440,10 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 		} else if in.MaxRunSeconds != nil {
 			return validation.New("max_run_seconds", "is only used by heartbeat monitors")
 		}
+		withinCheckRate, err := s.plans.GuardCheckRate(ctx, tx, orgID)
+		if err != nil {
+			return err
+		}
 		dnsType, dnsExpected := f.dnsColumns()
 		out, err = scan(tx.QueryRow(ctx, `INSERT INTO monitors
 			(id, organization_id, name, url, method, expected_status_code, check_interval_seconds, timeout_seconds,
@@ -1481,6 +1485,9 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 				return err
 			}
 			out = one[0]
+		}
+		if err := withinCheckRate(); err != nil {
+			return err
 		}
 		if len(tagIDs) > 0 {
 			// The row had to exist before it could be tagged, so its tags are read back separately.
@@ -1836,6 +1843,13 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 				return err
 			}
 		}
+		// Only a change that could add checks is held to the plan's checks a minute.
+		withinCheckRate := func() error { return nil }
+		if in.CheckIntervalSeconds != nil || in.Regions != nil || in.PrivateLocationIDs != nil {
+			if withinCheckRate, err = s.plans.GuardCheckRate(ctx, tx, orgID); err != nil {
+				return err
+			}
+		}
 		// Only a requested change of private locations is checked against the plan and the locations, like the regions below.
 		locationsChanged := !slices.Equal(f.private, cur.PrivateLocationIDs)
 		if locationsChanged {
@@ -1917,6 +1931,9 @@ func (s *Service) Update(ctx context.Context, orgID, id uuid.UUID, in UpdateInpu
 			f.dnsChangeAlerts, f.dnsChangeStrict, f.flapSuppression, f.captureBody, f.tcpColumn(), f.timezone, f.maxRun, f.expectedColumn(), f.slowUsual, f.traceURL,
 			f.bodyFormat, f.graphqlOp, f.repeatSafe), minInterval)
 		if err != nil {
+			return err
+		}
+		if err := withinCheckRate(); err != nil {
 			return err
 		}
 		// A heartbeat whose timing changed is next due by the new rule, counted from its last ping.
@@ -2098,7 +2115,7 @@ func (s *Service) RotatePingToken(ctx context.Context, orgID, id uuid.UUID) (Mon
 }
 
 // SetEnabled pauses or resumes a monitor. A workflow with secrets not entered yet can't be resumed (*ErrSecretsNotSet), nor a TCP monitor on a plan
-// without TCP monitors (*plans.LimitError).
+// without TCP monitors, nor one whose checks would take the account over its plan's checks a minute (*plans.LimitError).
 func (s *Service) SetEnabled(ctx context.Context, orgID, id uuid.UUID, enabled bool) (Monitor, error) {
 	minInterval, err := s.plans.GetMinimumCheckInterval(ctx, s.pool, orgID)
 	if err != nil {
@@ -2118,7 +2135,15 @@ func (s *Service) SetEnabled(ctx context.Context, orgID, id uuid.UUID, enabled b
 	var m Monitor
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var resumed []uuid.UUID
+		withinCheckRate := func() error { return nil }
 		if enabled {
+			// The monitor's row before the organization's (GuardCheckRate), as in Update.
+			if _, err := tx.Exec(ctx, `SELECT 1 FROM monitors WHERE id = $1 AND organization_id = $2 FOR UPDATE`, id, orgID); err != nil {
+				return err
+			}
+			if withinCheckRate, err = s.plans.GuardCheckRate(ctx, tx, orgID); err != nil {
+				return err
+			}
 			if resumed, err = pausedHeartbeats(ctx, tx, orgID, []uuid.UUID{id}); err != nil {
 				return err
 			}
@@ -2126,6 +2151,9 @@ func (s *Service) SetEnabled(ctx context.Context, orgID, id uuid.UUID, enabled b
 		if _, err := tx.Exec(ctx, `UPDATE monitors SET enabled = $3,
 			next_check_at = CASE WHEN $3 AND NOT enabled AND kind <> 'heartbeat' THEN now() ELSE next_check_at END
 			WHERE id = $1 AND organization_id = $2 AND deleted_at IS NULL`, id, orgID, enabled); err != nil {
+			return err
+		}
+		if err := withinCheckRate(); err != nil {
 			return err
 		}
 		if err := restartHeartbeats(ctx, tx, resumed, true); err != nil {

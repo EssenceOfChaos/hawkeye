@@ -341,6 +341,8 @@ type Overview struct {
 	Plan              string                     `json:"plan"`
 	MonitorsUsed      int                        `json:"monitors_used"`
 	MonitorLimit      int                        `json:"monitor_limit"`
+	ChecksPerMinute   int                        `json:"checks_per_minute" jsonschema:"checks the running monitors make a minute together, counting each location"`
+	ChecksLimit       *int                       `json:"checks_per_minute_limit,omitempty" jsonschema:"the plan's limit on that; absent when it has none"`
 	CanChangeData     bool                       `json:"can_change_data" jsonschema:"whether this key may make every kind of change (its access and the plan)"`
 	CanAddMonitors    bool                       `json:"can_add_monitors" jsonschema:"whether this key may create monitors: any read and write key, on every plan"`
 	Monitors          reports.MonitorCounts      `json:"monitors"`
@@ -620,6 +622,7 @@ func (s *tools) overview(ctx context.Context, c Caller, _ NoInput) (Overview, er
 		return Overview{}, err
 	}
 	return Overview{Organization: org, Role: c.Role, Plan: u.Plan.Name, MonitorsUsed: u.MonitorsUsed, MonitorLimit: u.MonitorLimit,
+		ChecksPerMinute: u.ChecksPerMinute, ChecksLimit: u.ChecksPerMinuteLimit,
 		CanChangeData: c.CanWrite() && u.Plan.APIWriteEnabled, CanAddMonitors: c.CanWrite(), Monitors: sum.Monitors, OpenIncidents: sum.OpenIncidents,
 		Uptime24hPercent: sum.Uptime.UptimePercent, ExpiringCerts: sum.Certificates, ExpiringDomains: sum.Domains,
 		HistoryRetainDays: u.Plan.HistoryRetentionDays}, nil

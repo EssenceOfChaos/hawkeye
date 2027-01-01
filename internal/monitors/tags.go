@@ -343,6 +343,12 @@ func (s *Service) Bulk(ctx context.Context, orgID uuid.UUID, in BulkInput) (int,
 			return ErrNotFound
 		}
 
+		withinCheckRate := func() error { return nil }
+		if in.Action == BulkResume || in.Action == BulkSetInterval {
+			if withinCheckRate, err = s.plans.GuardCheckRate(ctx, tx, orgID); err != nil {
+				return err
+			}
+		}
 		switch in.Action {
 		case BulkPause:
 			_, err = tx.Exec(ctx, `UPDATE monitors SET enabled = false WHERE id = ANY($1)`, ids)
@@ -434,7 +440,10 @@ func (s *Service) Bulk(ctx context.Context, orgID uuid.UUID, in BulkInput) (int,
 				quiet_timezone = CASE WHEN $3 THEN $6 ELSE quiet_timezone END
 				WHERE id = ANY($1)`, ids, in.AlertDelayMinutes, in.QuietHours.Set, quietStart, quietEnd, quietTZ)
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		return withinCheckRate()
 	})
 	if err != nil {
 		return 0, err
