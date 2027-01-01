@@ -63,6 +63,7 @@ where needed); everything else says "HawkEye".
 - **Check queue**: `check_jobs`, one row per monitor and region, claimed with a lease (`internal/queue`).
 - **Incident**: a confirmed outage, opened after consecutive failures; its **failure snapshot** records what the check saw.
 - **Rollups**: hourly totals of check results (`check_rollups`); readers use them up to `rollup_state.through`, raw results after.
+- **Packed days**: results older than 3 days, one `check_results_packed` row per monitor, region and UTC day (`internal/packed`).
 - **Plan pause**: `monitors.plan_paused`, set by the scheduler when a plan no longer includes a monitor's kind.
 - **Status pages**: public pages per organization, optionally on the customer's own domain.
 - **Settings a release writes** (not set in the secret manager): `CHECK_REGIONS` and `CHECK_DENY_OWN`.

@@ -436,7 +436,8 @@ func (s *Service) fillOrg(ctx context.Context, o *ExportOrg) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	return s.pool.QueryRow(ctx, `SELECT count(*) FROM check_results r JOIN monitors m ON m.id = r.monitor_id WHERE m.organization_id = $1`, o.ID).Scan(&o.CheckResultsRetained)
+	return s.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM check_results r JOIN monitors m ON m.id = r.monitor_id WHERE m.organization_id = $1)
+		+ (SELECT COALESCE(sum(p.n), 0) FROM check_results_packed p JOIN monitors m ON m.id = p.monitor_id WHERE m.organization_id = $1)`, o.ID).Scan(&o.CheckResultsRetained)
 }
 
 // ---- deletion

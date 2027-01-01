@@ -10,6 +10,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"hawkeye/internal/packed"
 )
 
 // Filter selects incidents of one organization.
@@ -115,9 +117,11 @@ func Failures(ctx context.Context, pool *pgxpool.Pool, orgID, incidentID uuid.UU
 	if resolved != nil {
 		end = *resolved
 	}
-	rows, err := pool.Query(ctx, `SELECT http_status_code, region, max(checked_at) AS last FROM check_results
-		WHERE monitor_id = $1 AND NOT success AND checked_at >= $2 AND checked_at <= $3
-		GROUP BY http_status_code, region ORDER BY last DESC LIMIT 40`, monitorID, started, end)
+	rows, err := pool.Query(ctx, `SELECT http_status_code, region, max(checked_at) AS last FROM (
+			SELECT http_status_code, region, checked_at, success FROM check_results WHERE monitor_id = $1 AND checked_at >= $2 AND checked_at <= $3
+			UNION ALL SELECT http_status_code, region, checked_at, success FROM (`+packed.Rows("check_results_packed p", "p.monitor_id = $1", "$2",
+		"$3::timestamptz + interval '1 microsecond'", packed.HTTPStatusCode, packed.Success)+`) older) r
+		WHERE NOT success GROUP BY http_status_code, region ORDER BY last DESC LIMIT 40`, monitorID, started, end)
 	if err != nil {
 		return "", nil, nil, err
 	}

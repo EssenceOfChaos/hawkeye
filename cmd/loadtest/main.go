@@ -58,6 +58,7 @@ import (
 	"hawkeye/internal/database"
 	"hawkeye/internal/incidents"
 	"hawkeye/internal/metrics"
+	"hawkeye/internal/packed"
 	"hawkeye/internal/plans"
 	"hawkeye/internal/queue"
 	"hawkeye/internal/reports"
@@ -461,7 +462,7 @@ func pct(v []float64, p float64) float64 {
 type readOpts struct {
 	interval, monitors, days, repeat int
 	failRate                         float64
-	rollups                          bool
+	rollups, pack                    bool
 }
 
 func parseRead(args []string) *readOpts {
@@ -473,6 +474,7 @@ func parseRead(args []string) *readOpts {
 	fs.IntVar(&o.repeat, "repeat", 5, "times each query runs")
 	fs.Float64Var(&o.failRate, "fail", 0.002, "share of failed checks in the history")
 	fs.BoolVar(&o.rollups, "rollups", true, "build the hourly totals (internal/rollups) before timing the queries, as the worker does; false times raw results only")
+	fs.BoolVar(&o.pack, "pack", true, "after timing the queries, pack the results older than 3 days (internal/packed), as the worker does, and time them again; needs -rollups")
 	_ = fs.Parse(args)
 	return o
 }
@@ -583,6 +585,7 @@ func (o *readOpts) run(ctx context.Context, dsn string) error {
 		{"one monitor's uptime, 90 days", func() error { _, err := reports.ComputeUptime(ctx, pool, org, &mon, span(90*day)); return err }},
 		{"response-time chart, one monitor, 30 days", func() error { _, _, err := reports.Series(ctx, pool, org, &mon, span(30*day)); return err }},
 		{"history page (50 rows + total), 30 days", func() error { _, _, err := reports.Results(ctx, pool, org, mon, span(30*day), 50, 0); return err }},
+		{"history page 100 pages back, 30 days", func() error { _, _, err := reports.Results(ctx, pool, org, mon, span(30*day), 50, 5000); return err }},
 		{"monthly report, one monitor", func() error {
 			_, err := reports.BuildMonthly(ctx, pool, org, mon, lastMonth, now, 365)
 			return err
@@ -592,19 +595,43 @@ func (o *readOpts) run(ctx context.Context, dsn string) error {
 			return err
 		}},
 	}
-	fmt.Printf("\nQueries (%d runs each; first run is the coldest)\n\n| query | first | median | max |\n|---|---|---|---|\n", o.repeat)
-	for _, x := range qs {
-		var ds []float64
-		for range o.repeat {
-			t := time.Now()
-			if err := x.fn(); err != nil {
-				return fmt.Errorf("%s: %w", x.name, err)
+	timeQueries := func() error {
+		fmt.Printf("\nQueries (%d runs each; first run is the coldest)\n\n| query | first | median | max |\n|---|---|---|---|\n", o.repeat)
+		for _, x := range qs {
+			var ds []float64
+			for range o.repeat {
+				t := time.Now()
+				if err := x.fn(); err != nil {
+					return fmt.Errorf("%s: %w", x.name, err)
+				}
+				ds = append(ds, float64(time.Since(t).Microseconds())/1000)
 			}
-			ds = append(ds, float64(time.Since(t).Microseconds())/1000)
+			fmt.Printf("| %s | %s | %s | %s |\n", x.name, ms(ds[0]), ms(pct(ds, 0.5)), ms(pct(ds, 1)))
 		}
-		fmt.Printf("| %s | %s | %s | %s |\n", x.name, ms(ds[0]), ms(pct(ds, 0.5)), ms(pct(ds, 1)))
+		return nil
 	}
-	return nil
+	if err := timeQueries(); err != nil || !o.pack || !o.rollups {
+		return err
+	}
+
+	began = time.Now()
+	moved, err := packed.NewJob(pool, packed.Config{Pause: time.Nanosecond}, metrics.New(), slog.New(slog.NewTextHandler(io.Discard, nil))).RunOnce(ctx)
+	if err != nil {
+		return fmt.Errorf("pack: %w", err)
+	}
+	took := time.Since(began)
+	if _, err := pool.Exec(ctx, `VACUUM ANALYZE check_results, check_results_packed`); err != nil {
+		return err
+	}
+	var packedBytes int64
+	if err := pool.QueryRow(ctx, `SELECT pg_total_relation_size('check_results_packed')`).Scan(&packedBytes); err != nil {
+		return err
+	}
+	if moved > 0 {
+		fmt.Printf("\nPacked %d results older than 3 days in %v: %s, %.0f bytes each (%.0f as rows)\n", moved, took.Round(time.Second), size(packedBytes),
+			float64(packedBytes)/float64(moved), perRow)
+	}
+	return timeQueries()
 }
 
 func ms(v float64) string {

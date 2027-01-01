@@ -51,6 +51,8 @@ Read with the root `CLAUDE.md`.
   slept reported 2,000 s of scheduler lag, and one beside a `go build` showed late checks that a heavier run on an idle machine didn't.
 - A new alert watches the symptom that actually happened (queue wait, `HawkEyeChecksDelayed`), and ask whether existing alerts would have
   fired.
+- `check_results` only has the last 3 days; older results are packed by day. A query that may look back further, a streak of a once-a-day
+  monitor included, reads both with `packed.Rows` (`docs/plan-packed-history.md`).
 - Prove an optimization gives the same answers with an equivalence test before switching readers to it (as the rollups did).
 - Production is one small server shared by the API, the worker, Postgres and the builds (its size is in `infra/production.auto.tfvars`); check
   load-test assumptions against it.

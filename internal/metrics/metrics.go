@@ -47,11 +47,12 @@ type Metrics struct {
 	AIAnalysisLatency    prometheus.Histogram
 	LifecycleEmails      *prometheus.CounterVec // kind=no_monitor_*|weekly_summary, result=sent|refused|failed
 	MonthlyReportEmails  *prometheus.CounterVec // result=sent|refused|failed
-	RetentionDeleted     *prometheus.CounterVec // kind=check_results|check_rollups|incidents|monitors|sessions|tokens|deploys|…
+	RetentionDeleted     *prometheus.CounterVec // kind=check_results|check_results_packed|check_rollups|incidents|monitors|sessions|tokens|deploys|…
 	RetentionRuns        *prometheus.CounterVec // result=ok|error|skipped
 	RetentionErrors      prometheus.Counter
 	RetentionLastSuccess prometheus.Gauge
 	RetentionDuration    prometheus.Gauge
+	ResultsPacked        prometheus.Counter     // check results moved into check_results_packed (internal/packed)
 	RollupLag            prometheus.Gauge       // how far the hourly result totals are behind: now minus rollup_state.through
 	Baselines            *prometheus.GaugeVec   // response-time baselines by status=learning|ready|frozen (internal/baselines)
 	ShadowSlowdowns      *prometheus.CounterVec // shadow "slower than usual" slowdowns by event=opened|recovered|new_normal|stopped (internal/slowshadow)
@@ -72,7 +73,7 @@ type Metrics struct {
 	PrivateLocationTransitions *prometheus.CounterVec // to=offline|online: locations that went offline or came back
 	OTLPSpans                  *prometheus.CounterVec // outcome=queued|dropped_full|sent|retried|dropped|dropped_off|expired: checks sent as spans to customers' tracing (internal/otlpexport)
 
-	WorkerErrors *prometheus.CounterVec // stage=claim|load|record|complete|sample|schedule|secrets|tcp|rollup|baseline|shadow|otlp
+	WorkerErrors *prometheus.CounterVec // stage=claim|load|record|complete|sample|schedule|secrets|tcp|rollup|pack|baseline|shadow|otlp
 	LastPollUnix prometheus.Gauge
 }
 
@@ -137,6 +138,7 @@ func newOn(r *prometheus.Registry) *Metrics {
 		RetentionDeleted:    prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_retention_deleted_rows_total", Help: "Rows removed by retention, by kind."}, []string{"kind"}),
 		RetentionRuns:       prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_retention_runs_total", Help: "Retention passes by result."}, []string{"result"}),
 		RetentionErrors:     prometheus.NewCounter(prometheus.CounterOpts{Name: "hawkeye_retention_errors_total", Help: "Failed retention steps."}),
+		ResultsPacked:       prometheus.NewCounter(prometheus.CounterOpts{Name: "hawkeye_results_packed_total", Help: "Check results moved into packed days, where they take about a tenth of the space."}),
 		RollupLag:           prometheus.NewGauge(prometheus.GaugeOpts{Name: "hawkeye_rollup_lag_seconds", Help: "How far the hourly check result totals are behind (reads fall back to raw results meanwhile)."}),
 		Baselines:           prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "hawkeye_baselines", Help: "Monitors' response-time baselines, by status."}, []string{"status"}),
 		ShadowSlowdowns: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "hawkeye_usual_slowdowns_shadow_total",
@@ -167,7 +169,7 @@ func newOn(r *prometheus.Registry) *Metrics {
 		LastPollUnix: prometheus.NewGauge(prometheus.GaugeOpts{Name: "hawkeye_worker_last_poll_timestamp_seconds", Help: "Unix time of the last queue poll."}),
 	}
 	for _, c := range []prometheus.Collector{m.ChecksTotal, m.CheckDuration, m.Rechecks, m.Scheduled, m.Skipped, m.Missed, m.Backpressure,
-		m.SchedulerLag, m.QueueDepth, m.OldestQueuedAge, m.JobsReclaimed, m.JobsDropped, m.WorkerErrors, m.LastPollUnix, m.CanaryUp, m.NotificationsTotal, m.NtfyRequests, m.NotificationGroups, m.NotificationsPending, m.NotificationsOldest, m.DomainLookups, m.StatusPageDomainChecks, m.AIAnalyses, m.AIAnalysisTokens, m.ImportGaps, m.Imports, m.AIAnalysisModel, m.AIAnalysisLatency, m.LifecycleEmails, m.MonthlyReportEmails, m.RetentionDeleted, m.RetentionRuns, m.RetentionErrors, m.RetentionLastSuccess, m.RetentionDuration, m.RollupLag, m.Baselines, m.ShadowSlowdowns, m.BillingEvents, m.BillingRisk, m.BillingPending, m.BillingOldest, m.BillingFailed, m.BillingPriceMismatch, m.AdConversions, m.OTLPSpans, m.AgentClaims, m.AgentResults, m.PrivateLocations, m.PrivateLocationTransitions} {
+		m.SchedulerLag, m.QueueDepth, m.OldestQueuedAge, m.JobsReclaimed, m.JobsDropped, m.WorkerErrors, m.LastPollUnix, m.CanaryUp, m.NotificationsTotal, m.NtfyRequests, m.NotificationGroups, m.NotificationsPending, m.NotificationsOldest, m.DomainLookups, m.StatusPageDomainChecks, m.AIAnalyses, m.AIAnalysisTokens, m.ImportGaps, m.Imports, m.AIAnalysisModel, m.AIAnalysisLatency, m.LifecycleEmails, m.MonthlyReportEmails, m.RetentionDeleted, m.RetentionRuns, m.RetentionErrors, m.RetentionLastSuccess, m.RetentionDuration, m.ResultsPacked, m.RollupLag, m.Baselines, m.ShadowSlowdowns, m.BillingEvents, m.BillingRisk, m.BillingPending, m.BillingOldest, m.BillingFailed, m.BillingPriceMismatch, m.AdConversions, m.OTLPSpans, m.AgentClaims, m.AgentResults, m.PrivateLocations, m.PrivateLocationTransitions} {
 		f(c)
 	}
 	for _, status := range []string{"done", "declined", "failed", "retry", "over_limit", "off"} { // exported from the start, for HawkEyeAIAnalysisFailing

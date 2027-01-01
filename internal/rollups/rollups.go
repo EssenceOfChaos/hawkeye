@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"hawkeye/internal/packed"
 )
 
 // RawRetention is how long the individual results of a monitor checked more often than once a minute are kept (by internal/retention). Its
@@ -84,16 +86,23 @@ func Source(monitors, from, to, a, b string) string {
 	// A monitor whose stats were reset (monitors.stats_since) counts from the reset: raw results before it are left out, and so are rollups of
 	// hours before the first whole hour at or after it. That hour's part after the reset, when it falls inside [a, b), is read from raw results
 	// (the boundary part), so a reset in the middle of an hour gives the same answer with rollups as without.
-	raw := func(lo, hi, extra string) string {
+	// Results older than a few days are packed (internal/packed); the same columns are read from there.
+	value := func(results string) string {
 		return fmt.Sprintf(`SELECT r.monitor_id, r.checked_at AS t, r.in_maintenance, 1 AS checks, success::int AS successes,
 			CASE WHEN success AND response_time_ms IS NOT NULL THEN response_time_ms ELSE 0 END::bigint AS ms_sum,
 			(success AND response_time_ms IS NOT NULL)::int AS ms_count, CASE WHEN success THEN response_time_ms END AS ms_max,
 			CASE WHEN success THEN COALESCE(dns_ms, 0) ELSE 0 END::bigint AS dns_ms_sum, CASE WHEN success THEN COALESCE(connect_ms, 0) ELSE 0 END::bigint AS connect_ms_sum,
 			CASE WHEN success THEN COALESCE(tls_ms, 0) ELSE 0 END::bigint AS tls_ms_sum, CASE WHEN success THEN COALESCE(wait_ms, 0) ELSE 0 END::bigint AS wait_ms_sum,
 			(success AND wait_ms IS NOT NULL)::int AS phase_count
-			FROM check_results r JOIN monitors m ON m.id = r.monitor_id
-			WHERE r.monitor_id IN (%s) AND r.checked_at >= %s AND r.checked_at < %s AND NOT r.recheck
-				AND (m.stats_since IS NULL OR r.checked_at >= m.stats_since)%s`, monitors, lo, hi, extra)
+			FROM %s WHERE NOT r.recheck AND (r.stats_since IS NULL OR r.checked_at >= r.stats_since)`, results)
+	}
+	raw := func(lo, hi, extra string) string {
+		where := fmt.Sprintf(`%%s.monitor_id IN (%s)%s`, monitors, extra)
+		return value(fmt.Sprintf(`(SELECT r.*, m.stats_since FROM check_results r JOIN monitors m ON m.id = r.monitor_id
+				WHERE `+where+` AND r.checked_at >= %s AND r.checked_at < %s) r`, "r", lo, hi)) + "\n\t\tUNION ALL " +
+			value(`(SELECT r.*, m.stats_since FROM (`+packed.Rows("check_results_packed p JOIN monitors m ON m.id = p.monitor_id", fmt.Sprintf(where, "p"), lo, hi,
+				packed.InMaintenance, packed.Success, packed.Recheck, packed.ResponseTimeMs, packed.DNSMs, packed.ConnectMs, packed.TLSMs, packed.WaitMs)+`) r
+				JOIN monitors m ON m.id = r.monitor_id) r`)
 	}
 	const statsHour = `date_trunc('hour', m.stats_since - interval '1 microsecond') + interval '1 hour'` // the first whole hour at or after the reset
 	boundary := raw(fmt.Sprintf("greatest(m.stats_since, %s)", a), fmt.Sprintf("least(%s, %s)", statsHour, b), " AND m.stats_since IS NOT NULL")

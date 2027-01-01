@@ -11,6 +11,7 @@ import (
 
 	"hawkeye/internal/baselines"
 	"hawkeye/internal/notifications"
+	"hawkeye/internal/packed"
 	"hawkeye/internal/results"
 	"hawkeye/internal/secrets"
 )
@@ -33,8 +34,7 @@ func (e Engine) Opened(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, o re
 	var startedAt time.Time
 	err := tx.QueryRow(ctx, `INSERT INTO incidents (monitor_id, started_at, cause_category, summary)
 		VALUES ($1,
-			COALESCE((SELECT min(checked_at) FROM (SELECT checked_at FROM check_results WHERE monitor_id = $1
-				ORDER BY checked_at DESC LIMIT $2) s), now()),
+			COALESCE((SELECT min(checked_at) FROM (`+packed.LastTimes("$1", "$2", "")+`) s), now()),
 			NULLIF($3, ''), NULLIF($4, ''))
 		ON CONFLICT (monitor_id) WHERE status = 'open' DO NOTHING
 		RETURNING id, started_at`, monitorID, o.Failures, o.Result.ErrorCategory, o.Summary).Scan(&id, &startedAt)
@@ -93,8 +93,7 @@ func (Engine) Resolved(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, succ
 	var paused bool
 	err := tx.QueryRow(ctx, `UPDATE incidents i SET status = 'resolved',
 			resolved_at = GREATEST(i.started_at, COALESCE(
-				(SELECT min(checked_at) FROM (SELECT checked_at FROM check_results WHERE monitor_id = $1
-					ORDER BY checked_at DESC LIMIT $2) s), now()))
+				(SELECT min(checked_at) FROM (`+packed.LastTimes("$1", "$2", "")+`) s), now()))
 		FROM monitors m
 		WHERE i.monitor_id = $1 AND i.status = 'open' AND m.id = i.monitor_id
 		RETURNING i.id, m.organization_id, i.alerts_paused`, monitorID, successes).Scan(&id, &orgID, &paused)

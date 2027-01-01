@@ -26,7 +26,7 @@ Starts with Phase 4; extended in Phase 8.
 | `hawkeye_rechecks_total{after,result}` | immediate re-checks. `after="failure"` (a healthy monitor's first failure): `failed` confirmed it, `passed` was a false alarm avoided; `passed` far above `failed` for one site usually means it is flapping. `after="recovery"` (a down monitor's first success): `passed` confirmed the recovery, `failed` means it is still down |
 | `hawkeye_jobs_reclaimed_total` | jobs picked up after a worker died or a retry; a steady trickle after deploys is normal, a sustained rate is not |
 | `hawkeye_jobs_dropped_total` | jobs given up after `JOB_MAX_ATTEMPTS` — investigate worker errors |
-| `hawkeye_worker_errors_total{stage}` | internal errors (`claim`, `load`, `record`, `complete`, `sample`, `schedule`; `otlp`: a recorded check could not be queued for OTLP export, which is logged and skipped; `tcp`: a worker built without TCP checks claimed a TCP monitor's job, which goes back to the queue unrecorded) |
+| `hawkeye_worker_errors_total{stage}` | internal errors (`claim`, `load`, `record`, `complete`, `sample`, `schedule`; `pack`: old results could not be packed, see *Packed history*; `otlp`: a recorded check could not be queued for OTLP export, which is logged and skipped; `tcp`: a worker built without TCP checks claimed a TCP monitor's job, which goes back to the queue unrecorded) |
 | `hawkeye_otlp_spans_total{outcome}` | checks exported as spans to customers' OpenTelemetry endpoints: `queued` (by any worker), `dropped_full` (the organization had 10,000 waiting), `sent`, `retried`, `dropped` (refused by the endpoint or given up after 5 attempts), `dropped_off` (turned off, or no longer in the plan) and `expired` (waited over an hour). Mostly the customers' own endpoints failing, so no alert: see *OTLP export* |
 | `hawkeye_worker_last_poll_timestamp_seconds` | alert if older than ~1 minute: workers are not polling |
 
@@ -44,6 +44,7 @@ only thing that can notice its own outage. Both probes answer GET and HEAD, so c
 | `hawkeye_domain_lookups_total{result}` | domain expiry lookups: `known`, `unavailable` (the registry gives no date: normal for some TLDs), `error` (transient). Alert if `error` dominates for hours: a registry, IANA or the worker's network is failing |
 | `hawkeye_retention_last_success_timestamp_seconds` | alert if older than ~3 × `RETENTION_INTERVAL`: retention is not completing and the database will grow |
 | `hawkeye_retention_deleted_rows_total{kind}`, `hawkeye_retention_runs_total{result}`, `hawkeye_retention_errors_total` | what is being removed; `skipped` means another worker held the lock (normal with several workers) |
+| `hawkeye_results_packed_total` | check results moved into packed days (see *Packed history*): a burst once a day, after midnight UTC. Flat for two days while monitors run means packing has stopped: the worker log says why, or the hourly totals are behind |
 | `hawkeye_rollup_lag_seconds` | how far the hourly result totals are behind: normally between 15 and 75 minutes. Over 3 hours (`HawkEyeRollupsBehind`) the job is failing or still building totals for existing history (see *Hourly totals (rollups)*) |
 | `hawkeye_retention_last_duration_seconds` | a pass that takes much longer than usual may mean a backlog (e.g. a large downgrade) |
 
@@ -645,8 +646,21 @@ primary worker sends them every 30 seconds. The worker logs "OpenAI Ads server-s
 ### Database growing
 
 Check `hawkeye_retention_last_success_timestamp_seconds`, the worker log lines "retention pass complete / failed", and that
-`DISABLE_RETENTION` is not set on every worker. Table sizes: `SELECT pg_size_pretty(pg_total_relation_size('check_results'));` (and `check_rollups`, about 1.5% of it at 60-second checks and under 1% at 30-second ones). A first pass after a long gap deletes in
+`DISABLE_RETENTION` is not set on every worker. Table sizes: `SELECT pg_size_pretty(pg_total_relation_size('check_results'));` (and `check_results_packed`, `check_rollups`; the totals are about 1.5% of what the results would take as rows at 60-second checks and under 1% at 30-second ones). A first pass after a long gap deletes in
 batches of `RETENTION_BATCH` (default 5000) with 50 ms pauses, so it can take a while but does not block checks or the API. Run a pass by restarting a worker, or lower `RETENTION_INTERVAL` temporarily.
+
+### Packed history
+
+Check results stay as rows in `check_results` for 3 days and are then packed into `check_results_packed`, one row per monitor, location and UTC day
+(`docs/plan-packed-history.md`). Customers see the same history either way. The job runs hourly on workers that run retention, starting 30 minutes after
+the worker does, and only packs days whose hourly totals are built, so it waits when the rollup job is behind.
+
+- **Look up old results by hand:** `check_results` only has the last 3 days. For a count by day:
+  `SELECT day, region, n FROM check_results_packed WHERE monitor_id = '<id>' ORDER BY day DESC;` For one day's results:
+  `SELECT p.day + x.at_ms * interval '1 ms' AS utc, x.code, x.ms, x.summary FROM check_results_packed p, unnest(p.at_ms, p.codes, p.ms, p.summaries) AS x (at_ms, code, ms, summary) WHERE p.monitor_id = '<id>' AND p.day = '2026-12-01';`
+- **Errors:** worker log "packing a monitor's day failed" (with the monitor and day) and `hawkeye_worker_errors_total{stage="pack"}`. That monitor's
+  results stay as rows, still readable, and are tried again every hour.
+- **Going back to a release before packing** hides results older than 3 days until the newer release runs again (`docs/deployment.md`, *Rollback*).
 
 ### Hourly totals (rollups)
 
@@ -662,7 +676,7 @@ monitor and UTC hour, instead of every result (`internal/rollups`). A job beside
   `SELECT count(*) FROM check_rollups WHERE ms_hist IS NULL AND hour >= now() - interval '14 days';` stays near 0 (hours whose results are
   already gone keep NULL).
 - **Rebuild everything** (after restoring results from a backup, or if totals are ever in doubt): `UPDATE rollup_state SET through = NULL, seen_id = NULL;`
-  The job starts over from the oldest result and replaces each hour that still has results; readers read raw results until it is done. Hours
+  The job starts over from the oldest result, packed or not, and replaces each hour that still has results; readers read raw results until it is done. Hours
   whose results are gone (monitors checked more often than once a minute keep results for 30 days, totals for the plan's history) keep their totals.
 - **Late results** (a heartbeat's missed deadlines recorded when the worker comes back) are found by id (`rollup_state.seen_id`) and their hour is
   added up again on the next step.

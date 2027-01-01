@@ -9,6 +9,7 @@ import (
 
 	"hawkeye/internal/checks"
 	"hawkeye/internal/notifications"
+	"hawkeye/internal/packed"
 	"hawkeye/internal/rollups"
 )
 
@@ -64,9 +65,8 @@ type Baseline struct {
 // "usually" toward the slowdown), from the hourly totals where they exist so it stays cheap. nil when nothing was measured.
 func usualTimings(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, at time.Time) (*Baseline, error) {
 	until := at
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(min(checked_at), $2) FROM (SELECT checked_at FROM check_results
-			WHERE monitor_id = $1 AND success AND NOT recheck AND checked_at <= $2
-			ORDER BY checked_at DESC LIMIT (SELECT slow_checks FROM monitors WHERE id = $1)) s`, monitorID, at).Scan(&until); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(min(checked_at), $2) FROM (`+
+		packed.LastTimes("$1", "(SELECT slow_checks FROM monitors WHERE id = $1)", "AND success AND NOT recheck AND checked_at <= $2", packed.Success, packed.Recheck)+`) s`, monitorID, at).Scan(&until); err != nil {
 		return nil, err
 	}
 	from := until.Add(-7 * 24 * time.Hour)
