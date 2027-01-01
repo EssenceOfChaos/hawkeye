@@ -30,6 +30,8 @@ HawkEye-Product-Roadmap-2.md
 lessons-learned/
 # Blog posts not published yet (this repository is public)
 blog-drafts/
+# Company plans and pricing
+private-plans/
 
 # Agent build plans (one-off execution scripts; the design doc in docs/plan-*.md is what we keep)
 docs/superpowers/
