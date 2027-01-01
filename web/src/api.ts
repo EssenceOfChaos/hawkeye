@@ -1482,6 +1482,8 @@ export interface AdminMiss {
 }
 /** A security notice about the private location agent, sent from the staff page (docs/plan-private-locations.md). */
 export interface AgentAdvisory { id: string; title: string; fixed_version: string; created_at: string; recipients: number; sent: number; failed: number; finished_at: string | null }
+/** An account's limit on checks a minute, on the staff page. plan_limit is null when its plan has none, and own_limit when it uses the plan's. */
+export interface AdminCheckLimit { id: string; org: string; plan: string; checks_per_minute: number; plan_limit: number | null; own_limit: number | null }
 export interface WaitlistAnnouncement { announced_at: string; recipients: number; sent: number; failed: number; finished_at: string | null }
 /** Shadow mode for "slower than usual" alerts (docs/plan-anomaly-baselines.md, step 3): over the last 30 days, or since it started. */
 export interface AdminShadow {
@@ -1507,6 +1509,8 @@ export interface AdminOverview {
   waitlist: { key: string; name: string; confirmed: number; pending: number; customers: number; announcement: WaitlistAnnouncement | null }[]
   imports: { last_30_days: AdminImportPeriod; last_90_days: AdminImportPeriod }
   agent_advisories: AgentAdvisory[]
+  /** The accounts with a limit of their own. */
+  check_limits: AdminCheckLimit[]
 }
 export interface AdminImportPeriod {
   previewed: number

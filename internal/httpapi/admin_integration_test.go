@@ -205,7 +205,7 @@ func TestStaffRoutesAnswerExactlyLikeAnUnknownPath(t *testing.T) {
 		for _, method := range []string{"GET", "POST"} {
 			ws, wb, wc, wv := raw(t, e, who.c, method, "/api/v1/no-such-path")
 			for _, path := range []string{"/api/v1/admin/overview", "/api/v1/admin", "/api/v1/admin/waitlist/browser_checks/announcement", "/api/v1/admin/agent-advisories",
-				"/api/v1/admin/agent-advisories/preview", "/api/v1/admin/x/y"} {
+				"/api/v1/admin/agent-advisories/preview", "/api/v1/admin/check-limits", "/api/v1/admin/check-limits/lookup", "/api/v1/admin/x/y"} {
 				gs, gb, gc, gv := raw(t, e, who.c, method, path)
 				if gs != ws || gb != wb || (gc == "") != (wc == "") || gv != wv {
 					t.Errorf("%s %s %s: %d %q cookie=%q vary=%q, unknown path: %d %q cookie=%q vary=%q", who.name, method, path, gs, gb, gc, gv, ws, wb, wc, wv)

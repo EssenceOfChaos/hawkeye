@@ -3,7 +3,6 @@ package plans
 import (
 	"context"
 	"fmt"
-	"math"
 
 	"github.com/google/uuid"
 )
@@ -539,10 +538,10 @@ func (s *Service) Usage(ctx context.Context, db DB, orgID uuid.UUID) (Usage, err
 	if err != nil {
 		return Usage{}, err
 	}
-	rate, err := checksPerMinute(ctx, db, orgID, p)
+	rate, err := ChecksPerMinute(ctx, db, orgID, p)
 	if err != nil {
 		return Usage{}, err
 	}
 	return Usage{Plan: p, MonitorsUsed: used, MonitorLimit: p.MaxMonitors, OverLimit: used > p.MaxMonitors, NextPlan: next,
-		ChecksPerMinute: int(math.Ceil(rate)), ChecksPerMinuteLimit: p.MaxChecksPerMinute}, nil
+		ChecksPerMinute: rate, ChecksPerMinuteLimit: p.MaxChecksPerMinute}, nil
 }

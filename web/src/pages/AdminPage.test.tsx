@@ -44,11 +44,14 @@ const overview = (announcement: object | null = null, shadowData: object = shado
     incidents_last_7_days: 23, analyses_last_30_days: 41 },
   waitlist: [{ key: 'browser_checks', name: 'browser checks (a real browser clicking through your site)', confirmed: 3, pending: 1, customers: 2, announcement }],
   agent_advisories: advisories,
+  check_limits: [{ id: 'cafe0001-0000-4000-8000-000000000000', org: 'cafe0001', plan: 'Big', checks_per_minute: 900, plan_limit: 1000, own_limit: 2000 }],
 })
 
 function renderPage(o: { status?: number; announcement?: object | null; after?: object; shadow?: object; imports?: object; advisories?: object[] } = {}) {
   const calls: { method: string; url: string; body?: unknown }[] = []
   let announced = false
+  let saved: number | null = null
+  const found = { id: 'dead0002-0000-4000-8000-000000000000', org: 'dead0002', plan: 'Big', checks_per_minute: 950, plan_limit: 1000, own_limit: null }
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     calls.push({ method, url, body: init?.body ? JSON.parse(init.body as string) : undefined })
@@ -67,6 +70,14 @@ function renderPage(o: { status?: number; announcement?: object | null; after?: 
       return json(200, { organizations: 2, recipients: 2, subject: 'Security update for the HawkEye agent: Redirect bypass', text: 'Office (example): version 1.0.0' })
     }
     if (url.endsWith('/admin/agent-advisories')) return json(202, { id: 'a1', title: 'Redirect bypass', fixed_version: '1.0.3', created_at: '2026-12-17T10:00:00Z', recipients: 2, sent: 0, failed: 0, finished_at: null })
+    if (url.endsWith('/admin/check-limits/lookup')) {
+      const { account } = JSON.parse(init?.body as string) as { account: string }
+      return json(200, { accounts: account === 'owner@example.com' ? [{ ...found, own_limit: saved }] : account === 'free@example.com' ? [{ ...found, plan: 'Free', plan_limit: null }] : [] })
+    }
+    if (url.endsWith('/admin/check-limits')) {
+      saved = (JSON.parse(init?.body as string) as { max_checks_per_minute: number | null }).max_checks_per_minute
+      return json(200, { ...found, own_limit: saved })
+    }
     return json(404, { error: { code: 'NOT_FOUND', message: 'Not found.' } })
   }))
   render(<MemoryRouter initialEntries={['/admin']}><AdminPage /></MemoryRouter>)
@@ -209,5 +220,45 @@ describe('the staff page', () => {
       expect(text.includes('/admin'), name).toBe(false)
     }
     expect(seo).toMatch(/path: '\/admin'[^}]*index: false/)
+  })
+})
+
+describe('AdminPage check limits', () => {
+  const findAccount = async (who: string) => {
+    await userEvent.type(await screen.findByLabelText('Owner’s email or organization ID'), who)
+    await userEvent.click(screen.getByRole('button', { name: 'Find account' }))
+  }
+
+  it('lists the accounts with their own limit', async () => {
+    renderPage()
+    const row = (await screen.findByText('cafe0001')).closest('tr')!
+    expect(row).toHaveTextContent('900')
+    expect(row).toHaveTextContent('1,000')
+    expect(row).toHaveTextContent('2,000')
+  })
+
+  it('finds an account, sets its limit and puts the plan’s back', async () => {
+    const calls = renderPage()
+    await findAccount('owner@example.com')
+    expect(await screen.findByText(/makes 950 checks a minute/)).toHaveTextContent('dead0002 is on the Big plan and makes 950 checks a minute. Its limit is 1,000, the plan’s own.')
+    await userEvent.type(screen.getByLabelText('Checks a minute for this account'), '5000')
+    await userEvent.click(screen.getByRole('button', { name: 'Set limit' }))
+    expect(await screen.findByText(/Its limit is 5,000 instead of the plan’s 1,000/)).toBeInTheDocument()
+    const id = 'dead0002-0000-4000-8000-000000000000'
+    expect(calls.at(-2)).toMatchObject({ method: 'POST', body: { organization_id: id, max_checks_per_minute: 5000 } })
+    expect(calls.at(-1)!.url).toMatch(/admin\/overview$/)
+    await userEvent.click(screen.getByRole('button', { name: 'Use the plan’s limit' }))
+    expect(await screen.findByText(/Its limit is 1,000, the plan’s own/)).toBeInTheDocument()
+    expect(calls.at(-2)).toMatchObject({ body: { organization_id: id, max_checks_per_minute: null } })
+  })
+
+  it('says when nobody is found, and when the plan has no limit to change', async () => {
+    renderPage()
+    await findAccount('nobody@example.com')
+    expect(await screen.findByText(/No account found/)).toBeInTheDocument()
+    await userEvent.clear(screen.getByLabelText('Owner’s email or organization ID'))
+    await findAccount('free@example.com')
+    expect(await screen.findByText(/has no limit on checks a minute/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Set limit' })).not.toBeInTheDocument()
   })
 })

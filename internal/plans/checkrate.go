@@ -23,6 +23,12 @@ func checksPerMinute(ctx context.Context, db DB, orgID uuid.UUID, p Plan) (float
 	return n, err
 }
 
+// ChecksPerMinute is checksPerMinute as people are shown it: a whole number, rounded up.
+func ChecksPerMinute(ctx context.Context, db DB, orgID uuid.UUID, p Plan) (int, error) {
+	n, err := checksPerMinute(ctx, db, orgID, p)
+	return int(math.Ceil(n)), err
+}
+
 // GuardCheckRate holds a change to the organization's monitors to its checks a minute (Plan.MaxChecksPerMinute). Call it in the change's
 // transaction before anything that could add checks is written, and the function it returns after: that returns a *LimitError when the change
 // takes the account over its limit, or further over. A change that adds no checks is never refused, so an account over its limit (it was
@@ -58,8 +64,8 @@ func (s *Service) GuardCheckRate(ctx context.Context, tx pgx.Tx, orgID uuid.UUID
 }
 
 func (e *LimitError) checkRateMessage() string {
-	return fmt.Sprintf("This would make %s checks a minute, and your %s plan includes %s. Each location a monitor is checked from counts. "+
-		"Check some monitors less often or from fewer locations, or contact us to raise the limit.", thousands(e.Used), e.Plan.Name, thousands(e.Limit))
+	return fmt.Sprintf("This would make %s checks a minute, and your account can make %s. Each location a monitor is checked from counts. "+
+		"Check some monitors less often or from fewer locations, or contact us to raise the limit.", thousands(e.Used), thousands(e.Limit))
 }
 
 // thousands writes n with commas: 12,500.

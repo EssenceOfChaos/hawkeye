@@ -405,7 +405,7 @@ func TestAnAccountsOwnCheckRate(t *testing.T) {
 
 func TestCheckRateMessage(t *testing.T) {
 	e := &plans.LimitError{Kind: plans.LimitCheckRate, Limit: 12000, Used: 12500, Plan: plans.Plan{Name: "Big"}}
-	want := "This would make 12,500 checks a minute, and your Big plan includes 12,000. Each location a monitor is checked from counts. " +
+	want := "This would make 12,500 checks a minute, and your account can make 12,000. Each location a monitor is checked from counts. " +
 		"Check some monitors less often or from fewer locations, or contact us to raise the limit."
 	if got := e.Message(); got != want {
 		t.Fatalf("%q", got)
