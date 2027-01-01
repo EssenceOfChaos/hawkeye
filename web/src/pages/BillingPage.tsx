@@ -14,6 +14,7 @@ import { checkoutCents, markCheckoutReturn, reportPurchaseIfPaid } from '../purc
 import { trackCheckoutStarted } from '../analytics'
 import { formatMoney, shortInterval } from '../format'
 import { forgetPlanChoice, rememberPlanChoice } from '../planChoice'
+import { CheckRateLine } from '../components/CheckRateLine'
 import { useConfirm } from '../components/useConfirm'
 
 const POLL_MS = 3000
@@ -208,6 +209,7 @@ export function BillingPage() {
             <strong>{usage.monitors_used}</strong> of <strong>{usage.monitor_limit}</strong> monitors used · checks every{' '}
             {shortInterval(usage.plan.minimum_check_interval_seconds)} · {usage.plan.history_retention_days} days of history
           </p>
+          <CheckRateLine usage={usage} />
           {analysis?.available && analysis.included && (analysis.enabled
             ? <AnalysisUsage state={analysis} />
             : <p className="hint">AI incident analysis is off. {isOwner ? 'Turn it on from the Incidents page' : 'The owner can turn it on from the Incidents page'} to have the likely cause of each outage written for you.</p>)}

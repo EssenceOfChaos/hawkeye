@@ -52,6 +52,7 @@ import { requestIsSet, SECTION_IDS, sectionsForErrors, sectionsInUse, type Secti
 import { isNumberOperator, JSON_OPERATORS, needsValue } from '../jsonRules'
 import { suggestName, type CurlRequest } from '../curl'
 import { draftsFrom, newStep, secretsInput, stepsInput, usesWriteMethod, writeStepsKey, type SecretDraft, type StepDraft } from '../workflowDrafts'
+import { checksAMinute, defaultTimeout, timeoutFor } from '../checkPace'
 import { formatPeriod } from '../format'
 import { statusCodesInput, statusCodesText } from '../statusCodes'
 
@@ -129,9 +130,13 @@ export function MonitorFormPage() {
   const [expected, setExpected] = useState('')
   const [intervalMin, setIntervalMin] = useState('')
   const [minAllowed, setMinAllowed] = useState(1)
-  // The Agency plan may check websites and DNS records every 30 seconds: a switch beside the minutes, since the minutes can't say it.
+  // Some plans check faster than every minute: a choice beside the minutes, since the minutes can't say it. 0 uses the minutes.
   const [minSeconds, setMinSeconds] = useState(60)
-  const [fast, setFast] = useState(false)
+  const [fast, setFast] = useState(0)
+  // What the monitor being edited was saved with: how long its checks wait, and how many it makes a minute (none while it's paused).
+  const [was, setWas] = useState<{ timeout: number; interval: number; rate: number } | null>(null)
+  // The account's checks a minute, on plans that limit them (docs/plan-fifteen-second-checks.md).
+  const [pace, setPace] = useState<{ used: number; limit: number } | null>(null)
   const [headers, setHeaders] = useState<RequestHeader[]>([])
   const [body, setBody] = useState('')
   // A POST's body can be a GraphQL request instead (docs/plan-graphql.md); the text body is kept while GraphQL is chosen, and the other way round.
@@ -188,11 +193,12 @@ export function MonitorFormPage() {
   const [maxSteps, setMaxSteps] = useState(3)
 
   useEffect(() => {
-    api<{ usage: { plan: { minimum_check_interval_seconds: number; max_workflow_steps?: number; tcp_enabled?: boolean } } }>('GET', '/usage')
+    api<{ usage: { plan: { minimum_check_interval_seconds: number; max_workflow_steps?: number; tcp_enabled?: boolean }; checks_per_minute?: number; checks_per_minute_limit?: number | null } }>('GET', '/usage')
       .then((r) => {
         setTcpEnabled(Boolean(r.usage.plan.tcp_enabled))
         setMinAllowed(Math.ceil(r.usage.plan.minimum_check_interval_seconds / 60))
         setMinSeconds(r.usage.plan.minimum_check_interval_seconds)
+        if (r.usage.checks_per_minute_limit) setPace({ used: r.usage.checks_per_minute ?? 0, limit: r.usage.checks_per_minute_limit })
         if (r.usage.plan.max_workflow_steps) setMaxSteps(r.usage.plan.max_workflow_steps)
       })
       .catch(() => undefined)
@@ -250,7 +256,11 @@ export function MonitorFormPage() {
         setUrl(m.url)
         setMethod(m.method)
         setExpected(statusCodesText(m))
-        setFast(m.effective_check_interval_seconds < 60)
+        setFast(m.effective_check_interval_seconds < 60 ? m.effective_check_interval_seconds : 0)
+        setWas({
+          timeout: m.timeout_seconds, interval: m.effective_check_interval_seconds,
+          rate: m.enabled ? checksAMinute(m.effective_check_interval_seconds, Math.max(1, m.private_location_ids?.length || (m.regions?.length ?? 0))) : 0,
+        })
         setIntervalMin(String(Math.max(1, Math.round(m.effective_check_interval_seconds / 60))))
         setHeaders(m.headers ?? [])
         setBody(m.body ?? '')
@@ -308,7 +318,19 @@ export function MonitorFormPage() {
   const writeHint = (what: string) => `${what} run at most every ${minIntervalMin === 1 ? 'minute' : `${minIntervalMin} minutes`}. Leave empty for the default (${WRITE_MIN_MINUTES} minutes).`
   // Multi-step checks may take up to a minute, and checks that change data run at most every minute.
   const canFast = minSeconds < 60 && kind !== 'workflow' && !writeMethod
-  const intervalSeconds = () => (fast && canFast ? FAST_SECONDS : intervalMin === '' ? undefined : Number(intervalMin) * 60)
+  // DNS records are looked up every 30 seconds at most, whatever the plan.
+  const fastest = kind === 'dns' ? Math.max(minSeconds, FAST_SECONDS) : minSeconds
+  const fastSeconds = canFast && fast ? Math.max(fast, fastest) : 0
+  const intervalSeconds = () => (fastSeconds || (intervalMin === '' ? undefined : Number(intervalMin) * 60))
+  const fastChoice = canFast ? { value: fastSeconds, fastest, onChange: setFast } : undefined
+  /** Sets how often the monitor is checked, with the timeout that fits it. A new monitor's timeout is the server's to choose. */
+  function applyInterval(p: { check_interval_seconds?: number; timeout_seconds?: number }) {
+    const every = intervalSeconds()
+    if (every === undefined) return
+    p.check_interval_seconds = every
+    const timeout = was && kind !== 'workflow' ? timeoutFor(was, every) : undefined
+    if (timeout !== undefined) p.timeout_seconds = timeout
+  }
   const assertionsAllowed = method !== 'HEAD'
   const keepsSecret = storedAuthType === authType
 
@@ -369,7 +391,7 @@ export function MonitorFormPage() {
       tag_ids: tagIDs, alert_delay_minutes: alertDelay, quiet_hours: quiet, recheck, flap_suppression: flap,
     }
     applyLocations(payload)
-    if (intervalSeconds() !== undefined) payload.check_interval_seconds = intervalSeconds()
+    applyInterval(payload)
     try {
       const r = editing ? await api<{ monitor: Monitor }>('PATCH', `/monitors/${monitorID}`, payload)
         : await api<{ monitor: Monitor }>('POST', '/monitors', { ...payload, type: 'dns' })
@@ -386,7 +408,7 @@ export function MonitorFormPage() {
       name, url: host, tcp_port: Number(tcpPort), tag_ids: tagIDs, alert_delay_minutes: alertDelay, quiet_hours: quiet, recheck, flap_suppression: flap,
     }
     applyLocations(payload)
-    if (intervalSeconds() !== undefined) payload.check_interval_seconds = intervalSeconds()
+    applyInterval(payload)
     try {
       const r = editing ? await api<{ monitor: Monitor }>('PATCH', `/monitors/${monitorID}`, payload)
         : await api<{ monitor: Monitor }>('POST', '/monitors', { ...payload, type: 'tcp' })
@@ -419,7 +441,7 @@ export function MonitorFormPage() {
       capture_failure_body: captureBody, trace_context: traceOn, trace_url: traceURL.trim(),
     }
     applyLocations(payload)
-    if (intervalSeconds() !== undefined) payload.check_interval_seconds = intervalSeconds()
+    applyInterval(payload)
     try {
       if (editing) {
         const r = await api<{ monitor: Monitor }>('PATCH', `/monitors/${monitorID}`, payload)
@@ -461,7 +483,7 @@ export function MonitorFormPage() {
       capture_failure_body: captureBody,
     }
     applyLocations(payload)
-    if (intervalSeconds() !== undefined) payload.check_interval_seconds = intervalSeconds()
+    applyInterval(payload)
     try {
       const r = editing ? await api<{ monitor: Monitor }>('PATCH', `/monitors/${monitorID}`, payload)
         : await api<{ monitor: Monitor }>('POST', '/monitors', payload)
@@ -648,6 +670,10 @@ export function MonitorFormPage() {
         : `${editing ? 'Your changes weren’t saved.' : 'The monitor wasn’t added.'} Fix the highlighted fields above.`}
     </Alert>
   )
+  // A monitor runs from its private locations, or the locations ticked. The default interval is a minute, 5 for a request that changes data.
+  const ownPace = checksAMinute(intervalSeconds() ?? (writeMethod ? WRITE_MIN_MINUTES * 60 : Math.max(60, minSeconds)), privateIDs.length || ticked)
+  // A paused monitor makes none until it is resumed, which is when its checks are counted.
+  const paceLine = pace && was?.rate !== 0 && <PaceLine own={ownPace} all={pace.used - (was?.rate ?? 0) + ownPace} limit={pace.limit} />
   const regionPicker = (showRegions || hasLocations) && (
     <fieldset className="group location-picker">
       <legend>Check from</legend>
@@ -777,15 +803,16 @@ export function MonitorFormPage() {
             )}
             {f.tcp_port && <small className="error">{f.tcp_port}</small>}
           </div>
-          <IntervalField min={minAllowed} value={intervalMin} onChange={setIntervalMin} fast={fast && canFast} onFast={canFast ? setFast : undefined}
+          <IntervalField min={minAllowed} value={intervalMin} onChange={setIntervalMin} fast={fastChoice}
             error={f.check_interval_seconds ?? f.timeout_seconds} hint={planHint(minAllowed, canFast)} />
           {regionPicker}
+          {paceLine}
           <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
             onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
           <FormSection id="alerts" title="Alerts" {...section('alerts')}
             summary={alertsSummary({ recheck, delay: alertDelay, quiet, flap })}>
             <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
-              recheck={{ value: recheck, onChange: setRecheck, writes: false, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
+              recheck={{ value: recheck, onChange: setRecheck, writes: false, interval: intervalSeconds() }} flap={{ value: flap, onChange: setFlap }} />
           </FormSection>
           {saveError}
           <div className="row">
@@ -812,10 +839,11 @@ export function MonitorFormPage() {
           </div>
           <Field label={DNS_EXPECTED[recordType].label} value={dnsExpected} maxLength={255} placeholder={DNS_EXPECTED[recordType].placeholder}
             onChange={(e) => setDnsExpected(e.target.value)} error={f.dns_expected} hint={DNS_EXPECTED[recordType].hint} />
-          <IntervalField min={minAllowed} value={intervalMin} onChange={setIntervalMin} fast={fast && canFast} onFast={canFast ? setFast : undefined}
+          <IntervalField min={minAllowed} value={intervalMin} onChange={setIntervalMin} fast={fastChoice}
             error={f.check_interval_seconds ?? f.timeout_seconds}
             hint={`${planHint(minAllowed, canFast)} A changed record shows up here once the old one expires from DNS caches.`} />
           {regionPicker}
+          {paceLine}
           <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
             onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
           <FormSection id="alerts" title="Alerts" {...section('alerts')}
@@ -841,7 +869,7 @@ export function MonitorFormPage() {
               {(f.dns_change_alerts ?? f.dns_change_strict) && <small className="error">{f.dns_change_alerts ?? f.dns_change_strict}</small>}
             </fieldset>
             <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
-              recheck={{ value: recheck, onChange: setRecheck, writes: writeMethod, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
+              recheck={{ value: recheck, onChange: setRecheck, writes: writeMethod, interval: intervalSeconds() }} flap={{ value: flap, onChange: setFlap }} />
           </FormSection>
           {saveError}
           <div className="row">
@@ -865,12 +893,13 @@ export function MonitorFormPage() {
             hint={writeMethod ? writeHint('Checks that change data')
               : planHint(minAllowed, false)} />
           {regionPicker}
+          {paceLine}
           <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
             onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
           <FormSection id="alerts" title="Alerts" {...section('alerts')}
             summary={alertsSummary({ recheck, delay: alertDelay, quiet, flap })}>
             <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
-              recheck={{ value: recheck, onChange: setRecheck, writes: writeMethod, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
+              recheck={{ value: recheck, onChange: setRecheck, writes: writeMethod, interval: intervalSeconds() }} flap={{ value: flap, onChange: setFlap }} />
           </FormSection>
           <FormSection id="advanced" title="Advanced" {...section('advanced')}
             summary={advancedSummary({ trace: traceOn, captureBody })}>
@@ -895,12 +924,13 @@ export function MonitorFormPage() {
           <Field label="Name" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} error={f.name} />
           <Field label="URL" type="url" required value={url} onChange={(e) => setUrl(e.target.value)} error={f.url}
             hint="A public http(s) address. Private and internal addresses are not allowed." />
-          <IntervalField min={minIntervalMin} value={intervalMin} onChange={setIntervalMin} fast={fast && canFast} onFast={canFast ? setFast : undefined}
+          <IntervalField min={minIntervalMin} value={intervalMin} onChange={setIntervalMin} fast={fastChoice}
             error={f.check_interval_seconds ?? f.timeout_seconds} repeatSafe={repeatSafeChoice}
             hint={writeMethod
               ? writeHint(graphqlOn ? 'GraphQL mutations' : `${method} monitors`)
               : planHint(minAllowed, canFast)} />
           {regionPicker}
+          {paceLine}
 
           <TagPicker tags={allTags} selected={tagIDs} onChange={setTagIDs} error={f.tag_ids}
             onCreated={(t) => setAllTags((ts) => [...ts, t].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())))} />
@@ -1092,7 +1122,7 @@ export function MonitorFormPage() {
               )}
             </fieldset>
             <AlertTiming delay={alertDelay} onDelay={setAlertDelay} quiet={quiet} onQuiet={setQuiet} errors={f}
-              recheck={{ value: recheck, onChange: setRecheck, writes: writeMethod, fast: fast && canFast }} flap={{ value: flap, onChange: setFlap }} />
+              recheck={{ value: recheck, onChange: setRecheck, writes: writeMethod, interval: intervalSeconds() }} flap={{ value: flap, onChange: setFlap }} />
           </FormSection>
 
           <FormSection id="advanced" title="Advanced" {...section('advanced')}
@@ -1131,32 +1161,60 @@ function planHint(minMinutes: number, canFast: boolean): string {
 /** A request as "safe to repeat" is said about it: its method, address and body (text, or a GraphQL request). */
 const requestKey = (method: string, url: string, body: string | GraphQLDraft) => JSON.stringify([method, url.trim(), body])
 
+/** What the monitor adds to the account's checks a minute, on a plan that limits them, with a warning before saving would be refused. */
+function PaceLine({ own, all, limit }: { own: number; all: number; limit: number }) {
+  const n = own < 1 ? 'less than 1 check' : `${Math.round(own).toLocaleString('en-US')} check${Math.round(own) === 1 ? '' : 's'}`
+  const over = Math.ceil(all) > limit
+  return (
+    <p className={over ? 'error' : 'hint'} role={over ? 'alert' : undefined}>
+      {`This monitor makes ${n} a minute, for ${Math.ceil(all).toLocaleString('en-US')} of the ${limit.toLocaleString('en-US')} your account can make.`}
+      {over && ' Check it less often or from fewer locations, or contact us to raise the limit.'}
+    </p>
+  )
+}
+
 /**
- * How often HawkEye checks, in minutes, and on plans that allow it a switch for every 30 seconds. Thirty-second checks keep each check's
- * details for 30 days (their uptime and charts keep the plan's full history), which the switch says, so nobody finds out from the history list.
+ * How often HawkEye checks, in minutes, and on plans that allow it a choice faster than that: a switch when there is only every 30 seconds, a list
+ * when there is more. Checks faster than every minute keep each check's details for 30 days (their uptime and charts keep the plan's full
+ * history), which the choice says, so nobody finds out from the history list.
  * repeatSafe is given for a request that changes data: the switch that lets it run as often as every minute.
  */
-function IntervalField({ min, value, onChange, fast = false, onFast, repeatSafe, error, hint }: {
+function IntervalField({ min, value, onChange, fast, repeatSafe, error, hint }: {
   min: number
   value: string
   onChange: (v: string) => void
-  fast?: boolean
-  onFast?: (on: boolean) => void
+  /** value: seconds between checks, 0 to use the minutes. fastest: the fewest the plan and the kind of monitor allow. */
+  fast?: { value: number; fastest: number; onChange: (seconds: number) => void }
   repeatSafe?: { value: boolean; onChange: (on: boolean) => void; steps: boolean }
   error?: string
   hint: string
 }) {
+  const on = fast?.value ?? 0
+  // An interval set through the API that isn't one of ours is kept as a choice, so saving the form doesn't change it.
+  const choices = fast ? [...new Set([FAST_SECONDS, 15, on])].filter((s) => s > 0 && s >= fast.fastest).sort((a, b) => b - a) : []
+  const kept = 'Each check’s details are kept for 30 days; uptime, charts and reports keep your plan’s full history.'
   return (
     <>
-      <Field label="Check every (minutes)" type="number" min={min} max={1440} value={fast ? '' : value} disabled={fast}
-        placeholder={fast ? 'Every 30 seconds' : undefined} onChange={(e) => onChange(e.target.value)} error={error}
-        hint={fast ? 'Checked every 30 seconds.' : hint} />
-      {onFast && (
+      <Field label="Check every (minutes)" type="number" min={min} max={1440} value={on ? '' : value} disabled={on > 0}
+        placeholder={on ? `Every ${on} seconds` : undefined} onChange={(e) => onChange(e.target.value)} error={error}
+        hint={on ? `Checked every ${on} seconds.` : hint} />
+      {fast && choices.length === 1 && choices[0] === FAST_SECONDS && (
         <div className="field">
-          <Toggle checked={fast} onToggle={onFast}>Check every {FAST_SECONDS} seconds</Toggle>
+          <Toggle checked={on > 0} onToggle={(v) => fast.onChange(v ? FAST_SECONDS : 0)}>Check every {FAST_SECONDS} seconds</Toggle>
+          <small className="hint">Twice the requests to your site, and you hear about an outage sooner. {kept}</small>
+        </div>
+      )}
+      {fast && !(choices.length === 1 && choices[0] === FAST_SECONDS) && (
+        <div className="field">
+          <label htmlFor="faster">Faster than every minute</label>
+          <select id="faster" value={on} onChange={(e) => fast.onChange(Number(e.target.value))}>
+            <option value={0}>No, use the minutes above</option>
+            {choices.map((s) => <option key={s} value={s}>Every {s} seconds</option>)}
+          </select>
           <small className="hint">
-            Twice the requests to your site, and you hear about an outage sooner. Each check’s details are kept for 30 days; uptime, charts and
-            reports keep your plan’s full history.
+            {on === 0 ? 'You hear about an outage sooner, and your site gets more requests.'
+              : `${Math.round(60 / on)} requests a minute to your site from each location. ${kept}`}
+            {on > 0 && defaultTimeout(on) < 10 && ` A check waits up to ${defaultTimeout(on)} seconds for an answer instead of 10, and an outage of about 20 seconds is enough to alert you.`}
           </small>
         </div>
       )}

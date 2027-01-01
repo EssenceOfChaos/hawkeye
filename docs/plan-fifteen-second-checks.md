@@ -169,9 +169,14 @@ returns sooner. Found on the way, and not about this plan: at 60 seconds the age
 
 ### App, API and MCP
 
-- **Monitor form**: the "Check every 30 seconds" switch becomes a choice of "Every 15 seconds" or "Every 30 seconds" beside the minutes, shown
-  only for the plan's intervals and only for websites, APIs and TCP ports that don't change data. The form shows
-  how many checks a minute the choice makes, and how many the account has left.
+- **Monitor form** (built 2027-01-01): on a plan that allows 15 seconds, the "Check every 30 seconds" switch becomes a list, "Every 30
+  seconds" or "Every 15 seconds", beside the minutes, for websites, APIs and TCP ports that don't change data (DNS keeps the switch). It says
+  that a check waits up to 7 seconds, and saving lowers a longer timeout to 7; going back to a slower interval restores the usual 10. On a plan
+  with a cap the form shows the checks a minute this monitor makes and the account's total against its limit, and warns before saving.
+- **Bulk changes** (built 2027-01-01): the bar on the monitors page offers the plan's intervals under a minute. When a selected monitor's
+  timeout is over half the interval, the app asks whether to shorten it and sends `lower_timeouts: true` on a yes; the API alone refuses.
+- **Usage** (built 2027-01-01): the monitors and billing pages show checks a minute against the limit, on plans that have one.
+- **Staff page** (built 2027-01-01): **Check limits** sets one account's own limit (`docs/operations.md`, *Staff page*).
 - **API and MCP**: `check_interval_seconds` accepts 15 under the same rules; `create_monitor`'s description names the plans that allow it.
   `GET /usage` has `checks_per_minute` and `checks_per_minute_limit` (built), and MCP's `get_account_overview` the same.
 
@@ -230,8 +235,7 @@ intervals beyond the pricing cards), emails and alert wording, legal pages beyon
    15, TCP's shared-result age, and tests with the real scheduler and worker at 15 seconds. **Built 2027-01-01** (migration `000089`), with the
    5-second re-check of open question 3, and imports that keep DNS at 30 seconds.
 2. **The cap**: `plans.max_checks_per_minute` and one account's own value (**built 2027-01-01**, see *Who gets it*), with the API and MCP.
-   Still to do: the form, usage in the app, and a staff page control for one account's value, since nothing is set by hand in production. Bulk `set_interval` needs a decision here: it refuses 15 seconds while a selected monitor's timeout is over 7, and the
-   default is 10, so most selections would be refused. Proposal: the app offers to lower those timeouts to 7 in the same change.
+   The form, bulk changes, usage in the app and the staff page control followed the same day (see *App, API and MCP*).
 3. **Measure on production's shape** (see *Capacity*), including agents, and decide whether the managed database
    (`docs/plan-high-availability.md`, step 3) comes first.
 4. **Launch with Enterprise**: its row gets 15 and its cap, the delay alert's threshold, and the sweep.
@@ -245,7 +249,7 @@ intervals beyond the pricing cards), emails and alert wording, legal pages beyon
    outage began on average, against 29.3 s for Agency's 30-second checks; with it, 14.9 s, and 22.9 s at worst against 49.9. The cost: 88% of
    20-second outages and 12% of 8-second ones alert, against 26% and none at 30 seconds. Built as proposed, for the owner to confirm before launch: the delay
    follows the interval (a third of it, so 5 s at 15; 30-second monitors keep 10 s), since speed is what a customer buys 15 seconds for.
-   The form says that 15-second monitors alert on outages as short as a few seconds, and customers who want fewer can choose 30 seconds or
+   The form says that 15-second monitors alert on outages as short as 20 seconds, and customers who want fewer can choose 30 seconds or
    raise the failure threshold.
 
 Decided (2026-12-24): Agency's 30-second checks are re-checked after 10 seconds, confirming an outage after 10 to 40 s instead of 30 to 60

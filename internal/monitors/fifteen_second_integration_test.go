@@ -151,6 +151,49 @@ func TestBulkFifteenSeconds(t *testing.T) {
 }
 
 // The migration only widens the rule, and going back down first slows the monitors the old rule wouldn't accept.
+// An interval too short for how long a selected monitor waits is refused, and says how to have those waits shortened with it.
+func TestBulkLowersTimeoutsOnlyWhenAsked(t *testing.T) {
+	svc, pool, org := setupFast(t)
+	create := func(name string, timeout int) uuid.UUID {
+		in := newIn(name)
+		in.TimeoutSeconds = &timeout
+		m, err := svc.Create(t.Context(), org, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m.ID
+	}
+	slow, quick := create("Slow", 10), create("Quick", 3)
+	job, err := svc.Create(t.Context(), org, monitors.CreateInput{Type: monitors.TypeHeartbeat, Name: "Job"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	timeout := func(id uuid.UUID) (n int) {
+		t.Helper()
+		if err := pool.QueryRow(t.Context(), `SELECT timeout_seconds FROM monitors WHERE id = $1`, id).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	jobTimeout := timeout(job.ID)
+	in := monitors.BulkInput{Action: monitors.BulkSetInterval, MonitorIDs: []uuid.UUID{slow, quick, job.ID}, CheckIntervalSeconds: ptr(15)}
+	_, err = svc.Bulk(t.Context(), org, in)
+	fieldErr(t, err, "check_interval_seconds")
+	if msg := fieldErr(t, err, "lower_timeouts"); msg != "send true to lower the longer timeouts to 7 seconds" {
+		t.Errorf("message = %q", msg)
+	}
+	if timeout(slow) != 10 {
+		t.Error("a refused change lowered a timeout")
+	}
+	in.LowerTimeouts = true
+	if _, err := svc.Bulk(t.Context(), org, in); err != nil {
+		t.Fatal(err)
+	}
+	if timeout(slow) != 7 || timeout(quick) != 3 || timeout(job.ID) != jobTimeout {
+		t.Errorf("timeouts: slow %d, quick %d, job %d (was %d)", timeout(slow), timeout(quick), timeout(job.ID), jobTimeout)
+	}
+}
+
 func TestTheFifteenSecondMigrationGoesBackDown(t *testing.T) {
 	url := testutil.NewDatabase(t)
 	connect := func() *pgxpool.Pool {

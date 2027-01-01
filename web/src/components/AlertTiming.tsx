@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { QuietHours, RecheckSetting } from '../api'
+import { recheckSeconds } from '../checkPace'
 import { localTimeZone } from '../format'
 import { Toggle } from './Toggle'
 
@@ -98,18 +99,18 @@ export interface RecheckProps {
   onChange: (v: RecheckSetting) => void
   /** A request (or a step) uses POST, PUT, PATCH or DELETE, so a re-check would send it again. */
   writes: boolean
-  /** Checked every 30 seconds: re-checked after 10 seconds instead of 15, so the re-check comes before the next check. */
-  fast: boolean
+  /** Seconds between checks (undefined: the default). One checked faster than every minute is re-checked sooner, before its next check. */
+  interval?: number
 }
 
 /**
- * The immediate re-check: a failed check is retried 15 seconds later (10 for a 30-second check), and only a second failure counts as an outage (a down monitor's first good check
+ * The immediate re-check: a failed check is retried 15 seconds later (sooner for one checked every 30 or 15 seconds), and only a second failure counts as an outage (a down monitor's first good check
  * is retried the same way, to confirm the recovery). It is on unless the request may
  * change something ("auto" stays off for POST, PUT, PATCH and DELETE); turning it on for such a request stores "always".
  */
-function Recheck({ value, onChange, writes, fast, error }: RecheckProps & { error?: string }) {
+function Recheck({ value, onChange, writes, interval, error }: RecheckProps & { error?: string }) {
   const on = value === 'always' || (value === 'auto' && !writes)
-  const after = fast ? '10 seconds' : '15 seconds'
+  const after = `${recheckSeconds(interval)} seconds`
   let hint = `A failed check is retried ${after} later, and only a second failure counts as an outage: faster alerts, and fewer false alarms. A recovery is confirmed the same way, so incidents close quickly.`
   if (writes && !on) {
     hint = 'Off for this monitor: it sends a request that may change data, and a re-check would send it again. Turn it on only if repeating the request is safe.'

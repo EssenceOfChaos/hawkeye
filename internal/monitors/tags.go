@@ -246,6 +246,7 @@ type BulkInput struct {
 	MonitorIDs           []uuid.UUID          `json:"monitor_ids"`
 	Action               string               `json:"action"`
 	CheckIntervalSeconds *int                 `json:"check_interval_seconds"`
+	LowerTimeouts        bool                 `json:"lower_timeouts"` // set_interval: shorten timeouts over half the new interval, instead of refusing it
 	TagIDs               []uuid.UUID          `json:"tag_ids"`
 	AlertDelayMinutes    *int                 `json:"alert_delay_minutes"`
 	QuietHours           Nullable[QuietHours] `json:"quiet_hours"`
@@ -400,16 +401,21 @@ func (s *Service) Bulk(ctx context.Context, orgID uuid.UUID, in BulkInput) (int,
 				return validation.New("check_interval_seconds", fmt.Sprintf(
 					"must be at least %d seconds: %d of the selected monitors are DNS monitors", MinDNSIntervalSeconds, dns))
 			}
-			if maxTimeout > v/2 {
-				return validation.New("check_interval_seconds", fmt.Sprintf(
-					"must be at least %d seconds: a selected monitor's timeout is %d seconds, and a timeout may be at most half the interval",
-					maxTimeout*2, maxTimeout))
-			}
 			if err := s.plans.CheckInterval(ctx, tx, orgID, v); err != nil {
 				return err
 			}
+			if maxTimeout > v/2 && !in.LowerTimeouts {
+				return &validation.Error{Fields: map[string]string{
+					"check_interval_seconds": fmt.Sprintf("must be at least %d seconds: a selected monitor's timeout is %d seconds, and a timeout may be at most half the interval",
+						maxTimeout*2, maxTimeout),
+					"lower_timeouts": fmt.Sprintf("send true to lower the longer timeouts to %d seconds", v/2),
+				}}
+			}
 			// A heartbeat's period is when its job runs, which a check interval says nothing about: heartbeats are left as they are.
-			_, err = tx.Exec(ctx, `UPDATE monitors SET check_interval_seconds = $2 WHERE id = ANY($1) AND kind <> 'heartbeat'`, ids, v)
+			// A multi-step check's timeout is its own, for all its steps together. The others fit by now, unless they are to be lowered.
+			_, err = tx.Exec(ctx, `UPDATE monitors SET check_interval_seconds = $2,
+				timeout_seconds = CASE WHEN kind = 'workflow' THEN timeout_seconds ELSE LEAST(timeout_seconds, $2 / 2) END
+				WHERE id = ANY($1) AND kind <> 'heartbeat'`, ids, v)
 		case BulkAddTags:
 			var tagIDs []uuid.UUID
 			if tagIDs, err = resolveTags(ctx, tx, orgID, in.TagIDs); err != nil {

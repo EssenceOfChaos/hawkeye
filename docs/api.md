@@ -246,7 +246,7 @@ malformed ID gives 404) or, if absent, the organization the caller **owns** (the
 | `POST /monitors/:id/reset-stats` | → `{monitor}` with `stats_since` set to now: uptime, charts, reports, badges, status pages and client links count from then, and incidents resolved before it leave the monitor's page and public pages. Nothing is deleted. `DELETE` the same path to count the earlier history again (`stats_since: null`). Logged as `monitor.stats_reset` / `monitor.stats_restored` |
 | `POST /monitors/:id/maintenance`, `DELETE` | owner only: start maintenance for this monitor now, or end its own maintenance early. See *Maintenance windows* |
 | `POST /monitors/suggestions` | `{domain}` → `{domain, suggestions: [{kind, reason, recommended, already_monitored, monitor: {type, name, url, dns_record_type?}}]}`. Creates nothing; see *Set up from a domain* |
-| `POST /monitors/bulk` | `{monitor_ids, action, check_interval_seconds?, tag_ids?}` → `{updated}`. See *Tags and bulk actions* |
+| `POST /monitors/bulk` | `{monitor_ids, action, check_interval_seconds?, lower_timeouts?, tag_ids?}` → `{updated}`. See *Tags and bulk actions* |
 | `GET /monitors/:id/pings` | heartbeats only: the latest pings, newest first (`?limit=` 1–100, default 50) → `{pings: [{id, received_at, kind, exit_status, method, source_ip, user_agent, body, ignored, run_ms}]}` (`kind`: `start`, `success` or `fail`); 404 for a website monitor |
 | `POST /monitors/:id/ping-token` | heartbeats only: a new ping address → `{monitor}`; the old one stops working at once |
 | `GET /tags` | `{tags: [{id, name, color, monitor_count}]}`, sorted by name |
@@ -413,7 +413,8 @@ each monitor's tag names.
 `check_interval_seconds`), `add_tags` or `remove_tags` (with `tag_ids`), or `set_alert_timing` (with `alert_delay_minutes`, `quiet_hours`, or both: whichever is left out stays as it is on each monitor, and `quiet_hours: null` turns quiet hours off; validated like the single-monitor fields). It is **all or nothing**: if any listed monitor is missing, deleted or in
 another organization the result is 404 and nothing changes, and if the action is not allowed for any of them (an interval below the plan's minimum,
 403 `PLAN_LIMIT_REACHED`; below 5 minutes for a monitor using a state-changing method (1 minute when it has `repeat_safe`), or a monitor left with more than 10 tags, 400) nothing
-changes either; nor below 60 s with a multi-step API check selected, or below twice the longest selected timeout (400 on `check_interval_seconds`).
+changes either; nor below 60 s with a multi-step API check selected, or below twice the longest selected timeout (400 on `check_interval_seconds` and `lower_timeouts`; send `lower_timeouts: true` to have those
+timeouts lowered to half the interval in the same change, multi-step checks aside).
 `set_interval` changes website and DNS monitors only: a heartbeat's period follows its job's schedule, so heartbeats in the selection keep theirs. Repeated ids count once; `updated` is how many monitors were changed. The same rules as the single-monitor endpoints apply
 (resume makes a monitor due at once; delete erases credentials, closes open incidents without alerts and frees plan slots).
 
