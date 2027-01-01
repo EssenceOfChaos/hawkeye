@@ -445,7 +445,7 @@ func TestTCPCacheExpires(t *testing.T) {
 	}
 }
 
-// A check that runs often asks for a younger result than the window allows: a 15-second monitor shown a 10-second-old answer would lose most
+// A check that runs often asks for a newer result than the window allows: a 15-second monitor shown a 10-second-old answer would lose most
 // of the speed it was set up for. Slower checks still share the older result, and the window stays the upper limit.
 func TestTCPSharedResultIsNoOlderThanTheCheckAccepts(t *testing.T) {
 	addr, _ := tcpListener(t)
