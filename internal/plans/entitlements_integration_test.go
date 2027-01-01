@@ -331,3 +331,83 @@ func TestTCPEnabledSQLAgreesWithEffectivePlan(t *testing.T) {
 		}
 	}
 }
+
+// A check counts once from each place it runs: its regions (the plan's maximum at most, one when none is chosen) or its private locations.
+// Paused, deleted and plan-paused monitors and heartbeats aren't checked, and a plan's minimum interval slows what was saved faster.
+func TestChecksPerMinute(t *testing.T) {
+	pool := testutil.NewPool(t)
+	svc := plans.NewService("http://app.test")
+	for _, c := range []struct {
+		name, plan, set string
+		want            int
+	}{
+		{"one place by default", "agency", `check_interval_seconds = 60`, 1},
+		{"three regions every 30 seconds", "agency", `check_interval_seconds = 30, regions = '{us,eu,ap}'`, 6},
+		{"more regions than the plan allows", "free", `check_interval_seconds = 300, regions = '{us,eu,ap}'`, 1},
+		{"two private locations", "agency", `check_interval_seconds = 30, private_location_ids = ARRAY[gen_random_uuid(), gen_random_uuid()]`, 4},
+		{"faster than the plan allows", "pro", `check_interval_seconds = 30`, 1},
+		{"part of a check rounds up", "agency", `check_interval_seconds = 45`, 2},
+		{"paused", "agency", `check_interval_seconds = 60, enabled = false`, 0},
+		{"paused by the plan", "agency", `check_interval_seconds = 60, plan_paused = true`, 0},
+		{"deleted", "agency", `check_interval_seconds = 60, deleted_at = now()`, 0},
+		{"a heartbeat", "agency", `check_interval_seconds = 60, kind = 'heartbeat', ping_token = repeat('a', 22), heartbeat_grace_seconds = 60`, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			org := newOrg(t, pool, c.plan, "active")
+			addMonitors(t, pool, org, 1)
+			if _, err := pool.Exec(t.Context(), `UPDATE monitors SET `+c.set+` WHERE organization_id = $1`, org); err != nil {
+				t.Fatal(err)
+			}
+			u, err := svc.Usage(t.Context(), pool, org)
+			if err != nil || u.ChecksPerMinute != c.want || u.ChecksPerMinuteLimit != nil {
+				t.Fatalf("%d checks a minute, want %d (limit %v, %v)", u.ChecksPerMinute, c.want, u.ChecksPerMinuteLimit, err)
+			}
+		})
+	}
+}
+
+// One account's own limit replaces its plan's, and only where the plan has one: after moving to a plan without a limit, or losing paid
+// access, it means nothing.
+func TestAnAccountsOwnCheckRate(t *testing.T) {
+	pool := testutil.NewPool(t)
+	if _, err := pool.Exec(t.Context(), `UPDATE plans SET max_checks_per_minute = 100 WHERE code = 'agency'`); err != nil {
+		t.Fatal(err)
+	}
+	limit := func(plan, status string, own any) *int {
+		t.Helper()
+		org := newOrg(t, pool, plan, status)
+		if _, err := pool.Exec(t.Context(), `UPDATE subscriptions SET max_checks_per_minute = $2 WHERE organization_id = $1`, org, own); err != nil {
+			t.Fatal(err)
+		}
+		one, err := plans.EffectivePlan(t.Context(), pool, org)
+		if err != nil {
+			t.Fatal(err)
+		}
+		many, err := plans.EffectivePlans(t.Context(), pool, []uuid.UUID{org})
+		if err != nil || !reflect.DeepEqual(many[org], one) {
+			t.Fatalf("EffectivePlans disagrees: %+v, %+v, %v", many[org], one, err)
+		}
+		return one.MaxChecksPerMinute
+	}
+	if got := limit("agency", "active", nil); got == nil || *got != 100 {
+		t.Errorf("the plan's own: %v", got)
+	}
+	if got := limit("agency", "active", 250); got == nil || *got != 250 {
+		t.Errorf("raised for one account: %v", got)
+	}
+	if got := limit("pro", "active", 250); got != nil {
+		t.Errorf("on a plan without a limit: %v", *got)
+	}
+	if got := limit("agency", "canceled", 250); got != nil {
+		t.Errorf("after canceling: %v", *got)
+	}
+}
+
+func TestCheckRateMessage(t *testing.T) {
+	e := &plans.LimitError{Kind: plans.LimitCheckRate, Limit: 12000, Used: 12500, Plan: plans.Plan{Name: "Big"}}
+	want := "This would make 12,500 checks a minute, and your account can make 12,000. Each location a monitor is checked from counts. " +
+		"Check some monitors less often or from fewer locations, or contact us to raise the limit."
+	if got := e.Message(); got != want {
+		t.Fatalf("%q", got)
+	}
+}

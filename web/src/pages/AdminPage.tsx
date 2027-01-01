@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { api, ApiError, type AdminOverview, type AdminShadow, type AdminTally, type AgentAdvisory } from '../api'
+import { api, ApiError, type AdminCheckLimit, type AdminOverview, type AdminShadow, type AdminTally, type AgentAdvisory } from '../api'
 import { serviceName } from '../imports'
 import { NotFoundPage } from './NotFoundPage'
 
@@ -63,6 +63,7 @@ export default function AdminPage() {
         <a href="#waitlist">Waitlist</a>
         <a href="#imports">Import gaps</a>
         <a href="#agent-advisories">Agent security notices</a>
+        <a href="#check-limits">Check limits</a>
       </nav>
       <Glance data={data.glance} />
       <Shadow data={data.shadow} />
@@ -70,6 +71,7 @@ export default function AdminPage() {
       <Waitlist data={data.waitlist} onChange={load} />
       <ImportGaps data={data.imports} />
       <AgentAdvisories data={data.agent_advisories} onChange={load} />
+      <CheckLimits data={data.check_limits} onChange={load} />
     </main>
   )
 }
@@ -484,5 +486,113 @@ function AgentAdvisories({ data, onChange }: { data: AgentAdvisory[]; onChange: 
         </div>
       )}
     </section>
+  )
+}
+
+const count = (n: number) => n.toLocaleString('en-US')
+
+/**
+ * How many checks a minute one account may make (docs/plan-fifteen-second-checks.md): raised here when a customer asks for more than their plan
+ * includes. An account is found by its owner's email address or its organization ID, both typed by staff, and shown by the start of its ID.
+ */
+function CheckLimits({ data, onChange }: { data: AdminCheckLimit[]; onChange: () => Promise<void> }) {
+  const [account, setAccount] = useState('')
+  const [found, setFound] = useState<AdminCheckLimit[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function run(what: () => Promise<void>) {
+    setBusy(true)
+    setError(null)
+    try {
+      await what()
+    } catch (e) {
+      const field = e instanceof ApiError ? Object.values(e.fields)[0] : undefined
+      setError(field ? `The limit ${field}.` : e instanceof ApiError ? e.message : 'That did not work. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const find = (ev: FormEvent) => {
+    ev.preventDefault()
+    setFound(null)
+    void run(async () => setFound((await api<{ accounts: AdminCheckLimit[] }>('POST', '/admin/check-limits/lookup', { account: account.trim() })).accounts))
+  }
+  const save = (a: AdminCheckLimit, limit: number | null) => run(async () => {
+    const now = await api<AdminCheckLimit>('POST', '/admin/check-limits', { organization_id: a.id, max_checks_per_minute: limit })
+    setFound((all) => (all ?? []).map((x) => (x.id === now.id ? now : x)))
+    await onChange()
+  })
+
+  return (
+    <section id="check-limits" className="admin-section">
+      <h2>Check limits</h2>
+      <p className="hint">
+        Some plans limit how many checks an account’s monitors make a minute together. Give one account its own limit here. It applies at once, and it
+        shows in the organization’s security log as a change made by HawkEye.
+      </p>
+      <form className="admin-advisory" onSubmit={find}>
+        <label>Owner’s email or organization ID<input value={account} onChange={(ev) => setAccount(ev.target.value)} maxLength={254} autoComplete="off" required /></label>
+        <div><button type="submit" disabled={busy}>Find account</button></div>
+      </form>
+      {found?.length === 0 && <p role="status">No account found. Use the owner’s address: other members don’t match.</p>}
+      {found?.map((a) => <CheckLimit key={a.id} account={a} busy={busy} onSave={(limit) => void save(a, limit)} />)}
+      {error && <p className="error" role="alert">{error}</p>}
+      {data.length > 0 && (
+        <div className="table-wrap">
+          <table className="admin-table">
+            <caption>Accounts with their own limit</caption>
+            <thead>
+              <tr>
+                <th scope="col">Organization</th><th scope="col">Plan</th><th scope="col" className="num">Checks a minute</th>
+                <th scope="col" className="num">Own limit</th><th scope="col" className="num">Plan’s limit</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((a) => (
+                <tr key={a.id}>
+                  <th scope="row"><code>{a.org}</code></th>
+                  <td>{a.plan}</td>
+                  <td className="num">{count(a.checks_per_minute)}</td>
+                  <td className="num">{a.own_limit === null ? '–' : count(a.own_limit)}</td>
+                  <td className="num">{a.plan_limit === null ? 'None' : count(a.plan_limit)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function CheckLimit({ account: a, busy, onSave }: { account: AdminCheckLimit; busy: boolean; onSave: (limit: number | null) => void }) {
+  const [limit, setLimit] = useState('')
+  const makes = `${a.org} is on the ${a.plan} plan and makes ${count(a.checks_per_minute)} checks a minute.`
+  const submit = (ev: FormEvent) => {
+    ev.preventDefault()
+    onSave(Number(limit))
+    setLimit('')
+  }
+  return (
+    <div className="admin-advisory">
+      <p role="status">
+        {a.plan_limit === null ? `${makes} That plan has no limit on checks a minute, so there is nothing to change.`
+          : a.own_limit === null ? `${makes} Its limit is ${count(a.plan_limit)}, the plan’s own.`
+            : `${makes} Its limit is ${count(a.own_limit)} instead of the plan’s ${count(a.plan_limit)}.`}
+      </p>
+      {a.plan_limit !== null && (
+        <form className="admin-advisory" onSubmit={submit}>
+          <label>
+            Checks a minute for this account
+            <input type="number" min={1} max={1000000} value={limit} onChange={(ev) => setLimit(ev.target.value)} required />
+          </label>
+          <div><button type="submit" disabled={busy}>Set limit</button></div>
+        </form>
+      )}
+      {a.own_limit !== null && (
+        <div><button type="button" className="linklike" disabled={busy} onClick={() => onSave(null)}>Use the plan’s limit</button></div>
+      )}
+    </div>
   )
 }

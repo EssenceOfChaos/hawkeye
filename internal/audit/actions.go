@@ -24,6 +24,7 @@ const (
 	AdminViewed       = "account.staff_page_viewed"
 	WaitlistAnnounced = "account.waitlist_launch_announced" // details: feature, recipients
 	AgentAdvisorySent = "account.agent_advisory_sent"       // a security notice about the agent, from the staff page; details: title, fixed_version, recipients
+	CheckLimitSet     = "account.check_limit_changed"       // one organization's checks a minute, from the staff page; details: organization (the start of its ID), from, to (null: the plan's)
 )
 
 // Organization log: changes to an organization and the things in it.
@@ -36,6 +37,7 @@ const (
 	AlertGroupingSetting    = "organization.alert_grouping_changed"         // details: enabled
 	OTLPExportSetting       = "organization.otlp_export_changed"            // details: enabled, endpoint (its host), headers (how many)
 	OTLPExportRemoved       = "organization.otlp_export_removed"            // details: endpoint (its host)
+	CheckLimitChanged       = "organization.check_limit_changed"            // its checks a minute, by HawkEye (actor: system); details: from, to (null: the plan's)
 	SubscriptionCanceled    = "billing.subscription_canceled"
 	MemberInvited           = "member.invited"
 	InvitationResent        = "member.invitation_resent"
@@ -104,8 +106,8 @@ const (
 // AccountActions and OrganizationActions list every action of each log.
 var (
 	AccountActions = []string{SignedUp, SignedIn, SignInFailed, SignedOut, PasswordChanged, PasswordReset, EmailVerified, TwoFactorEnabled,
-		TwoFactorDisabled, RecoveryCodesRegenerated, DataExported, IdentityConnected, IdentityDisconnected, AdminViewed, WaitlistAnnounced, AgentAdvisorySent}
-	OrganizationActions = []string{OrganizationRenamed, OwnershipTransferred, TwoFactorRequirement, AIDraftsSetting, AIAnalysisSetting, AlertGroupingSetting, OTLPExportSetting, OTLPExportRemoved, SubscriptionCanceled, MemberInvited,
+		TwoFactorDisabled, RecoveryCodesRegenerated, DataExported, IdentityConnected, IdentityDisconnected, AdminViewed, WaitlistAnnounced, AgentAdvisorySent, CheckLimitSet}
+	OrganizationActions = []string{OrganizationRenamed, OwnershipTransferred, TwoFactorRequirement, AIDraftsSetting, AIAnalysisSetting, AlertGroupingSetting, OTLPExportSetting, OTLPExportRemoved, CheckLimitChanged, SubscriptionCanceled, MemberInvited,
 		InvitationResent, InvitationRevoked, MemberJoined, MemberRemoved, MemberLeft, APIKeyCreated, APIKeyRevoked, AppConnected, AppDisconnected,
 		AlertDestinationAdded, AlertDestinationChanged, AlertDestinationRemoved, MonitorCreated, MonitorChanged, MonitorDeleted, ImportApplied, MonitorPaused,
 		MonitorResumed, MonitorStatsReset, MonitorStatsRestored, BadgeEnabled, BadgeDisabled, PingAddressRotated, DNSChangeAccepted, ClientLinkCreated, ClientLinkChanged, ClientLinkReplaced,

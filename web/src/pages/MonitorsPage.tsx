@@ -19,6 +19,7 @@ import { useConfirm } from '../components/useConfirm'
 import { MaintenanceUntil, MonitorActions } from '../components/MonitorActions'
 import { maintenanceAllowed } from '../monitorActions'
 import { useAuth } from '../auth'
+import { CheckRateLine } from '../components/CheckRateLine'
 import { everyInterval, formatPeriod, shortInterval } from '../format'
 import { zoneName } from '../heartbeatSchedule'
 
@@ -38,6 +39,7 @@ export function UsagePanel({ usage }: { usage: Usage }) {
         <strong>{used}</strong> of <strong>{limit}</strong> monitors used
       </p>
       <progress max={limit} value={Math.min(used, limit)} aria-label={`${used} of ${limit} monitors used`} />
+      <CheckRateLine usage={usage} />
       {over_limit && (
         <Alert>
           You have more monitors than your plan includes. Nothing was deleted, but you can't add more until you remove{' '}
@@ -63,17 +65,20 @@ const DONE: Record<BulkAction, string> = {
   add_tags: 'Tagged', remove_tags: 'Removed the tag from', set_alert_timing: 'Changed the alert timing of',
 }
 
-type BulkExtra = { check_interval_seconds?: number; tag_ids?: string[] } & AlertTimingChange
+type BulkExtra = { check_interval_seconds?: number; lower_timeouts?: boolean; tag_ids?: string[] } & AlertTimingChange
 
 /** Acts on the selected monitors. Every action is all or nothing on the server. */
-export function BulkBar({ count, tags, minMinutes, onRun, onClear }: {
+export function BulkBar({ count, tags, minMinutes, minSeconds = 60, onRun, onClear }: {
   count: number
   tags: TagSummary[]
   minMinutes: number
+  /** The plan's shortest interval: under 60, the intervals faster than a minute are offered too. */
+  minSeconds?: number
   onRun: (action: BulkAction, extra?: BulkExtra) => void
   onClear: () => void
 }) {
   const [minutes, setMinutes] = useState('')
+  const [fast, setFast] = useState(0) // seconds; 0 uses the minutes
   const [timing, setTiming] = useState(false)
   const [addTag, setAddTag] = useState('')
   const [removeTag, setRemoveTag] = useState('')
@@ -96,9 +101,15 @@ export function BulkBar({ count, tags, minMinutes, onRun, onClear }: {
           <button type="button" disabled={!removeTag} onClick={() => onRun('remove_tags', { tag_ids: [removeTag] })}>Remove</button>
         </>
       )}
-      <input type="number" aria-label="Check every (minutes)" title="Website monitors only: a heartbeat's period follows its job's schedule" placeholder="min" min={minMinutes} max={1440} value={minutes}
-        onChange={(e) => setMinutes(e.target.value)} />
-      <button type="button" disabled={minutes === ''} onClick={() => onRun('set_interval', { check_interval_seconds: Number(minutes) * 60 })}>
+      <input type="number" aria-label="Check every (minutes)" title="Website monitors only: a heartbeat's period follows its job's schedule" placeholder="min" min={minMinutes} max={1440} value={fast ? '' : minutes}
+        disabled={fast > 0} onChange={(e) => setMinutes(e.target.value)} />
+      {minSeconds < 60 && (
+        <select aria-label="Interval unit" value={fast} onChange={(e) => setFast(Number(e.target.value))}>
+          <option value={0}>minutes</option>
+          {[30, 15].filter((n) => n >= minSeconds).map((n) => <option key={n} value={n}>every {n} seconds</option>)}
+        </select>
+      )}
+      <button type="button" disabled={!fast && minutes === ''} onClick={() => onRun('set_interval', { check_interval_seconds: fast || Number(minutes) * 60 })}>
         Set interval
       </button>
       <button type="button" aria-expanded={timing} onClick={() => setTiming(!timing)}>Alert timing…</button>
@@ -273,6 +284,17 @@ export function MonitorsPage() {
       if (action === 'delete') setSelected([])
       await load()
     } catch (e) {
+      // The interval is too short for how long some of these checks wait: offer to shorten that as well.
+      if (e instanceof ApiError && e.fields.lower_timeouts && extra.check_interval_seconds && !extra.lower_timeouts) {
+        const most = Math.floor(extra.check_interval_seconds / 2)
+        const ok = await confirm({
+          title: 'Shorten how long these checks wait?',
+          message: `Checked ${everyInterval(extra.check_interval_seconds)}, a monitor can wait at most ${most} seconds for an answer, and some of the selected ones wait longer. A site that takes longer than ${most} seconds to answer will count as down.`,
+          confirmLabel: 'Shorten and set interval',
+        })
+        if (ok) await bulk(action, { ...extra, lower_timeouts: true })
+        return
+      }
       if (e instanceof ApiError) {
         const field = Object.values(e.fields)[0]
         setError(field ? `${e.message} ${field[0].toUpperCase()}${field.slice(1)}.` : e.message)
@@ -361,7 +383,7 @@ export function MonitorsPage() {
       {monitors?.length === 0 && filtered && <p>No monitors match these filters.</p>}
 
       {selected.length > 0 && (
-        <BulkBar count={selected.length} tags={tags} minMinutes={minMinutes} onRun={(a, x) => void bulk(a, x)} onClear={() => setSelected([])} />
+        <BulkBar count={selected.length} tags={tags} minMinutes={minMinutes} minSeconds={usage?.plan.minimum_check_interval_seconds} onRun={(a, x) => void bulk(a, x)} onClear={() => setSelected([])} />
       )}
       {monitors && monitors.length > 0 && (
         <StackedTable className="monitor-table">

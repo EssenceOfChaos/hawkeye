@@ -508,6 +508,8 @@ func registerAPI(e *echo.Echo, o Options) {
 	e.POST("/api/v1/admin/waitlist/:feature/announcement", h.adminAnnounce, h.requireStaff, csrf)
 	e.POST("/api/v1/admin/agent-advisories/preview", h.adminAdvisoryPreview, h.requireStaff, csrf)
 	e.POST("/api/v1/admin/agent-advisories", h.adminSendAdvisory, h.requireStaff, csrf)
+	e.POST("/api/v1/admin/check-limits/lookup", h.adminFindCheckLimits, h.requireStaff, csrf) // a POST, so the address isn't in any log of URLs
+	e.POST("/api/v1/admin/check-limits", h.adminSetCheckLimit, h.requireStaff, csrf)
 
 	scoped := v1.Group("", h.authenticate, h.resolveOrg)
 	api := tokenGroup{g: scoped, h: h}

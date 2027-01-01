@@ -25,7 +25,8 @@
     "tcp_enabled": false,
     "max_client_links": 0,
     "otlp_export_enabled": false,
-    "max_private_locations": 0
+    "max_private_locations": 0,
+    "max_checks_per_minute": null
   },
   {
     "code": "pro",
@@ -53,7 +54,8 @@
     "tcp_enabled": true,
     "max_client_links": 3,
     "otlp_export_enabled": true,
-    "max_private_locations": 1
+    "max_private_locations": 1,
+    "max_checks_per_minute": null
   },
   {
     "code": "agency",
@@ -81,6 +83,7 @@
     "tcp_enabled": true,
     "max_client_links": 50,
     "otlp_export_enabled": true,
-    "max_private_locations": 5
+    "max_private_locations": 5,
+    "max_checks_per_minute": null
   }
 ]

@@ -9,18 +9,20 @@ afterEach(() => vi.unstubAllGlobals())
 const json = (status: number, body: unknown) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
 
-function setup(minimum: number) {
+function setup(minimum: number, o: { usage?: object; monitor?: object } = {}) {
   document.cookie = 'csrf_token=t; path=/'
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
-    if (url.endsWith('/usage')) return json(200, { usage: { plan: { minimum_check_interval_seconds: minimum } } })
+    if (url.endsWith('/usage')) return json(200, { usage: { plan: { minimum_check_interval_seconds: minimum, tcp_enabled: true }, ...o.usage } })
+    if (o.monitor && !init?.method?.startsWith('P') && url.endsWith('/monitors/m1')) return json(200, { monitor: o.monitor })
     if (init?.method === 'POST') return json(201, { monitor: {} })
     return json(200, {})
   })
   vi.stubGlobal('fetch', fetchMock)
   render(
-    <MemoryRouter initialEntries={['/monitors/new']}>
+    <MemoryRouter initialEntries={[o.monitor ? '/monitors/m1/edit' : '/monitors/new']}>
       <Routes>
         <Route path="/monitors/new" element={<MonitorFormPage />} />
+        <Route path="/monitors/:monitorID/edit" element={<MonitorFormPage />} />
         <Route path="/monitors" element={<h1>Monitor list</h1>} />
       </Routes>
     </MemoryRouter>,
@@ -125,5 +127,94 @@ describe('MonitorFormPage check interval', () => {
     await screen.findByLabelText('Check every 30 seconds')
     await user.selectOptions(screen.getByLabelText('Request method'), 'POST')
     expect(screen.queryByLabelText('Check every 30 seconds')).not.toBeInTheDocument()
+  })
+})
+
+const shop = { id: 'm1', type: 'http', name: 'Shop', url: 'https://example.com', method: 'GET', enabled: true, expected_status_min: 200, expected_status_max: 399,
+  check_interval_seconds: 60, effective_check_interval_seconds: 60, timeout_seconds: 10 }
+const sent = (fetchMock: ReturnType<typeof setup>, method: string) =>
+  JSON.parse(fetchMock.mock.calls.find(([, init]) => init?.method === method)![1]!.body as string) as Record<string, unknown>
+
+describe('MonitorFormPage on a plan that checks every 15 seconds', () => {
+  const faster = () => screen.findByLabelText<HTMLSelectElement>('Faster than every minute')
+  const choices = (s: HTMLSelectElement) => [...s.options].map((o) => o.text)
+
+  it('offers 30 and 15 seconds, says how long a check waits, and sends 15', async () => {
+    const user = userEvent.setup()
+    const fetchMock = setup(15)
+    const select = await faster()
+    expect(choices(select)).toEqual(['No, use the minutes above', 'Every 30 seconds', 'Every 15 seconds'])
+    await fill(user, 'Name', 'Shop')
+    await fill(user, 'URL', 'https://example.com')
+    await user.selectOptions(select, '15')
+    expect(screen.getByLabelText('Check every (minutes)')).toBeDisabled()
+    expect(screen.getByText(/waits up to 7 seconds for an answer instead of 10/)).toBeInTheDocument()
+    await user.click(screen.getByText('Add monitor', { selector: 'button' }))
+    await screen.findByText('Monitor list', { selector: 'h1' })
+    expect(sent(fetchMock, 'POST')).toMatchObject({ check_interval_seconds: 15 })
+  })
+
+  it('offers a DNS record 30 seconds only', async () => {
+    const user = userEvent.setup()
+    setup(15)
+    await user.selectOptions(await faster(), '15')
+    await user.click(screen.getByLabelText(/DNS record/))
+    expect(screen.queryByLabelText('Faster than every minute')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Check every 30 seconds')).toBeChecked()
+  })
+
+  it('lowers the timeout of a monitor moved to 15 seconds', async () => {
+    const user = userEvent.setup()
+    const fetchMock = setup(15, { monitor: shop })
+    await user.selectOptions(await faster(), '15')
+    await user.click(screen.getByText('Save changes', { selector: 'button' }))
+    await screen.findByText('Monitor list', { selector: 'h1' })
+    expect(sent(fetchMock, 'PATCH')).toMatchObject({ check_interval_seconds: 15, timeout_seconds: 7 })
+  })
+
+  it('keeps an interval set through the API that the form has no choice for', async () => {
+    const user = userEvent.setup()
+    const fetchMock = setup(15, { monitor: { ...shop, check_interval_seconds: 20, effective_check_interval_seconds: 20 } })
+    const select = await faster()
+    await waitFor(() => expect(select).toHaveValue('20'))
+    await user.click(screen.getByText('Save changes', { selector: 'button' }))
+    await screen.findByText('Monitor list', { selector: 'h1' })
+    expect(sent(fetchMock, 'PATCH')).toMatchObject({ check_interval_seconds: 20 })
+  })
+})
+
+describe('MonitorFormPage checks a minute', () => {
+  const usage = { checks_per_minute: 100, checks_per_minute_limit: 110 }
+
+  it('shows what the monitor adds to the account’s checks a minute', async () => {
+    const user = userEvent.setup()
+    setup(15, { usage })
+    expect(await screen.findByText('This monitor makes 1 check a minute, for 101 of the 110 your account can make.')).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Faster than every minute'), '15')
+    expect(screen.getByText('This monitor makes 4 checks a minute, for 104 of the 110 your account can make.')).toBeInTheDocument()
+  })
+
+  it('warns before saving when it goes over', async () => {
+    const user = userEvent.setup()
+    setup(15, { usage: { checks_per_minute: 108, checks_per_minute_limit: 110 } })
+    await user.selectOptions(await screen.findByLabelText('Faster than every minute'), '15')
+    expect(screen.getByText(/112 of the 110 your account can make/)).toHaveTextContent(/Check it less often or from fewer locations/)
+  })
+
+  it('counts a monitor being edited once', async () => {
+    setup(15, { usage, monitor: { ...shop, check_interval_seconds: 15, effective_check_interval_seconds: 15, timeout_seconds: 7 } })
+    expect(await screen.findByText('This monitor makes 4 checks a minute, for 100 of the 110 your account can make.')).toBeInTheDocument()
+  })
+
+  it('says nothing about a paused monitor, which makes no checks', async () => {
+    setup(15, { usage, monitor: { ...shop, enabled: false } })
+    await screen.findByLabelText('Faster than every minute')
+    expect(screen.queryByText(/checks? a minute, for/)).not.toBeInTheDocument()
+  })
+
+  it('says nothing on a plan without a limit', async () => {
+    setup(30, { usage: { checks_per_minute: 100, checks_per_minute_limit: null } })
+    await screen.findByLabelText('Check every 30 seconds')
+    expect(screen.queryByText(/checks? a minute, for/)).not.toBeInTheDocument()
   })
 })

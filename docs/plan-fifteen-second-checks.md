@@ -84,10 +84,13 @@ What it says:
 - **A plan setting, as now.** `plans.minimum_check_interval_seconds` already decides how often each plan may check. The Enterprise row gets 15;
   no other row changes. The scheduler already raises a monitor's interval to its plan's minimum (`EffectiveCheckIntervalSeconds`), so a
   downgrade from Enterprise needs no new code: 15-second monitors run every 30 seconds on Agency, and so on.
-- **A cap on how many.** A new plan limit, `plans.max_fast_monitors` (monitors checked every 15 seconds), 0 on every current plan. Each
-  15-second monitor costs four checks a minute **per location** and writes every result to the one database, so an Enterprise account with all
-  its monitors at 15 s from three regions could take most of the server on its own (see *Capacity*). The cap is checked when a monitor is
-  saved, by bulk `set_interval`, and by imports; past it the API says how many 15-second monitors the plan includes.
+- **A cap on checks a minute.** A plan limit, `plans.max_checks_per_minute`, null (no such limit) on every current plan: how many checks a
+  minute an account's running monitors make together, counting each location a monitor is checked from. It replaces the first idea, a number of
+  15-second monitors: the cost is per check, not per interval (see *Capacity*), so one number covers fast checks and many locations alike, and
+  customers spend it as they like. `subscriptions.max_checks_per_minute` replaces the plan's value for one account.
+  `plans.GuardCheckRate` enforces it when a monitor is added, edited or resumed, in bulk `set_interval` and resume, and through these in
+  imports, the API and MCP. A change that adds no checks is never refused, so an account over its limit keeps running and can slow down.
+  **Built 2027-01-01** (migration `000090`), off until a plan has a value.
 - **From any location: HawkEye's regions and private locations.** Offering 15 s only on private locations looks cheaper, since the customer's
   machine runs the check, but it isn't much cheaper: an agent's results go through the same `results.Store.Record` into the same database, and
   the database, not the check slots, is the limit once `WORKER_CONCURRENCY` is high enough (`docs/plan-high-availability.md`). It would also make
@@ -166,11 +169,16 @@ returns sooner. Found on the way, and not about this plan: at 60 seconds the age
 
 ### App, API and MCP
 
-- **Monitor form**: the "Check every 30 seconds" switch becomes a choice of "Every 15 seconds" or "Every 30 seconds" beside the minutes, shown
-  only for the plan's intervals and only for websites, APIs and TCP ports that don't change data. When the cap is reached, 15 seconds is shown
-  disabled, with how many the plan includes.
+- **Monitor form** (built 2027-01-01): on a plan that allows 15 seconds, the "Check every 30 seconds" switch becomes a list, "Every 30
+  seconds" or "Every 15 seconds", beside the minutes, for websites, APIs and TCP ports that don't change data (DNS keeps the switch). It says
+  that a check waits up to 7 seconds, and saving lowers a longer timeout to 7; going back to a slower interval restores the usual 10. On a plan
+  with a cap the form shows the checks a minute this monitor makes and the account's total against its limit, and warns before saving.
+- **Bulk changes** (built 2027-01-01): the bar on the monitors page offers the plan's intervals under a minute. When a selected monitor's
+  timeout is over half the interval, the app asks whether to shorten it and sends `lower_timeouts: true` on a yes; the API alone refuses.
+- **Usage** (built 2027-01-01): the monitors and billing pages show checks a minute against the limit, on plans that have one.
+- **Staff page** (built 2027-01-01): **Check limits** sets one account's own limit (`docs/operations.md`, *Staff page*).
 - **API and MCP**: `check_interval_seconds` accepts 15 under the same rules; `create_monitor`'s description names the plans that allow it.
-  `GET /usage` adds `max_fast_monitors` and the count in use.
+  `GET /usage` has `checks_per_minute` and `checks_per_minute_limit` (built), and MCP's `get_account_overview` the same.
 
 ## Capacity
 
@@ -202,7 +210,7 @@ What it says:
   falling behind at 120; this one didn't, because the load tester ran with more CPU. Treat 80 checks a second as the safe limit until step 3
   measures production's shape.
 - **So the cap is what matters.** Enterprise's 15-second monitors must fit, with everyone else's checks, under about 80 checks a second in
-  total, or the managed database (`docs/plan-high-availability.md`, step 3) comes first. Open question 1's 100 monitors from three regions is
+  total, or the managed database (`docs/plan-high-availability.md`, step 3) comes first. 100 monitors at 15 s from three regions is
   20 checks a second.
 - **The delay alert can drop to 10 seconds.** The oldest queued check never waited more than 4.7 s in these runs, so `HawkEyeChecksDelayed`
   at 10 s (from 15) still stays quiet when all is well and fires before a 15-second check is skipped.
@@ -215,7 +223,7 @@ What it says:
 ## Sweep (CLAUDE.md "Every feature also updates")
 
 When Enterprise launches, with it: the pricing card and comparison table (`PlanDetails.tsx`, `planCopy.ts`), `plans.go` plus the migration for
-`max_fast_monitors`, the plan's row, `web/src/plans.json` (regenerated), the Terms' plan list in `LegalPages.tsx`, public docs (the interval
+`max_checks_per_minute`, the plan's row, `web/src/plans.json` (regenerated), the Terms' plan list in `LegalPages.tsx`, public docs (the interval
 line in `docsArticles.tsx` and its re-check section, and the re-check hint in `src/components/AlertTiming.tsx`), `web/public/llms.txt`, `README.md`, `docs/api.md` (`/usage`, the
 interval rules), `docs/operations.md` (the delay alert's new threshold) and the copy sync tests. Not affected: the landing page (it lists no
 intervals beyond the pricing cards), emails and alert wording, legal pages beyond the plan list (no new data is collected).
@@ -226,23 +234,22 @@ intervals beyond the pricing cards), emails and alert wording, legal pages beyon
 1. **Engine** (no customer-visible change, since no plan allows 15 seconds): the floor and its migration, DNS's own floor, the timeout rule at
    15, TCP's shared-result age, and tests with the real scheduler and worker at 15 seconds. **Built 2027-01-01** (migration `000089`), with the
    5-second re-check of open question 3, and imports that keep DNS at 30 seconds.
-2. **The cap**: `plans.max_fast_monitors` (migration, `internal/plans`, `plans.json`), enforced in save, bulk `set_interval` and imports; the
-   form, API and MCP. Bulk `set_interval` needs a decision here: it refuses 15 seconds while a selected monitor's timeout is over 7, and the
-   default is 10, so most selections would be refused. Proposal: the app offers to lower those timeouts to 7 in the same change.
+2. **The cap**: `plans.max_checks_per_minute` and one account's own value (**built 2027-01-01**, see *Who gets it*), with the API and MCP.
+   The form, bulk changes, usage in the app and the staff page control followed the same day (see *App, API and MCP*).
 3. **Measure on production's shape** (see *Capacity*), including agents, and decide whether the managed database
    (`docs/plan-high-availability.md`, step 3) comes first.
 4. **Launch with Enterprise**: its row gets 15 and its cap, the delay alert's threshold, and the sweep.
 
 ## Open questions
 
-1. **How many 15-second monitors does Enterprise include?** Proposal: 100, which from three regions is 20 checks a second.
+1. ~~How many 15-second monitors does Enterprise include?~~ Decided 2027-01-01: no separate number; they count toward the account's checks a minute.
 2. **Raw history for 15-second monitors.** Keep 30 days like 30-second monitors (about 41 MB per monitor and location), or 7 days (about 9.5 MB),
    with hourly totals for the plan's whole history either way. Proposal: 30 days, until disk use says otherwise.
 3. **A 5-second re-check for 15-second monitors.** Measured (*Measured time to alert*): without it, 15-second alerts went out 27.6 s after an
    outage began on average, against 29.3 s for Agency's 30-second checks; with it, 14.9 s, and 22.9 s at worst against 49.9. The cost: 88% of
    20-second outages and 12% of 8-second ones alert, against 26% and none at 30 seconds. Built as proposed, for the owner to confirm before launch: the delay
    follows the interval (a third of it, so 5 s at 15; 30-second monitors keep 10 s), since speed is what a customer buys 15 seconds for.
-   The form says that 15-second monitors alert on outages as short as a few seconds, and customers who want fewer can choose 30 seconds or
+   The form says that 15-second monitors alert on outages as short as 20 seconds, and customers who want fewer can choose 30 seconds or
    raise the failure threshold.
 
 Decided (2026-12-24): Agency's 30-second checks are re-checked after 10 seconds, confirming an outage after 10 to 40 s instead of 30 to 60

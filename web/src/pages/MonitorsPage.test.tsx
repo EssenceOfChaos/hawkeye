@@ -48,6 +48,19 @@ describe('BulkBar', () => {
     expect(onRun.mock.calls).toEqual([['add_tags', { tag_ids: ['t2'] }], ['set_interval', { check_interval_seconds: 600 }]])
   })
 
+  it('offers 30 and 15 seconds as far as the plan goes', () => {
+    const onRun = vi.fn()
+    const { rerender } = render(<BulkBar count={2} tags={tags} minMinutes={1} minSeconds={60} onRun={onRun} onClear={() => undefined} />)
+    expect(screen.queryByLabelText('Interval unit')).not.toBeInTheDocument()
+    rerender(<BulkBar count={2} tags={tags} minMinutes={1} minSeconds={15} onRun={onRun} onClear={() => undefined} />)
+    fireEvent.change(screen.getByLabelText('Interval unit'), { target: { value: '15' } })
+    expect(screen.getByLabelText('Check every (minutes)')).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Set interval' }))
+    expect(onRun).toHaveBeenLastCalledWith('set_interval', { check_interval_seconds: 15 })
+    rerender(<BulkBar count={2} tags={tags} minMinutes={1} minSeconds={30} onRun={onRun} onClear={() => undefined} />)
+    expect(screen.queryByRole('option', { name: 'every 15 seconds' })).not.toBeInTheDocument()
+  })
+
   it('sets alert timing in bulk, sending only what was chosen', () => {
     const onRun = vi.fn()
     render(<BulkBar count={4} tags={tags} minMinutes={5} onRun={onRun} onClear={() => undefined} />)
@@ -88,6 +101,13 @@ describe('UsagePanel', () => {
     render(<UsagePanel usage={usage(2)} />)
     expect(screen.getByText('2')).toBeInTheDocument()
     expect(screen.queryByText(/includes 50 monitors/)).not.toBeInTheDocument()
+  })
+
+  it('shows checks a minute only on a plan that limits them', () => {
+    const { rerender } = render(<UsagePanel usage={{ ...usage(2), checks_per_minute: 4200, checks_per_minute_limit: null }} />)
+    expect(screen.queryByText(/checks a minute/)).not.toBeInTheDocument()
+    rerender(<UsagePanel usage={{ ...usage(2), checks_per_minute: 4200, checks_per_minute_limit: 5000 }} />)
+    expect(screen.getByText(/checks a minute/)).toHaveTextContent('4,200 of 5,000 checks a minute, counting each location')
   })
 
   it('explains the next plan when the limit is reached', () => {
@@ -158,6 +178,39 @@ describe('MonitorsPage', () => {
     const row = (await screen.findByRole('link', { name: 'Nightly backup' })).closest('tr')!
     expect(row).not.toHaveTextContent('No SSL')
     expect(row.querySelector('td[title]')).toHaveAttribute('title', 'A ping is expected every day')
+  })
+
+  it('offers to shorten how long checks wait when an interval is too short for them, and retries with a yes', async () => {
+    const shop = { id: 'm1', name: 'Shop', url: 'https://example.com', type: 'http', enabled: true, current_status: 'up', effective_check_interval_seconds: 60, tags: [] }
+    const usage = { plan: { code: 'x', name: 'X', max_monitors: 5, minimum_check_interval_seconds: 15, history_retention_days: 7 }, monitors_used: 1, monitor_limit: 5 }
+    const sent: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      let status = 200
+      let body: unknown = url.includes('/monitors?') ? { monitors: [shop], total: 1 } : url.includes('/tags') ? { tags: [] } : url.includes('/usage') ? { usage } : null
+      if (url.endsWith('/monitors/bulk')) {
+        const b = JSON.parse(init!.body as string) as Record<string, unknown>
+        sent.push(b)
+        body = b.lower_timeouts ? { updated: 1 } : { error: { code: 'VALIDATION_ERROR', message: 'One or more fields are invalid.', details: { fields: {
+          check_interval_seconds: 'must be at least 20 seconds', lower_timeouts: 'set it to true to lower timeouts to 7 seconds' } } } }
+        status = b.lower_timeouts ? 200 : 400
+      }
+      return Promise.resolve(new Response(JSON.stringify(body ?? { error: { code: 'NOT_FOUND', message: 'x' } }),
+        { status: body ? status : 404, headers: { 'Content-Type': 'application/json' } }))
+    }))
+    render(<MemoryRouter><AuthProvider><MonitorsPage /></AuthProvider></MemoryRouter>)
+    await userEvent.click(await screen.findByLabelText('Select Shop'))
+    const every15 = async () => {
+      await userEvent.selectOptions(screen.getByLabelText('Interval unit'), '15')
+      await userEvent.click(screen.getByText('Set interval', { selector: 'button' }))
+    }
+    await every15()
+    await userEvent.click(await screen.findByText('Cancel', { selector: 'button' }))
+    expect(sent).toHaveLength(1)
+    await every15()
+    expect(await screen.findByText(/wait at most 7 seconds for an answer/)).toBeInTheDocument()
+    await userEvent.click(screen.getByText('Shorten and set interval', { selector: 'button' }))
+    expect(await screen.findByText('Changed the interval of 1 monitor.')).toBeInTheDocument()
+    expect(sent.at(-1)).toMatchObject({ action: 'set_interval', check_interval_seconds: 15, lower_timeouts: true })
   })
 
   it('asks for the monitors that need attention first', async () => {
