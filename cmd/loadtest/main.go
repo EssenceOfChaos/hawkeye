@@ -596,6 +596,9 @@ func (o *readOpts) run(ctx context.Context, dsn string) error {
 		}},
 	}
 	timeQueries := func() error {
+		// New connections each time: PostgreSQL may switch a query to a slower reusable plan after five runs on a connection, so a second round on
+		// the same connections would look slower whatever had changed.
+		pool.Reset()
 		fmt.Printf("\nQueries (%d runs each; first run is the coldest)\n\n| query | first | median | max |\n|---|---|---|---|\n", o.repeat)
 		for _, x := range qs {
 			var ds []float64

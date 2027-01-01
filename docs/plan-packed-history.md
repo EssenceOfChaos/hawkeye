@@ -48,13 +48,14 @@ timings, steps, trace ID and error.
 | | Rows | Packed |
 |---|---|---|
 | Bytes per result (no steps or trace IDs) | 225 | 12 |
-| Dashboard uptime, all monitors, 30 days | 27 ms | 18 ms |
-| Response-time chart, one monitor, 30 days | 9 ms | 2 ms |
-| History page, 30 days | 7 ms | 1 ms |
-| Public status page, 50 monitors, 90 days (uncached) | 23 ms | 43 ms |
+| Dashboard uptime, all monitors, 30 days | 13 ms | 17 ms |
+| Response-time chart, one monitor, 30 days | 9 ms | 10 ms |
+| History page, 30 days | 8 ms | 2 ms |
+| Monthly report, one monitor | 18 ms | 16 ms |
+| Public status page, 50 monitors, 90 days (uncached) | 30 ms | 26 ms |
 
-Packing 2.2 million results took 15 seconds. The status page is slower because its range starts in the middle of a day for all 50 monitors; the page is
-cached for 30 seconds. With every timing filled in, a result takes about 20 bytes; with a trace ID about 16 more, and with three steps about 13 more.
+The history page is faster because a packed day knows how many results it has. The others take about the same: they read hourly totals, and a few
+milliseconds either way is noise between runs. Packing 2.2 million results took 16 seconds. With every timing filled in, a result takes about 20 bytes; with a trace ID about 16 more, and with three steps about 13 more.
 
 ## Releasing it
 
