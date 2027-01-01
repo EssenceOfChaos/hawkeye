@@ -109,7 +109,8 @@ func TestRecheckDelay(t *testing.T) {
 		{base, time.Minute, base},                  // a third of the interval is longer than the delay: unchanged
 		{base, time.Hour, base},
 		{base, 45 * time.Second, base},
-		{base, 15 * time.Second, 10 * time.Second},           // never below 10 s, so wantRecheck leaves it to the next scheduled check
+		{base, 15 * time.Second, 5 * time.Second},            // confirmed after 5 to 20 s
+		{base, 9 * time.Second, 5 * time.Second},             // never below 5 s
 		{5 * time.Second, 30 * time.Second, 5 * time.Second}, // a shorter installation delay is kept
 		{0, 30 * time.Second, 0},                             // re-checks off stay off
 	}
@@ -125,9 +126,14 @@ func TestRecheckDelay(t *testing.T) {
 	if !wantRecheck(f, th, recheckDelay(base, 30*time.Second)) || wantRecheck(f, th, base) {
 		t.Fatal("a 30-second monitor's first failure must be re-checked after 10 s")
 	}
-	// A 15-second monitor's next check (about 13 s away) comes as soon as a re-check would.
+	// A 15-second monitor's next check is about 13 s away: re-checked after 5 s, where 10 s would never fit.
 	f.untilNextCheck = 13 * time.Second
+	if !wantRecheck(f, th, recheckDelay(base, 15*time.Second)) || wantRecheck(f, th, 10*time.Second) {
+		t.Fatal("a 15-second monitor's first failure must be re-checked after 5 s")
+	}
+	// After a check that waited out its 7-second timeout, the next scheduled check comes about as soon as a re-check would.
+	f.untilNextCheck = 8 * time.Second
 	if wantRecheck(f, th, recheckDelay(base, 15*time.Second)) {
-		t.Fatal("a 15-second monitor is confirmed by its scheduled checks")
+		t.Fatal("a 15-second monitor's timeout is confirmed by its next scheduled check")
 	}
 }

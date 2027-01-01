@@ -445,6 +445,37 @@ func TestTCPCacheExpires(t *testing.T) {
 	}
 }
 
+// A check that runs often asks for a younger result than the window allows: a 15-second monitor shown a 10-second-old answer would lose most
+// of the speed it was set up for. Slower checks still share the older result, and the window stays the upper limit.
+func TestTCPSharedResultIsNoOlderThanTheCheckAccepts(t *testing.T) {
+	addr, _ := tcpListener(t)
+	d := &fakeDial{to: addr}
+	c, clock := tcpChecker(answers("127.0.0.1"), d, TCPConfig{})
+	check := func(maxAge time.Duration) Result {
+		return checkTCP(t, c, t.Context(), TCPTarget{Host: "db.example.com", Port: 5432, MaxSharedAge: maxAge})
+	}
+	for _, step := range []struct {
+		name   string
+		after  time.Duration
+		maxAge time.Duration
+		dials  int32
+	}{
+		{"the first check dials", 0, 5 * time.Second, 1},
+		{"4 seconds old is young enough", 4 * time.Second, 5 * time.Second, 1},
+		{"6 seconds old is still shared with a slower check", 2 * time.Second, 20 * time.Second, 1},
+		{"and with one that sets no age", 0, 0, 1},
+		{"but is too old for a 15-second monitor", 0, 5 * time.Second, 2},
+		{"whose result the others then share", 9 * time.Second, 20 * time.Second, 2},
+		{"until the window ends, whatever age a check accepts", 2 * time.Second, 20 * time.Second, 3},
+	} {
+		clock.Add(int64(step.after))
+		check(step.maxAge)
+		if got := d.calls.Load(); got != step.dials {
+			t.Fatalf("%s: %d connections, want %d", step.name, got, step.dials)
+		}
+	}
+}
+
 func TestTCPCacheBounded(t *testing.T) {
 	s := newTCPSupport(TCPConfig{})
 	base := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)

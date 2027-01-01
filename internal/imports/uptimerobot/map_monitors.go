@@ -56,7 +56,12 @@ func (m *mapper) base(mon Monitor, r string, ask *[]func()) imports.Item {
 		interval = maxInterval
 		it.Changes = append(it.Changes, imports.Change{Text: "Checked once a day, HawkEye's longest interval."})
 	}
-	if min := m.t.Plan.MinimumCheckIntervalSeconds; interval > 0 && interval < min {
+	min := m.t.Plan.MinimumCheckIntervalSeconds
+	if dnsLeast := monitors.MinDNSIntervalSeconds; mon.Type == "DNS" && min < dnsLeast && interval > 0 && interval < dnsLeast {
+		interval = dnsLeast
+		it.Changes = append(it.Changes, imports.Change{Text: fmt.Sprintf("Checked every %s, HawkEye's shortest interval for DNS.", seconds(interval))})
+	}
+	if interval > 0 && interval < min {
 		interval = min
 		*ask = append(*ask, func() {
 			m.p.Ask(imports.ReasonIntervalBelowPlan, r, "Some monitors check more often than your plan allows.",

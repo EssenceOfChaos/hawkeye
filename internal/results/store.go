@@ -30,7 +30,7 @@ type Outcome struct {
 	// Recheck asks the caller to check the monitor again from the same location after RecheckAfter: the result was a first failure of a
 	// healthy monitor, or a first success of a down one (wantRecheck).
 	Recheck bool
-	// RecheckAfter is the monitor's re-check delay: the store's, or less for a monitor checked every 30 seconds (recheckDelay).
+	// RecheckAfter is the monitor's re-check delay: the store's, or less for a monitor checked every 30 seconds or faster (recheckDelay).
 	RecheckAfter time.Duration
 }
 

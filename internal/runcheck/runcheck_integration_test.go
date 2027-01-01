@@ -147,6 +147,21 @@ func TestRunTCPUsesTheMonitorTimeout(t *testing.T) {
 	}
 }
 
+// A TCP check accepts a shared result no older than a third of the monitor's interval.
+func TestLoadTCPSetsTheSharedResultsAge(t *testing.T) {
+	pool := testutil.NewPool(t)
+	_, id := tcpMonitor(t, pool, "pro")
+	for interval, want := range map[int]time.Duration{15: 5 * time.Second, 60: 20 * time.Second} {
+		if _, err := pool.Exec(t.Context(), `UPDATE monitors SET check_interval_seconds = $2 WHERE id = $1`, id, interval); err != nil {
+			t.Fatal(err)
+		}
+		spec, err := runcheck.Load(t.Context(), pool, testutil.SecretBox(), id, 0)
+		if err != nil || spec.TCP.MaxSharedAge != want {
+			t.Errorf("every %d s: %+v, %v", interval, spec.TCP, err)
+		}
+	}
+}
+
 // A web monitor passes on any status in its list, including a class, and fails on the others.
 func TestRunExpectedStatusCodes(t *testing.T) {
 	pool := testutil.NewPool(t)

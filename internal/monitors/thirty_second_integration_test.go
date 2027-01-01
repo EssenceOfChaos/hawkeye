@@ -50,7 +50,10 @@ func TestAgencyMayCheckEveryThirtySeconds(t *testing.T) {
 	in = newIn("Too fast")
 	in.CheckIntervalSeconds = ptr(29)
 	_, err = svc.Create(t.Context(), org, in)
-	fieldErr(t, err, "check_interval_seconds")
+	var le *plans.LimitError // the plan's limit: the engine itself could go to 15 (fifteen_second_integration_test.go)
+	if !errors.As(err, &le) || le.Kind != plans.LimitCheckInterval || le.Limit != 30 {
+		t.Fatalf("Agency at 29 seconds: %v", err)
+	}
 }
 
 func TestThirtySecondsIsAgencyOnly(t *testing.T) {

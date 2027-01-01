@@ -152,6 +152,10 @@ func (m *mapper) base(c Check, writes bool, ask *[]func()) imports.Item {
 				imports.Option{Value: imports.OptionSlow, Label: "Check them every 5 minutes", Recommended: true})
 		})
 	}
+	if dnsLeast := monitors.MinDNSIntervalSeconds; c.Type == "DNS" && least < dnsLeast && interval < dnsLeast {
+		interval = dnsLeast
+		it.Changes = append(it.Changes, imports.Change{Text: fmt.Sprintf("Checked every %s, HawkEye's shortest interval for DNS.", seconds(interval))})
+	}
 	if interval < least {
 		interval = least
 		*ask = append(*ask, func() {
@@ -169,7 +173,7 @@ func (m *mapper) base(c Check, writes bool, ask *[]func()) imports.Item {
 // limits sets the timeout from Checkly's maximum response time and the slow-response alert from its degraded one. base has set the interval.
 func limits(c Check, it *imports.Item) {
 	in := &it.Monitor.Input
-	timeout := monitors.DefaultTimeoutSeconds
+	timeout := monitors.DefaultTimeout(*in.CheckIntervalSeconds)
 	if c.MaxResponseTime > 0 {
 		timeout = (c.MaxResponseTime + 999) / 1000
 		if limit := min(monitors.MaxTimeoutSeconds, *in.CheckIntervalSeconds/2); timeout > limit {

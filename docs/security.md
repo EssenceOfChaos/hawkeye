@@ -537,7 +537,7 @@ HawkEye into a port scanner aimed at third parties, so these controls apply:
   must be public, and the validated address is dialed through `safehttp.NewDialer` with the TCP allowlist as its port rule, so the socket-level
   check applies too (`TestTCPMixedPublicPrivateAnswersBlocked`, `TestTCPPortOffListBlocked`).
 - **HawkEye's own servers are refused** (`CHECK_DENY_OWN`, set by every release, plus any extra `CHECK_DENY_ADDRESSES`; `TestTCPDeniedOwnAddressBlocked`).
-- **One connection per destination.** Within 10 seconds, every check of the same `IP:port` on a worker shares one connection's result, so many
+- **One connection per destination.** Within 10 seconds (5 for monitors checked every 15 seconds, which no plan allows yet), every check of the same `IP:port` on a worker shares one connection's result, so many
   monitors on one address (Cloudflare, shared hosting) never multiply into a flood. A re-check (after a failure or a recovery) always dials again.
 - **Only the worker opens TCP connections.** The API process (deploy checks) never does: `runcheck` returns `ErrWorkerOnly`, and deploy
   checks list TCP monitors as "checked on schedule only".

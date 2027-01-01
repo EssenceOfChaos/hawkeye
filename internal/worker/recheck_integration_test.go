@@ -385,20 +385,27 @@ func TestAFirstFailureInALocationIsRecorded(t *testing.T) {
 	}
 }
 
-// A 30-second monitor's next check is too close for the usual 15-second re-check, so its first failure is re-checked after 10 s. One kept at
-// 30 s after a downgrade runs every minute, at the plan's minimum, and keeps the usual delay.
-func TestA30SecondMonitorIsRecheckedAfter10Seconds(t *testing.T) {
-	for plan, want := range map[string]time.Duration{"agency": 10 * time.Second, "pro": 15 * time.Second} {
-		t.Run(plan, func(t *testing.T) {
-			e := newEnv(t)
-			if _, err := e.pool.Exec(t.Context(), `UPDATE subscriptions SET plan_id = (SELECT id FROM plans WHERE code = $2) WHERE organization_id = $1`,
-				e.org, plan); err != nil {
+// A fast monitor's next check is too close for the usual 15-second re-check, so its first failure is re-checked after a third of its interval.
+// One kept at its interval after a downgrade runs at its plan's minimum instead, and is re-checked to match.
+func TestAFastMonitorIsRecheckedSooner(t *testing.T) {
+	for name, c := range map[string]struct {
+		interval, planMinimum int
+		want                  time.Duration
+	}{
+		"30 seconds":                         {30, 30, 10 * time.Second},
+		"30 seconds on a one-minute plan":    {30, 60, 15 * time.Second},
+		"15 seconds":                         {15, 15, 5 * time.Second},
+		"15 seconds on a thirty-second plan": {15, 30, 10 * time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, want := newEnv(t), c.want
+			if _, err := e.pool.Exec(t.Context(), `UPDATE plans SET minimum_check_interval_seconds = $1 WHERE code = 'pro'`, c.planMinimum); err != nil {
 				t.Fatal(err)
 			}
 			srv, _ := failing(-1)
 			defer srv.Close()
 			id := e.monitor(t, srv.URL)
-			if _, err := e.pool.Exec(t.Context(), `UPDATE monitors SET check_interval_seconds = 30 WHERE id = $1`, id); err != nil {
+			if _, err := e.pool.Exec(t.Context(), `UPDATE monitors SET check_interval_seconds = $2 WHERE id = $1`, id, c.interval); err != nil {
 				t.Fatal(err)
 			}
 			store := results.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}).WithRecheck(15 * time.Second)
@@ -418,5 +425,45 @@ func TestA30SecondMonitorIsRecheckedAfter10Seconds(t *testing.T) {
 				t.Fatalf("re-check %v in %v, want one in %v", recheck, got, want)
 			}
 		})
+	}
+}
+
+// The real scheduler and worker run a 15-second monitor every 15 seconds (plus the usual jitter) where the plan allows it, and its outage is
+// confirmed by the 5-second re-check, before its next scheduled check. Runs on the real clock, for about 20 seconds.
+func TestA15SecondMonitorRunsOnTimeAndConfirmsQuickly(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE plans SET minimum_check_interval_seconds = 15 WHERE code = 'pro'`); err != nil {
+		t.Fatal(err)
+	}
+	srv, _ := failing(-1)
+	defer srv.Close()
+	id := e.monitor(t, srv.URL)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE monitors SET check_interval_seconds = 15, timeout_seconds = 7, next_check_at = now() WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	store := results.NewStore(e.pool, checks.Thresholds{Failure: 2, Recovery: 2}, incidents.Engine{}).WithRecheck(15 * time.Second)
+	w := worker.New(e.pool, checks.NewChecker(loopbackCfg()), store, worker.Config{Concurrency: 1, PollInterval: 10 * time.Millisecond}, e.m, quiet)
+	for start := time.Now(); time.Since(start) < 30*time.Second && strings.Count(e.resultFlags(t, id), "fail") < 3; time.Sleep(100 * time.Millisecond) {
+		if _, err := e.sched.Tick(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.ProcessOne(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := e.resultFlags(t, id); got != "fail,fail+re,fail" {
+		t.Fatalf("results %s", got)
+	}
+	var recheck, next, opened float64
+	if err := e.pool.QueryRow(t.Context(), `WITH r AS (SELECT checked_at, row_number() OVER (ORDER BY id) AS n FROM check_results WHERE monitor_id = $1),
+		f AS (SELECT checked_at FROM r WHERE n = 1)
+		SELECT EXTRACT(EPOCH FROM (SELECT checked_at FROM r WHERE n = 2) - f.checked_at)::float8,
+			EXTRACT(EPOCH FROM (SELECT checked_at FROM r WHERE n = 3) - f.checked_at)::float8,
+			EXTRACT(EPOCH FROM (SELECT created_at FROM incidents WHERE monitor_id = $1) - f.checked_at)::float8 FROM f`, id).Scan(&recheck, &next, &opened); err != nil {
+		t.Fatal(err)
+	}
+	if recheck < 4.5 || recheck > 7 || next < 14.5 || next > 18.5 || opened > 7.5 {
+		t.Fatalf("re-checked after %.1f s, next check after %.1f s, incident after %.1f s", recheck, next, opened)
 	}
 }
