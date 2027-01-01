@@ -46,6 +46,8 @@ owner decides so or a third party requires it. Staff-only access is the exceptio
 - Migrations are forward-only and must work with the release before them: regional workers run the old code against the new schema for a
   moment. Add now, remove in a later release. `scripts/check_migrations.py` fails CI on a drop, rename or type change unless the file has a
   `-- worker-safe: <reason>` line.
+- This repository is public. Private company information (pricing decisions, costs, margins, sales plans, unpublished posts) goes in the ignored folders
+  `private-plans/`, `blog-drafts/` and `lessons-learned/`, never in `docs/`, commit messages or pull requests.
 - Commit or push only when asked. Never merge a pull request. Commits and pull requests end with the attribution lines the session is given.
 
 ## Names
