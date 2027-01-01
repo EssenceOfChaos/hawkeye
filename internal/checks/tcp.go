@@ -20,6 +20,8 @@ type TCPTarget struct {
 	Host    string
 	Port    int
 	Timeout time.Duration
+	// MaxSharedAge is the oldest shared result this check accepts, when that is less than TCPConfig.ShareWindow; 0 means the window.
+	MaxSharedAge time.Duration
 }
 
 // TCPConfig turns TCP checks on for a Checker. Only the worker sets it.
@@ -96,8 +98,8 @@ func isFresh(ctx context.Context) bool {
 //
 // The check only connects: it sends nothing, reads nothing and closes the connection at once. The port must be on the TCP list (any port with
 // TCPConfig.AnyPort), the host is looked up over IPv4 only, and every answer must be allowed (public by default) and outside TCPConfig.Deny. A
-// destination (IP:port) gets at most one connection per share window: checks inside it, from any organization, reuse the last result, with
-// its original time and timings. ResponseTimeMs is DNS plus connect time.
+// destination (IP:port) gets at most one connection per share window (or per TCPTarget.MaxSharedAge, for a monitor checked too often to accept an
+// older result): checks inside it, from any organization, reuse the last result, with its original time and timings. ResponseTimeMs is DNS plus connect time.
 func (c *Checker) CheckTCP(ctx context.Context, t TCPTarget) (Result, error) {
 	res := Result{CheckedAt: c.now(), FailedStep: -1}
 	fail := func(category, summary string) (Result, error) {
@@ -126,7 +128,7 @@ func (c *Checker) CheckTCP(ctx context.Context, t TCPTarget) (Result, error) {
 	key := netip.AddrPortFrom(ips[0], uint16(t.Port))
 	if !isFresh(ctx) {
 		for {
-			shared, ok, wait := c.tcp.claim(key, c.now())
+			shared, ok, wait := c.tcp.claim(key, c.now(), t.MaxSharedAge)
 			if ok {
 				return shared, nil
 			}
@@ -284,12 +286,15 @@ func (s *tcpSupport) allowIP(base func(netip.Addr) bool) func(netip.Addr) bool {
 	}
 }
 
-// claim returns the shared result for key when one is inside the window. Otherwise, when another check is dialing key, it returns a channel
-// that closes when that check finishes; otherwise it records this check as the one dialing, and the caller must call release.
-func (s *tcpSupport) claim(key netip.AddrPort, now time.Time) (Result, bool, <-chan struct{}) {
+// claim returns the shared result for key when one is inside the window and no older than maxAge (0: any age inside the window). Otherwise,
+// when another check is dialing key, it returns a channel that closes when that check finishes; otherwise it records this check as the one
+// dialing, and the caller must call release.
+func (s *tcpSupport) claim(key netip.AddrPort, now time.Time, maxAge time.Duration) (Result, bool, <-chan struct{}) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if res, ok := s.lookupLocked(key, now); ok {
+	// A result too old for this check stays: a monitor checked less often may still share it.
+	tooOld := maxAge > 0 && now.Sub(s.entries[key].at) >= maxAge
+	if res, ok := s.lookupLocked(key, now); ok && !tooOld {
 		return res, true, nil
 	}
 	if wait, ok := s.inflight[key]; ok {

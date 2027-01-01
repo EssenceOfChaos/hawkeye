@@ -26,7 +26,7 @@ func TestASpecSurvivesJSON(t *testing.T) {
 			Steps:   []checks.Step{{Name: "login", Target: target, Extractions: []checks.Extraction{{Name: "token", From: "json", Path: "token"}}}},
 			Secrets: map[string]string{"password": "hunter2"}, Cookies: true, CaptureBody: true, TraceContext: true,
 		}},
-		{Kind: checkspec.KindTCP, TCP: &checks.TCPTarget{Host: "db.internal", Port: 5432, Timeout: 3 * time.Second}},
+		{Kind: checkspec.KindTCP, TCP: &checks.TCPTarget{Host: "db.internal", Port: 5432, Timeout: 3 * time.Second, MaxSharedAge: 5 * time.Second}},
 		{Kind: checkspec.KindDNS, DNS: &checks.DNSTarget{Host: "intranet.example", RecordType: checks.RecordA, Expected: "10.0.0.5", Timeout: 2 * time.Second}},
 	}
 	for _, s := range specs {

@@ -304,7 +304,7 @@ func (s *Service) Bulk(ctx context.Context, orgID uuid.UUID, in BulkInput) (int,
 		if err != nil {
 			return err
 		}
-		writes, safeWrites, workflows, tcps, maxTimeout := 0, 0, 0, 0, 0 // safeWrites: of writes, those marked safe to repeat
+		writes, safeWrites, workflows, tcps, dns, maxTimeout := 0, 0, 0, 0, 0, 0 // safeWrites: of writes, those marked safe to repeat
 		found := 0
 		for rows.Next() {
 			var method, kind, graphqlOp string
@@ -321,8 +321,11 @@ func (s *Service) Bulk(ctx context.Context, orgID uuid.UUID, in BulkInput) (int,
 					safeWrites++
 				}
 			}
-			if kind == TypeTCP {
+			switch kind {
+			case TypeTCP:
 				tcps++
+			case TypeDNS:
+				dns++
 			}
 			switch kind {
 			case TypeWorkflow:
@@ -386,6 +389,10 @@ func (s *Service) Bulk(ctx context.Context, orgID uuid.UUID, in BulkInput) (int,
 			if workflows > 0 && v < MinPeriodSeconds {
 				return validation.New("check_interval_seconds", fmt.Sprintf(
 					"must be at least %d seconds: %d of the selected monitors are multi-step API checks", MinPeriodSeconds, workflows))
+			}
+			if dns > 0 && v < MinDNSIntervalSeconds {
+				return validation.New("check_interval_seconds", fmt.Sprintf(
+					"must be at least %d seconds: %d of the selected monitors are DNS monitors", MinDNSIntervalSeconds, dns))
 			}
 			if maxTimeout > v/2 {
 				return validation.New("check_interval_seconds", fmt.Sprintf(

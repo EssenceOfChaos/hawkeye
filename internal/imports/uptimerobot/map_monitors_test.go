@@ -535,3 +535,23 @@ func TestAPIAssertions(t *testing.T) {
 		})
 	}
 }
+
+// DNS stops at 30 seconds, even on a plan that checks websites every 15.
+func TestDNSMonitorsStopAtThirtySeconds(t *testing.T) {
+	fast := agencyPlan
+	fast.MinimumCheckIntervalSeconds = 15
+	mon := specMonitor(t, "monitors_dns.json")
+	mon.Interval = 15
+	p, _ := mapMonitors(fast, mon)
+	it := p.Items[0]
+	if got := *it.Monitor.Input.CheckIntervalSeconds; got != 30 || len(asked(p, it.Ref)) != 0 ||
+		!slices.ContainsFunc(it.Changes, func(c imports.Change) bool {
+			return c.Text == "Checked every 30 seconds, HawkEye's shortest interval for DNS."
+		}) {
+		t.Errorf("every %d seconds, changes %+v, asks %v", got, it.Changes, asked(p, it.Ref))
+	}
+	site := baseMonitor(t, func(m *Monitor) { m.Interval = 15 })
+	if p, _ := mapMonitors(fast, site); *p.Items[0].Monitor.Input.CheckIntervalSeconds != 15 {
+		t.Errorf("a website on the same plan: %+v", p.Items[0].Monitor.Input)
+	}
+}

@@ -242,7 +242,8 @@ Update `docs/api.md` (a "TCP port monitors" section with the port table), `docs/
   HawkEye-owned address (`blocked`), and a port off the list (`blocked`, even if the database somehow holds one).
 - A website check to `:5432` is still refused (the 80/443 rule didn't widen).
 - Validation: each rejected field, host:port splitting, IPv6 literals refused, port 25's message.
-- Result sharing: a second check to the same `IP:port` within 10 seconds reuses the result without dialing; a re-check always dials.
+- Result sharing: a second check to the same `IP:port` within 10 seconds reuses the result without dialing (5 seconds for a monitor checked
+  every 15 seconds, `TCPTarget.MaxSharedAge`); a re-check always dials.
 - Worker only: `runcheck` refuses `tcp` from the API process; deploy checks list TCP monitors as "checked on schedule only".
 - Downgrade: an open incident is resolved with the plan note; status pages and badges show the monitor as paused.
 - Entitlements: Free refused, Pro and Agency allowed, unverified email refused, TCP monitors count toward the monitor limit, downgrade

@@ -47,7 +47,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, checker *checks.Checker, box *
 func Load(ctx context.Context, pool *pgxpool.Pool, box *secrets.Box, monitorID uuid.UUID, timeout time.Duration) (checkspec.Spec, error) {
 	var t checks.Target
 	var enabled bool
-	var timeoutSecs, tcpPort int
+	var timeoutSecs, tcpPort, interval int
 	var dnsType, dnsExpected, kind string // dnsType is set for DNS monitors, whose url is the host name to look up
 	var planPaused, planHasTCP bool
 	// planHasTCP is the organization's effective plan's tcp_enabled (plans.EffectivePlan: the subscribed plan while the subscription grants paid
@@ -57,12 +57,12 @@ func Load(ctx context.Context, pool *pgxpool.Pool, box *secrets.Box, monitorID u
 	err := pool.QueryRow(ctx, `SELECT m.url, m.method, m.expected_status_code, m.expected_status_codes, m.timeout_seconds, m.enabled,
 		m.request_headers, COALESCE(m.request_body, ''), m.auth_type, COALESCE(m.auth_username, ''), COALESCE(m.auth_header_name, ''),
 		COALESCE(m.auth_secret, ''), m.assertions, COALESCE(m.dns_record_type, ''), COALESCE(m.dns_expected, ''), m.kind, m.trace_context,
-		m.capture_failure_body, COALESCE(m.tcp_port, 0), m.plan_paused,
+		m.capture_failure_body, COALESCE(m.tcp_port, 0), m.plan_paused, m.check_interval_seconds,
 		`+plans.TCPEnabledSQL("m.organization_id", "$2", "$3")+`
 		FROM monitors m WHERE m.id = $1 AND m.deleted_at IS NULL`, monitorID, plans.PaidAccessStatuses(), plans.FreeCode).
 		Scan(&t.URL, &t.Method, &expected, &expectedCodes, &timeoutSecs, &enabled, &t.Headers, &t.Body, &t.Auth.Type,
 			&t.Auth.Username, &t.Auth.HeaderName, &t.Auth.Secret, &t.Assertions, &dnsType, &dnsExpected, &kind, &t.TraceContext, &t.CaptureBody,
-			&tcpPort, &planPaused, &planHasTCP)
+			&tcpPort, &planPaused, &interval, &planHasTCP)
 	t.ExpectedStatus = checks.StatusCodesFrom(expected, expectedCodes)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows) || err == nil && !enabled:
@@ -88,7 +88,8 @@ func Load(ctx context.Context, pool *pgxpool.Pool, box *secrets.Box, monitorID u
 	}
 	switch {
 	case kind == monitors.TypeTCP:
-		return checkspec.Spec{Kind: checkspec.KindTCP, TCP: &checks.TCPTarget{Host: t.URL, Port: tcpPort, Timeout: t.Timeout}}, nil
+		return checkspec.Spec{Kind: checkspec.KindTCP, TCP: &checks.TCPTarget{Host: t.URL, Port: tcpPort, Timeout: t.Timeout,
+			MaxSharedAge: time.Duration(interval) * time.Second / 3}}, nil
 	case kind == monitors.TypeWorkflow:
 		wf, err := monitors.Runnable(ctx, pool, box, monitorID)
 		if err != nil {

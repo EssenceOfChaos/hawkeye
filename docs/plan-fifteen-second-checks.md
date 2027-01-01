@@ -1,8 +1,8 @@
 # Plan: 15-second checks (Enterprise)
 
-Status: **proposed** (2026-12-24). Meant for an Enterprise plan that doesn't exist yet: no current plan changes, and nothing is advertised until
-that plan is sold. Enterprise itself (price, limits, whether it's bought online or through a conversation, its Stripe price) needs its own plan;
-this one covers only the faster checks it would include.
+Status: **engine built** (2027-01-01, step 1 under *Order of work*), switched off: no plan allows 15 seconds, so nothing changes for customers. The
+rest is **proposed** (2026-12-24). Meant for an Enterprise plan that doesn't exist yet: nothing is sold until that plan opens. Enterprise itself
+(price, limits, whether it's bought online or through a conversation, its Stripe price) needs its own plan; this one covers only the faster checks it would include.
 
 **Announced early (2026-12-31, the owner's decision).** The pricing page's FAQ (`PRICING_FAQ` in `web/src/seo.ts`) now says an Enterprise plan is
 being created, isn't on sale and may change: 1,000 monitors, 15-second checks, 2 years of history, 5,000 AI root cause analyses a month, 15
@@ -113,9 +113,9 @@ What it says:
    so a monitor created at 15 seconds without a timeout gets 7 (the default becomes the smaller of 10 and half the interval). Choosing 15 seconds
    in the form lowers the timeout to 7 and says so; the API refuses a 15-second interval with a longer timeout it was sent, as it does today for
    30 seconds and a timeout over 15.
-3. **Confirmation.** As built, two checks 15 seconds apart are the confirmation: `results.recheckDelay` never goes below 10 seconds, which
-   doesn't fit before the next check. Customers who want an alert on the first failure set the failure threshold to 1, as today. Open question
-   3 is whether to lower that floor to 5 seconds for 15-second monitors.
+3. **Confirmation.** A 15-second monitor is re-checked 5 seconds after its first failure: `results.recheckDelay` is a third of the interval,
+   never below 5 seconds (it was 10 until 2027-01-01, which doesn't fit before a 15-second monitor's next check). When the check timed out, its
+   next scheduled check comes about as soon and confirms instead. Open question 3 is whether to keep this.
 4. **TCP's shared results.** A worker reuses a connection result for the same `IP:port` for 10 seconds (`checks.TCPConfig.ShareWindow`). A
    15-second TCP check could get a result 10 seconds old, which would cost most of the speed it was bought for. A check will accept a shared
    result no older than a third of its interval (5 seconds at 15), with the window as the upper limit.
@@ -224,9 +224,11 @@ intervals beyond the pricing cards), emails and alert wording, legal pages beyon
 
 0. **The Enterprise plan** (its own plan doc). Nothing below is sold before it.
 1. **Engine** (no customer-visible change, since no plan allows 15 seconds): the floor and its migration, DNS's own floor, the timeout rule at
-   15, TCP's shared-result age, and tests with the real scheduler and worker at 15 seconds.
+   15, TCP's shared-result age, and tests with the real scheduler and worker at 15 seconds. **Built 2027-01-01** (migration `000089`), with the
+   5-second re-check of open question 3, and imports that keep DNS at 30 seconds.
 2. **The cap**: `plans.max_fast_monitors` (migration, `internal/plans`, `plans.json`), enforced in save, bulk `set_interval` and imports; the
-   form, API and MCP.
+   form, API and MCP. Bulk `set_interval` needs a decision here: it refuses 15 seconds while a selected monitor's timeout is over 7, and the
+   default is 10, so most selections would be refused. Proposal: the app offers to lower those timeouts to 7 in the same change.
 3. **Measure on production's shape** (see *Capacity*), including agents, and decide whether the managed database
    (`docs/plan-high-availability.md`, step 3) comes first.
 4. **Launch with Enterprise**: its row gets 15 and its cap, the delay alert's threshold, and the sweep.
@@ -238,8 +240,8 @@ intervals beyond the pricing cards), emails and alert wording, legal pages beyon
    with hourly totals for the plan's whole history either way. Proposal: 30 days, until disk use says otherwise.
 3. **A 5-second re-check for 15-second monitors.** Measured (*Measured time to alert*): without it, 15-second alerts went out 27.6 s after an
    outage began on average, against 29.3 s for Agency's 30-second checks; with it, 14.9 s, and 22.9 s at worst against 49.9. The cost: 88% of
-   20-second outages and 12% of 8-second ones alert, against 26% and none at 30 seconds. Proposal: yes, by letting `results.recheckDelay`'s
-   floor follow the interval (a third of it, so 5 s at 15; 30-second monitors keep 10 s), since speed is what a customer buys 15 seconds for.
+   20-second outages and 12% of 8-second ones alert, against 26% and none at 30 seconds. Built as proposed, for the owner to confirm before launch: the delay
+   follows the interval (a third of it, so 5 s at 15; 30-second monitors keep 10 s), since speed is what a customer buys 15 seconds for.
    The form says that 15-second monitors alert on outages as short as a few seconds, and customers who want fewer can choose 30 seconds or
    raise the failure threshold.
 

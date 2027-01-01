@@ -475,6 +475,23 @@ func TestIntervals(t *testing.T) {
 	}
 }
 
+// On a plan that allows 15 seconds, a website keeps them, with the 7-second timeout that leaves half the interval free; DNS stops at 30.
+func TestFifteenSecondChecks(t *testing.T) {
+	fast := agencyPlan
+	fast.MinimumCheckIntervalSeconds = 15
+	every15 := func(c *Check) { c.Frequency, c.FrequencyOffset = ptr(0), 15 }
+	it, p, _ := mapOne(t, fast, plain(func(c *Check) { every15(c); c.DegradedTime = 8000 }))
+	if in := it.Monitor.Input; *in.CheckIntervalSeconds != 15 || in.SlowThresholdMs != nil || len(asked(p)) != 0 ||
+		len(it.Changes) != 1 || !strings.Contains(it.Changes[0].Text, "below the timeout (7 seconds)") {
+		t.Errorf("website: %+v, changes %+v, asks %v", in, it.Changes, asked(p))
+	}
+	it, p, _ = mapOne(t, fast, plain(func(c *Check) { every15(c); c.Type, c.Request = "DNS", &Request{Query: "example.com", RecordType: "A"} }))
+	if in := it.Monitor.Input; *in.CheckIntervalSeconds != 30 || len(asked(p)) != 0 ||
+		len(it.Changes) != 1 || it.Changes[0].Text != "Checked every 30 seconds, HawkEye's shortest interval for DNS." {
+		t.Errorf("DNS: %+v, changes %+v, asks %v", in, it.Changes, asked(p))
+	}
+}
+
 func TestResponseTimes(t *testing.T) {
 	for _, tc := range []struct {
 		name              string

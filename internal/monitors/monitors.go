@@ -35,7 +35,7 @@ import (
 var ErrNotFound = errors.New("monitor not found")
 
 const (
-	DefaultTimeoutSeconds = 10
+	DefaultTimeoutSeconds = 10 // or half the check interval when that is shorter (DefaultTimeout)
 	// Slow-response alerts: the threshold range (ms) and how many checks in a row confirm a slowdown (and its end).
 	MinSlowThresholdMs = 100
 	MaxSlowThresholdMs = 60000
@@ -43,10 +43,13 @@ const (
 	MinSlowChecks      = 2
 	MaxSlowChecks      = 10
 	MaxIntervalSeconds = 86400
-	// MinIntervalSeconds is the shortest check interval any plan can allow (Agency's). Heartbeats and multi-step API checks stay at
-	// MinPeriodSeconds or more, and a monitor's timeout may be at most half its interval, so a 30-second check gives up after 15.
-	MinIntervalSeconds = 30
-	MinPeriodSeconds   = 60
+	// MinIntervalSeconds is the shortest check interval any plan can allow, for websites, APIs and TCP ports. No plan goes that low yet
+	// (Agency's minimum is 30; docs/plan-fifteen-second-checks.md). DNS stays at MinDNSIntervalSeconds or more, since resolvers cache
+	// answers for minutes, and heartbeats and multi-step API checks at MinPeriodSeconds. A monitor's timeout may be at most half its
+	// interval, so a 15-second check gives up after 7.
+	MinIntervalSeconds    = 15
+	MinDNSIntervalSeconds = 30
+	MinPeriodSeconds      = 60
 	// DefaultIntervalSeconds is how often a new monitor is checked when nothing is chosen, whatever shorter interval the plan allows: checking
 	// every 30 seconds doubles the requests a site receives, so it is something a person picks.
 	DefaultIntervalSeconds = 60
@@ -88,6 +91,11 @@ const (
 	MinWriteIntervalSeconds      = 300
 	MinRepeatSafeIntervalSeconds = 60
 )
+
+// DefaultTimeout is the timeout, in seconds, of a monitor checked every interval seconds when none is chosen.
+func DefaultTimeout(interval int) int {
+	return max(1, min(DefaultTimeoutSeconds, interval/2))
+}
 
 // minWriteInterval is the fastest a request that may change data may be repeated.
 func minWriteInterval(repeatSafe bool) int {
@@ -1025,12 +1033,16 @@ func (f *fields) validateWorkflowMonitor(bad map[string]string) {
 
 // validateTiming checks the two settings every monitor HawkEye checks itself has.
 func (f *fields) validateTiming(bad map[string]string) {
-	if f.interval < MinIntervalSeconds || f.interval > MaxIntervalSeconds {
-		bad["check_interval_seconds"] = fmt.Sprintf("must be between %d and %d", MinIntervalSeconds, MaxIntervalSeconds)
+	least, whose := MinIntervalSeconds, ""
+	if f.kind == TypeDNS {
+		least, whose = MinDNSIntervalSeconds, " for a DNS monitor"
+	}
+	if f.interval < least || f.interval > MaxIntervalSeconds {
+		bad["check_interval_seconds"] = fmt.Sprintf("must be between %d and %d%s", least, MaxIntervalSeconds, whose)
 	}
 	if f.timeout < 1 || f.timeout > MaxTimeoutSeconds {
 		bad["timeout_seconds"] = fmt.Sprintf("must be between 1 and %d", MaxTimeoutSeconds)
-	} else if f.kind != TypeWorkflow && f.timeout > f.interval/2 && f.interval >= MinIntervalSeconds {
+	} else if f.kind != TypeWorkflow && f.timeout > f.interval/2 && f.interval >= least {
 		// A check still waiting when the next is due makes that one wait too, so the timeout leaves at least half the interval free.
 		bad["timeout_seconds"] = fmt.Sprintf("must be at most %d seconds (half the check interval)", f.interval/2)
 	}
@@ -1265,7 +1277,7 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 			return err
 		}
 		f := fields{kind: TypeHTTP, name: in.Name, url: in.URL, method: "GET",
-			interval: max(DefaultIntervalSeconds, minInterval), timeout: DefaultTimeoutSeconds, dnsChangeAlerts: true, flapSuppression: true}
+			interval: max(DefaultIntervalSeconds, minInterval), dnsChangeAlerts: true, flapSuppression: true}
 		if f.expectedIn, f.expectedKey, err = expectedInput(in.ExpectedStatusCode, in.ExpectedStatusCodes); err != nil {
 			return err
 		}
@@ -1336,6 +1348,7 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 		} else if SendsWrite(f.method, in.GraphQL.operation()) {
 			f.interval = max(f.interval, MinWriteIntervalSeconds)
 		}
+		f.timeout = DefaultTimeout(f.interval)
 		if in.TimeoutSeconds != nil {
 			f.timeout = *in.TimeoutSeconds
 		}
