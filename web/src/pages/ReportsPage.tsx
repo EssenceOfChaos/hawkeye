@@ -1,13 +1,14 @@
 import { ArrowDownTrayIcon } from '@heroicons/react/24/outline'
 import { useState, type ChangeEvent, type SubmitEvent } from 'react'
 import { Link } from 'react-router'
-import { api, apiUpload, ApiError, type BrandingView, type Monitor, type Usage } from '../api'
+import { api, apiUpload, ApiError, type BrandingView, type Usage } from '../api'
 import { Alert } from '../components/Alert'
 import { useAuth } from '../auth'
 import { brand } from '../brand'
 import { PageIcon } from '../components/Brand'
 import { Field } from '../components/Field'
 import { reportMonths, reportPdfPath } from '../format'
+import { useAllMonitors, useMonitorFilter } from '../allMonitors'
 import { useApi } from '../hooks'
 import { Toggle } from '../components/Toggle'
 
@@ -18,7 +19,8 @@ export function ReportsPage() {
   const isOwner = organization?.role === 'owner'
 
   const usage = useApi<{ usage: Usage }>('/usage')
-  const monitors = useApi<{ monitors: Monitor[] }>('/monitors?limit=100')
+  const monitors = useAllMonitors()
+  const find = useMonitorFilter(monitors.data ?? [])
   const loaded = useApi<BrandingView>('/branding')
   const [view, setView] = useState<BrandingView | null>(null)
   const current = view ?? loaded.data
@@ -114,10 +116,11 @@ export function ReportsPage() {
               </select>
               <small className="hint">Months are calendar months in UTC. Only months your plan still keeps history for are listed.</small>
             </div>
-            {monitors.data && monitors.data.monitors.length === 0 && <p>Add a website first, and its report will appear here.</p>}
-            {monitors.data && monitors.data.monitors.length > 0 && (
+            {monitors.data?.length === 0 && <p>Add a website first, and its report will appear here.</p>}
+            {monitors.data && monitors.data.length > 0 && find.box}
+            {monitors.data && monitors.data.length > 0 && (
               <ul className="plain report-list">
-                {monitors.data.monitors.map((m) => (
+                {find.shown.map((m) => (
                   <li key={m.id} className="row">
                     <span className="report-name">{m.name}</span>
                     <span className="spacer" />

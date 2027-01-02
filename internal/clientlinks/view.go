@@ -23,7 +23,7 @@ const (
 	MaxHistoryDays = 90
 	// ReportMonths is how many past months of reports the page offers, as far as the plan keeps them.
 	ReportMonths = 3
-	maxMonitors  = 200
+	maxMonitors  = 1000
 	maxIncidents = 100
 	viewCacheTTL = 30 * time.Second
 	maxCached    = 2000

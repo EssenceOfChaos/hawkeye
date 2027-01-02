@@ -1,6 +1,7 @@
 package monitors
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"hawkeye/internal/plans"
 	"hawkeye/internal/validation"
 )
 
@@ -21,8 +23,8 @@ const (
 	MaxTagsPerOrganization = 100
 	MaxTagsPerMonitor      = 10
 	MaxTagNameChars        = 40
-	// MaxBulkMonitors is how many monitors one bulk action may change: the largest plan's monitor limit.
-	MaxBulkMonitors = 200
+	// MaxBulkMonitors is how many monitors one bulk action may change: as many as any account can have.
+	MaxBulkMonitors = plans.MaxOwnMonitors
 )
 
 var (
@@ -258,12 +260,9 @@ func (s *Service) Bulk(ctx context.Context, orgID uuid.UUID, in BulkInput) (int,
 	bad := map[string]string{}
 	var quietStart, quietEnd *int // set_alert_timing: the stored form of the quiet hours (nil with QuietHours.Set: turn them off)
 	var quietTZ *string
-	ids := []uuid.UUID{}
-	for _, id := range in.MonitorIDs {
-		if !slices.Contains(ids, id) {
-			ids = append(ids, id)
-		}
-	}
+	ids := slices.Clone(in.MonitorIDs)
+	slices.SortFunc(ids, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+	ids = slices.Compact(ids)
 	if len(ids) == 0 || len(ids) > MaxBulkMonitors {
 		bad["monitor_ids"] = fmt.Sprintf("must list between 1 and %d monitors", MaxBulkMonitors)
 	}

@@ -8,11 +8,12 @@ import (
 )
 
 // MaxWindow bounds any single request so dashboards never scan unbounded history.
-const MaxWindow = 366 * 24 * time.Hour
+const MaxWindow = 731 * 24 * time.Hour
 
 // Presets maps range names to durations.
 var Presets = map[string]time.Duration{
 	"24h": 24 * time.Hour, "7d": 7 * 24 * time.Hour, "30d": 30 * 24 * time.Hour, "90d": 90 * 24 * time.Hour, "365d": 365 * 24 * time.Hour,
+	"730d": 730 * 24 * time.Hour,
 }
 
 // Range is the resolved, half-open window [From, To) a report covers.
@@ -46,7 +47,7 @@ func ResolveRange(now time.Time, preset string, from, to *time.Time, retentionDa
 		}
 		d, ok := Presets[preset]
 		if !ok {
-			return r, validation.New("range", "must be one of 24h, 7d, 30d, 90d, 365d")
+			return r, validation.New("range", "must be one of 24h, 7d, 30d, 90d, 365d, 730d")
 		}
 		r.Preset, r.To, r.From = preset, now, now.Add(-d)
 	}
@@ -57,7 +58,7 @@ func ResolveRange(now time.Time, preset string, from, to *time.Time, retentionDa
 		return r, validation.New("from", "must be before to")
 	}
 	if r.To.Sub(r.From) > MaxWindow {
-		return r, validation.New("from", "the range may not exceed 366 days")
+		return r, validation.New("from", "the range may not exceed 731 days")
 	}
 	if cutoff := Cutoff(now, retentionDays); r.From.Before(cutoff) {
 		r.From, r.Clamped = cutoff, true
@@ -74,7 +75,7 @@ func Cutoff(now time.Time, retentionDays int) time.Time {
 }
 
 // bucketSizes are the allowed aggregation widths in seconds.
-var bucketSizes = []int{60, 300, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 259200}
+var bucketSizes = []int{60, 300, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 259200, 432000}
 
 // MaxPoints is the most points a series may contain.
 const MaxPoints = 150

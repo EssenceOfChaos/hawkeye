@@ -9,7 +9,6 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"hawkeye/internal/audit"
-	"hawkeye/internal/monitors"
 	"hawkeye/internal/privatelocations"
 )
 
@@ -54,7 +53,7 @@ func (h *handlers) listPrivateLocations(c *echo.Context) error {
 		return err
 	}
 	return c.JSON(http.StatusOK, map[string]any{"locations": locs, "max_locations": p.MaxPrivateLocations,
-		"max_per_monitor": monitors.MaxPrivateLocationsPerMonitor})
+		"max_per_monitor": p.MaxPrivateLocations})
 }
 
 func (h *handlers) createPrivateLocation(c *echo.Context) error {

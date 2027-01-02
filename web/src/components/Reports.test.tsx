@@ -79,6 +79,11 @@ describe('ResponseChart', () => {
     expect(screen.getByText(/2 failed checks in this period/)).toBeInTheDocument()
   })
 
+  it('counts long periods in days', () => {
+    render(<ResponseChart title="T" points={points} bucketSeconds={432000} range={range()} />)
+    expect(screen.getByText(/averages per 5 days/)).toBeInTheDocument()
+  })
+
   it('says when history was clamped to the plan', () => {
     render(<ResponseChart title="T" points={points} bucketSeconds={900} range={range({ clamped_to_retention: true })} />)
     expect(screen.getByRole('note')).toHaveTextContent('Showing 7 days: that is how much history your plan keeps.')

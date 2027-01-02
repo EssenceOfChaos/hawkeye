@@ -30,44 +30,38 @@ type Plan struct {
 	MaxRegions                  int       `json:"max_regions"`
 	MaxDomains                  int       `json:"max_domains"`
 	MaxStatusPages              int       `json:"max_status_pages"`
-	MaxStatusPageDomains        int       `json:"max_status_page_domains"` // status pages served on the customer's own domain. 0: none
-	StatusPageBranding          bool      `json:"status_page_branding"`    // a logo, accent color and website link on status pages
-	StatusPageWhiteLabel        bool      `json:"status_page_white_label"` // hide "Powered by HawkEye" on status pages
-	APIWriteEnabled             bool      `json:"api_write_enabled"`       // API keys may change data (reading through the API is on every plan)
-	MaxWorkflows                int       `json:"max_workflows"`           // multi-step API checks; each also counts as a monitor. 0: none
-	MaxWorkflowSteps            int       `json:"max_workflow_steps"`      // steps per multi-step API check
-	AIDraftsEnabled             bool      `json:"ai_drafts_enabled"`       // AI-drafted incident updates, once the owner turns them on
-	MaxAIAnalyses               int       `json:"max_ai_analyses"`         // AI incident analyses a calendar month (UTC), once the owner turns them on
-	TCPEnabled                  bool      `json:"tcp_enabled"`             // TCP port monitors
-	MaxClientLinks              int       `json:"max_client_links"`        // private view-only links for clients (docs/plan-client-links.md)
-	OTLPExportEnabled           bool      `json:"otlp_export_enabled"`     // each traced check's own spans sent to the organization's OTLP endpoint
-	MaxPrivateLocations         int       `json:"max_private_locations"`   // agents run inside the customer's network (docs/plan-private-locations.md)
-	MaxChecksPerMinute          *int      `json:"max_checks_per_minute"`   // all monitors together, counting each location (GuardCheckRate); null: no limit
+	MaxStatusPageDomains        int       `json:"max_status_page_domains"`           // status pages served on the customer's own domain. 0: none
+	StatusPageBranding          bool      `json:"status_page_branding"`              // a logo, accent color and website link on status pages
+	StatusPageWhiteLabel        bool      `json:"status_page_white_label"`           // hide "Powered by HawkEye" on status pages
+	APIWriteEnabled             bool      `json:"api_write_enabled"`                 // API keys may change data (reading through the API is on every plan)
+	MaxWorkflows                int       `json:"max_workflows"`                     // multi-step API checks; each also counts as a monitor. 0: none
+	MaxWorkflowSteps            int       `json:"max_workflow_steps"`                // steps per multi-step API check
+	AIDraftsEnabled             bool      `json:"ai_drafts_enabled"`                 // AI-drafted incident updates, once the owner turns them on
+	MaxAIAnalyses               int       `json:"max_ai_analyses"`                   // AI incident analyses a calendar month (UTC), once the owner turns them on
+	TCPEnabled                  bool      `json:"tcp_enabled"`                       // TCP port monitors
+	MaxClientLinks              int       `json:"max_client_links"`                  // private view-only links for clients (docs/plan-client-links.md)
+	OTLPExportEnabled           bool      `json:"otlp_export_enabled"`               // each traced check's own spans sent to the organization's OTLP endpoint
+	MaxPrivateLocations         int       `json:"max_private_locations"`             // agents run inside the customer's network (docs/plan-private-locations.md)
+	MaxChecksPerMinute          *int      `json:"max_checks_per_minute"`             // all monitors together, counting each location (GuardCheckRate); null: no limit
+	IndividualResultsDays       *int      `json:"individual_results_days,omitempty"` // how long each check is listed; absent: as long as the history (hourly totals always are)
 	Active                      bool      `json:"-"`
+
+	own map[string]bool // limit kinds raised for this account (OwnLimits), so their messages don't call the number the plan's
 }
 
 const planCols = `p.id, p.code, p.name, p.monthly_price_cents, p.annual_price_cents, p.max_monitors, p.minimum_check_interval_seconds,
 	p.history_retention_days, p.max_team_members, p.reports_enabled, p.branded_reports_enabled, p.maintenance_enabled, p.max_regions, p.max_domains, p.max_status_pages,
 	p.status_page_branding, p.status_page_white_label, p.api_write_enabled, p.active, p.max_workflows, p.max_workflow_steps, p.ai_drafts_enabled, p.max_status_page_domains, p.max_ai_analyses, p.tcp_enabled,
-	p.max_client_links, p.otlp_export_enabled, p.max_private_locations, p.max_checks_per_minute`
+	p.max_client_links, p.otlp_export_enabled, p.max_private_locations, p.max_checks_per_minute, p.individual_results_days`
 
 func scanPlan(row pgx.Row, extra ...any) (Plan, error) {
 	var p Plan
 	dest := append([]any{&p.ID, &p.Code, &p.Name, &p.MonthlyPriceCents, &p.AnnualPriceCents, &p.MaxMonitors, &p.MinimumCheckIntervalSeconds,
 		&p.HistoryRetentionDays, &p.MaxTeamMembers, &p.ReportsEnabled, &p.BrandedReportsEnabled, &p.MaintenanceEnabled, &p.MaxRegions, &p.MaxDomains, &p.MaxStatusPages,
 		&p.StatusPageBranding, &p.StatusPageWhiteLabel, &p.APIWriteEnabled, &p.Active, &p.MaxWorkflows, &p.MaxWorkflowSteps, &p.AIDraftsEnabled, &p.MaxStatusPageDomains, &p.MaxAIAnalyses, &p.TCPEnabled,
-		&p.MaxClientLinks, &p.OTLPExportEnabled, &p.MaxPrivateLocations, &p.MaxChecksPerMinute}, extra...)
+		&p.MaxClientLinks, &p.OTLPExportEnabled, &p.MaxPrivateLocations, &p.MaxChecksPerMinute, &p.IndividualResultsDays}, extra...)
 	err := row.Scan(dest...)
 	return p, err
-}
-
-// withOwnLimits is the plan with one account's own limit in place of the plan's: only where the plan has that limit, so an account moved to a
-// plan without one isn't given it.
-func (p Plan) withOwnLimits(checksPerMinute *int) Plan {
-	if p.MaxChecksPerMinute != nil && checksPerMinute != nil {
-		p.MaxChecksPerMinute = checksPerMinute
-	}
-	return p
 }
 
 // Subscription statuses.
@@ -112,9 +106,9 @@ func OTLPExportEnabledSQL(orgCol, statusesArg, freeArg string) string {
 		(SELECT p.otlp_export_enabled FROM plans p WHERE p.code = ` + freeArg + `), false)`
 }
 
-// MaxPrivateLocationsSQL is TCPEnabledSQL for plans.max_private_locations, with the same arguments.
+// MaxPrivateLocationsSQL is TCPEnabledSQL for plans.max_private_locations, or the account's own limit (OwnLimits), with the same arguments.
 func MaxPrivateLocationsSQL(orgCol, statusesArg, freeArg string) string {
-	return `COALESCE((SELECT p.max_private_locations FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+	return `COALESCE((SELECT GREATEST(p.max_private_locations, (` + ownLimitsSQL + `->>'max_private_locations')::int) FROM subscriptions s JOIN plans p ON p.id = s.plan_id
 			WHERE s.organization_id = ` + orgCol + ` AND s.status = ANY(` + statusesArg + `)),
 		(SELECT p.max_private_locations FROM plans p WHERE p.code = ` + freeArg + `), 0)`
 }
@@ -153,20 +147,8 @@ func byCode(ctx context.Context, db DB, code string) (Plan, error) {
 
 // EffectivePlan returns the plan whose entitlements currently apply to the organization.
 func EffectivePlan(ctx context.Context, db DB, orgID uuid.UUID) (Plan, error) {
-	var status string
-	var checksPerMinute *int
-	p, err := scanPlan(db.QueryRow(ctx, `SELECT `+planCols+`, s.status, s.max_checks_per_minute
-		FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.organization_id = $1`, orgID), &status, &checksPerMinute)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return byCode(ctx, db, FreeCode)
-	}
-	if err != nil {
-		return Plan{}, err
-	}
-	if !GrantsPaidAccess(status) {
-		return byCode(ctx, db, FreeCode)
-	}
-	return p.withOwnLimits(checksPerMinute), nil
+	p, own, err := LimitsOf(ctx, db, orgID)
+	return p.withOwn(own), err
 }
 
 // EffectivePlans is EffectivePlan for several organizations at once, in at most two queries, for callers that handle many organizations together
@@ -176,7 +158,7 @@ func EffectivePlans(ctx context.Context, db DB, orgIDs []uuid.UUID) (map[uuid.UU
 	if len(orgIDs) == 0 {
 		return out, nil
 	}
-	rows, err := db.Query(ctx, `SELECT `+planCols+`, s.status, s.organization_id, s.max_checks_per_minute
+	rows, err := db.Query(ctx, `SELECT `+planCols+`, s.status, s.organization_id, `+ownLimitsSQL+`
 		FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.organization_id = ANY($1)`, orgIDs)
 	if err != nil {
 		return nil, err
@@ -185,13 +167,13 @@ func EffectivePlans(ctx context.Context, db DB, orgIDs []uuid.UUID) (map[uuid.UU
 	for rows.Next() {
 		var status string
 		var org uuid.UUID
-		var checksPerMinute *int
-		p, err := scanPlan(rows, &status, &org, &checksPerMinute)
+		var own map[string]int
+		p, err := scanPlan(rows, &status, &org, &own)
 		if err != nil {
 			return nil, err
 		}
 		if GrantsPaidAccess(status) {
-			out[org] = p.withOwnLimits(checksPerMinute)
+			out[org] = p.withOwn(own)
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -213,8 +195,12 @@ func EffectivePlans(ctx context.Context, db DB, orgIDs []uuid.UUID) (map[uuid.UU
 	return out, nil
 }
 
-// nextPlan is the cheapest active plan that costs more than cur, or nil.
+// nextPlan is the cheapest active plan that costs more than cur, or nil. A plan that isn't on the price list has none: its price says nothing
+// about what it includes.
 func nextPlan(ctx context.Context, db DB, cur Plan) (*Plan, error) {
+	if !cur.Active {
+		return nil, nil
+	}
 	p, err := scanPlan(db.QueryRow(ctx, `SELECT `+planCols+` FROM plans p
 		WHERE p.active AND p.monthly_price_cents > $1 ORDER BY p.monthly_price_cents LIMIT 1`, cur.MonthlyPriceCents))
 	if errors.Is(err, pgx.ErrNoRows) {

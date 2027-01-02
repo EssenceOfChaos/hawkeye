@@ -497,6 +497,47 @@ func TestPackedDaysAreKeptPerPlanWindow(t *testing.T) {
 	}
 }
 
+// On a plan that keeps individual results for 30 days (Enterprise), that holds however seldom a monitor is checked, and only once the hourly
+// totals, which stay for the plan's two years, exist.
+func TestIndividualResultsGoAfterThePlansDays(t *testing.T) {
+	e := newEnv(t)
+	big := e.monitor(t, e.org(t, "enterprise", "active")) // checked every 5 minutes
+	agency := e.monitor(t, e.org(t, "agency", "active"))
+	for _, m := range []uuid.UUID{big, agency} {
+		e.packedDays(t, m, 4, 29, 32, 300, 729, 732)
+		e.results(t, m, 2, 1)
+		e.results(t, m, 3, 31)
+		for _, days := range []int{1, 31, 300, 729, 732} {
+			if _, err := e.pool.Exec(t.Context(), `INSERT INTO check_rollups (monitor_id, hour, in_maintenance, checks, successes, ms_sum, ms_count)
+				VALUES ($1, date_trunc('hour', now() - make_interval(days => $2)), false, 1, 1, 0, 0)`, m, days); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	totals := func(m uuid.UUID) int {
+		return e.count(t, `SELECT count(*) FROM check_rollups WHERE monitor_id = $1`, m)
+	}
+
+	if _, err := e.job(3).RunOnce(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.packedOf(t, big); got != 5 || e.resultsOf(t, big) != 5 {
+		t.Fatalf("%d packed days and %d results left before the totals exist, want 5 and 5", got, e.resultsOf(t, big))
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE rollup_state SET through = date_trunc('hour', now())`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.job(3).RunOnce(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.packedOf(t, big); got != 2 || e.resultsOf(t, big) != 2 || totals(big) != 4 {
+		t.Errorf("Enterprise: %d packed days, %d results and %d totals, want 2, 2 and 4", got, e.resultsOf(t, big), totals(big))
+	}
+	if got := e.packedOf(t, agency); got != 4 || e.resultsOf(t, agency) != 5 || totals(agency) != 3 {
+		t.Errorf("Agency: %d packed days, %d results and %d totals, want 4, 5 and 3", got, e.resultsOf(t, agency), totals(agency))
+	}
+}
+
 // Like its results, a deleted monitor's packed days go in batches before the monitor, not by its cascade.
 func TestADeletedMonitorsPackedDaysGoBeforeTheMonitor(t *testing.T) {
 	e := newEnv(t)

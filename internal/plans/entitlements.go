@@ -3,6 +3,7 @@ package plans
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 )
@@ -45,15 +46,31 @@ type LimitError struct {
 
 func (e *LimitError) Error() string { return "plan limit reached: " + e.Kind }
 
-// Message explains the limit and, after a downgrade, how to get back within it.
+// whose is what a message says includes the limit: the plan, or the account when the limit was raised for it.
+func (e *LimitError) whose() string {
+	if e.Plan.own[e.Kind] {
+		return "Your account"
+	}
+	return "Your " + e.Plan.Name + " plan"
+}
+
+// Message explains the limit and, after a downgrade, how to get back within it. Where no plan is above this one, it says to contact us instead
+// of to upgrade.
 func (e *LimitError) Message() string {
+	if e.Next == nil {
+		return strings.ReplaceAll(e.message(), " or upgrade ", " or contact us ")
+	}
+	return e.message()
+}
+
+func (e *LimitError) message() string {
 	switch e.Kind {
 	case LimitMonitors:
 		if e.Used > e.Limit {
-			return fmt.Sprintf("Your %s plan includes %d monitors but you have %d. Your existing monitors are untouched; "+
-				"delete %d or upgrade to add more.", e.Plan.Name, e.Limit, e.Used, e.Used-e.Limit)
+			return fmt.Sprintf("%s includes %d monitors but you have %d. Your existing monitors are untouched; "+
+				"delete %d or upgrade to add more.", e.whose(), e.Limit, e.Used, e.Used-e.Limit)
 		}
-		return fmt.Sprintf("Your %s plan includes up to %d monitors and all of them are in use.", e.Plan.Name, e.Limit)
+		return fmt.Sprintf("%s includes up to %d monitors and all of them are in use.", e.whose(), e.Limit)
 	case LimitCheckInterval:
 		return fmt.Sprintf("Your %s plan supports a check interval of at least %d seconds.", e.Plan.Name, e.Limit)
 	case LimitCheckRate:
@@ -62,43 +79,43 @@ func (e *LimitError) Message() string {
 		if e.Limit <= 1 {
 			return fmt.Sprintf("Your %s plan is for one person. Upgrade to invite your team.", e.Plan.Name)
 		}
-		return fmt.Sprintf("Your %s plan includes up to %d team members, counting people you have invited who have not joined yet.", e.Plan.Name, e.Limit)
+		return fmt.Sprintf("%s includes up to %d team members, counting people you have invited who have not joined yet.", e.whose(), e.Limit)
 	case LimitRegions:
 		return fmt.Sprintf("Your %s plan can check each monitor from up to %d location%s.", e.Plan.Name, e.Limit, map[bool]string{true: "", false: "s"}[e.Limit == 1])
 	case LimitDomains:
-		return fmt.Sprintf("Your %s plan includes up to %d tracked domains and all of them are in use.", e.Plan.Name, e.Limit)
+		return fmt.Sprintf("%s includes up to %d tracked domains and all of them are in use.", e.whose(), e.Limit)
 	case LimitStatusPages:
 		if e.Used > e.Limit {
-			return fmt.Sprintf("Your %s plan includes %d status page%s but you have %d. Your existing pages keep working; delete %d or upgrade to add another.",
-				e.Plan.Name, e.Limit, map[bool]string{true: "", false: "s"}[e.Limit == 1], e.Used, e.Used-e.Limit+1)
+			return fmt.Sprintf("%s includes %d status page%s but you have %d. Your existing pages keep working; delete %d or upgrade to add another.",
+				e.whose(), e.Limit, map[bool]string{true: "", false: "s"}[e.Limit == 1], e.Used, e.Used-e.Limit+1)
 		}
 		if e.Limit == 1 {
 			return fmt.Sprintf("Your %s plan includes one status page. Upgrade to give each client or product its own.", e.Plan.Name)
 		}
-		return fmt.Sprintf("Your %s plan includes up to %d status pages and all of them are in use.", e.Plan.Name, e.Limit)
+		return fmt.Sprintf("%s includes up to %d status pages and all of them are in use.", e.whose(), e.Limit)
 	case LimitClientLinks:
 		if e.Limit == 0 {
 			return fmt.Sprintf("Client links are not included in your %s plan. Upgrade to give each client a private page with their monitors and reports.", e.Plan.Name)
 		}
 		if e.Used > e.Limit {
-			return fmt.Sprintf("Your %s plan includes %d client links but you have %d. Your existing links keep working; revoke %d or upgrade to add another.",
-				e.Plan.Name, e.Limit, e.Used, e.Used-e.Limit+1)
+			return fmt.Sprintf("%s includes %d client links but you have %d. Your existing links keep working; revoke %d or upgrade to add another.",
+				e.whose(), e.Limit, e.Used, e.Used-e.Limit+1)
 		}
-		return fmt.Sprintf("Your %s plan includes up to %d client links and all of them are in use.", e.Plan.Name, e.Limit)
+		return fmt.Sprintf("%s includes up to %d client links and all of them are in use.", e.whose(), e.Limit)
 	case LimitPrivateLocs:
 		if e.Limit == 0 {
 			return fmt.Sprintf("Private locations are not included in your %s plan. Upgrade to check services inside your own network.", e.Plan.Name)
 		}
 		if e.Used > e.Limit {
-			return fmt.Sprintf("Your %s plan includes %d private location%s but you have %d. Your existing ones keep their settings; delete %d or upgrade to add another.",
-				e.Plan.Name, e.Limit, map[bool]string{true: "", false: "s"}[e.Limit == 1], e.Used, e.Used-e.Limit+1)
+			return fmt.Sprintf("%s includes %d private location%s but you have %d. Your existing ones keep their settings; delete %d or upgrade to add another.",
+				e.whose(), e.Limit, map[bool]string{true: "", false: "s"}[e.Limit == 1], e.Used, e.Used-e.Limit+1)
 		}
-		return fmt.Sprintf("Your %s plan includes up to %d private location%s and all of them are in use.", e.Plan.Name, e.Limit, map[bool]string{true: "", false: "s"}[e.Limit == 1])
+		return fmt.Sprintf("%s includes up to %d private location%s and all of them are in use.", e.whose(), e.Limit, map[bool]string{true: "", false: "s"}[e.Limit == 1])
 	case LimitPageDomains:
 		if e.Limit == 0 {
 			return fmt.Sprintf("Status pages on your own domain are not included in your %s plan. Upgrade to serve each client's page at an address on their own domain.", e.Plan.Name)
 		}
-		return fmt.Sprintf("Your %s plan includes up to %d status pages on your own domains and all of them are in use.", e.Plan.Name, e.Limit)
+		return fmt.Sprintf("%s includes up to %d status pages on your own domains and all of them are in use.", e.whose(), e.Limit)
 	case LimitPageBranding:
 		return fmt.Sprintf("A logo, accent color and website link on status pages are not included in your %s plan. Upgrade to give each page its client's look.", e.Plan.Name)
 	case LimitWhiteLabel:
@@ -110,10 +127,10 @@ func (e *LimitError) Message() string {
 			return fmt.Sprintf("Multi-step API checks are not included in your %s plan. Upgrade to check whole sequences of API requests.", e.Plan.Name)
 		}
 		if e.Used > e.Limit {
-			return fmt.Sprintf("Your %s plan includes %d multi-step API check%s but you have %d. Your existing ones keep running; delete %d or upgrade to add another.",
-				e.Plan.Name, e.Limit, map[bool]string{true: "", false: "s"}[e.Limit == 1], e.Used, e.Used-e.Limit+1)
+			return fmt.Sprintf("%s includes %d multi-step API check%s but you have %d. Your existing ones keep running; delete %d or upgrade to add another.",
+				e.whose(), e.Limit, map[bool]string{true: "", false: "s"}[e.Limit == 1], e.Used, e.Used-e.Limit+1)
 		}
-		return fmt.Sprintf("Your %s plan includes up to %d multi-step API check%s and all of them are in use.", e.Plan.Name, e.Limit, map[bool]string{true: "", false: "s"}[e.Limit == 1])
+		return fmt.Sprintf("%s includes up to %d multi-step API check%s and all of them are in use.", e.whose(), e.Limit, map[bool]string{true: "", false: "s"}[e.Limit == 1])
 	case LimitWorkflowSteps:
 		return fmt.Sprintf("Your %s plan allows up to %d steps in a multi-step API check.", e.Plan.Name, e.Limit)
 	case LimitAIDrafts:
@@ -122,7 +139,7 @@ func (e *LimitError) Message() string {
 		if e.Limit == 0 {
 			return fmt.Sprintf("AI incident analysis is not included in your %s plan. Upgrade to have the likely cause of an outage written for you.", e.Plan.Name)
 		}
-		return fmt.Sprintf("Your %s plan includes %d AI incident analyses a month and all of them are used. More are available from the 1st of next month, or upgrade for more.", e.Plan.Name, e.Limit)
+		return fmt.Sprintf("%s includes %d AI incident analyses a month and all of them are used. More are available from the 1st of next month, or upgrade for more.", e.whose(), e.Limit)
 	case LimitMaintenance:
 		return fmt.Sprintf("Maintenance windows are not included in your %s plan. Upgrade to silence alerts during planned work.", e.Plan.Name)
 	case LimitTCP:
@@ -336,16 +353,17 @@ func (s *Service) CanCreateClientLink(ctx context.Context, db DB, orgID uuid.UUI
 	return nil
 }
 
-// CanUsePrivateLocations returns a *LimitError when the plan includes no private locations, for a monitor that chooses some.
-func (s *Service) CanUsePrivateLocations(ctx context.Context, db DB, orgID uuid.UUID) error {
+// CanUsePrivateLocations returns a *LimitError when the plan includes no private locations, for a monitor that chooses some. Otherwise it returns
+// how many the plan includes, which is the most one monitor can run from.
+func (s *Service) CanUsePrivateLocations(ctx context.Context, db DB, orgID uuid.UUID) (int, error) {
 	p, err := EffectivePlan(ctx, db, orgID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if p.MaxPrivateLocations == 0 {
-		return s.limitError(ctx, db, LimitPrivateLocs, 0, 0, p)
+		return 0, s.limitError(ctx, db, LimitPrivateLocs, 0, 0, p)
 	}
-	return nil
+	return p.MaxPrivateLocations, nil
 }
 
 // CanCreatePrivateLocation returns a *LimitError when the organization already has as many private locations as its plan includes. Call it in

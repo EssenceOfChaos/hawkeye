@@ -268,7 +268,7 @@ type MonitorIDInput struct {
 
 type UptimeInput struct {
 	MonitorID string `json:"monitor_id,omitempty" jsonschema:"one monitor's ID; leave out for every monitor in the organization together"`
-	Range     string `json:"range,omitempty" jsonschema:"24h, 7d, 30d, 90d or 365d (default 24h); history beyond the plan's retention is not available"`
+	Range     string `json:"range,omitempty" jsonschema:"24h, 7d, 30d, 90d, 365d or 730d (default 24h); history beyond the plan's retention is not available"`
 }
 
 type ListIncidentsInput struct {
@@ -308,7 +308,7 @@ type CreateMonitorInput struct {
 	RepeatSafe           bool           `json:"repeat_safe,omitempty" jsonschema:"with a GraphQL mutation only: it is safe to repeat every minute, so check_interval_minutes may be 1 to 4 where the plan allows; set it only when the person confirms that"`
 	SlowUsual            *bool          `json:"slow_usual,omitempty" jsonschema:"website and tcp: alert when responses stay slower than usual for this monitor at that hour; HawkEye learns what's usual over about 3 days, so there's no threshold to choose. Don't combine with a threshold."`
 	FlapSuppression      *bool          `json:"flap_suppression,omitempty" jsonschema:"default true: when the monitor keeps going down and coming back, send one flapping alert instead of one per outage (it is still alerted if it stays down); false alerts on every outage"`
-	PrivateLocationIDs   []string       `json:"private_location_ids,omitempty" jsonschema:"website, dns and tcp: run it from these private locations (IDs from list_private_locations, at most 5) instead of HawkEye's regions. It may then check private addresses, internal host names and any TCP port inside that network."`
+	PrivateLocationIDs   []string       `json:"private_location_ids,omitempty" jsonschema:"website, dns and tcp: run it from these private locations (IDs from list_private_locations, as many as its max_per_monitor) instead of HawkEye's regions. It may then check private addresses, internal host names and any TCP port inside that network."`
 }
 
 type PostUpdateInput struct {
@@ -821,7 +821,7 @@ func (s *tools) listStatusPages(ctx context.Context, c Caller, _ NoInput) (Statu
 
 func (s *tools) listPrivateLocations(ctx context.Context, c Caller, _ NoInput) (PrivateLocationList, error) {
 	if s.d.PrivateLocations == nil {
-		return PrivateLocationList{Locations: []PrivateLocation{}, MaxPerMonitor: monitors.MaxPrivateLocationsPerMonitor}, nil
+		return PrivateLocationList{Locations: []PrivateLocation{}}, nil
 	}
 	list, err := s.d.PrivateLocations.List(ctx, c.OrganizationID)
 	if err != nil {
@@ -832,7 +832,7 @@ func (s *tools) listPrivateLocations(ctx context.Context, c Caller, _ NoInput) (
 		return PrivateLocationList{}, err
 	}
 	out := PrivateLocationList{Locations: make([]PrivateLocation, len(list)), MaxLocations: u.Plan.MaxPrivateLocations,
-		MaxPerMonitor: monitors.MaxPrivateLocationsPerMonitor}
+		MaxPerMonitor: u.Plan.MaxPrivateLocations}
 	for i, l := range list {
 		status := "waiting"
 		switch {

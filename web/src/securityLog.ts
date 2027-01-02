@@ -3,6 +3,7 @@
  * actions the server records (internal/audit/actions.go).
  */
 
+import { limitName } from './accountLimits'
 import { serviceName } from './imports'
 
 export interface LogEvent {
@@ -50,7 +51,11 @@ const name = (e: LogEvent) => quoted(e.target?.name) || '(name not recorded)'
 const plain = (e: LogEvent) => e.target?.name ?? 'someone'
 const host = (e: LogEvent) => (typeof e.details.hostname === 'string' ? e.details.hostname : 'its domain')
 const access = (scope: unknown) => (scope === 'write' ? 'read and write' : scope === 'deploy' ? 'deploys only' : 'read only')
-const checkLimit = (n: unknown) => (typeof n === 'number' ? n.toLocaleString('en-US') : 'the plan’s limit')
+const limit = (n: unknown) => (typeof n === 'number' ? n.toLocaleString('en-US') : 'the plan’s limit')
+const limitChange = (e: LogEvent) => {
+  const label = limitName(String(e.details.limit ?? 'something'))
+  return `${/^AI/.test(label) ? label : label.toLowerCase()} from ${limit(e.details.from)} to ${limit(e.details.to)}`
+}
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 function changedFields(e: LogEvent): string {
@@ -99,7 +104,7 @@ export const sentences: Record<string, (e: LogEvent) => string> = {
   'account.staff_page_viewed': () => 'Opened the staff page',
   'account.waitlist_launch_announced': (e) => `Announced the launch of ${String(e.details.feature ?? 'a feature')} to ${String(e.details.recipients ?? 0)} people on its waitlist`,
   'account.agent_advisory_sent': (e) => `Sent the agent security notice ${quoted(String(e.details.title ?? ''))} (fixed in ${String(e.details.fixed_version ?? '?')}) to ${String(e.details.recipients ?? 0)} owners`,
-  'account.check_limit_changed': (e) => `Changed the checks a minute of organization ${String(e.details.organization ?? '?')} from ${checkLimit(e.details.from)} to ${checkLimit(e.details.to)}`,
+  'account.limit_changed': (e) => `Changed a limit of organization ${String(e.details.organization ?? '?')}: ${limitChange(e)}`,
 
   'organization.renamed': (e) => `Renamed the organization from ${quoted(String(e.details.from ?? ''))} to ${quoted(String(e.details.to ?? ''))}`,
   'organization.ownership_transferred': (e) => `Made ${plain(e)} the owner`,
@@ -114,7 +119,7 @@ export const sentences: Record<string, (e: LogEvent) => string> = {
       ? `Set HawkEye to send its spans to ${String(e.details.endpoint ?? 'an OpenTelemetry endpoint')}`
       : `Turned off sending spans to ${String(e.details.endpoint ?? 'an OpenTelemetry endpoint')}`,
   'organization.otlp_export_removed': (e) => `Stopped sending spans to ${String(e.details.endpoint ?? 'an OpenTelemetry endpoint')}`,
-  'organization.check_limit_changed': (e) => `Changed how many checks a minute the organization can make from ${checkLimit(e.details.from)} to ${checkLimit(e.details.to)}`,
+  'organization.limit_changed': (e) => `Changed a limit of the organization: ${limitChange(e)}`,
   'billing.subscription_canceled': () => 'Canceled the subscription',
   'member.invited': (e) => `Invited ${plain(e)} to the team`,
   'member.invitation_resent': (e) => `Sent the invitation to ${plain(e)} again`,

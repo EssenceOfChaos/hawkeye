@@ -61,7 +61,7 @@ type CreateWorkflowInput struct {
 	CheckIntervalMinutes int            `json:"check_interval_minutes,omitempty" jsonschema:"how often to run it; default 1 minute, or the plan's fastest when slower (5 minutes when a step writes)"`
 	RepeatSafe           bool           `json:"repeat_safe,omitempty" jsonschema:"when a step writes: the steps are safe to repeat every minute, so check_interval_minutes may be 1 to 4 where the plan allows; set it only when the person confirms that"`
 	Recheck              string         `json:"recheck,omitempty" jsonschema:"after a first failure, check again 15 seconds later before alerting: auto (the default) only when every request is GET, HEAD or OPTIONS, so nothing that may change data is sent twice; always; or off; choose always only when the person confirms the steps are safe to repeat"`
-	PrivateLocationIDs   []string       `json:"private_location_ids,omitempty" jsonschema:"run it from these private locations (IDs from list_private_locations, at most 5) instead of HawkEye's regions, so its steps may call private addresses and internal host names"`
+	PrivateLocationIDs   []string       `json:"private_location_ids,omitempty" jsonschema:"run it from these private locations (IDs from list_private_locations, as many as its max_per_monitor) instead of HawkEye's regions, so its steps may call private addresses and internal host names"`
 }
 
 type TestWorkflowInput struct {

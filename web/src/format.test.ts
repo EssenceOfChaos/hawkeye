@@ -22,7 +22,8 @@ describe('format', () => {
   it('offers only ranges within the plan history', () => {
     expect(availableRanges(7)).toEqual(['24h', '7d'])
     expect(availableRanges(90)).toEqual(['24h', '7d', '30d', '90d'])
-    expect(availableRanges(365)).toHaveLength(5)
+    expect(availableRanges(365)).toEqual(['24h', '7d', '30d', '90d', '365d'])
+    expect(availableRanges(730)).toEqual(['24h', '7d', '30d', '90d', '365d', '730d'])
   })
   it('shows plan prices exactly, never rounded to the nearest dollar', () => {
     expect(formatMoney(0)).toBe('$0')

@@ -373,11 +373,11 @@ func TestAnAccountsOwnCheckRate(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `UPDATE plans SET max_checks_per_minute = 100 WHERE code = 'agency'`); err != nil {
 		t.Fatal(err)
 	}
-	limit := func(plan, status string, own any) *int {
+	limit := func(plan, status string, raised int) *int {
 		t.Helper()
 		org := newOrg(t, pool, plan, status)
-		if _, err := pool.Exec(t.Context(), `UPDATE subscriptions SET max_checks_per_minute = $2 WHERE organization_id = $1`, org, own); err != nil {
-			t.Fatal(err)
+		if raised > 0 {
+			own(t, pool, org, "max_checks_per_minute", raised)
 		}
 		one, err := plans.EffectivePlan(t.Context(), pool, org)
 		if err != nil {
@@ -389,7 +389,7 @@ func TestAnAccountsOwnCheckRate(t *testing.T) {
 		}
 		return one.MaxChecksPerMinute
 	}
-	if got := limit("agency", "active", nil); got == nil || *got != 100 {
+	if got := limit("agency", "active", 0); got == nil || *got != 100 {
 		t.Errorf("the plan's own: %v", got)
 	}
 	if got := limit("agency", "active", 250); got == nil || *got != 250 {

@@ -144,46 +144,52 @@ func (h *handlers) adminSendAdvisory(c *echo.Context) error {
 	return c.JSON(http.StatusAccepted, a)
 }
 
-// adminFindCheckLimits finds accounts by organization ID or owner's email address, with their checks a minute and the limit on them.
-func (h *handlers) adminFindCheckLimits(c *echo.Context) error {
+// adminFindAccountLimits finds accounts by organization ID or owner's email address, with their limits.
+func (h *handlers) adminFindAccountLimits(c *echo.Context) error {
 	var in struct {
 		Account string `json:"account"`
 	}
 	if err := bind(c, &in); err != nil {
 		return err
 	}
-	found, err := admin.FindCheckLimits(c.Request().Context(), h.pool, in.Account)
+	found, err := admin.FindAccountLimits(c.Request().Context(), h.pool, in.Account)
 	if err != nil {
 		return err
 	}
 	return c.JSON(http.StatusOK, map[string]any{"accounts": found})
 }
 
-// adminSetCheckLimit gives one account its own limit on checks a minute (null: the plan's again). It is recorded in the staff member's log, and
-// in the organization's as HawkEye's change: customers see what changed, not which person did it or from where.
-func (h *handlers) adminSetCheckLimit(c *echo.Context) error {
+// adminSetAccountLimit raises one limit for one account (null: the plan's again). It is recorded in the staff member's log, and in the
+// organization's as HawkEye's change: customers see what changed, not which person did it or from where.
+func (h *handlers) adminSetAccountLimit(c *echo.Context) error {
 	var in struct {
 		OrganizationID uuid.UUID              `json:"organization_id"`
-		Max            monitors.Nullable[int] `json:"max_checks_per_minute"`
+		Limit          string                 `json:"limit"`
+		Value          monitors.Nullable[int] `json:"value"`
 	}
 	if err := bind(c, &in); err != nil {
 		return err
 	}
-	if !in.Max.Set { // left out by mistake, which must not remove a customer's limit
-		return mapError(validation.New("max_checks_per_minute", "is required (null for the plan's limit)"))
+	if !in.Value.Set { // left out by mistake, which must not remove a customer's limit
+		return mapError(validation.New("value", "is required (null for the plan's limit)"))
 	}
 	ctx := c.Request().Context()
-	now, before, err := admin.SetCheckLimit(ctx, h.db, in.OrganizationID, in.Max.Value)
+	now, before, err := admin.SetAccountLimit(ctx, h.db, in.OrganizationID, in.Limit, in.Value.Value)
 	switch {
 	case errors.Is(err, admin.ErrNoOrganization):
 		return &APIError{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "No organization has this ID."}
-	case errors.Is(err, admin.ErrNoCheckLimit):
-		return &APIError{Status: http.StatusConflict, Code: "NO_CHECK_LIMIT", Message: "This account's plan has no limit on checks a minute."}
+	case errors.Is(err, admin.ErrNoSuchLimit):
+		return &APIError{Status: http.StatusConflict, Code: "NO_SUCH_LIMIT", Message: "This account's plan doesn't limit this, so there is nothing to raise."}
+	case errors.Is(err, admin.ErrSubscriptionEnded):
+		return &APIError{Status: http.StatusConflict, Code: "SUBSCRIPTION_ENDED", Message: "This account isn't paying for its plan now, so it has the Free plan's limits."}
 	case err != nil:
 		return mapError(err)
 	}
-	h.recordAccount(c, audit.CheckLimitSet, map[string]any{"organization": now.Org, "from": before, "to": now.OwnLimit})
-	h.audit.Record(audit.WithRequest(ctx, audit.Request{}), audit.Event{Action: audit.CheckLimitChanged, OrganizationID: now.ID,
-		Details: map[string]any{"from": before, "to": now.OwnLimit}})
+	if v := in.Value.Value; before == v || (before != nil && v != nil && *before == *v) {
+		return c.JSON(http.StatusOK, now) // nothing changed, so nothing to log
+	}
+	h.recordAccount(c, audit.AccountLimitSet, map[string]any{"organization": now.Org, "limit": in.Limit, "from": before, "to": in.Value.Value})
+	h.audit.Record(audit.WithRequest(ctx, audit.Request{}), audit.Event{Action: audit.AccountLimitChanged, OrganizationID: now.ID,
+		Details: map[string]any{"limit": in.Limit, "from": before, "to": in.Value.Value}})
 	return c.JSON(http.StatusOK, now)
 }

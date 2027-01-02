@@ -2,9 +2,9 @@
 // traffic is never blocked, and tidies expired credentials.
 //
 // Policy:
-//   - check results older than the plan's history window are deleted, and so are their hourly totals (internal/rollups); monitors checked more
-//     often than once a minute keep their individual results for 30 days (rollups.RawRetention) and their totals for the whole window; results already packed by day
-//     (internal/packed) go when their whole UTC day is past the window;
+//   - check results older than the plan's history window are deleted, and so are their hourly totals (internal/rollups); individual results go
+//     sooner, and the totals stay for the whole window, for monitors checked more often than once a minute (rollups.RawRetention) and on plans that
+//     say so (plans.individual_results_days); results already packed by day (internal/packed) go when their whole UTC day is past the window;
 //   - resolved incidents and slowdowns older than the window are deleted (with their delivery records and failure snapshots);
 //   - a failure snapshot's body excerpt is cleared 30 days after its incident resolved, whatever the plan (the rest of the snapshot stays);
 //   - open incidents, open slowdowns and live monitors are NEVER deleted, whatever the plan (a downgrade does not delete monitors);
@@ -175,24 +175,38 @@ func (j *Job) RunOnce(ctx context.Context) (Stats, error) {
 		n, err = j.batches(ctx, packedDays("true"), id, cutoff)
 		st.PackedDays += n
 		note(err)
-		// Monitors checked more often than once a minute keep individual results for rollups.RawRetention, in whole hours, and never past the
-		// hours the totals already cover: deleting a result the totals don't include yet would lose it from uptime and status pages.
-		if raw := j.now().UTC().Add(-rollups.RawRetention).Truncate(time.Hour); raw.After(cutoff) {
+		// Individual results can go before the history does, in whole hours: after the plan's own number of days, and after rollups.RawRetention for
+		// monitors checked more often than once a minute. Never past the hours the totals already cover: deleting a result the totals don't include
+		// yet would lose it from uptime and status pages.
+		type early struct {
+			keep  time.Duration
+			which string // the monitors m it is for
+		}
+		rules := []early{{rollups.RawRetention, `m.check_interval_seconds < ` + fmt.Sprint(rollups.SubMinute)}}
+		if d := p.IndividualResultsDays; d != nil {
+			rules = append(rules, early{time.Duration(*d) * 24 * time.Hour, "true"})
+		}
+		for _, r := range rules {
+			raw := j.now().UTC().Add(-r.keep).Truncate(time.Hour)
+			if !raw.After(cutoff) {
+				continue
+			}
 			through, err := rollups.Through(ctx, j.pool)
 			note(err)
-			if err == nil && !through.IsZero() {
-				if through.Before(raw) {
-					raw = through
-				}
-				n, err = j.batches(ctx, `DELETE FROM check_results WHERE id IN (
-						SELECT r.id FROM check_results r JOIN monitors m ON m.id = r.monitor_id
-						WHERE m.organization_id = $1 AND m.check_interval_seconds < `+fmt.Sprint(rollups.SubMinute)+` AND r.checked_at < $2 LIMIT $3)`, id, raw)
-				st.CheckResults += n
-				note(err)
-				n, err = j.batches(ctx, packedDays(`m.check_interval_seconds < `+fmt.Sprint(rollups.SubMinute)), id, raw)
-				st.PackedDays += n
-				note(err)
+			if err != nil || through.IsZero() {
+				continue
 			}
+			if through.Before(raw) {
+				raw = through
+			}
+			n, err = j.batches(ctx, `DELETE FROM check_results WHERE id IN (
+					SELECT r.id FROM check_results r JOIN monitors m ON m.id = r.monitor_id
+					WHERE m.organization_id = $1 AND `+r.which+` AND r.checked_at < $2 LIMIT $3)`, id, raw)
+			st.CheckResults += n
+			note(err)
+			n, err = j.batches(ctx, packedDays(r.which), id, raw)
+			st.PackedDays += n
+			note(err)
 		}
 		// An hour's totals go once the whole hour is past the cutoff, like the last of its results. Rollups have no id, so rows are picked by ctid.
 		n, err = j.batches(ctx, `DELETE FROM check_rollups WHERE ctid IN (

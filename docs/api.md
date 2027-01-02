@@ -409,7 +409,7 @@ characters and unique in the organization regardless of case (409 `TAG_EXISTS`);
 organization's own tags (otherwise 400 on `tag_ids`). Deleting a monitor removes its tags; deleting a tag keeps its monitors. Data exports list
 each monitor's tag names.
 
-`POST /monitors/bulk` applies one `action` to up to 200 `monitor_ids`: `pause`, `resume`, `delete`, `set_interval` (with
+`POST /monitors/bulk` applies one `action` to up to 10,000 `monitor_ids`: `pause`, `resume`, `delete`, `set_interval` (with
 `check_interval_seconds`), `add_tags` or `remove_tags` (with `tag_ids`), or `set_alert_timing` (with `alert_delay_minutes`, `quiet_hours`, or both: whichever is left out stays as it is on each monitor, and `quiet_hours: null` turns quiet hours off; validated like the single-monitor fields). It is **all or nothing**: if any listed monitor is missing, deleted or in
 another organization the result is 404 and nothing changes, and if the action is not allowed for any of them (an interval below the plan's minimum,
 403 `PLAN_LIMIT_REACHED`; below 5 minutes for a monitor using a state-changing method (1 minute when it has `repeat_safe`), or a monitor left with more than 10 tags, 400) nothing
@@ -563,16 +563,16 @@ analysis when one is done (email facts, a chat line, webhook `incident.ai_analys
 
 All report endpoints are tenant-scoped (a monitor from another organization is a 404) and **bounded**: no endpoint returns unbounded history.
 
-**Time range.** Either `range=24h|7d|30d|90d|365d` (default `24h`) or an explicit `from` and `to` (RFC 3339, together, not combined with `range`).
-`to` is capped at now, a window may not exceed 366 days, and history older than the plan's retention does not exist, so `from` is clamped to
+**Time range.** Either `range=24h|7d|30d|90d|365d|730d` (default `24h`) or an explicit `from` and `to` (RFC 3339, together, not combined with `range`).
+`to` is capped at now, a window may not exceed 731 days, and history older than the plan's retention does not exist, so `from` is clamped to
 the retention cutoff. Every response echoes the effective window: `range: {from, to, preset, clamped_to_retention, retention_days}`; when
 `clamped_to_retention` is true the UI tells the user their plan keeps less history than they asked for.
 
 | Method & path | Notes |
 |---|---|
 | `GET /monitors/:id/uptime` | `{range, uptime}` (see below) |
-| `GET /monitors/:id/response-times` | `{range, bucket_seconds, points: [{t, avg_ms, max_ms, checks, failed}]}`. At most 150 points: the bucket width (1 min up to 3 days) is chosen from the window. Buckets with no checks are **omitted**, so charts show gaps rather than zeros. `avg_ms`/`max_ms` cover successful checks only and are null for a bucket that only had failures |
-| `GET /monitors/:id/results` | check history, newest first: `{range, results: [{id, checked_at, success, http_status_code, response_time_ms, error_category, error_summary, region, recheck, timings, steps, trace_id, trace_url}], total, limit, offset}`; `limit` 1–200 (default 50). A monitor checked more often than once a minute keeps individual results for 30 days (`rollups.RawRetention`); its uptime, charts and reports still cover the plan's history |
+| `GET /monitors/:id/response-times` | `{range, bucket_seconds, points: [{t, avg_ms, max_ms, checks, failed}]}`. At most 150 points: the bucket width (1 min up to 5 days) is chosen from the window. Buckets with no checks are **omitted**, so charts show gaps rather than zeros. `avg_ms`/`max_ms` cover successful checks only and are null for a bucket that only had failures |
+| `GET /monitors/:id/results` | check history, newest first: `{range, results: [{id, checked_at, success, http_status_code, response_time_ms, error_category, error_summary, region, recheck, timings, steps, trace_id, trace_url}], total, limit, offset}`; `limit` 1–200 (default 50). A monitor checked more often than once a minute keeps individual results for 30 days (`rollups.RawRetention`), and so does every monitor on a plan with `individual_results_days`; its uptime, charts and reports still cover the plan's history |
 | `GET /dashboard/summary` | `{range, summary: {monitors: {total, up, down, pending, paused}, open_incidents, uptime, certificates, certificates_tracked, domains, domains_tracked, generated_at}}`. `certificates` lists up to five enabled HTTPS monitors whose certificate expires within 30 days or already has (`{monitor_id, monitor_name, expires_at, days_remaining, status: expiring|expired}`, soonest first); `certificates_tracked` counts monitors with a known expiry. `domains` is the same for tracked domains (`{domain_id, name, expires_at, days_remaining, status}`); `domains_tracked` counts those within the plan's limit that have a known expiry. Counts and open incidents are *current*; `uptime` follows the range. Paused wins over status in the counts; deleted monitors are excluded |
 | `GET /dashboard/recent-incidents` | `limit` 1–20 (default 5) |
 | `GET /dashboard/response-times` | same shape as the per-monitor series, averaged across all live monitors |
@@ -703,7 +703,7 @@ is never readable again (only its `prefix`).
 | `PATCH /private-locations/:id/keys/:keyID` | owner, session | `{expires_at}` sets or (null) clears the expiry; an expired key can't be revived (400). The owner is emailed 7 days before and on expiry |
 | `DELETE /private-locations/:id/keys/:keyID` | owner, session | 204; the agent using it stops at once |
 
-Monitors have `private_location_ids` (create and PATCH; at most 5, the organization's own and within its plan) and `locations_offline` (every
+Monitors have `private_location_ids` (create and PATCH; the organization's own, at most as many as its plan includes) and `locations_offline` (every
 location it runs from is offline). A monitor runs from regions or from private locations, never both: sending one with the other non-empty is a
 400, and a PATCH that sends only one clears the other. A monitor that runs from private locations accepts private addresses, internal host names
 (`intranet`) and any TCP port for websites, multi-step checks, TCP and DNS; moving it back to regions checks its target again. Heartbeats

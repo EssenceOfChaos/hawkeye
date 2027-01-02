@@ -146,7 +146,7 @@ func (s *Service) resolve(ctx context.Context, q pgx.Tx, orgID uuid.UUID, t Targ
 		ids := slices.Clone(t.MonitorIDs)
 		slices.SortFunc(ids, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
 		ids = slices.Compact(ids)
-		if len(ids) > 500 {
+		if len(ids) > plans.MaxOwnMonitors {
 			return resolved{}, validation.New("monitor_ids", "too many monitors")
 		}
 		var found int

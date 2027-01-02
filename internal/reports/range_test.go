@@ -51,6 +51,10 @@ func TestResolveRangePresetsAndDefault(t *testing.T) {
 	if err != nil || !r.From.Equal(now.Add(-30*24*time.Hour)) {
 		t.Fatalf("%+v %v", r, err)
 	}
+	r, err = ResolveRange(now, "730d", nil, nil, 730)
+	if err != nil || r.Clamped || !r.From.Equal(now.Add(-730*24*time.Hour)) {
+		t.Fatalf("two years: %+v %v", r, err)
+	}
 	if _, err := ResolveRange(now, "2w", nil, nil, 90); err == nil {
 		t.Fatal("unknown preset accepted")
 	}
@@ -85,7 +89,7 @@ func TestResolveRangeCustom(t *testing.T) {
 		"preset and range": {"7d", tp("2026-10-10T00:00:00Z"), tp("2026-10-11T00:00:00Z"), "not both"},
 		"reversed":         {"", tp("2026-10-11T00:00:00Z"), tp("2026-10-10T00:00:00Z"), "before"},
 		"empty":            {"", tp("2026-10-11T00:00:00Z"), tp("2026-10-11T00:00:00Z"), "before"},
-		"too long":         {"", tp("2024-01-01T00:00:00Z"), tp("2026-01-01T00:00:00Z"), "366"},
+		"too long":         {"", tp("2023-12-31T00:00:00Z"), tp("2026-01-01T00:00:00Z"), "731"},
 		"entirely too old": {"", tp("2026-01-01T00:00:00Z"), tp("2026-01-02T00:00:00Z"), "older"},
 	} {
 		if _, err := ResolveRange(now, c.preset, c.from, c.to, 7); err == nil || !strings.Contains(err.Error(), c.msg) {
@@ -95,7 +99,7 @@ func TestResolveRangeCustom(t *testing.T) {
 }
 
 func TestBucketSecondsBoundsPointCount(t *testing.T) {
-	for _, d := range []time.Duration{time.Minute, time.Hour, 24 * time.Hour, 7 * 24 * time.Hour, 30 * 24 * time.Hour, 90 * 24 * time.Hour, 365 * 24 * time.Hour, MaxWindow} {
+	for _, d := range []time.Duration{time.Minute, time.Hour, 24 * time.Hour, 7 * 24 * time.Hour, 30 * 24 * time.Hour, 90 * 24 * time.Hour, 365 * 24 * time.Hour, 730 * 24 * time.Hour, MaxWindow} {
 		b := BucketSeconds(d)
 		if points := int(d/time.Second)/b + 1; points > MaxPoints+1 {
 			t.Errorf("%v: bucket %ds gives %d points", d, b, points)

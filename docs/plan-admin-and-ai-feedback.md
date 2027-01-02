@@ -106,7 +106,7 @@ because that's what makes a path load the app.
 3. **Feature waitlist.** For each feature: confirmed sign-ups, pending ones, and how many are existing customers. This is the same as the query in
    `docs/operations.md#feature-waitlists`. It shows counts only, never the email addresses.
 
-Sections added since are described in `docs/operations.md`, *Staff page*. **Check limits** is the only one that changes a customer's account.
+Sections added since are described in `docs/operations.md`, *Staff page*. **Account limits** is the only one that changes a customer's account.
 
 ### Announcing a launch
 
