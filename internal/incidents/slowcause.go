@@ -62,7 +62,7 @@ type Baseline struct {
 }
 
 // usualTimings is the monitor's average timing breakdown over the week before its slow streak began (the slow checks themselves would pull
-// "usually" toward the slowdown), from the hourly totals where they exist so it stays cheap. nil when nothing was measured.
+// "usually" toward the slowdown), from the totals where they exist so it stays cheap. nil when nothing was measured.
 func usualTimings(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, at time.Time) (*Baseline, error) {
 	until := at
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(min(checked_at), $2) FROM (`+
@@ -70,7 +70,7 @@ func usualTimings(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, at time.T
 		return nil, err
 	}
 	from := until.Add(-7 * 24 * time.Hour)
-	a, b, err := rollups.SpanFor(ctx, tx, from, until)
+	parts, err := rollups.SpanFor(ctx, tx, from, until, until)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func usualTimings(ctx context.Context, tx pgx.Tx, monitorID uuid.UUID, at time.T
 			COALESCE(round(sum(connect_ms_sum)::numeric / NULLIF(sum(phase_count), 0)), 0)::int,
 			COALESCE(round(sum(tls_ms_sum)::numeric / NULLIF(sum(phase_count), 0)), 0)::int,
 			COALESCE(round(sum(wait_ms_sum)::numeric / NULLIF(sum(phase_count), 0)), 0)::int
-		FROM (`+rollups.Source(`SELECT $1::uuid`, "$2", "$3", "$4", "$5")+`) u WHERE NOT in_maintenance`, monitorID, from, until, a, b).
+		FROM (`+rollups.Source(`SELECT $1::uuid`, "$2", "$3", 4)+`) u WHERE NOT in_maintenance`, append([]any{monitorID, from, until}, parts.Args()...)...).
 		Scan(&bl.Checks, &bl.DNSMs, &bl.ConnectMs, &bl.TLSMs, &bl.WaitMs)
 	if err != nil || bl.Checks == 0 {
 		return nil, err

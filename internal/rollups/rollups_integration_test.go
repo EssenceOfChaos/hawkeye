@@ -107,7 +107,8 @@ func (f fixture) answers(t *testing.T) map[string]any {
 	ctx := t.Context()
 	out := map[string]any{}
 	odd := f.now.Add(-17 * time.Minute) // ranges that end and start mid-hour
-	for _, span := range []time.Duration{24 * time.Hour, 7 * 24 * time.Hour, 30 * 24 * time.Hour, 39*24*time.Hour + 41*time.Minute} {
+	for _, span := range []time.Duration{24 * time.Hour, 7 * 24 * time.Hour, 30 * 24 * time.Hour, 39*24*time.Hour + 41*time.Minute,
+		120 * 24 * time.Hour, 400 * 24 * time.Hour} { // the last two draw charts with points of a day and of three days
 		r := reports.Range{From: odd.Add(-span), To: odd, RetentionDays: 365}
 		for _, who := range []*uuid.UUID{nil, &f.monitors[0], &f.monitors[2]} {
 			label := fmt.Sprintf("%v %v", span, who != nil)
@@ -380,7 +381,8 @@ func TestEveryReaderCountsFromAStatsReset(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		at   time.Time
-	}{{"mid-hour", ten.Add(23 * time.Minute)}, {"on the hour", ten}, {"in the last rolled-up hour", through.Add(-time.Hour).Add(41 * time.Minute)},
+	}{{"mid-hour", ten.Add(23 * time.Minute)}, {"on the hour", ten}, {"at midnight", ten.Truncate(24 * time.Hour)},
+		{"just after midnight", ten.Truncate(24 * time.Hour).Add(7 * time.Minute)}, {"late in the day", ten.Truncate(24 * time.Hour).Add(23*time.Hour + 41*time.Minute)}, {"in the last rolled-up hour", through.Add(-time.Hour).Add(41 * time.Minute)},
 		{"after the rollups", through.Add(odd.Sub(through) / 2)}} {
 		t.Run(c.name, func(t *testing.T) {
 			if !c.at.Before(odd.Add(-4 * time.Minute)) {

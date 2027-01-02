@@ -514,6 +514,18 @@ func TestIndividualResultsGoAfterThePlansDays(t *testing.T) {
 			}
 		}
 	}
+	for _, m := range []uuid.UUID{big, agency} {
+		// A day's total stays until the whole UTC day is past the cutoff.
+		for _, days := range []int{2, 300, 729, 732} {
+			if _, err := e.pool.Exec(t.Context(), `INSERT INTO check_rollup_days (monitor_id, day, in_maintenance, checks, successes, ms_sum, ms_count)
+				VALUES ($1, (now() AT TIME ZONE 'UTC')::date - $2::int, false, 1, 1, 0, 0)`, m, days); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	dayTotals := func(m uuid.UUID) int {
+		return e.count(t, `SELECT count(*) FROM check_rollup_days WHERE monitor_id = $1`, m)
+	}
 	totals := func(m uuid.UUID) int {
 		return e.count(t, `SELECT count(*) FROM check_rollups WHERE monitor_id = $1`, m)
 	}
@@ -535,6 +547,9 @@ func TestIndividualResultsGoAfterThePlansDays(t *testing.T) {
 	}
 	if got := e.packedOf(t, agency); got != 4 || e.resultsOf(t, agency) != 5 || totals(agency) != 3 {
 		t.Errorf("Agency: %d packed days, %d results and %d totals, want 4, 5 and 3", got, e.resultsOf(t, agency), totals(agency))
+	}
+	if dayTotals(big) != 3 || dayTotals(agency) != 2 {
+		t.Errorf("daily totals left: Enterprise %d, Agency %d, want 3 and 2", dayTotals(big), dayTotals(agency))
 	}
 }
 

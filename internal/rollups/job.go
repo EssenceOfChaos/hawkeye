@@ -25,7 +25,9 @@ type JobConfig struct {
 	// Chunk is the most hours one transaction adds up. Building totals for existing history takes many chunks, with Pause between them, so it
 	// never holds the database for long (default 6 hours).
 	Chunk time.Duration
-	Pause time.Duration // between chunks while catching up (default 200 ms)
+	// DaysChunk is the most days of hourly totals one transaction adds up into daily ones (default 7).
+	DaysChunk int
+	Pause     time.Duration // between chunks while catching up (default 200 ms)
 	// BackfillBatch is the most monitor-hours one step gives a response-time histogram after the migration that added them (default 500).
 	BackfillBatch int
 	Now           func() time.Time
@@ -45,6 +47,9 @@ func (c JobConfig) withDefaults() JobConfig {
 	if c.Chunk < time.Hour {
 		c.Chunk = 6 * time.Hour
 	}
+	if c.DaysChunk <= 0 {
+		c.DaysChunk = 7
+	}
 	if c.Pause <= 0 {
 		c.Pause = 200 * time.Millisecond
 	}
@@ -57,7 +62,8 @@ func (c JobConfig) withDefaults() JobConfig {
 	return c
 }
 
-// Job adds up closed hours of check results into check_rollups and moves rollup_state.through forward. Any number may run: each step locks
+// Job adds up closed hours of check results into check_rollups, and complete days of those into check_rollup_days, and moves rollup_state.through
+// and days_through forward. Any number may run: each step locks
 // rollup_state, so they take turns.
 type Job struct {
 	pool *pgxpool.Pool
@@ -117,7 +123,8 @@ var hasResults = `(EXISTS (SELECT 1 FROM check_results r WHERE r.monitor_id = c.
 //     their monitor's hour added up again.
 //  2. The next closed hours, up to Chunk, are added up, starting with the hour before through again, which catches results recorded up to an
 //     hour after Settle without the lookup in step 1.
-//  3. Once caught up, up to BackfillBatch monitor-hours within BackfillWindow that were added up before ms_hist existed are added up again.
+//  3. Once the hours are caught up, the next complete days, up to DaysChunk, are added up from them.
+//  4. Once the days are too, up to BackfillBatch monitor-hours within BackfillWindow that were added up before ms_hist existed are added up again.
 //
 // Hours are replaced whole (delete, then insert from the results), so repeating a step changes nothing.
 func (j *Job) Step(ctx context.Context) (more bool, err error) {
@@ -132,8 +139,16 @@ func (j *Job) Step(ctx context.Context) (more bool, err error) {
 		}
 		var cur *time.Time
 		var seen *int64
-		if err := tx.QueryRow(ctx, `SELECT through, seen_id FROM rollup_state FOR UPDATE`).Scan(&cur, &seen); err != nil {
+		var daysSeen *int64
+		if err := tx.QueryRow(ctx, `SELECT through, seen_id, days_seen_id FROM rollup_state FOR UPDATE`).Scan(&cur, &seen, &daysSeen); err != nil {
 			return err
+		}
+		// Hours changed without their days (by a release that has no daily totals), or every total is to be rebuilt: start the days over. Readers
+		// use hours until the days are back.
+		if cur == nil || seen == nil || daysSeen == nil || *seen != *daysSeen {
+			if _, err := tx.Exec(ctx, `UPDATE rollup_state SET days_through = NULL`); err != nil {
+				return err
+			}
 		}
 		// Every result with an id up to maxID is in an hour handled by this step or an earlier one. (An id is taken when a result is inserted, and
 		// recording takes milliseconds, so one still uncommitted here, with an id below maxID, and recorded for a past hour, is not a practical case.)
@@ -185,13 +200,16 @@ func (j *Job) Step(ctx context.Context) (more bool, err error) {
 			more = to.Before(target)
 		}
 		through = to
-		if _, err := tx.Exec(ctx, `UPDATE rollup_state SET through = $1, seen_id = $2`, to, maxID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE rollup_state SET through = $1, seen_id = $2, days_seen_id = $2`, to, maxID); err != nil {
 			return err
 		}
-		if more || j.backfilled.Load() {
+		if more {
 			return nil
 		}
 		var err error
+		if more, err = j.addDays(ctx, tx, to); err != nil || more || j.backfilled.Load() {
+			return err
+		}
 		backfilling, err = j.backfill(ctx, tx)
 		return err
 	})
@@ -204,6 +222,42 @@ func (j *Job) Step(ctx context.Context) (more bool, err error) {
 	more = more || backfilling
 	j.m.RollupLag.Set(max(0, j.cfg.Now().Sub(through).Seconds()))
 	return more, nil
+}
+
+// addDays adds up the next complete days, up to DaysChunk, and reports whether more are waiting. The hour before through is added up once more on
+// the next step, so a day is complete once through is an hour past its end.
+func (j *Job) addDays(ctx context.Context, tx pgx.Tx, through time.Time) (more bool, err error) {
+	target := through.Add(-time.Hour).Truncate(24 * time.Hour)
+	var from *time.Time
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(days_through, (SELECT (min(hour) AT TIME ZONE 'UTC')::date FROM check_rollups)) FROM rollup_state`).
+		Scan(&from); err != nil {
+		return false, err
+	}
+	to := target
+	if from != nil && from.Before(target) {
+		if t := from.AddDate(0, 0, j.cfg.DaysChunk); t.Before(target) {
+			to = t
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM check_rollup_days WHERE day >= $1::date AND day < $2::date`, *from, to); err != nil {
+			return false, err
+		}
+		if _, err := tx.Exec(ctx, insertDays(`c.hour >= $1 AND c.hour < $2`), *from, to); err != nil {
+			return false, err
+		}
+	}
+	// Only forward: with the clock set back, the days there are stay complete.
+	_, err = tx.Exec(ctx, `UPDATE rollup_state SET days_through = greatest(days_through, $1::date)`, to)
+	return to.Before(target), err
+}
+
+// insertDays adds up the hours c that where selects into check_rollup_days. The days must have been deleted first, and where must select all of their
+// hours.
+func insertDays(where string) string {
+	return `INSERT INTO check_rollup_days (monitor_id, day, in_maintenance, checks, successes, ms_sum, ms_count, ms_max,
+		dns_ms_sum, connect_ms_sum, tls_ms_sum, wait_ms_sum, phase_count)
+	SELECT c.monitor_id, (c.hour AT TIME ZONE 'UTC')::date, c.in_maintenance, sum(c.checks), sum(c.successes), sum(c.ms_sum), sum(c.ms_count), max(c.ms_max),
+		sum(c.dns_ms_sum), sum(c.connect_ms_sum), sum(c.tls_ms_sum), sum(c.wait_ms_sum), sum(c.phase_count)
+	FROM check_rollups c WHERE ` + where + ` GROUP BY 1, 2, 3`
 }
 
 // redoLate adds up again each monitor's hour, before done, that gained results with ids in (seen, maxID].
@@ -254,7 +308,7 @@ func (j *Job) backfill(ctx context.Context, tx pgx.Tx) (full bool, err error) {
 	return len(monitors) == j.cfg.BackfillBatch, rebuild(ctx, tx, monitors, hours)
 }
 
-// rebuild replaces each given monitor's hour of totals with a fresh one added up from its results.
+// rebuild replaces each given monitor's hour of totals with a fresh one added up from its results, and the totals of the complete days they are in.
 func rebuild(ctx context.Context, tx pgx.Tx, monitors []uuid.UUID, hours []time.Time) error {
 	if len(monitors) == 0 {
 		return nil
@@ -278,5 +332,16 @@ func rebuild(ctx context.Context, tx pgx.Tx, monitors []uuid.UUID, hours []time.
 		`(p.monitor_id, p.day) IN (SELECT monitor_id, (hour AT TIME ZONE 'UTC')::date FROM wanted)
 			AND (p.monitor_id, date_trunc('hour', t.checked_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') IN (SELECT * FROM wanted)`),
 		from, to.Add(time.Hour), monitors, hours)
+	if err != nil {
+		return err
+	}
+	// The complete days of those hours. A later day is added up when it is complete.
+	const days = `SELECT DISTINCT x.monitor_id, (x.hour AT TIME ZONE 'UTC')::date AS day FROM unnest($1::uuid[], $2::timestamptz[]) AS x (monitor_id, hour)
+		WHERE (x.hour AT TIME ZONE 'UTC')::date < (SELECT days_through FROM rollup_state)`
+	if _, err := tx.Exec(ctx, `DELETE FROM check_rollup_days d USING (`+days+`) x WHERE d.monitor_id = x.monitor_id AND d.day = x.day`, monitors, hours); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `WITH days AS MATERIALIZED (`+days+`) `+insertDays(`(c.monitor_id, c.hour) IN (
+		SELECT monitor_id, (day + h * interval '1 hour') AT TIME ZONE 'UTC' FROM days, generate_series(0, 23) h)`), monitors, hours)
 	return err
 }

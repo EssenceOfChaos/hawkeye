@@ -117,13 +117,13 @@ func BuildMonthly(ctx context.Context, db DB, orgID, monitorID uuid.UUID, month,
 		return Monthly{}, err
 	}
 
-	a, b, err := rollups.SpanFor(ctx, db, m.From, m.To)
+	parts, err := rollups.SpanFor(ctx, db, m.From, m.To, m.To)
 	if err != nil {
 		return Monthly{}, err
 	}
 	rows, err := db.Query(ctx, `SELECT date_trunc('day', t AT TIME ZONE 'UTC'), sum(checks), sum(checks) - sum(successes)
-		FROM (`+rollups.Source(`SELECT $1::uuid`, "$2", "$3", "$4", "$5")+`) u WHERE NOT in_maintenance
-		GROUP BY 1 ORDER BY 1`, monitorID, m.From, m.To, a, b)
+		FROM (`+rollups.Source(`SELECT $1::uuid`, "$2", "$3", 4)+`) u WHERE NOT in_maintenance
+		GROUP BY 1 ORDER BY 1`, append([]any{monitorID, m.From, m.To}, parts.Args()...)...)
 	if err != nil {
 		return Monthly{}, err
 	}

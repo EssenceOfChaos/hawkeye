@@ -45,7 +45,7 @@ only thing that can notice its own outage. Both probes answer GET and HEAD, so c
 | `hawkeye_retention_last_success_timestamp_seconds` | alert if older than ~3 × `RETENTION_INTERVAL`: retention is not completing and the database will grow |
 | `hawkeye_retention_deleted_rows_total{kind}`, `hawkeye_retention_runs_total{result}`, `hawkeye_retention_errors_total` | what is being removed; `skipped` means another worker held the lock (normal with several workers) |
 | `hawkeye_results_packed_total` | check results moved into packed days (see *Packed history*): a burst once a day, after midnight UTC. Flat for two days while monitors run means packing has stopped: the worker log says why, or the hourly totals are behind |
-| `hawkeye_rollup_lag_seconds` | how far the hourly result totals are behind: normally between 15 and 75 minutes. Over 3 hours (`HawkEyeRollupsBehind`) the job is failing or still building totals for existing history (see *Hourly totals (rollups)*) |
+| `hawkeye_rollup_lag_seconds` | how far the hourly result totals are behind: normally between 15 and 75 minutes. Over 3 hours (`HawkEyeRollupsBehind`) the job is failing or still building totals for existing history (see *Hourly and daily totals (rollups)*) |
 | `hawkeye_retention_last_duration_seconds` | a pass that takes much longer than usual may mean a backlog (e.g. a large downgrade) |
 
 | `hawkeye_billing_webhook_events_total{result}` | `received`, `duplicate`, `invalid_signature`, `processed`, `ignored`, `retry`, `failed`. A burst of `invalid_signature` = wrong `STRIPE_WEBHOOK_SECRET` (after rolling it?) or probing |
@@ -648,7 +648,7 @@ primary worker sends them every 30 seconds. The worker logs "OpenAI Ads server-s
 ### Database growing
 
 Check `hawkeye_retention_last_success_timestamp_seconds`, the worker log lines "retention pass complete / failed", and that
-`DISABLE_RETENTION` is not set on every worker. Table sizes: `SELECT pg_size_pretty(pg_total_relation_size('check_results'));` (and `check_results_packed`, `check_rollups`; the totals are about 1.5% of what the results would take as rows at 60-second checks and under 1% at 30-second ones). A first pass after a long gap deletes in
+`DISABLE_RETENTION` is not set on every worker. Table sizes: `SELECT pg_size_pretty(pg_total_relation_size('check_results'));` (and `check_results_packed`, `check_rollups`, `check_rollup_days`; the totals are about 1.5% of what the results would take as rows at 60-second checks and under 1% at 30-second ones). A first pass after a long gap deletes in
 batches of `RETENTION_BATCH` (default 5000) with 50 ms pauses, so it can take a while but does not block checks or the API. Run a pass by restarting a worker, or lower `RETENTION_INTERVAL` temporarily.
 
 ### Packed history
@@ -664,7 +664,7 @@ the worker does, and only packs days whose hourly totals are built, so it waits 
   results stay as rows, still readable, and are tried again every hour.
 - **Going back to a release before packing** hides results older than 3 days until the newer release runs again (`docs/deployment.md`, *Rollback*).
 
-### Hourly totals (rollups)
+### Hourly and daily totals (rollups)
 
 Uptime, status pages, the response-time chart (buckets of an hour or more), monthly reports and weekly summaries add up `check_rollups`, one row per
 monitor and UTC hour, instead of every result (`internal/rollups`). A job beside the scheduler adds up each hour 15 minutes after it ends and moves
@@ -680,6 +680,10 @@ monitor and UTC hour, instead of every result (`internal/rollups`). A job beside
 - **Rebuild everything** (after restoring results from a backup, or if totals are ever in doubt): `UPDATE rollup_state SET through = NULL, seen_id = NULL;`
   The job starts over from the oldest result, packed or not, and replaces each hour that still has results; readers read raw results until it is done. Hours
   whose results are gone (monitors checked more often than once a minute keep results for 30 days, totals for the plan's history) keep their totals.
+- **Daily totals** (`check_rollup_days`, migration `000093`): each UTC day of hourly totals added up again, a little after 01:15 UTC the next day,
+  for long ranges. `rollup_state.days_through` says up to when; readers use hours after it. The first deploy builds them from the hourly totals, 7 days
+  per transaction. Rebuilding everything (above) rebuilds them too. Only the days, without touching the hours:
+  `UPDATE rollup_state SET days_through = NULL, days_seen_id = NULL;` They also rebuild by themselves after running an older release that doesn't know them.
 - **Late results** (a heartbeat's missed deadlines recorded when the worker comes back) are found by id (`rollup_state.seen_id`) and their hour is
   added up again on the next step.
 - Errors: worker log "rollups failed", `hawkeye_worker_errors_total{stage="rollup"}`.
