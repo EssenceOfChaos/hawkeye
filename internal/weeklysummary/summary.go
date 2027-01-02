@@ -53,17 +53,17 @@ type Summary struct {
 // Build gathers an organization's week from check results, incidents, certificates and domains. now is when the email is sent (for "expires in").
 func Build(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, orgName string, from, to, now time.Time) (Summary, error) {
 	s := Summary{OrgName: orgName, From: from, To: to}
-	a, b, err := rollups.SpanFor(ctx, db, from, to)
+	parts, err := rollups.SpanFor(ctx, db, from, to, to)
 	if err != nil {
 		return s, err
 	}
 	rows, err := db.Query(ctx, `SELECT m.id, m.name, m.ssl_expires_at, COALESCE(u.checks, 0), COALESCE(u.successes, 0), u.avg
 		FROM monitors m
 		LEFT JOIN (SELECT monitor_id, sum(checks) AS checks, sum(successes) AS successes, (sum(ms_sum)::numeric / NULLIF(sum(ms_count), 0))::float8 AS avg
-			FROM (`+rollups.Source(`SELECT id FROM monitors WHERE organization_id = $1 AND deleted_at IS NULL`, "$2", "$3", "$4", "$5")+`) r
+			FROM (`+rollups.Source(`SELECT id FROM monitors WHERE organization_id = $1 AND deleted_at IS NULL`, "$2", "$3", 4)+`) r
 			WHERE NOT in_maintenance GROUP BY monitor_id) u ON u.monitor_id = m.id
 		WHERE m.organization_id = $1 AND m.deleted_at IS NULL
-		ORDER BY m.name, m.id`, orgID, from, to, a, b)
+		ORDER BY m.name, m.id`, append([]any{orgID, from, to}, parts.Args()...)...)
 	if err != nil {
 		return s, err
 	}

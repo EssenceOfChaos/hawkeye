@@ -75,27 +75,31 @@ func Percent(successful, total int) (pct *float64, insufficient bool) {
 }
 
 // source is the rollups.Source relation for a monitor, or for every live monitor of the organization, over r, and its arguments ($1 onward).
-// withRollups false reads raw results only (for charts whose buckets are shorter than an hour).
-func source(ctx context.Context, db DB, orgID uuid.UUID, monitorID *uuid.UUID, r Range, withRollups bool) (string, []any, error) {
-	a, b := r.From, r.From
-	if withRollups {
+// detail is the shortest time the reader tells apart: under an hour only raw results are read, and under a day no daily totals.
+func source(ctx context.Context, db DB, orgID uuid.UUID, monitorID *uuid.UUID, r Range, detail time.Duration) (string, []any, error) {
+	parts := rollups.Parts{A: r.From, DaysFrom: r.From, DaysTo: r.From, B: r.From}
+	if detail >= time.Hour {
+		daily := rollups.NoDays
+		if detail >= 24*time.Hour {
+			daily = r.To
+		}
 		var err error
-		if a, b, err = rollups.SpanFor(ctx, db, r.From, r.To); err != nil {
+		if parts, err = rollups.SpanFor(ctx, db, r.From, r.To, daily); err != nil {
 			return "", nil, err
 		}
 	}
 	monitors := `SELECT id FROM monitors WHERE organization_id = $1 AND deleted_at IS NULL`
-	args := []any{orgID, r.From, r.To, a, b}
+	args := append([]any{orgID, r.From, r.To}, parts.Args()...)
 	if monitorID != nil {
-		monitors = `SELECT id FROM monitors WHERE organization_id = $1 AND id = $6`
+		monitors = `SELECT id FROM monitors WHERE organization_id = $1 AND id = $8`
 		args = append(args, *monitorID)
 	}
-	return rollups.Source(monitors, "$2", "$3", "$4", "$5"), args, nil
+	return rollups.Source(monitors, "$2", "$3", 4), args, nil
 }
 
 // ComputeUptime aggregates check results in the range for a monitor, or for every live monitor of the organization.
 func ComputeUptime(ctx context.Context, db DB, orgID uuid.UUID, monitorID *uuid.UUID, r Range) (Uptime, error) {
-	src, args, err := source(ctx, db, orgID, monitorID, r, true)
+	src, args, err := source(ctx, db, orgID, monitorID, r, 24*time.Hour) // one sum, so whole days will do
 	if err != nil {
 		return Uptime{}, err
 	}
@@ -106,7 +110,7 @@ func ComputeUptime(ctx context.Context, db DB, orgID uuid.UUID, monitorID *uuid.
 	var msSum int64
 	err = db.QueryRow(ctx, `SELECT COALESCE(sum(checks), 0), COALESCE(sum(successes), 0), (sum(ms_sum)::numeric / NULLIF(sum(ms_count), 0))::float8,
 			COALESCE(sum(dns_ms_sum), 0)::bigint, COALESCE(sum(connect_ms_sum), 0)::bigint, COALESCE(sum(tls_ms_sum), 0)::bigint, COALESCE(sum(wait_ms_sum), 0)::bigint,
-			COALESCE(sum(phase_count), 0)::int, COALESCE(sum(ms_count), 0)::int, COALESCE(sum(ms_sum), 0)::bigint
+			COALESCE(sum(phase_count), 0)::bigint, COALESCE(sum(ms_count), 0)::bigint, COALESCE(sum(ms_sum), 0)::bigint
 		FROM (`+src+`) u WHERE NOT in_maintenance`, args...).
 		Scan(&u.TotalChecks, &u.SuccessfulChecks, &avg, &sums[0], &sums[1], &sums[2], &sums[3], &phased, &timed, &msSum)
 	if err != nil {
@@ -142,8 +146,9 @@ type Point struct {
 // checks are omitted so charts show gaps honestly.
 func Series(ctx context.Context, db DB, orgID uuid.UUID, monitorID *uuid.UUID, r Range) ([]Point, int, error) {
 	bucket := BucketSeconds(r.To.Sub(r.From))
-	// An hour's totals fit inside a bucket only when buckets are whole hours (they are epoch-aligned, like the hours).
-	src, args, err := source(ctx, db, orgID, monitorID, r, bucket%3600 == 0)
+	// Totals fit inside a bucket only when it is whole hours, or whole days (buckets are epoch-aligned, like the hours and UTC days). Every bucket
+	// of an hour or more is whole hours, and every one of a day or more whole days.
+	src, args, err := source(ctx, db, orgID, monitorID, r, time.Duration(bucket)*time.Second)
 	if err != nil {
 		return nil, 0, err
 	}

@@ -60,7 +60,7 @@ internal/waitlist      "Get notified" sign-ups for coming-soon features
 internal/imports       imports from other services (docs/plan-uptimerobot-import.md): the preview, its questions and gap counts, storage in `imports` (migration `000071`, credentials sealed for 24 hours) and applying through the monitor, destination, maintenance and status page services, once; `import_source`/`import_source_id` on those tables stop anything being made twice. `internal/imports/uptimerobot` and `internal/imports/checkly` each read an account with a key they don't keep and map it
 internal/retention     batched per-plan data retention + credential housekeeping (runs inside cmd/worker)
 internal/packed        check results older than 3 days packed by monitor, location and UTC day (check_results_packed, docs/plan-packed-history.md): the job that packs them, and packed.Rows, which readers use to read them as rows
-internal/rollups       hourly totals of check results (check_rollups, with a response-time histogram) built by a job beside the scheduler, and rollups.Source, which readers use to combine them with raw results
+internal/rollups       hourly totals of check results (check_rollups, with a response-time histogram) and daily totals of those (check_rollup_days), built by a job beside the scheduler, and rollups.Source, which readers use to combine them with raw results
 internal/baselines     what each monitor's response times usually are at each UTC hour (monitor_baselines), learned from the rollups' histograms by a job, for "slower than usual" alerts: with `monitors.slow_usual` on, `results.Store` uses the hour's limit as the slow-response threshold
 internal/slowshadow    shadow mode for those alerts until they are released: replays new results against the baselines and records the slowdowns that would have opened (slowdown_shadows), without alerting
 internal/billing       Stripe: provider interface (+ SDK implementation and fake), checkout/portal/cancel/resync, signed webhook intake, event processing
@@ -104,6 +104,10 @@ Readers of history (uptime, status pages, charts, monthly and weekly reports) do
 totals per monitor, and `rollups.Source` combines them with raw results for the partial hours at either end of a range and anything newer than
 `rollup_state.through`, so answers are the same as adding up raw results (an equivalence test checks every reader). Only the check history list and
 incidents read raw results. Why: `docs/plan-sub-minute-checks.md`.
+
+The same job adds up each complete UTC day of hourly totals in `check_rollup_days`. `rollups.SpanFor` splits a range into whole days, the hours around
+them and raw results; its `daily` argument says up to when the reader can use whole days (a chart with points of less than a day can't). Why and
+how: `docs/plan-daily-totals.md`.
 
 Raw results are in two tables. `check_results` has a row each for the last 3 days; older ones are packed in `check_results_packed`, a row per monitor,
 location and UTC day, in about a tenth of the space and with nothing left out. A query that may look back further than 3 days must read both

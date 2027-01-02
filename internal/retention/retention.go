@@ -66,8 +66,8 @@ func (c Config) withDefaults() Config {
 
 // Stats counts what one pass removed.
 type Stats struct {
-	CheckResults, PackedDays, Rollups, Incidents, Slowdowns, Monitors, Sessions, Tokens, BillingEvents, RateLimits, SentEmails, AuditEvents, Deploys, Excerpts, AIUsage, AIFeedback, ImportDetails, Imports int
-	Skipped                                                                                                                                                                                                 bool // another instance holds the lock
+	CheckResults, PackedDays, Rollups, RollupDays, Incidents, Slowdowns, Monitors, Sessions, Tokens, BillingEvents, RateLimits, SentEmails, AuditEvents, Deploys, Excerpts, AIUsage, AIFeedback, ImportDetails, Imports int
+	Skipped                                                                                                                                                                                                             bool // another instance holds the lock
 }
 
 type Job struct {
@@ -103,7 +103,7 @@ func (j *Job) Run(ctx context.Context) {
 			j.m.RetentionRuns.WithLabelValues("ok").Inc()
 			j.m.RetentionLastSuccess.SetToCurrentTime()
 			j.m.RetentionDuration.Set(time.Since(start).Seconds())
-			j.log.Info("retention pass complete", "check_results", st.CheckResults, "packed_days", st.PackedDays, "check_rollups", st.Rollups, "incidents", st.Incidents, "slowdowns", st.Slowdowns,
+			j.log.Info("retention pass complete", "check_results", st.CheckResults, "packed_days", st.PackedDays, "check_rollups", st.Rollups, "check_rollup_days", st.RollupDays, "incidents", st.Incidents, "slowdowns", st.Slowdowns,
 				"monitors", st.Monitors, "sessions", st.Sessions, "tokens", st.Tokens, "seconds", time.Since(start).Seconds())
 		}
 		return err
@@ -214,6 +214,11 @@ func (j *Job) RunOnce(ctx context.Context) (Stats, error) {
 				WHERE m.organization_id = $1 AND c.hour <= $2::timestamptz - interval '1 hour' LIMIT $3)`, id, cutoff)
 		st.Rollups += n
 		note(err)
+		n, err = j.batches(ctx, `DELETE FROM check_rollup_days WHERE ctid IN (
+				SELECT c.ctid FROM check_rollup_days c JOIN monitors m ON m.id = c.monitor_id
+				WHERE m.organization_id = $1 AND c.day < ($2::timestamptz AT TIME ZONE 'UTC')::date LIMIT $3)`, id, cutoff)
+		st.RollupDays += n
+		note(err)
 		n, err = j.batches(ctx, `DELETE FROM incidents WHERE id IN (
 				SELECT i.id FROM incidents i JOIN monitors m ON m.id = i.monitor_id
 				WHERE m.organization_id = $1 AND i.status = 'resolved' AND i.resolved_at < $2 LIMIT $3)`, id, cutoff)
@@ -254,6 +259,10 @@ func (j *Job) RunOnce(ctx context.Context) (Stats, error) {
 	n, err2 = j.batchesNoOrg(ctx, `DELETE FROM check_rollups WHERE ctid IN (
 			SELECT c.ctid FROM check_rollups c JOIN monitors m ON m.id = c.monitor_id WHERE m.deleted_at IS NOT NULL AND m.deleted_at < $1 LIMIT $2)`, purge)
 	st.Rollups += n
+	note(err2)
+	n, err2 = j.batchesNoOrg(ctx, `DELETE FROM check_rollup_days WHERE ctid IN (
+			SELECT c.ctid FROM check_rollup_days c JOIN monitors m ON m.id = c.monitor_id WHERE m.deleted_at IS NOT NULL AND m.deleted_at < $1 LIMIT $2)`, purge)
+	st.RollupDays += n
 	note(err2)
 	// Then the monitors, a few at a time: what still cascades (incidents, settings, tags) is small. The 5-minute limit is a backstop.
 	st.Monitors, err2 = j.batchesNoOrgLong(ctx, `DELETE FROM monitors WHERE id IN (
@@ -323,6 +332,7 @@ func (j *Job) RunOnce(ctx context.Context) (Stats, error) {
 	j.m.RetentionDeleted.WithLabelValues("check_results").Add(float64(st.CheckResults))
 	j.m.RetentionDeleted.WithLabelValues("check_results_packed").Add(float64(st.PackedDays))
 	j.m.RetentionDeleted.WithLabelValues("check_rollups").Add(float64(st.Rollups))
+	j.m.RetentionDeleted.WithLabelValues("check_rollup_days").Add(float64(st.RollupDays))
 	j.m.RetentionDeleted.WithLabelValues("incidents").Add(float64(st.Incidents))
 	j.m.RetentionDeleted.WithLabelValues("slowdowns").Add(float64(st.Slowdowns))
 	j.m.RetentionDeleted.WithLabelValues("monitors").Add(float64(st.Monitors))

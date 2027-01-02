@@ -554,7 +554,7 @@ func (o *readOpts) run(ctx context.Context, dsn string) error {
 				break
 			}
 		}
-		if _, err := pool.Exec(ctx, `VACUUM ANALYZE check_rollups`); err != nil {
+		if _, err := pool.Exec(ctx, `VACUUM ANALYZE check_rollups, check_rollup_days`); err != nil {
 			return err
 		}
 		var rows, bytes int64

@@ -254,19 +254,19 @@ func ReportMonthsFor(now time.Time, retentionDays int) []string {
 	return out
 }
 
-// uptime fills each monitor's daily bars, uptime per period and 30-day average time, from the hourly totals and the raw results after them.
+// uptime fills each monitor's daily bars, uptime per period and 30-day average time, from the daily and hourly totals and the raw results after them.
 func (s *Service) uptime(ctx context.Context, v *View, ids []uuid.UUID, index map[uuid.UUID]int, now time.Time) error {
 	today := time.Date(now.UTC().Year(), now.UTC().Month(), now.UTC().Day(), 0, 0, 0, 0, time.UTC)
 	from := today.AddDate(0, 0, -(v.HistoryDays - 1))
 	until := now.Add(time.Hour)
-	a, b, err := rollups.SpanFor(ctx, s.pool, from, until)
+	parts, err := rollups.SpanFor(ctx, s.pool, from, until, until)
 	if err != nil {
 		return err
 	}
 	type tally struct{ total, ok int }
 	byDay := map[uuid.UUID]map[string]tally{}
 	rows, err := s.pool.Query(ctx, `SELECT monitor_id, to_char(t AT TIME ZONE 'UTC', 'YYYY-MM-DD'), sum(checks), sum(successes)
-		FROM (`+rollups.Source(`SELECT unnest($1::uuid[])`, "$2", "$3", "$4", "$5")+`) u WHERE NOT in_maintenance GROUP BY 1, 2`, ids, from, until, a, b)
+		FROM (`+rollups.Source(`SELECT unnest($1::uuid[])`, "$2", "$3", 4)+`) u WHERE NOT in_maintenance GROUP BY 1, 2`, append([]any{ids, from, until}, parts.Args()...)...)
 	if err != nil {
 		return err
 	}
@@ -302,14 +302,20 @@ func (s *Service) uptime(ctx context.Context, v *View, ids []uuid.UUID, index ma
 		key  string
 		days int
 	}{{"24h", 1}, {"7d", 7}, {"30d", 30}, {"90d", 90}}
+	// The shorter periods start in the middle of a day, so only days before the longest of them may be read whole.
+	start := now.Add(-time.Duration(v.HistoryDays) * 24 * time.Hour)
+	parts, err = rollups.SpanFor(ctx, s.pool, start, until, now.Add(-30*24*time.Hour))
+	if err != nil {
+		return err
+	}
 	pr, err := s.pool.Query(ctx, `SELECT monitor_id,
-			sum(checks) FILTER (WHERE t >= $6::timestamptz - interval '1 day'), sum(successes) FILTER (WHERE t >= $6::timestamptz - interval '1 day'),
-			sum(checks) FILTER (WHERE t >= $6::timestamptz - interval '7 days'), sum(successes) FILTER (WHERE t >= $6::timestamptz - interval '7 days'),
-			sum(checks) FILTER (WHERE t >= $6::timestamptz - interval '30 days'), sum(successes) FILTER (WHERE t >= $6::timestamptz - interval '30 days'),
+			sum(checks) FILTER (WHERE t >= $8::timestamptz - interval '1 day'), sum(successes) FILTER (WHERE t >= $8::timestamptz - interval '1 day'),
+			sum(checks) FILTER (WHERE t >= $8::timestamptz - interval '7 days'), sum(successes) FILTER (WHERE t >= $8::timestamptz - interval '7 days'),
+			sum(checks) FILTER (WHERE t >= $8::timestamptz - interval '30 days'), sum(successes) FILTER (WHERE t >= $8::timestamptz - interval '30 days'),
 			sum(checks), sum(successes),
-			sum(ms_sum) FILTER (WHERE t >= $6::timestamptz - interval '30 days'), sum(ms_count) FILTER (WHERE t >= $6::timestamptz - interval '30 days')
-		FROM (`+rollups.Source(`SELECT unnest($1::uuid[])`, "$2", "$3", "$4", "$5")+`) u WHERE NOT in_maintenance GROUP BY 1`,
-		ids, now.Add(-time.Duration(v.HistoryDays)*24*time.Hour), until, a, b, now)
+			sum(ms_sum) FILTER (WHERE t >= $8::timestamptz - interval '30 days'), sum(ms_count) FILTER (WHERE t >= $8::timestamptz - interval '30 days')
+		FROM (`+rollups.Source(`SELECT unnest($1::uuid[])`, "$2", "$3", 4)+`) u WHERE NOT in_maintenance GROUP BY 1`,
+		append(append([]any{ids, start, until}, parts.Args()...), now)...)
 	if err != nil {
 		return err
 	}

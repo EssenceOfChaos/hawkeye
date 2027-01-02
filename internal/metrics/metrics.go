@@ -47,7 +47,7 @@ type Metrics struct {
 	AIAnalysisLatency    prometheus.Histogram
 	LifecycleEmails      *prometheus.CounterVec // kind=no_monitor_*|weekly_summary, result=sent|refused|failed
 	MonthlyReportEmails  *prometheus.CounterVec // result=sent|refused|failed
-	RetentionDeleted     *prometheus.CounterVec // kind=check_results|check_results_packed|check_rollups|incidents|monitors|sessions|tokens|deploys|…
+	RetentionDeleted     *prometheus.CounterVec // kind=check_results|check_results_packed|check_rollups|check_rollup_days|incidents|monitors|sessions|tokens|deploys|…
 	RetentionRuns        *prometheus.CounterVec // result=ok|error|skipped
 	RetentionErrors      prometheus.Counter
 	RetentionLastSuccess prometheus.Gauge

@@ -53,6 +53,8 @@ Read with the root `CLAUDE.md`.
   fired.
 - `check_results` only has the last 3 days; older results are packed by day. A query that may look back further, a streak of a once-a-day
   monitor included, reads both with `packed.Rows` (`docs/plan-packed-history.md`).
+- Cast a sum of check counts to `bigint`, never `int`: a full Enterprise account passes 2.1 billion checks in under two years, and the uptime query
+  failed with "integer out of range" when measured at that size.
 - Prove an optimization gives the same answers with an equivalence test before switching readers to it (as the rollups did).
 - Time a query before and after a change on new connections: PostgreSQL may switch to a slower reusable plan after five runs on one, which once made a
   status page look twice as slow for no reason (`cmd/loadtest read` resets its pool).
