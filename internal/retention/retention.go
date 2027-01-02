@@ -3,7 +3,8 @@
 //
 // Policy:
 //   - check results older than the plan's history window are deleted, and so are their hourly totals (internal/rollups); monitors checked more
-//     often than once a minute keep their individual results for 30 days (rollups.RawRetention) and their totals for the whole window;
+//     often than once a minute keep their individual results for 30 days (rollups.RawRetention) and their totals for the whole window; results already packed by day
+//     (internal/packed) go when their whole UTC day is past the window;
 //   - resolved incidents and slowdowns older than the window are deleted (with their delivery records and failure snapshots);
 //   - a failure snapshot's body excerpt is cleared 30 days after its incident resolved, whatever the plan (the rest of the snapshot stays);
 //   - open incidents, open slowdowns and live monitors are NEVER deleted, whatever the plan (a downgrade does not delete monitors);
@@ -65,8 +66,8 @@ func (c Config) withDefaults() Config {
 
 // Stats counts what one pass removed.
 type Stats struct {
-	CheckResults, Rollups, Incidents, Slowdowns, Monitors, Sessions, Tokens, BillingEvents, RateLimits, SentEmails, AuditEvents, Deploys, Excerpts, AIUsage, AIFeedback, ImportDetails, Imports int
-	Skipped                                                                                                                                                                                     bool // another instance holds the lock
+	CheckResults, PackedDays, Rollups, Incidents, Slowdowns, Monitors, Sessions, Tokens, BillingEvents, RateLimits, SentEmails, AuditEvents, Deploys, Excerpts, AIUsage, AIFeedback, ImportDetails, Imports int
+	Skipped                                                                                                                                                                                                 bool // another instance holds the lock
 }
 
 type Job struct {
@@ -102,7 +103,7 @@ func (j *Job) Run(ctx context.Context) {
 			j.m.RetentionRuns.WithLabelValues("ok").Inc()
 			j.m.RetentionLastSuccess.SetToCurrentTime()
 			j.m.RetentionDuration.Set(time.Since(start).Seconds())
-			j.log.Info("retention pass complete", "check_results", st.CheckResults, "check_rollups", st.Rollups, "incidents", st.Incidents, "slowdowns", st.Slowdowns,
+			j.log.Info("retention pass complete", "check_results", st.CheckResults, "packed_days", st.PackedDays, "check_rollups", st.Rollups, "incidents", st.Incidents, "slowdowns", st.Slowdowns,
 				"monitors", st.Monitors, "sessions", st.Sessions, "tokens", st.Tokens, "seconds", time.Since(start).Seconds())
 		}
 		return err
@@ -169,6 +170,11 @@ func (j *Job) RunOnce(ctx context.Context) (Stats, error) {
 				WHERE m.organization_id = $1 AND r.checked_at < $2 LIMIT $3)`, id, cutoff)
 		st.CheckResults += n
 		note(err)
+		// Packed results (internal/packed) go a whole day at a time, once the day is past the cutoff. Readers never look before the cutoff, so the
+		// part of a day before it is not shown while it waits.
+		n, err = j.batches(ctx, packedDays("true"), id, cutoff)
+		st.PackedDays += n
+		note(err)
 		// Monitors checked more often than once a minute keep individual results for rollups.RawRetention, in whole hours, and never past the
 		// hours the totals already cover: deleting a result the totals don't include yet would lose it from uptime and status pages.
 		if raw := j.now().UTC().Add(-rollups.RawRetention).Truncate(time.Hour); raw.After(cutoff) {
@@ -182,6 +188,9 @@ func (j *Job) RunOnce(ctx context.Context) (Stats, error) {
 						SELECT r.id FROM check_results r JOIN monitors m ON m.id = r.monitor_id
 						WHERE m.organization_id = $1 AND m.check_interval_seconds < `+fmt.Sprint(rollups.SubMinute)+` AND r.checked_at < $2 LIMIT $3)`, id, raw)
 				st.CheckResults += n
+				note(err)
+				n, err = j.batches(ctx, packedDays(`m.check_interval_seconds < `+fmt.Sprint(rollups.SubMinute)), id, raw)
+				st.PackedDays += n
 				note(err)
 			}
 		}
@@ -223,6 +232,10 @@ func (j *Job) RunOnce(ctx context.Context) (Stats, error) {
 	n, err2 := j.batchesNoOrg(ctx, `DELETE FROM check_results WHERE id IN (
 			SELECT r.id FROM check_results r JOIN monitors m ON m.id = r.monitor_id WHERE m.deleted_at IS NOT NULL AND m.deleted_at < $1 LIMIT $2)`, purge)
 	st.CheckResults += n
+	note(err2)
+	n, err2 = j.batchesNoOrg(ctx, `DELETE FROM check_results_packed WHERE ctid IN (
+			SELECT p.ctid FROM check_results_packed p JOIN monitors m ON m.id = p.monitor_id WHERE m.deleted_at IS NOT NULL AND m.deleted_at < $1 LIMIT $2)`, purge)
+	st.PackedDays += n
 	note(err2)
 	n, err2 = j.batchesNoOrg(ctx, `DELETE FROM check_rollups WHERE ctid IN (
 			SELECT c.ctid FROM check_rollups c JOIN monitors m ON m.id = c.monitor_id WHERE m.deleted_at IS NOT NULL AND m.deleted_at < $1 LIMIT $2)`, purge)
@@ -294,6 +307,7 @@ func (j *Job) RunOnce(ctx context.Context) (Stats, error) {
 	note(err2)
 
 	j.m.RetentionDeleted.WithLabelValues("check_results").Add(float64(st.CheckResults))
+	j.m.RetentionDeleted.WithLabelValues("check_results_packed").Add(float64(st.PackedDays))
 	j.m.RetentionDeleted.WithLabelValues("check_rollups").Add(float64(st.Rollups))
 	j.m.RetentionDeleted.WithLabelValues("incidents").Add(float64(st.Incidents))
 	j.m.RetentionDeleted.WithLabelValues("slowdowns").Add(float64(st.Slowdowns))
@@ -310,6 +324,14 @@ func (j *Job) RunOnce(ctx context.Context) (Stats, error) {
 	j.m.RetentionDeleted.WithLabelValues("import_details").Add(float64(st.ImportDetails))
 	j.m.RetentionDeleted.WithLabelValues("imports").Add(float64(st.Imports))
 	return st, firstErr
+}
+
+// packedDays is a DELETE for batches: an organization's packed days (internal/packed) that ended by the cutoff, for the monitors m that which
+// selects. Packed days have no id, so rows are picked by ctid.
+func packedDays(which string) string {
+	return `DELETE FROM check_results_packed WHERE ctid IN (
+		SELECT p.ctid FROM check_results_packed p JOIN monitors m ON m.id = p.monitor_id
+		WHERE m.organization_id = $1 AND ` + which + ` AND p.day < ($2::timestamptz AT TIME ZONE 'UTC')::date LIMIT $3)`
 }
 
 // batches runs a parameterized DELETE ($1 organization, $2 cutoff, $3 limit) until fewer than Batch rows go.

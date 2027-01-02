@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hawkeye/internal/metrics"
+	"hawkeye/internal/packed"
 	"hawkeye/internal/plans"
 	"hawkeye/internal/reports"
 	"hawkeye/internal/retention"
@@ -213,6 +214,120 @@ func TestEveryReaderGivesTheSameAnswerWithRollups(t *testing.T) {
 		t.Fatal(err)
 	}
 	compare(t, raw, f.answers(t))
+}
+
+// pages is the check history list, read a page at a time over whole and partial days, and what it says the total is.
+func (f fixture) pages(t *testing.T) map[string]any {
+	t.Helper()
+	out := map[string]any{}
+	for _, span := range []time.Duration{3 * time.Hour, 5*24*time.Hour + 13*time.Minute, 39*24*time.Hour + 41*time.Minute} {
+		r := reports.Range{From: f.now.Add(-17*time.Minute - span), To: f.now.Add(-17 * time.Minute), RetentionDays: 365}
+		_, total, err := reports.Results(t.Context(), f.pool, f.org, f.monitors[0], r, 1, 0)
+		if err != nil || total == 0 {
+			t.Fatalf("total %d, %v", total, err)
+		}
+		for i, page := range [][2]int{{50, 0}, {100, total / 20}, {200, total / 10}, {100, total / 2}, {200, total - 90}, {50, total + 10}} {
+			list, n, err := reports.Results(t.Context(), f.pool, f.org, f.monitors[0], r, page[0], max(0, page[1]))
+			if err != nil {
+				t.Fatal(err)
+			}
+			out[fmt.Sprintf("%v, page %d", span, i)] = []any{n, list}
+		}
+	}
+	return out
+}
+
+// Packing old results (internal/packed) changes no answer: not uptime, charts, status pages, reports or the history list, for any range and with a
+// stats reset in the middle of a packed hour. Totals can still be rebuilt from packed days, and a result recorded late for one still counts.
+func TestEveryReaderGivesTheSameAnswerOncePacked(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	job := rollups.NewJob(f.pool, rollups.JobConfig{Now: func() time.Time { return f.now }}, metrics.New(), quiet)
+	catchUp(t, job)
+	everything := func() map[string]any {
+		out := f.answers(t)
+		for k, v := range f.pages(t) {
+			out["history "+k] = v
+		}
+		return out
+	}
+	reset := func(at any) {
+		t.Helper()
+		if _, err := f.pool.Exec(ctx, `UPDATE monitors SET stats_since = $2 WHERE id = $1`, f.monitors[0], at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mid := f.now.Add(-10 * 24 * time.Hour).Truncate(time.Hour).Add(23*time.Minute + 17*time.Microsecond)
+	before := everything()
+	reset(mid)
+	beforeReset := everything()
+	reset(nil)
+	hists, _ := gotHists(t, f.pool)
+
+	pack := func() int {
+		t.Helper()
+		n, err := packed.NewJob(f.pool, packed.Config{Pause: time.Nanosecond, Now: func() time.Time { return f.now }}, metrics.New(), quiet).RunOnce(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := pack(); n < 10000 {
+		t.Fatalf("only %d results packed", n)
+	}
+	compare(t, before, everything())
+	reset(mid)
+	compare(t, beforeReset, everything())
+	reset(nil)
+	if t.Failed() {
+		return
+	}
+
+	// Without totals, every reader adds up the packed results themselves, and the job can build the totals again from them.
+	if _, err := f.pool.Exec(ctx, `UPDATE rollup_state SET through = NULL, seen_id = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	compare(t, before, everything())
+	if _, err := f.pool.Exec(ctx, `DELETE FROM check_rollups`); err != nil {
+		t.Fatal(err)
+	}
+	catchUp(t, job)
+	compare(t, before, everything())
+	if got, _ := gotHists(t, f.pool); !reflect.DeepEqual(got, hists) {
+		t.Errorf("rebuilt histograms differ: %d hours, had %d", len(got), len(hists))
+	}
+	if t.Failed() {
+		return
+	}
+
+	// A late result for a packed day is added to its hour's totals without losing the rest, before and after it is packed too.
+	late := f.now.Add(-6 * 24 * time.Hour).Truncate(time.Hour).Add(7 * time.Minute)
+	r := reports.Range{From: late.Truncate(time.Hour), To: late.Truncate(time.Hour).Add(time.Hour), RetentionDays: 365}
+	hour := func() int {
+		t.Helper()
+		u, err := reports.ComputeUptime(ctx, f.pool, f.org, &f.monitors[0], r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u.TotalChecks
+	}
+	had := hour()
+	if _, err := f.pool.Exec(ctx, `INSERT INTO check_results (monitor_id, checked_at, finished_at, success, error_category) VALUES ($1, $2, $2, false, 'missed_ping')`,
+		f.monitors[0], late); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := job.Step(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := hour(); got != had+1 || had == 0 {
+		t.Fatalf("the late result's hour has %d checks, want %d", got, had+1)
+	}
+	if n := pack(); n != 1 {
+		t.Fatalf("%d packed, want the late one", n)
+	}
+	if got := hour(); got != had+1 {
+		t.Fatalf("once packed, %d checks, want %d", got, had+1)
+	}
 }
 
 // Immediate re-checks decide a monitor's health but count in no uptime or response time, raw or added up: every reader's answer is the same

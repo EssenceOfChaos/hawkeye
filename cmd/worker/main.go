@@ -42,6 +42,7 @@ import (
 	"hawkeye/internal/notifications"
 	"hawkeye/internal/oauth"
 	"hawkeye/internal/otlpexport"
+	"hawkeye/internal/packed"
 	"hawkeye/internal/plans"
 	"hawkeye/internal/privatelocations"
 	"hawkeye/internal/results"
@@ -168,6 +169,9 @@ func run() error {
 		}
 	}
 	if cfg.RunRetention {
+		// Results older than a few days, packed by day to take about a tenth of the space.
+		pack := packed.NewJob(pool, packed.Config{}, m, log).WithReporter(reporter)
+		spawn(func() { pack.Run(ctx) })
 		job := retention.New(pool, retention.Config{Interval: cfg.RetentionInterval, Batch: cfg.RetentionBatch, Pause: 50 * time.Millisecond}, m, log).WithReporter(reporter)
 		spawn(func() { job.Run(ctx) })
 	}

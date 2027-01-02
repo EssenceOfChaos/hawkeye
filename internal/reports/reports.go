@@ -3,11 +3,14 @@ package reports
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"hawkeye/internal/checks"
+	"hawkeye/internal/packed"
 	"hawkeye/internal/plans"
 	"hawkeye/internal/rollups"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -69,20 +72,6 @@ func Percent(successful, total int) (pct *float64, insufficient bool) {
 	}
 	p := math.Floor(float64(successful)/float64(total)*100*1000) / 1000
 	return &p, false
-}
-
-// scope restricts queries to an organization's live monitors, optionally to one monitor.
-func scope(orgID uuid.UUID, monitorID *uuid.UUID, r Range) (string, []any) {
-	// A monitor's stats reset (monitors.stats_since) starts its history, as it does in rollups.Source.
-	where := `m.organization_id = $1 AND r.checked_at >= $2 AND r.checked_at < $3 AND (m.stats_since IS NULL OR r.checked_at >= m.stats_since)`
-	args := []any{orgID, r.From, r.To}
-	if monitorID != nil {
-		args = append(args, *monitorID)
-		where += fmt.Sprintf(" AND r.monitor_id = $%d", len(args))
-	} else {
-		where += " AND m.deleted_at IS NULL"
-	}
-	return where, args
 }
 
 // source is the rollups.Source relation for a monitor, or for every live monitor of the organization, over r, and its arguments ($1 onward).
@@ -201,30 +190,73 @@ type Result struct {
 	TraceURL *string `json:"trace_url"`
 }
 
-// Results returns one page of a monitor's check history (newest first) and the total in the range.
+// resultColumns are the columns of the history list, besides monitor_id, region and checked_at.
+var resultColumns = []packed.Column{packed.ID, packed.Success, packed.HTTPStatusCode, packed.ResponseTimeMs, packed.ErrorCategory, packed.ErrorSummary,
+	packed.InMaintenance, packed.Steps, packed.TraceID, packed.Recheck, packed.DNSMs, packed.ConnectMs, packed.TLSMs, packed.WaitMs, packed.Redirects}
+
+// Results returns one page of a monitor's check history (newest first) and the total in the range. Results older than a few days are read from
+// their packed days (internal/packed), so the page's days are found first and only those are unpacked.
 func Results(ctx context.Context, db DB, orgID, monitorID uuid.UUID, r Range, limit, offset int) ([]Result, int, error) {
-	where, args := scope(orgID, &monitorID, r)
-	var total int
-	if err := db.QueryRow(ctx, `SELECT count(*) FROM check_results r JOIN monitors m ON m.id = r.monitor_id WHERE `+where, args...).Scan(&total); err != nil {
+	out := []Result{}
+	// A monitor's stats reset (monitors.stats_since) starts its history, as it does in rollups.Source.
+	var traceURL string
+	var from time.Time
+	err := db.QueryRow(ctx, `SELECT COALESCE(trace_url, ''), greatest($3::timestamptz, stats_since) FROM monitors WHERE id = $1 AND organization_id = $2`,
+		monitorID, orgID, r.From).Scan(&traceURL, &from)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return out, 0, nil
+	}
+	if err != nil {
 		return nil, 0, err
 	}
-	args = append(args, limit, offset)
-	rows, err := db.Query(ctx, fmt.Sprintf(`SELECT r.id, r.checked_at, r.success, r.http_status_code, r.response_time_ms, r.error_category, r.error_summary, r.in_maintenance, r.region, r.steps, r.trace_id, r.recheck,
-		COALESCE(m.trace_url, ''), r.dns_ms, r.connect_ms, r.tls_ms, r.wait_ms, r.redirects
-		FROM check_results r JOIN monitors m ON m.id = r.monitor_id WHERE %s
-		ORDER BY r.checked_at DESC, r.id DESC LIMIT $%d OFFSET $%d`, where, len(args)-1, len(args)), args...)
+	days, err := resultDays(ctx, db, monitorID, from, r.To)
+	if err != nil {
+		return nil, 0, err
+	}
+	// The days the page falls on, and how many results of the newest of them come before it.
+	var total int
+	var first, last *resultDay
+	skip := offset
+	for i := range days {
+		if d := &days[i]; total+d.n > offset && total < offset+limit {
+			if first == nil {
+				first, skip = d, offset-total
+			}
+			last = d
+		}
+		total += days[i].n
+	}
+	if first == nil {
+		return out, total, nil
+	}
+	lo, hi := last.day, first.day.Add(24*time.Hour)
+	if lo.Before(from) {
+		lo = from
+	}
+	if hi.After(r.To) {
+		hi = r.To
+	}
+	names := make([]string, len(resultColumns))
+	for i, c := range resultColumns {
+		names[i] = string(c)
+	}
+	cols := "region, checked_at, " + strings.Join(names, ", ")
+	const newest = ` ORDER BY checked_at DESC, id DESC LIMIT $4::int + $5::int`
+	rows, err := db.Query(ctx, `SELECT `+cols+` FROM (
+			(SELECT `+cols+` FROM check_results WHERE monitor_id = $1 AND checked_at >= $2 AND checked_at < $3`+newest+`)
+			UNION ALL
+			(SELECT `+cols+` FROM (`+packed.Rows("check_results_packed p", "p.monitor_id = $1", "$2", "$3", resultColumns...)+`) older`+newest+`)) u
+		ORDER BY checked_at DESC, id DESC LIMIT $4::int OFFSET $5::int`, monitorID, lo, hi, limit, skip)
 	if err != nil {
 		return nil, 0, err
 	}
 	defer rows.Close()
-	out := []Result{}
 	for rows.Next() {
 		var x Result
 		var code *int16
 		var tm [5]*int
-		var traceURL string
-		if err := rows.Scan(&x.ID, &x.CheckedAt, &x.Success, &code, &x.ResponseTimeMs, &x.ErrorCategory, &x.ErrorSummary, &x.InMaintenance, &x.Region, &x.Steps, &x.TraceID, &x.Recheck,
-			&traceURL, &tm[0], &tm[1], &tm[2], &tm[3], &tm[4]); err != nil {
+		if err := rows.Scan(&x.Region, &x.CheckedAt, &x.ID, &x.Success, &code, &x.ResponseTimeMs, &x.ErrorCategory, &x.ErrorSummary, &x.InMaintenance, &x.Steps, &x.TraceID, &x.Recheck,
+			&tm[0], &tm[1], &tm[2], &tm[3], &tm[4]); err != nil {
 			return nil, 0, err
 		}
 		if x.TraceID != nil {
@@ -242,6 +274,32 @@ func Results(ctx context.Context, db DB, orgID, monitorID uuid.UUID, r Range, li
 		out = append(out, x)
 	}
 	return out, total, rows.Err()
+}
+
+// resultDay is how many of a monitor's results were checked on a UTC day.
+type resultDay struct {
+	day time.Time
+	n   int
+}
+
+// resultDays counts a monitor's results in [from, to) by UTC day, newest first. A packed day inside the range knows its number; only one the range
+// starts or ends in is unpacked to count.
+func resultDays(ctx context.Context, db DB, monitorID uuid.UUID, from, to time.Time) ([]resultDay, error) {
+	const inside = `(p.day::timestamp AT TIME ZONE 'UTC' >= $2::timestamptz AND (p.day + 1)::timestamp AT TIME ZONE 'UTC' <= $3::timestamptz)`
+	rows, err := db.Query(ctx, `SELECT day::timestamp AT TIME ZONE 'UTC', sum(n)::int FROM (
+			SELECT (checked_at AT TIME ZONE 'UTC')::date AS day, count(*) AS n FROM check_results
+				WHERE monitor_id = $1 AND checked_at >= $2 AND checked_at < $3 GROUP BY 1
+			UNION ALL SELECT p.day, p.n FROM check_results_packed p WHERE p.monitor_id = $1 AND `+inside+`
+			UNION ALL SELECT (checked_at AT TIME ZONE 'UTC')::date, count(*) FROM (`+
+		packed.Rows("check_results_packed p", "p.monitor_id = $1 AND NOT "+inside, "$2", "$3")+`) edges GROUP BY 1) days
+		GROUP BY 1 ORDER BY 1 DESC`, monitorID, from, to)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (d resultDay, err error) {
+		err = row.Scan(&d.day, &d.n)
+		return d, err
+	})
 }
 
 // MonitorCounts summarizes current monitor states.

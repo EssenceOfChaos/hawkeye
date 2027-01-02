@@ -36,7 +36,7 @@ dispatcher every 2 seconds).
 Until 2026-12-24, 30-second checks were almost never re-checked (a 15-second delay rarely fit before their next check), so they took 30 to 60 s, no
 faster on average than 1-minute checks. They now get a 10-second re-check (`docs/plan-immediate-recheck.md`). That narrows what 15 seconds
 adds: without a re-check of its own, a 15-second monitor is confirmed only 2.5 s sooner on average than a 30-second one, and 10 s sooner at
-worst. Open question 3 decides whether 15-second monitors get a 5-second re-check.
+worst. That is why 15-second monitors get a 5-second re-check (open question 3, decided 2027-01-01).
 
 ### Measured time to alert
 
@@ -117,8 +117,8 @@ What it says:
    in the form lowers the timeout to 7 and says so; the API refuses a 15-second interval with a longer timeout it was sent, as it does today for
    30 seconds and a timeout over 15.
 3. **Confirmation.** A 15-second monitor is re-checked 5 seconds after its first failure: `results.recheckDelay` is a third of the interval,
-   never below 5 seconds (it was 10 until 2027-01-01, which doesn't fit before a 15-second monitor's next check). When the check timed out, its
-   next scheduled check comes about as soon and confirms instead. Open question 3 is whether to keep this.
+   never below 5 seconds (it was 10 until 2027-01-01, which doesn't fit before a 15-second monitor's next check; open question 3, decided). When the check timed out, its
+   next scheduled check comes about as soon and confirms instead.
 4. **TCP's shared results.** A worker reuses a connection result for the same `IP:port` for 10 seconds (`checks.TCPConfig.ShareWindow`). A
    15-second TCP check could get a result 10 seconds old, which would cost most of the speed it was bought for. A check will accept a shared
    result no older than a third of its interval (5 seconds at 15), with the window as the upper limit.
@@ -245,9 +245,9 @@ intervals beyond the pricing cards), emails and alert wording, legal pages beyon
 1. ~~How many 15-second monitors does Enterprise include?~~ Decided 2027-01-01: no separate number; they count toward the account's checks a minute.
 2. **Raw history for 15-second monitors.** Keep 30 days like 30-second monitors (about 41 MB per monitor and location), or 7 days (about 9.5 MB),
    with hourly totals for the plan's whole history either way. Proposal: 30 days, until disk use says otherwise.
-3. **A 5-second re-check for 15-second monitors.** Measured (*Measured time to alert*): without it, 15-second alerts went out 27.6 s after an
+3. ~~A 5-second re-check for 15-second monitors?~~ Decided 2027-01-01: yes. Measured (*Measured time to alert*): without it, 15-second alerts went out 27.6 s after an
    outage began on average, against 29.3 s for Agency's 30-second checks; with it, 14.9 s, and 22.9 s at worst against 49.9. The cost: 88% of
-   20-second outages and 12% of 8-second ones alert, against 26% and none at 30 seconds. Built as proposed, for the owner to confirm before launch: the delay
+   20-second outages and 12% of 8-second ones alert, against 26% and none at 30 seconds. Built that way: the delay
    follows the interval (a third of it, so 5 s at 15; 30-second monitors keep 10 s), since speed is what a customer buys 15 seconds for.
    The form says that 15-second monitors alert on outages as short as 20 seconds, and customers who want fewer can choose 30 seconds or
    raise the failure threshold.

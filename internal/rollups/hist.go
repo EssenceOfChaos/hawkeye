@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"hawkeye/internal/packed"
 )
 
 // HistBuckets is the number of buckets in an hourly rollup's response-time histogram (check_rollups.ms_hist), which response-time baselines read
@@ -36,10 +38,15 @@ var edgesSQL = func() string {
 	return "'{" + strings.Join(s, ",") + "}'::integer[]"
 }()
 
-// histSourceSQL is check_results with each successful result's histogram bucket (ms_bucket, NULL for failed results and those without a
-// response time). PostgreSQL folds the subquery into the outer query, so the outer WHERE still uses check_results' indexes.
-var histSourceSQL = `(SELECT *, CASE WHEN success AND response_time_ms IS NOT NULL THEN width_bucket(response_time_ms, ` + edgesSQL +
-	`) END AS ms_bucket FROM check_results)`
+// histSource is the results checked in [$1, $2), from both tables (see insertTotals for recent and older), with each successful result's histogram
+// bucket (ms_bucket, NULL for failed results and those without a response time).
+func histSource(recent, older string) string {
+	return `(SELECT *, CASE WHEN success AND response_time_ms IS NOT NULL THEN width_bucket(response_time_ms, ` + edgesSQL + `) END AS ms_bucket FROM (
+		SELECT r.monitor_id, r.region, r.checked_at, r.success, r.in_maintenance, r.recheck, r.response_time_ms, r.dns_ms, r.connect_ms, r.tls_ms, r.wait_ms
+		FROM check_results r WHERE r.checked_at >= $1 AND r.checked_at < $2 AND ` + recent + `
+		UNION ALL ` + packed.Rows("check_results_packed p", older, "$1", "$2", packed.Success, packed.InMaintenance, packed.Recheck, packed.ResponseTimeMs,
+		packed.DNSMs, packed.ConnectMs, packed.TLSMs, packed.WaitMs) + `) results)`
+}
 
 // histSQL adds up the ms_bucket values of a group (alias r) into an ms_hist array: one count for each bucket, in order. The counts add up to the
 // group's ms_count.

@@ -221,6 +221,9 @@ Migrations are **forward-only**. Make every schema change _expand/contract_: rel
 - **Application only** (no migration in the release, or the migration was additive): re-deploy the previous image tag/commit and `up -d`. Old code runs fine against an expanded schema.
 - **Bad migration/data damage**: stop `api` and `worker`, restore the pre-upgrade backup into a fresh database (`docs/backup-restore.md`), point `DATABASE_URL` at it, deploy the previous version. You lose writes since the backup; take the backup immediately before upgrading to minimize that.
 
+Releases from before packed history (`docs/plan-packed-history.md`, migration `000091`) can't read results packed since: going back to one hides
+individual results older than 3 days until a newer release runs again. Nothing is lost.
+
 ## Scaling and availability
 
 The plan for surviving a server failure (a managed database with a standby, two app servers behind a load balancer) is

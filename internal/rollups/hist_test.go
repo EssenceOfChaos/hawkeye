@@ -49,7 +49,8 @@ func TestTheSQLHistogramHasOneCountPerBucket(t *testing.T) {
 	if n := strings.Count(histSQL, "count(*) FILTER"); n != HistBuckets {
 		t.Fatalf("histSQL counts %d buckets, want %d", n, HistBuckets)
 	}
-	if !strings.Contains(histSourceSQL, "'{10,12,16,") || !strings.Contains(histSourceSQL, ",38519,48148}'") {
-		t.Fatalf("histSourceSQL does not use BucketEdges: %s", histSourceSQL)
+	src := histSource("true", "true")
+	if !strings.Contains(src, "'{10,12,16,") || !strings.Contains(src, ",38519,48148}'") {
+		t.Fatalf("histSource does not use BucketEdges: %s", src)
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"hawkeye/internal/errtrack"
 	"hawkeye/internal/jobs"
 	"hawkeye/internal/metrics"
+	"hawkeye/internal/packed"
 )
 
 // JobConfig tunes the rollup job. Zero values take the defaults.
@@ -90,9 +91,12 @@ func (j *Job) Run(ctx context.Context) {
 	})
 }
 
-// insertTotals adds up check_results into check_rollups for the rows the WHERE clause (on alias r) selects. The hours must have been deleted first.
+// insertTotals adds up results into check_rollups: those checked in [$1, $2) that recent selects from check_results r, and those in the packed days
+// (internal/packed) that older selects from check_results_packed p. The hours must have been deleted first. Packed days are only read to rebuild
+// totals or for a late result: a day is packed after its hours are added up.
 // Immediate re-checks are left out: uptime and response times count one result per interval.
-var insertTotals = `INSERT INTO check_rollups (monitor_id, hour, in_maintenance, checks, successes, ms_sum, ms_count, ms_max,
+func insertTotals(recent, older string) string {
+	return `INSERT INTO check_rollups (monitor_id, hour, in_maintenance, checks, successes, ms_sum, ms_count, ms_max,
 		dns_ms_sum, connect_ms_sum, tls_ms_sum, wait_ms_sum, phase_count, ms_hist)
 	SELECT r.monitor_id, date_trunc('hour', r.checked_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC', r.in_maintenance, count(*), count(*) FILTER (WHERE r.success),
 		COALESCE(sum(r.response_time_ms) FILTER (WHERE r.success), 0), count(r.response_time_ms) FILTER (WHERE r.success),
@@ -100,7 +104,12 @@ var insertTotals = `INSERT INTO check_rollups (monitor_id, hour, in_maintenance,
 		COALESCE(sum(r.dns_ms) FILTER (WHERE r.success), 0), COALESCE(sum(r.connect_ms) FILTER (WHERE r.success), 0),
 		COALESCE(sum(r.tls_ms) FILTER (WHERE r.success), 0), COALESCE(sum(r.wait_ms) FILTER (WHERE r.success), 0),
 		count(*) FILTER (WHERE r.success AND r.wait_ms IS NOT NULL), ` + histSQL + `
-	FROM ` + histSourceSQL + ` r WHERE NOT r.recheck AND `
+	FROM ` + histSource(recent, older) + ` r WHERE NOT r.recheck GROUP BY 1, 2, 3`
+}
+
+// hasResults is an SQL condition: the results of the hour of totals c still exist, as rows or packed.
+var hasResults = `(EXISTS (SELECT 1 FROM check_results r WHERE r.monitor_id = c.monitor_id AND r.checked_at >= c.hour AND r.checked_at < c.hour + interval '1 hour')
+	OR ` + packed.HasHour("c.monitor_id", "c.hour") + `)`
 
 // Step does one transaction's work and reports whether more is waiting:
 //
@@ -110,7 +119,7 @@ var insertTotals = `INSERT INTO check_rollups (monitor_id, hour, in_maintenance,
 //     hour after Settle without the lookup in step 1.
 //  3. Once caught up, up to BackfillBatch monitor-hours within BackfillWindow that were added up before ms_hist existed are added up again.
 //
-// Hours are replaced whole (delete, then insert from raw results), so repeating a step changes nothing.
+// Hours are replaced whole (delete, then insert from the results), so repeating a step changes nothing.
 func (j *Job) Step(ctx context.Context) (more bool, err error) {
 	target := j.cfg.Now().UTC().Add(-j.cfg.Settle).Truncate(time.Hour)
 	var through time.Time
@@ -146,7 +155,8 @@ func (j *Job) Step(ctx context.Context) (more bool, err error) {
 		if cur == nil {
 			// First run: start at the oldest result (or at target, when there are none yet).
 			var oldest *time.Time
-			if err := tx.QueryRow(ctx, `SELECT min(checked_at) FROM check_results`).Scan(&oldest); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT least((SELECT min(checked_at) FROM check_results),
+				(SELECT min(day)::timestamp AT TIME ZONE 'UTC' FROM check_results_packed))`).Scan(&oldest); err != nil {
 				return err
 			}
 			from = target
@@ -166,12 +176,10 @@ func (j *Job) Step(ctx context.Context) (more bool, err error) {
 			}
 			// Only hours that still have results are replaced: a monitor checked more often than once a minute keeps its results for RawRetention
 			// but its totals for the plan's whole history, so its older totals have nothing to be rebuilt from and must stay.
-			if _, err := tx.Exec(ctx, `DELETE FROM check_rollups c WHERE c.hour >= $1 AND c.hour < $2 AND EXISTS (
-				SELECT 1 FROM check_results r WHERE r.monitor_id = c.monitor_id AND r.checked_at >= c.hour AND r.checked_at < c.hour + interval '1 hour')`,
-				from, to); err != nil {
+			if _, err := tx.Exec(ctx, `DELETE FROM check_rollups c WHERE c.hour >= $1 AND c.hour < $2 AND `+hasResults, from, to); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, insertTotals+`r.checked_at >= $1 AND r.checked_at < $2 GROUP BY 1, 2, 3`, from, to); err != nil {
+			if _, err := tx.Exec(ctx, insertTotals("true", "true"), from, to); err != nil {
 				return err
 			}
 			more = to.Before(target)
@@ -228,8 +236,7 @@ func redoLate(ctx context.Context, tx pgx.Tx, seen, maxID int64, done time.Time)
 // are: rebuilding them would lose their totals. Newest first, so each batch reads results from a few hours only.
 func (j *Job) backfill(ctx context.Context, tx pgx.Tx) (full bool, err error) {
 	rows, err := tx.Query(ctx, `SELECT DISTINCT c.monitor_id, c.hour FROM check_rollups c
-		WHERE c.ms_hist IS NULL AND c.hour >= $1
-			AND EXISTS (SELECT 1 FROM check_results r WHERE r.monitor_id = c.monitor_id AND r.checked_at >= c.hour AND r.checked_at < c.hour + interval '1 hour')
+		WHERE c.ms_hist IS NULL AND c.hour >= $1 AND `+hasResults+`
 		ORDER BY c.hour DESC LIMIT $2`, j.cfg.Now().UTC().Add(-BackfillWindow).Truncate(time.Hour), j.cfg.BackfillBatch)
 	if err != nil {
 		return false, err
@@ -256,9 +263,20 @@ func rebuild(ctx context.Context, tx pgx.Tx, monitors []uuid.UUID, hours []time.
 		WHERE c.monitor_id = x.monitor_id AND c.hour = x.hour`, monitors, hours); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, insertTotals+`(r.monitor_id, date_trunc('hour', r.checked_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') IN
-			(SELECT * FROM unnest($1::uuid[], $2::timestamptz[]))
-		AND r.checked_at >= (SELECT min(h) FROM unnest($2::timestamptz[]) h) AND r.checked_at < (SELECT max(h) FROM unnest($2::timestamptz[]) h) + interval '1 hour'
-		GROUP BY 1, 2, 3`, monitors, hours)
+	from, to := hours[0], hours[0]
+	for _, h := range hours {
+		if h.Before(from) {
+			from = h
+		}
+		if h.After(to) {
+			to = h
+		}
+	}
+	_, err := tx.Exec(ctx, `WITH wanted AS MATERIALIZED (SELECT * FROM unnest($3::uuid[], $4::timestamptz[]) AS x (monitor_id, hour)) `+insertTotals(
+		`(r.monitor_id, date_trunc('hour', r.checked_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') IN (SELECT * FROM wanted)`,
+		// Whole days first, then the hours in them.
+		`(p.monitor_id, p.day) IN (SELECT monitor_id, (hour AT TIME ZONE 'UTC')::date FROM wanted)
+			AND (p.monitor_id, date_trunc('hour', t.checked_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') IN (SELECT * FROM wanted)`),
+		from, to.Add(time.Hour), monitors, hours)
 	return err
 }

@@ -444,3 +444,69 @@ func TestImportDetailsClearedAndRowsKept(t *testing.T) {
 		t.Errorf("stats: %+v", st)
 	}
 }
+
+// packedDays adds a packed day of two results (internal/packed) for each of the given ages in whole days.
+func (e *env) packedDays(t *testing.T, m uuid.UUID, ages ...int) {
+	t.Helper()
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO check_results_packed (monitor_id, day, region, n, hours, ids, at_ms, at_us)
+		SELECT $1, (now() AT TIME ZONE 'UTC')::date - age, 'primary', 2, array_fill(2, ARRAY[25]), '{1,2}', '{0,1}', '{0,0}' FROM unnest($2::int[]) age`, m, ages); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (e *env) packedOf(t *testing.T, m uuid.UUID) int {
+	return e.count(t, `SELECT count(*) FROM check_results_packed WHERE monitor_id = $1`, m)
+}
+
+// Packed days follow the same windows as results, a whole UTC day at a time: the day the cutoff falls in stays until all of it is past.
+func TestPackedDaysAreKeptPerPlanWindow(t *testing.T) {
+	e := newEnv(t)
+	agency := e.org(t, "agency", "active")
+	free, pro, slow, fast := e.monitor(t, e.org(t, "free", "active")), e.monitor(t, e.org(t, "pro", "active")), e.monitor(t, agency), e.monitor(t, agency)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE monitors SET check_interval_seconds = 30 WHERE id = $1`, fast); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []uuid.UUID{free, pro, slow, fast} {
+		e.packedDays(t, m, 4, 7, 8, 30, 31, 90, 91, 365, 366)
+	}
+	// Individual results of a monitor checked more often than once a minute go after 30 days, but not before their hourly totals exist.
+	if _, err := e.job(3).RunOnce(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.packedOf(t, fast); got != 8 {
+		t.Fatalf("the 30-second monitor has %d packed days before its totals exist, want 8", got)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE rollup_state SET through = date_trunc('hour', now())`); err != nil {
+		t.Fatal(err)
+	}
+	st, err := e.job(3).RunOnce(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name string
+		m    uuid.UUID
+		want int
+	}{{"free, 7 days", free, 2}, {"pro, 90 days", pro, 6}, {"agency, a year", slow, 8}, {"agency at 30 seconds, 30 days", fast, 4}} {
+		if got := e.packedOf(t, c.m); got != c.want {
+			t.Errorf("%s: %d packed days left, want %d", c.name, got, c.want)
+		}
+	}
+	if st.PackedDays != 4 {
+		t.Errorf("the second pass removed %d packed days, want 4", st.PackedDays)
+	}
+}
+
+// Like its results, a deleted monitor's packed days go in batches before the monitor, not by its cascade.
+func TestADeletedMonitorsPackedDaysGoBeforeTheMonitor(t *testing.T) {
+	e := newEnv(t)
+	old := e.monitor(t, e.org(t, "pro", "active"))
+	e.packedDays(t, old, 4, 5, 6, 7, 8)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE monitors SET deleted_at = now() - interval '40 days' WHERE id = $1`, old); err != nil {
+		t.Fatal(err)
+	}
+	st, err := e.job(2).RunOnce(t.Context())
+	if err != nil || st.PackedDays != 5 || st.Monitors != 1 || e.packedOf(t, old) != 0 {
+		t.Fatalf("%+v, %v", st, err)
+	}
+}

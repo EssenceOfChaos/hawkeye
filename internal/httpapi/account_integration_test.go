@@ -74,6 +74,11 @@ func TestExportContainsOnlyTheCallersDataAndNoSecrets(t *testing.T) {
 	newMonitorID(t, bob, "Bob's Secret Site")
 	seedIncident(t, e, m, time.Hour, false)
 	seedResults(t, e, m, 12, time.Minute, time.Minute, 0, 100)
+	// Results packed by day (internal/packed) are kept too, so they count.
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO check_results_packed (monitor_id, day, region, n, hours, ids, at_ms, at_us)
+		SELECT id, current_date - 10, 'primary', 3, array_fill(3, ARRAY[25]), '{1,2,3}', '{0,1,2}', '{0,0,0}' FROM monitors WHERE name IN ('Alice Site', 'Bob''s Secret Site')`); err != nil {
+		t.Fatal(err)
+	}
 	if r := alice.call("PATCH", "/api/v1/monitors/"+m, map[string]any{
 		"auth": map[string]string{"type": "header", "header_name": "X-Api-Key", "secret": "monitor-api-key"}}); r.Status != 200 {
 		t.Fatalf("set monitor auth: %d %v", r.Status, r.Body)
@@ -108,7 +113,7 @@ func TestExportContainsOnlyTheCallersDataAndNoSecrets(t *testing.T) {
 	if res.StatusCode != 200 || !strings.Contains(res.Header.Get("Content-Disposition"), "attachment") || res.Header.Get("Content-Type") != "application/json" {
 		t.Fatalf("%d %v", res.StatusCode, res.Header)
 	}
-	for _, want := range []string{"alice@example.com", "Alice Site", "client@example.net", "hooks.slack.com/…", "Quarterly upgrade", "alice-status", "alice-registered.org", `"added_manually": true`, `"plan": "pro"`, `"check_results_retained_count": 12`, `"role": "owner"`, `"slow_usual": false`} {
+	for _, want := range []string{"alice@example.com", "Alice Site", "client@example.net", "hooks.slack.com/…", "Quarterly upgrade", "alice-status", "alice-registered.org", `"added_manually": true`, `"plan": "pro"`, `"check_results_retained_count": 15`, `"role": "owner"`, `"slow_usual": false`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("export missing %q", want)
 		}
