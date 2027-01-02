@@ -44,14 +44,18 @@ const overview = (announcement: object | null = null, shadowData: object = shado
     incidents_last_7_days: 23, analyses_last_30_days: 41 },
   waitlist: [{ key: 'browser_checks', name: 'browser checks (a real browser clicking through your site)', confirmed: 3, pending: 1, customers: 2, announcement }],
   agent_advisories: advisories,
-  check_limits: [{ id: 'cafe0001-0000-4000-8000-000000000000', org: 'cafe0001', plan: 'Big', checks_per_minute: 900, plan_limit: 1000, own_limit: 2000 }],
+  account_limits: [{ id: 'cafe0001-0000-4000-8000-000000000000', org: 'cafe0001', plan: 'Big', monitors: 40, checks_per_minute: 900,
+    limits: [{ name: 'max_monitors', plan: 1000, own: 2500 }, { name: 'max_team_members', plan: 5, own: null }] }],
 })
 
 function renderPage(o: { status?: number; announcement?: object | null; after?: object; shadow?: object; imports?: object; advisories?: object[] } = {}) {
   const calls: { method: string; url: string; body?: unknown }[] = []
   let announced = false
-  let saved: number | null = null
-  const found = { id: 'dead0002-0000-4000-8000-000000000000', org: 'dead0002', plan: 'Big', checks_per_minute: 950, plan_limit: 1000, own_limit: null }
+  const own: Record<string, number | null> = {}
+  const found = () => ({
+    id: 'dead0002-0000-4000-8000-000000000000', org: 'dead0002', plan: 'Agency', monitors: 120, checks_per_minute: 950,
+    limits: [['max_monitors', 200], ['max_checks_per_minute', null], ['max_team_members', 5]].map(([name, plan]) => ({ name, plan, own: own[String(name)] ?? null })),
+  })
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     calls.push({ method, url, body: init?.body ? JSON.parse(init.body as string) : undefined })
@@ -70,13 +74,15 @@ function renderPage(o: { status?: number; announcement?: object | null; after?: 
       return json(200, { organizations: 2, recipients: 2, subject: 'Security update for the HawkEye agent: Redirect bypass', text: 'Office (example): version 1.0.0' })
     }
     if (url.endsWith('/admin/agent-advisories')) return json(202, { id: 'a1', title: 'Redirect bypass', fixed_version: '1.0.3', created_at: '2026-12-17T10:00:00Z', recipients: 2, sent: 0, failed: 0, finished_at: null })
-    if (url.endsWith('/admin/check-limits/lookup')) {
+    if (url.endsWith('/admin/account-limits/lookup')) {
       const { account } = JSON.parse(init?.body as string) as { account: string }
-      return json(200, { accounts: account === 'owner@example.com' ? [{ ...found, own_limit: saved }] : account === 'free@example.com' ? [{ ...found, plan: 'Free', plan_limit: null }] : [] })
+      return json(200, { accounts: account === 'owner@example.com' ? [found()] : [] })
     }
-    if (url.endsWith('/admin/check-limits')) {
-      saved = (JSON.parse(init?.body as string) as { max_checks_per_minute: number | null }).max_checks_per_minute
-      return json(200, { ...found, own_limit: saved })
+    if (url.endsWith('/admin/account-limits')) {
+      const b = JSON.parse(init?.body as string) as { limit: string; value: number | null }
+      if (b.value === 999999) return json(400, { error: { code: 'VALIDATION_ERROR', message: 'One or more fields are invalid.', details: { fields: { value: 'must be more than the plan\'s 200, and at most 10000' } } } })
+      own[b.limit] = b.value
+      return json(200, found())
     }
     return json(404, { error: { code: 'NOT_FOUND', message: 'Not found.' } })
   }))
@@ -223,42 +229,47 @@ describe('the staff page', () => {
   })
 })
 
-describe('AdminPage check limits', () => {
+describe('AdminPage account limits', () => {
   const findAccount = async (who: string) => {
     await userEvent.type(await screen.findByLabelText('Owner’s email or organization ID'), who)
     await userEvent.click(screen.getByRole('button', { name: 'Find account' }))
   }
 
-  it('lists the accounts with their own limit', async () => {
+  it('lists the limits that are raised, and only those', async () => {
     renderPage()
     const row = (await screen.findByText('cafe0001')).closest('tr')!
-    expect(row).toHaveTextContent('900')
-    expect(row).toHaveTextContent('1,000')
-    expect(row).toHaveTextContent('2,000')
+    expect(row).toHaveTextContent('cafe0001BigMonitors1,0002,500')
+    expect(screen.getAllByText('cafe0001')).toHaveLength(1)
   })
 
-  it('finds an account, sets its limit and puts the plan’s back', async () => {
+  it('finds an account, raises a limit and puts the plan’s back', async () => {
     const calls = renderPage()
     await findAccount('owner@example.com')
-    expect(await screen.findByText(/makes 950 checks a minute/)).toHaveTextContent('dead0002 is on the Big plan and makes 950 checks a minute. Its limit is 1,000, the plan’s own.')
-    await userEvent.type(screen.getByLabelText('Checks a minute for this account'), '5000')
-    await userEvent.click(screen.getByRole('button', { name: 'Set limit' }))
-    expect(await screen.findByText(/Its limit is 5,000 instead of the plan’s 1,000/)).toBeInTheDocument()
+    expect(await screen.findByText(/is on the Agency plan/)).toHaveTextContent('dead0002 is on the Agency plan, with 120 monitors making 950 checks a minute.')
+    // A limit the plan doesn't have can't be raised.
+    expect(screen.getByRole('row', { name: /Checks a minute None/ })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Checks a minute' })).not.toBeInTheDocument()
+
+    await userEvent.selectOptions(screen.getByLabelText('Limit to raise'), 'Team members')
+    await userEvent.type(screen.getByLabelText('Raise it to'), '20')
+    await userEvent.click(screen.getByRole('button', { name: 'Raise limit' }))
+    expect(await screen.findByRole('row', { name: /Team members 5 20/ })).toBeInTheDocument()
     const id = 'dead0002-0000-4000-8000-000000000000'
-    expect(calls.at(-2)).toMatchObject({ method: 'POST', body: { organization_id: id, max_checks_per_minute: 5000 } })
+    expect(calls.at(-2)).toMatchObject({ method: 'POST', body: { organization_id: id, limit: 'max_team_members', value: 20 } })
     expect(calls.at(-1)!.url).toMatch(/admin\/overview$/)
-    await userEvent.click(screen.getByRole('button', { name: 'Use the plan’s limit' }))
-    expect(await screen.findByText(/Its limit is 1,000, the plan’s own/)).toBeInTheDocument()
-    expect(calls.at(-2)).toMatchObject({ body: { organization_id: id, max_checks_per_minute: null } })
+    await userEvent.click(screen.getByRole('button', { name: 'Use the plan’s limit: Team members' }))
+    expect(await screen.findByRole('row', { name: /Team members 5 –/ })).toBeInTheDocument()
+    expect(calls.at(-2)).toMatchObject({ body: { organization_id: id, limit: 'max_team_members', value: null } })
   })
 
-  it('says when nobody is found, and when the plan has no limit to change', async () => {
+  it('says when nobody is found, and why a value is refused', async () => {
     renderPage()
     await findAccount('nobody@example.com')
     expect(await screen.findByText(/No account found/)).toBeInTheDocument()
     await userEvent.clear(screen.getByLabelText('Owner’s email or organization ID'))
-    await findAccount('free@example.com')
-    expect(await screen.findByText(/has no limit on checks a minute/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Set limit' })).not.toBeInTheDocument()
+    await findAccount('owner@example.com')
+    await userEvent.type(await screen.findByLabelText('Raise it to'), '999999')
+    await userEvent.click(screen.getByRole('button', { name: 'Raise limit' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('must be more than the plan\'s 200, and at most 10000')
   })
 })

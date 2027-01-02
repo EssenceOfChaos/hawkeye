@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router'
+import { allMonitors, useMonitorFilter } from '../allMonitors'
 import { api, ApiError, type MaintenanceWindow, type Monitor, type Usage } from '../api'
 import { StackedTable } from '../components/StackedTable'
 import { Alert } from '../components/Alert'
@@ -58,15 +59,16 @@ export function MaintenancePage() {
   const [repeat, setRepeat] = useState<MaintenanceWindow['repeat']>('none')
   const [all, setAll] = useState(true)
   const [picked, setPicked] = useState<string[]>([])
+  const find = useMonitorFilter(monitors)
 
   const load = useCallback(async () => {
     try {
       const [w, m] = await Promise.all([
         api<{ maintenance_windows: MaintenanceWindow[] }>('GET', '/maintenance-windows'),
-        api<{ monitors: Monitor[] }>('GET', '/monitors?limit=100'),
+        allMonitors(),
       ])
       setItems(w.maintenance_windows)
-      setMonitors(m.monitors)
+      setMonitors(m)
       setError(null)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not load maintenance windows.')
@@ -192,8 +194,10 @@ export function MaintenancePage() {
             <fieldset className="group">
               <legend>Applies to</legend>
               <Toggle checked={all} onToggle={setAll}>All monitors, including ones added later</Toggle>
+              {!all && find.box}
+              {!all && find.box && picked.length > 0 && <p className="hint">{picked.length} chosen</p>}
               {!all &&
-                monitors.map((m) => (
+                find.shown.map((m) => (
                   <label key={m.id}>
                     <input type="checkbox" checked={picked.includes(m.id)}
                       onChange={(e) => setPicked(e.target.checked ? [...picked, m.id] : picked.filter((id) => id !== m.id))} /> {m.name}

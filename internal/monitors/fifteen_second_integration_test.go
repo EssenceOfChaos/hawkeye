@@ -27,7 +27,7 @@ func setupFast(t *testing.T) (*monitors.Service, *pgxpool.Pool, uuid.UUID) {
 	return svc, pool, org
 }
 
-func TestNoPlanAllowsFifteenSecondsYet(t *testing.T) {
+func TestNoPlanOnSaleAllowsFifteenSecondsYet(t *testing.T) {
 	svc, pool, org := setup(t, "agency", "active")
 	in := newIn("Fast")
 	in.CheckIntervalSeconds = ptr(15)
@@ -37,8 +37,8 @@ func TestNoPlanAllowsFifteenSecondsYet(t *testing.T) {
 		t.Fatalf("Agency at 15 seconds: %v", err)
 	}
 	var faster int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM plans WHERE minimum_check_interval_seconds < 30`).Scan(&faster); err != nil || faster != 0 {
-		t.Fatalf("%d plans allow less than 30 seconds (%v)", faster, err)
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM plans WHERE active AND minimum_check_interval_seconds < 30`).Scan(&faster); err != nil || faster != 0 {
+		t.Fatalf("%d plans on sale allow less than 30 seconds (%v)", faster, err)
 	}
 }
 

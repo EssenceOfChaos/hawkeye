@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { allMonitors, useMonitorFilter } from '../allMonitors'
 import { api, ApiError, apiUpload, type Monitor, type StatusPageConfig, type StatusPageDomainState, type Usage } from '../api'
 import { readableTextOn } from '../color'
 import { StackedTable } from '../components/StackedTable'
@@ -124,6 +125,7 @@ export function StatusPageEditor() {
 
   const [loaded, setLoaded] = useState(false)
   const [monitors, setMonitors] = useState<Monitor[]>([])
+  const find = useMonitorFilter(monitors)
   const [slug, setSlug] = useState('')
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -166,10 +168,10 @@ export function StatusPageEditor() {
     try {
       const [p, m, u] = await Promise.all([
         pageID ? api<{ status_page: StatusPageConfig }>('GET', `/status-pages/${encodeURIComponent(pageID)}`) : Promise.resolve(null),
-        api<{ monitors: Monitor[] }>('GET', '/monitors?limit=100'),
+        allMonitors(),
         api<{ usage: Usage }>('GET', '/usage').catch(() => null),
       ])
-      setMonitors(m.monitors)
+      setMonitors(m)
       setCanBrand(Boolean(u?.usage.plan.status_page_branding))
       setCanWhiteLabel(Boolean(u?.usage.plan.status_page_white_label))
       if (p) apply(p.status_page)
@@ -266,7 +268,9 @@ export function StatusPageEditor() {
             <fieldset className="field">
               <legend>Monitors to show</legend>
               {monitors.length === 0 && <p className="hint">Add a monitor first.</p>}
-              {monitors.map((m) => (
+              {find.box}
+              {find.box && Object.keys(shown).length > 0 && <p className="hint">{Object.keys(shown).length} chosen</p>}
+              {find.shown.map((m) => (
                 <div key={m.id} className="kv-row">
                   <label>
                     <input type="checkbox" checked={m.id in shown}

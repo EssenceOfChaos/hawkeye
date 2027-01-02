@@ -524,17 +524,19 @@ address is deleted and counted as failed. Unconfirmed sign-ups are deleted witho
 
 `/admin` shows feedback on AI analyses (helpful or not, by category and confidence, with the latest misses and the facts each was given), a few
 numbers about the service (organizations, paying ones by plan, monitors by kind, incidents this week, analyses this month), the feature
-waitlist, with **Announce launch** (above), **Agent security notices** ("Private location agents" below), **Check limits** (next paragraph), and **Import gaps**: imports previewed and applied in the last 30 and 90 days, and per reason code
+waitlist, with **Announce launch** (above), **Agent security notices** ("Private location agents" below), **Account limits** (next paragraph), and **Import gaps**: imports previewed and applied in the last 30 and 90 days, and per reason code
 in how many imports it came up, for how many items, and how many moved anyway or were left (the order to close gaps in), split by service, with how often a month the checks that couldn't move ran where the service says (browser checks: `docs/plan-browser-checks.md`). It is linked from nowhere and answers like a missing page to anyone else: the server returns exactly
 the 404 of an unknown path (same body, no CSRF cookie, because the staff check runs before CSRF), and Caddy serves `/admin` with HTTP 404 (it
 isn't in the `@app` list), so only staff see it render.
 
-**Check limits** gives one account its own limit on checks a minute, in place of its plan's (`subscriptions.max_checks_per_minute`). Find the
-account by its owner's email address or its organization ID, both of which the customer can tell you, check its plan and how many checks it makes, and set the number. It applies at once;
-**Use the plan's limit** undoes it. Only an account whose plan has a limit can be given one, and it is kept if the customer changes plan (it
-does nothing on a plan without a limit). Lowering it below what an account makes stops nothing: the account only can't add more. The change is
-in your own security log (`account.check_limit_changed`, with the start of the organization's ID) and in the organization's as a change by
-HawkEye, without your name or address (`organization.check_limit_changed`).
+**Account limits** raises a limit for one account above what its plan includes: monitors, checks a minute, team members, status pages and how many
+of them are on their own domain, client links, tracked domains, multi-step API checks, private locations and AI analyses a month
+(`plans.OwnLimits`; the values are rows of `account_limits`). Find the account by its owner's email address or its organization ID, both of which
+the customer can tell you, and set the number. It applies at once; **Use the plan's** undoes it. A limit can only be raised, and only one the plan
+has. It belongs to the plan it was set on: an account that moves to another plan, or stops paying, gets that plan's limits, and has the raised one
+again if it comes back. Undoing it below what an account uses removes nothing: the account only can't add more. The change is in your own security
+log (`account.limit_changed`, with the start of the organization's ID) and in the organization's as a change by HawkEye, without your name or
+address (`organization.limit_changed`).
 
 **Granting access:** add the person's email address to `ADMINS` (comma separated) in the secret manager and run a settings-only deploy (Actions,
 Deploy, secrets only). The account needs a verified email address and two-factor sign-in turned on, and the session must be one signed in since two-factor was turned

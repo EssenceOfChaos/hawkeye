@@ -36,9 +36,10 @@ export const RANGE_LABELS: Record<string, string> = {
   '30d': 'Last 30 days',
   '90d': 'Last 90 days',
   '365d': 'Last 365 days',
+  '730d': 'Last 2 years',
 }
 
-const RANGE_DAYS: Record<string, number> = { '24h': 1, '7d': 7, '30d': 30, '90d': 90, '365d': 365 }
+const RANGE_DAYS: Record<string, number> = { '24h': 1, '7d': 7, '30d': 30, '90d': 90, '365d': 365, '730d': 730 }
 
 /** Presets that fit within the plan's retained history. */
 export function availableRanges(retentionDays: number): string[] {

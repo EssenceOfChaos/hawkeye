@@ -31,8 +31,8 @@ type Overview struct {
 	Imports  ImportCounts      `json:"imports"`
 	// AgentAdvisories are the security notices about the private location agent sent from the staff page, newest first.
 	AgentAdvisories []privatelocations.Advisory `json:"agent_advisories"`
-	// CheckLimits are the accounts with their own limit on checks a minute.
-	CheckLimits []CheckLimit `json:"check_limits"`
+	// AccountLimits are the accounts with a limit raised above their plan's.
+	AccountLimits []AccountLimits `json:"account_limits"`
 }
 
 // ImportCounts is how often people previewed and applied imports from other services, and what those services had that HawkEye couldn't
@@ -149,7 +149,7 @@ func Load(ctx context.Context, db DB) (Overview, error) {
 	if o.AgentAdvisories, err = privatelocations.ListAdvisories(ctx, db); err != nil {
 		return o, err
 	}
-	o.CheckLimits, err = ownCheckLimits(ctx, db)
+	o.AccountLimits, err = raisedLimits(ctx, db)
 	return o, err
 }
 

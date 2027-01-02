@@ -87,7 +87,7 @@ What it says:
 - **A cap on checks a minute.** A plan limit, `plans.max_checks_per_minute`, null (no such limit) on every current plan: how many checks a
   minute an account's running monitors make together, counting each location a monitor is checked from. It replaces the first idea, a number of
   15-second monitors: the cost is per check, not per interval (see *Capacity*), so one number covers fast checks and many locations alike, and
-  customers spend it as they like. `subscriptions.max_checks_per_minute` replaces the plan's value for one account.
+  customers spend it as they like. A row of `account_limits` raises it for one account (until migration 000092, `subscriptions.max_checks_per_minute`).
   `plans.GuardCheckRate` enforces it when a monitor is added, edited or resumed, in bulk `set_interval` and resume, and through these in
   imports, the API and MCP. A change that adds no checks is never refused, so an account over its limit keeps running and can slow down.
   **Built 2027-01-01** (migration `000090`), off until a plan has a value.
@@ -176,7 +176,7 @@ returns sooner. Found on the way, and not about this plan: at 60 seconds the age
 - **Bulk changes** (built 2027-01-01): the bar on the monitors page offers the plan's intervals under a minute. When a selected monitor's
   timeout is over half the interval, the app asks whether to shorten it and sends `lower_timeouts: true` on a yes; the API alone refuses.
 - **Usage** (built 2027-01-01): the monitors and billing pages show checks a minute against the limit, on plans that have one.
-- **Staff page** (built 2027-01-01): **Check limits** sets one account's own limit (`docs/operations.md`, *Staff page*).
+- **Staff page** (built 2027-01-01): **Account limits** raises one account's limit (`docs/operations.md`, *Staff page*).
 - **API and MCP**: `check_interval_seconds` accepts 15 under the same rules; `create_monitor`'s description names the plans that allow it.
   `GET /usage` has `checks_per_minute` and `checks_per_minute_limit` (built), and MCP's `get_account_overview` the same.
 

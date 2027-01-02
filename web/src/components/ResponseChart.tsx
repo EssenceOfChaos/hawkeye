@@ -22,7 +22,7 @@ function tickFormat(spanMs: number) {
     const d = new Date(t)
     return spanMs <= 2 * 86400000
       ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      : d.toLocaleDateString([], { month: 'short', day: 'numeric' })
+      : d.toLocaleDateString([], spanMs > 366 * 86400000 ? { month: 'short', year: 'numeric' } : { month: 'short', day: 'numeric' })
   }
 }
 
@@ -65,7 +65,7 @@ export function ResponseChart({ title, points, bucketSeconds, range, loading, us
   const banded = data.some((d) => d.band)
   const from = new Date(range.from).getTime()
   const to = new Date(range.to).getTime()
-  const bucketLabel = bucketSeconds >= 3600 ? `${bucketSeconds / 3600} h` : `${bucketSeconds / 60} min`
+  const bucketLabel = bucketSeconds >= 172800 ? `${bucketSeconds / 86400} days` : bucketSeconds >= 3600 ? `${bucketSeconds / 3600} h` : `${bucketSeconds / 60} min`
   const failedTotal = points.reduce((n, p) => n + p.failed, 0)
 
   return (

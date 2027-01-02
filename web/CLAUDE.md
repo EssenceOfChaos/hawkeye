@@ -135,3 +135,5 @@ the contact form's error message got it reported as a soft 404.
 - In `repeat(auto-fit, minmax(20rem, 1fr))` write the minimum as `min(20rem, 100%)`, or the column is wider than a 320 px screen.
 - A table on a signed-in page uses `StackedTable` (`src/components/StackedTable.tsx`), which turns each row into a labeled card on phones. A
   plain `.table-wrap` hides columns off-screen, and people don't scroll sideways to find them.
+- A page that needs every monitor uses `allMonitors` (`src/allMonitors.tsx`), not `/monitors?limit=100`: the status page editor once saved only what it had
+  loaded, which dropped monitors past the first hundred.

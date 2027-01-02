@@ -347,7 +347,11 @@ function MonitorDetail({ monitorID, reload }: { monitorID: string; reload: () =>
 
           <section aria-labelledby="hist-h" style={{ opacity: results.loading ? 0.55 : 1 }}>
             <h2 id="hist-h">{hb ? 'Run history' : 'Check history'}</h2>
-            {m.check_interval_seconds < 60 && (
+            {u?.plan.individual_results_days ? (
+              <p className="hint">
+                Each {hb ? 'run' : 'check'}’s details are kept for {u.plan.individual_results_days} days on your plan. Uptime and response times above cover its full history.
+              </p>
+            ) : m.check_interval_seconds < 60 && (
               <p className="hint">
                 Checked more often than once a minute, so each check’s details are kept for 30 days. Uptime and response times above cover your
                 plan’s full history.

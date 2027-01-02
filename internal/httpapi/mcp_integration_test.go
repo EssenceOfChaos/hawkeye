@@ -259,6 +259,15 @@ func TestMCPWriteToolsCreateHeartbeatsAndDNSMonitors(t *testing.T) {
 	if r := mustOK(t, callTool(t, s, "list_monitors", map[string]any{"status": "paused", "tag": "Acme"}), "list"); r["total"] != float64(2) {
 		t.Fatalf("%v", r)
 	}
+	// A tag on more monitors than Agency allows pauses all of them, not the first 200.
+	if _, err := e.pool.Exec(t.Context(), `WITH m AS (INSERT INTO monitors (organization_id, name, url, check_interval_seconds)
+			SELECT organization_id, 'Site ' || g, 'https://example.com', 300 FROM tags, generate_series(1, 250) g WHERE tags.id = $1 RETURNING id)
+		INSERT INTO monitor_tags (monitor_id, tag_id) SELECT id, $1 FROM m`, tag); err != nil {
+		t.Fatal(err)
+	}
+	if r := mustOK(t, callTool(t, s, "pause_monitors", map[string]any{"tag": "acme"}), "pause"); r["changed"] != float64(252) {
+		t.Fatalf("%v", r["changed"])
+	}
 	if r := callTool(t, s, "pause_monitors", map[string]any{"tag": "nope"}); !r.IsError || !strings.Contains(r.Text, "No tag") {
 		t.Fatalf("%+v", r)
 	}

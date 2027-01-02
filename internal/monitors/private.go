@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"hawkeye/internal/plans"
 	"hawkeye/internal/results"
 	"hawkeye/internal/safehttp"
 	"hawkeye/internal/validation"
@@ -24,8 +25,9 @@ import (
 // such as `intranet` included) and any port. Cloud metadata and other never-reachable addresses are refused here as early feedback; the agent
 // refuses them whatever the server says. Monitors on HawkEye's regions keep the public rules, so moving one there checks its target again.
 
-// MaxPrivateLocationsPerMonitor is the most private locations one monitor runs from: every location of the largest plan.
-const MaxPrivateLocationsPerMonitor = 5
+// MaxPrivateLocationsPerMonitor is the most private locations one monitor may list: as many as any account can have. A monitor can run from every
+// location its organization's plan includes, and from none beyond it.
+const MaxPrivateLocationsPerMonitor = plans.MaxOwnPrivateLocations
 
 // privateKinds are the monitor kinds agents run. Heartbeats are pinged by the customer's job and run from nowhere.
 var privateKinds = []string{TypeHTTP, TypeWorkflow, TypeTCP, TypeDNS}
@@ -165,8 +167,12 @@ func (s *Service) cleanPrivateLocations(ctx context.Context, tx pgx.Tx, orgID uu
 	if len(out) == 0 {
 		return out, nil
 	}
-	if err := s.plans.CanUsePrivateLocations(ctx, tx, orgID); err != nil {
+	most, err := s.plans.CanUsePrivateLocations(ctx, tx, orgID)
+	if err != nil {
 		return nil, err
+	}
+	if len(out) > most {
+		return nil, validation.New("private_location_ids", fmt.Sprintf("at most %d private locations per monitor, as many as your plan includes", most))
 	}
 	rows, err := tx.Query(ctx, `SELECT id, name, over_plan FROM private_locations
 		WHERE organization_id = $1 AND deleted_at IS NULL AND id = ANY($2)`, orgID, out)

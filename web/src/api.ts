@@ -41,6 +41,8 @@ export interface Plan {
   max_private_locations?: number
   /** Checks a minute all monitors may make together, counting each location; null when the plan has no such limit (every plan today). */
   max_checks_per_minute?: number | null
+  /** How many days each single check is listed; absent when it is as long as the plan's history. Uptime and charts always cover the history. */
+  individual_results_days?: number
   /** How many domains HawkEye looks up the registration expiry of on this plan. */
   max_domains?: number
   /** How many public status pages an organization may have on this plan. */
@@ -1483,7 +1485,9 @@ export interface AdminMiss {
 /** A security notice about the private location agent, sent from the staff page (docs/plan-private-locations.md). */
 export interface AgentAdvisory { id: string; title: string; fixed_version: string; created_at: string; recipients: number; sent: number; failed: number; finished_at: string | null }
 /** An account's limit on checks a minute, on the staff page. plan_limit is null when its plan has none, and own_limit when it uses the plan's. */
-export interface AdminCheckLimit { id: string; org: string; plan: string; checks_per_minute: number; plan_limit: number | null; own_limit: number | null }
+/** One limit staff can raise for an account: `plan` is null when its plan has no such limit, `own` when the plan's applies. */
+export interface AdminLimit { name: string; plan: number | null; own: number | null }
+export interface AdminAccount { id: string; org: string; plan: string; monitors: number; checks_per_minute: number; limits: AdminLimit[] }
 export interface WaitlistAnnouncement { announced_at: string; recipients: number; sent: number; failed: number; finished_at: string | null }
 /** Shadow mode for "slower than usual" alerts (docs/plan-anomaly-baselines.md, step 3): over the last 30 days, or since it started. */
 export interface AdminShadow {
@@ -1510,7 +1514,7 @@ export interface AdminOverview {
   imports: { last_30_days: AdminImportPeriod; last_90_days: AdminImportPeriod }
   agent_advisories: AgentAdvisory[]
   /** The accounts with a limit of their own. */
-  check_limits: AdminCheckLimit[]
+  account_limits: AdminAccount[]
 }
 export interface AdminImportPeriod {
   previewed: number
